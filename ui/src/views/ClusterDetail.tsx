@@ -318,6 +318,16 @@ export const DIAGNOSTICS_SECRETS_FIX_SENTENCE =
 export const AWS_LOGIN_DOCS_URL =
   'https://sharko.readthedocs.io/en/latest/operator/configuration/#aws-login';
 export const AWS_LOGIN_DOCS_LINK_TEXT = 'Give Sharko an AWS login';
+/** The docs page that moves a pasted kubeconfig into a secrets store. */
+export const INLINE_MIGRATE_DOCS_URL =
+  'https://sharko.readthedocs.io/en/latest/operator/migrate-inline-credentials/';
+export const INLINE_MIGRATE_LINK_TEXT = 'Move it to a secrets store';
+/** Header line for a cluster whose login is a pasted kubeconfig. Pinned by exact text. */
+export const INLINE_CREDS_NOTE =
+  'This cluster uses a pasted kubeconfig that is kept only in ArgoCD. If that ArgoCD Secret is lost, so is the login.';
+/** Settings: what stands in for the secret name on a pasted-kubeconfig cluster. */
+export const INLINE_SETTINGS_LABEL = 'Cluster login';
+export const INLINE_SETTINGS_VALUE = 'Pasted kubeconfig, kept only in ArgoCD. It has no secret name.';
 export const NOT_MANAGED_TITLE = "Sharko doesn't manage this cluster yet";
 export function notManagedDescription(name: string): string {
   return `ArgoCD already knows "${name}". Adopt it to bring it under Sharko, or take ownership of its connection.`;
@@ -1560,8 +1570,16 @@ CLUSTER_NOT_FOUND_DESCRIPTION
             * can now turn off install-wide. A light nudge toward the
             * GitOps-clean alternative; not a warning or a blocker. */}
           {data?.cluster?.creds_source === 'inline-kubeconfig' && (
-            <p className="mt-1 text-sm text-[#5a8aaa] dark:text-gray-500">
-              Registered with pasted credentials — consider migrating to a secret-store pointer.
+            <p className="mt-1 text-sm text-[#5a8aaa] dark:text-gray-500" data-testid="inline-creds-note">
+              {INLINE_CREDS_NOTE}{' '}
+              <a
+                href={INLINE_MIGRATE_DOCS_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline hover:text-teal-600"
+              >
+                {INLINE_MIGRATE_LINK_TEXT}
+              </a>
             </p>
           )}
           {/* HD1 (V3) removed the bare refresh button, betting the 30s
@@ -2862,6 +2880,26 @@ CLUSTER_NOT_FOUND_DESCRIPTION
           {activeSection === 'settings' && (
             <div className="space-y-4">
               <h3 className="text-lg font-semibold text-[#0a2a4a] dark:text-gray-100">Cluster Settings</h3>
+              {data.cluster.creds_source === 'inline-kubeconfig' ? (
+                <div
+                  data-testid="inline-settings-row"
+                  className="flex items-center gap-2 rounded-lg ring-2 ring-[#6aade0] bg-[#f0f7ff] px-4 py-3 shadow-sm dark:ring-gray-700 dark:bg-gray-800"
+                >
+                  <KeyRound className="h-4 w-4 text-teal-500" />
+                  <div className="min-w-0 flex-1">
+                    <HelperText className="text-xs">{INLINE_SETTINGS_LABEL}</HelperText>
+                    <p className="text-sm font-semibold text-[#0a2a4a] dark:text-gray-100">{INLINE_SETTINGS_VALUE}</p>
+                    <a
+                      href={INLINE_MIGRATE_DOCS_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-xs text-teal-600 underline hover:text-teal-800 dark:text-teal-400"
+                    >
+                      {INLINE_MIGRATE_LINK_TEXT}
+                    </a>
+                  </div>
+                </div>
+              ) : (
               <div className="flex items-center gap-2 rounded-lg ring-2 ring-[#6aade0] bg-[#f0f7ff] px-4 py-3 shadow-sm dark:ring-gray-700 dark:bg-gray-800">
                 <KeyRound className="h-4 w-4 text-teal-500" />
                 <div className="min-w-0 flex-1">
@@ -2979,6 +3017,7 @@ CLUSTER_NOT_FOUND_DESCRIPTION
                   )}
                 </div>
               </div>
+              )}
             </div>
           )}
         </div>
