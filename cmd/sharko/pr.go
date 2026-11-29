@@ -83,6 +83,9 @@ var prListCmd = &cobra.Command{
 				User       string `json:"user"`
 				LastStatus string `json:"last_status"`
 				CreatedAt  string `json:"created_at"`
+				FollowUp   *struct {
+					Finish string `json:"finish"`
+				} `json:"follow_up"`
 			} `json:"prs"`
 		}
 		if err := json.Unmarshal(respBody, &resp); err != nil {
@@ -96,6 +99,9 @@ var prListCmd = &cobra.Command{
 
 		// Calculate column widths
 		idW, statusW, clusterW, opW, userW := 4, 6, 7, 9, 4
+		for i := range resp.PRs {
+			resp.PRs[i].Operation = prOperationName(resp.PRs[i].Operation, resp.PRs[i].FollowUp != nil && resp.PRs[i].FollowUp.Finish == "takeover")
+		}
 		for _, pr := range resp.PRs {
 			idStr := fmt.Sprintf("#%d", pr.PRID)
 			if len(idStr) > idW {
@@ -168,6 +174,9 @@ var prStatusCmd = &cobra.Command{
 			CreatedAt  string `json:"created_at"`
 			LastStatus string `json:"last_status"`
 			LastPolled string `json:"last_polled_at"`
+			FollowUp   *struct {
+				Finish string `json:"finish"`
+			} `json:"follow_up"`
 		}
 		if err := json.Unmarshal(respBody, &pr); err != nil {
 			return fmt.Errorf("invalid response: %w", err)
@@ -180,7 +189,7 @@ var prStatusCmd = &cobra.Command{
 		if pr.Cluster != "" {
 			fmt.Printf("  Cluster:   %s\n", pr.Cluster)
 		}
-		fmt.Printf("  Operation: %s\n", pr.Operation)
+		fmt.Printf("  Operation: %s\n", prOperationName(pr.Operation, pr.FollowUp != nil && pr.FollowUp.Finish == "takeover"))
 		fmt.Printf("  User:      %s\n", pr.User)
 		fmt.Printf("  Source:    %s\n", pr.Source)
 		fmt.Printf("  Created:   %s\n", pr.CreatedAt)
@@ -281,4 +290,15 @@ or the timeout expires (exit 2). Polls every 5 seconds.`,
 			time.Sleep(5 * time.Second)
 		}
 	},
+}
+
+// prOperationName is the operation as `pr list` and `pr status` print it. A
+// take over is tracked under the adopt code (it ends the same way, and the
+// dashboard keeps both in one bucket), but the person who ran `takeover`
+// should not read "adopt-cluster" (LO-36).
+func prOperationName(operation string, isTakeover bool) string {
+	if operation == "adopt-cluster" && isTakeover {
+		return "takeover-cluster"
+	}
+	return operation
 }

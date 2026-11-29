@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/MoranWeissman/sharko/internal/audit"
 	"github.com/MoranWeissman/sharko/internal/events"
 	"github.com/MoranWeissman/sharko/internal/gitprovider"
 	"github.com/MoranWeissman/sharko/internal/logging"
@@ -321,7 +322,7 @@ func (o *Orchestrator) commitChangesWithMeta(ctx context.Context, files map[stri
 		}
 		user := meta.User
 		if user == "" {
-			user = "system"
+			user = prUser(ctx)
 		}
 		source := meta.Source
 		if source == "" {
@@ -475,4 +476,14 @@ func titleNamesCluster(title, pattern string) bool {
 func isClusterNameChar(c byte) bool {
 	return c == '-' || c == '.' || c == '_' ||
 		(c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+}
+
+// prUser is the name a tracked pull request carries as its user: the person
+// who asked for the work when the request carried one, "system" only when
+// nobody did (LO-36). Before this every pull request said "system".
+func prUser(ctx context.Context) string {
+	if name := audit.ActorFromContext(ctx); name != "" {
+		return name
+	}
+	return "system"
 }

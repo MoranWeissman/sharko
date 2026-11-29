@@ -97,6 +97,9 @@ func (s *Server) GitProviderForTier(
 	}
 
 	ctx = gitprovider.WithAttribution(ctx, res.Attribution)
+	// The person's name travels with the work so the pull request list can
+	// say who asked for it (LO-36).
+	ctx = audit.WithActor(ctx, user.Username)
 	audit.Enrich(ctx, audit.Fields{
 		Tier:            tier,
 		AttributionMode: res.AttributionMode,

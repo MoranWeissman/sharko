@@ -300,7 +300,7 @@ func (o *Orchestrator) CreateInitPR(ctx context.Context, branch string) (*GitRes
 			PRTitle:    "Initialize repository",
 			PRBase:     o.gitops.BaseBranch,
 			Operation:  "init-repo",
-			User:       "system",
+			User:       prUser(ctx),
 			Source:     "api",
 			CreatedAt:  time.Now(),
 			LastStatus: "open",
