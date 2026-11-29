@@ -24,9 +24,15 @@ import (
 // what was asked for is not in it. Only a repository Sharko could not read is
 // an error. An oci:// registry cannot be listed, so it is "not checkable".
 func chartVersionExists(ctx context.Context, repoURL, chart, version string) (found, checkable bool, err error) {
+	return chartVersionExistsWith(ctx, helm.NewFetcher(), repoURL, chart, version)
+}
+
+// chartVersionExistsWith is chartVersionExists through the given fetcher
+// (wireTypedChartChecks hands it a guarded one).
+func chartVersionExistsWith(ctx context.Context, f *helm.Fetcher, repoURL, chart, version string) (found, checkable bool, err error) {
 	checkCtx, cancel := context.WithTimeout(ctx, chartValuesFetchTimeout)
 	defer cancel()
-	_, found, err = helm.NewFetcher().HasVersion(checkCtx, repoURL, chart, version)
+	_, found, err = f.HasVersion(checkCtx, repoURL, chart, version)
 	if err != nil {
 		if errors.Is(err, helm.ErrOCIVersionCheckUnsupported) {
 			return false, false, nil
@@ -42,9 +48,14 @@ func chartVersionExists(ctx context.Context, repoURL, chart, version string) (fo
 // chartDefaults is the real orchestrator.ChartDefaultsFn: a chart version's
 // own values.yaml, untouched (no AI pass, no rewriting).
 func chartDefaults(ctx context.Context, repoURL, chart, version string) ([]byte, error) {
+	return chartDefaultsWith(ctx, helm.NewFetcher(), repoURL, chart, version)
+}
+
+// chartDefaultsWith is chartDefaults through the given fetcher.
+func chartDefaultsWith(ctx context.Context, f *helm.Fetcher, repoURL, chart, version string) ([]byte, error) {
 	fetchCtx, cancel := context.WithTimeout(ctx, chartValuesFetchTimeout)
 	defer cancel()
-	raw, err := helm.NewFetcher().FetchValues(fetchCtx, repoURL, chart, version)
+	raw, err := f.FetchValues(fetchCtx, repoURL, chart, version)
 	if err != nil {
 		return nil, err
 	}

@@ -49,8 +49,8 @@ type SSRFError struct {
 	// URL is the original input as supplied by the user. Safe to echo back.
 	URL string
 	// Reason is the short machine-readable reason (`scheme`, `host`,
-	// `dns`, `private_net`, `loopback`, `link_local`, `unique_local`,
-	// `not_in_allowlist`). For a single user-facing message use Error().
+	// `dns`, `private_net`, `loopback`, `link_local`, `cloud_machine`,
+	// `unique_local`, `not_in_allowlist`). For a single user-facing message use Error().
 	Reason string
 }
 
@@ -115,6 +115,23 @@ func resetAllowlistForTest() {
 // a private net. This blocks DNS-rebinding tricks where the attacker returns
 // both a public and a private answer.
 func ValidateExternalURL(rawURL string) error {
+	return validateExternalURL(rawURL, false)
+}
+
+// ValidateExternalURLAllowingPrivateNetworks is ValidateExternalURL with one
+// range let through: private networks (10.0.0.0/8, 172.16.0.0/12,
+// 192.168.0.0/16, fc00::/7). It is for a chart repository address an
+// operator typed on an install whose Helm values say chart repositories may
+// live inside the network (chartRepos.allowPrivateNetworks, leftover LO-20).
+// Everything else stays refused: this machine (loopback), link-local (where
+// the cloud machine serves its own settings and keys), the fixed cloud machine
+// addresses, multicast and the "no address" address. The allowlist still
+// applies.
+func ValidateExternalURLAllowingPrivateNetworks(rawURL string) error {
+	return validateExternalURL(rawURL, true)
+}
+
+func validateExternalURL(rawURL string, allowPrivate bool) error {
 	allowlistOnce.Do(loadAllowlist)
 
 	u, err := url.Parse(rawURL)
@@ -145,11 +162,33 @@ func ValidateExternalURL(rawURL string) error {
 		return &SSRFError{URL: rawURL, Reason: "dns: no addresses"}
 	}
 	for _, ip := range ips {
-		if reason := classifyBlocked(ip); reason != "" {
+		if reason := classifyBlockedFor(ip, allowPrivate); reason != "" {
 			return &SSRFError{URL: rawURL, Reason: reason}
 		}
 	}
 	return nil
+}
+
+// cloudMachineAddresses are the fixed addresses where some clouds serve a
+// machine's own settings and short-lived keys outside the link-local range
+// (the same list the AI address check uses, leftover LO-18). fd00:ec2::254
+// and fd00:ec2::23 sit inside fc00::/7, so without this list, letting private
+// networks through would let AWS's IPv6 machine settings through too.
+var cloudMachineAddresses = []net.IP{
+	net.ParseIP("168.63.129.16"),   // Azure
+	net.ParseIP("100.100.100.200"), // Alibaba Cloud
+	net.ParseIP("fd00:ec2::254"),   // AWS, IPv6
+	net.ParseIP("fd00:ec2::23"),    // AWS, IPv6
+}
+
+// classifyBlockedFor is classifyBlocked with private networks let through
+// when allowPrivate is set. No other range is ever let through.
+func classifyBlockedFor(ip net.IP, allowPrivate bool) string {
+	reason := classifyBlocked(ip)
+	if allowPrivate && reason == "private_net" {
+		return ""
+	}
+	return reason
 }
 
 // classifyBlocked returns a non-empty reason if the IP belongs to a blocked
@@ -165,6 +204,13 @@ func classifyBlocked(ip net.IP) string {
 	}
 	if ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() {
 		return "link_local"
+	}
+	for _, c := range cloudMachineAddresses {
+		// Equal also matches the IPv4 address written as IPv6
+		// (::ffff:168.63.129.16).
+		if ip.Equal(c) {
+			return "cloud_machine"
+		}
 	}
 	if ip.IsPrivate() {
 		// IsPrivate covers RFC1918 (10/8, 172.16/12, 192.168/16) + RFC4193

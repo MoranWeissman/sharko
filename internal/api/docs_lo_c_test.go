@@ -16,9 +16,11 @@ func TestDocsLoginRolesKeysPins(t *testing.T) {
 		endpoints = "docs/site/api/endpoints.md"
 		iamAuth   = "docs/site/operator/aws-iam-cluster-auth.md"
 		hubSpoke  = "docs/site/operator/eks-hub-and-spoke-identity.md"
+		network   = "docs/site/operator/security-network-and-addresses.md"
+		devGuide  = "docs/developer-guide.md"
 	)
 	docs := map[string]string{}
-	for _, rel := range []string{security, commands, endpoints, iamAuth, hubSpoke} {
+	for _, rel := range []string{security, commands, endpoints, iamAuth, hubSpoke, network, devGuide} {
 		docs[rel] = flatDoc(readDocForKindPins(t, rel))
 	}
 
@@ -35,6 +37,14 @@ func TestDocsLoginRolesKeysPins(t *testing.T) {
 		{security, "**Sharko's own AWS identity is for admins only.** The full identity holds the AWS account number. A viewer or an operator sees on the System page that Sharko has an AWS identity, and the line \"Only an admin can see which AWS identity it is.\" For them, `GET /api/v1/system/capabilities` leaves out `identity_arn`; `detected` and `method` are still there."},
 		{iamAuth, "Use an admin's API key for this call: for anyone else, the answer leaves out `identity_arn`, because it holds the AWS account number."},
 		{hubSpoke, "Use an admin's API key: for anyone else, the answer leaves out `identity_arn`, because it holds the AWS account number."},
+		// LO-20: a typed chart repository address is checked on every door.
+		{network, "adding an add-on to the catalog (`POST /api/v1/catalog/addons`), the preview included"},
+		{network, "changing an add-on's repository address (`PATCH /api/v1/catalog/addons/{name}`)"},
+		{network, "the old v3 add (`POST /api/v1/addons`)"},
+		{network, "Adding, changing and the v3 add answer HTTP 422 with `code: \"chart_repo_address_blocked\"` and say why, and nothing is changed."},
+		{network, "Then an operator or an admin may use an address in a private network (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`) when they add an add-on, change its repository, or check a chart. A viewer's check still refuses those addresses. Everything else in the table above stays refused, always: this machine, link-local addresses and the cloud machine addresses."},
+		{network, "The fixed addresses where some clouds serve a machine's own settings are refused too: `168.63.129.16`, `100.100.100.200`, `fd00:ec2::254` and `fd00:ec2::23`."},
+		{devGuide, "A typed chart repository address goes through them on `GET /api/v1/catalog/validate`, `GET /api/v1/catalog/repo-charts`, `POST /api/v1/catalog/addons`, `PATCH /api/v1/catalog/addons/{name}` and `POST /api/v1/addons`"},
 		{commands, "`sharko user reset-password <username>` makes a new temporary password and prints it once. The user is logged out everywhere, and the API keys they created are revoked. Add `--keep-api-keys` to keep those keys working. An admin can do the same in **Settings → Users**."},
 	}
 	for _, m := range must {
@@ -47,6 +57,10 @@ func TestDocsLoginRolesKeysPins(t *testing.T) {
 		// LO-21: a reset no longer leaves the keys working.
 		{security, "A reset does not touch the API keys the user created: they keep working."},
 		{commands, "There is no command to change a user's password."},
+		// LO-20: the check no longer covers only the two form routes.
+		{network, "Two parts of the **Add Addon** form fetch from an address you type"},
+		{devGuide, "Wired into every handler that fetches from a user-supplied URL — currently `GET /api/v1/catalog/validate`."},
+		{network, "set `SHARKO_URL_ALLOWLIST` to the only host names the form may fetch from"},
 	}
 	for _, b := range banned {
 		if strings.Contains(docs[b.doc], flatDoc(b.text)) {

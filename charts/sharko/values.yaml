@@ -330,6 +330,24 @@ catalog:
     interval: ""  # "" → code default (24h, daily). Accepts any Go duration string, e.g. "12h", "6h".
 
 # ---------------------------------------------------------------------------
+# Chart repositories inside your network
+# ---------------------------------------------------------------------------
+# A chart repository address someone types into Sharko (adding an add-on to
+# the catalog, changing an add-on's repository, checking a chart) is checked
+# before Sharko fetches anything from it. By default an address in a private
+# network (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, fc00::/7) is refused.
+#
+# Set allowPrivateNetworks to true when your chart repositories live inside
+# your network. It applies to operators and admins only: a viewer's chart
+# check still refuses those addresses. Sharko's own machine (127.x, ::1),
+# link-local addresses (169.254.x.x, fe80::, where a cloud machine serves its
+# own settings and keys), the fixed cloud machine addresses (168.63.129.16,
+# 100.100.100.200, fd00:ec2::254, fd00:ec2::23) and multicast stay refused
+# either way. Maps to SHARKO_CHART_REPOS_ALLOW_PRIVATE=true.
+chartRepos:
+  allowPrivateNetworks: false
+
+# ---------------------------------------------------------------------------
 # GitOps Actions (v2 — PR creation from UI/AI)
 # ---------------------------------------------------------------------------
 gitops:

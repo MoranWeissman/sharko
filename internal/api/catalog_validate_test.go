@@ -228,8 +228,12 @@ func TestHandleValidateCatalogChart_BlocksSSRF(t *testing.T) {
 	if body.ErrorCode != validateErrSSRFBlocked {
 		t.Errorf("ErrorCode = %q, want %q", body.ErrorCode, validateErrSSRFBlocked)
 	}
-	if !strings.Contains(body.Message, "not allowed") {
-		t.Errorf("Message = %q, want explanatory text", body.Message)
+	// No caller header here means an admin (callerRole), who gets the plain
+	// sentence (leftover LO-20). A viewer still gets "this URL is not
+	// allowed", pinned in TestLO20_ViewerCheckRoutes.
+	const want = "Sharko never uses the chart repository address http://127.0.0.1: it points at Sharko's own machine or at the machine's own network setup, and no chart repository lives there. Nothing was changed."
+	if body.Message != want {
+		t.Errorf("Message = %q, want %q", body.Message, want)
 	}
 }
 

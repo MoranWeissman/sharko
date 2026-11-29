@@ -75,6 +75,9 @@ func addedLines(diff string) string {
 }
 
 func TestAddToCatalogPreview_ShowsTheSameValuesFileThePullRequestWrites(t *testing.T) {
+	// The chart repository is an httptest server on this machine, which the
+	// add route refuses for a real caller (leftover LO-20).
+	allowThisMachineChartReposForTest(t)
 	repoURL := localChartRepo(t, "reloader", "2.2.21", previewChartValues)
 	files := map[string][]byte{
 		orchestrator.BootstrapRootAppPath: []byte("apiVersion: argoproj.io/v1alpha1\nkind: Application\n"),

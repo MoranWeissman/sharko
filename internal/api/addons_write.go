@@ -11,7 +11,6 @@ import (
 	"github.com/MoranWeissman/sharko/internal/audit"
 	"github.com/MoranWeissman/sharko/internal/authz"
 	"github.com/MoranWeissman/sharko/internal/credsafe"
-	"github.com/MoranWeissman/sharko/internal/helm"
 	"github.com/MoranWeissman/sharko/internal/logging"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
 )
@@ -29,6 +28,7 @@ import (
 // @Failure 400 {object} map[string]interface{} "Bad request"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 409 {object} map[string]interface{} "Addon already exists in catalog (code addon_already_exists), or the repo uses the v4 layout (code repo_layout)"
+// @Failure 422 {object} map[string]interface{} "The chart repository address is not allowed (code chart_repo_address_blocked)"
 // @Failure 502 {object} map[string]interface{} "Gateway error"
 // @Router /addons [post]
 // handleAddAddon handles POST /api/v1/addons — add a new addon to the catalog.
@@ -75,6 +75,11 @@ func (s *Server) handleAddAddon(w http.ResponseWriter, r *http.Request) {
 		writeCodedError(w, http.StatusBadRequest, CodeUnsupportedRepoURL, err.Error(), nil)
 		return
 	}
+	// The same address check as everywhere else a chart repository address is
+	// typed, before anything is fetched from it (leftover LO-20).
+	if refuseBlockedChartRepos(w, r, req.RepoURL) {
+		return
+	}
 
 	// Now that the request is well-formed, resolve the upstream connections.
 	ac, err := s.connSvc.GetActiveArgocdClient()
@@ -102,7 +107,7 @@ func (s *Server) handleAddAddon(w http.ResponseWriter, r *http.Request) {
 	// the preview fast and avoids burning registry/LLM quota on a request
 	// that writes nothing.
 	if !req.DryRun && req.RepoURL != "" && req.Chart != "" && req.Version != "" {
-		if upstream, ferr := helm.NewFetcher().FetchValues(ctx, req.RepoURL, req.Chart, req.Version); ferr == nil {
+		if upstream, ferr := typedChartRepoFetcher(chartRepoPrivateAllowedFor(r)).FetchValues(ctx, req.RepoURL, req.Chart, req.Version); ferr == nil {
 			req.UpstreamValues = []byte(upstream)
 		} else {
 			slog.Info("smart-values pre-fetch failed; falling back to minimal stub",
