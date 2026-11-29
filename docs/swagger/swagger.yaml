@@ -5643,6 +5643,11 @@ paths:
           schema:
             additionalProperties: true
             type: object
+        "404":
+          description: No add-on with that name
+          schema:
+            additionalProperties: true
+            type: object
         "500":
           description: Internal error
           schema:
