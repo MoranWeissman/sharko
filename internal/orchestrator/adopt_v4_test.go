@@ -54,7 +54,7 @@ func TestAdoptClusters_V4_HappyPath_WritesBothFilesAndSwapsOwnership(t *testing.
 	// preflight warns that nobody claims it and asks the human to confirm
 	// nothing else manages it. The request acknowledges that warning by
 	// its id, so the write goes ahead and the warning rides along.
-	if len(cr.Warnings) != 1 || !strings.Contains(cr.Warnings[0].Message, "Nobody has claimed") {
+	if len(cr.Warnings) != 1 || cr.Warnings[0].Message != `Nobody has claimed the connection for "prod-eu".` {
 		t.Errorf("expected exactly the confirm-nobody-manages warning to ride along, got %v", cr.Warnings)
 	}
 
