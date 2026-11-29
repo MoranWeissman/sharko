@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -130,6 +131,32 @@ func NewUpgradeService(aiClient *ai.Client, advSvc *advisories.Service, managedC
 	}
 }
 
+// ErrAddonNotInCatalog marks a version list, upgrade check, AI summary or
+// recommendation asked for an add-on that is not in the catalog. It is the
+// caller's mistake (a wrong name), so the API answers 404 with
+// AddonNotInCatalogMessage instead of a chart repository failure (epic
+// NO-LEFTOVERS LO-08: it used to be a 500).
+var ErrAddonNotInCatalog = errors.New("add-on is not in the catalog")
+
+// AddonNotInCatalogMessage is the sentence for ErrAddonNotInCatalog.
+func AddonNotInCatalogMessage(addon string) string {
+	return fmt.Sprintf("%s is not in your catalog. Check the name, or add it to the catalog first.", addon)
+}
+
+// ErrAINotConfigured marks an AI summary asked for while AI is off. The API
+// answers 409 with AINotConfiguredSummaryMessage (LO-08: it used to be a 500).
+var ErrAINotConfigured = errors.New("AI not configured")
+
+// AINotConfiguredSummaryMessage is the sentence for an upgrade summary asked
+// for while AI is off.
+const AINotConfiguredSummaryMessage = "AI is off, so Sharko cannot write a summary of this upgrade. An admin can set it up in Settings, AI Provider."
+
+type addonNotInCatalogError struct{ addon string }
+
+func (e *addonNotInCatalogError) Error() string { return AddonNotInCatalogMessage(e.addon) }
+
+func (e *addonNotInCatalogError) Is(target error) bool { return target == ErrAddonNotInCatalog }
+
 // IsAIEnabled returns true when the AI client is configured and available.
 func (s *UpgradeService) IsAIEnabled() bool {
 	return s.ai != nil && s.ai.IsEnabled()
@@ -138,7 +165,7 @@ func (s *UpgradeService) IsAIEnabled() bool {
 // GetAISummary generates an AI-powered summary of an upgrade impact analysis.
 func (s *UpgradeService) GetAISummary(ctx context.Context, result *models.UpgradeCheckResponse) (string, error) {
 	if s.ai == nil || !s.ai.IsEnabled() {
-		return "", fmt.Errorf("AI not configured")
+		return "", ErrAINotConfigured
 	}
 
 	// Build changed details string
@@ -212,7 +239,7 @@ func (s *UpgradeService) resolveAddon(ctx context.Context, addonName string, gp 
 			return resolvedAddon{RepoURL: addons[i].RepoURL, Chart: addons[i].Chart, Version: addons[i].Version}, nil
 		}
 	}
-	return resolvedAddon{}, fmt.Errorf("addon %q not found in catalog", addonName)
+	return resolvedAddon{}, &addonNotInCatalogError{addon: addonName}
 }
 
 // mergedAddonV4 reads the org's catalog.yaml and returns the entry for
@@ -235,7 +262,7 @@ func (s *UpgradeService) mergedAddonV4(ctx context.Context, addonName string, gp
 
 	entry, ok := catalog.BuildCatalogView(s.curated, delta)[addonName]
 	if !ok {
-		return catalog.CatalogAddon{}, fmt.Errorf("%s is not in your catalog — add it first", addonName)
+		return catalog.CatalogAddon{}, &addonNotInCatalogError{addon: addonName}
 	}
 	return entry, nil
 }
