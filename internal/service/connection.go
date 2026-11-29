@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -407,6 +408,16 @@ func deriveProviderFromURL(repoURL string) (string, error) {
 	return "", newValidationError("unsupported git host %q: Sharko cannot tell which Git product runs there. Set the Git provider (github or gitea), or use a github.com or dev.azure.com address", host)
 }
 
+// awsRoleARNPattern is an IAM role ARN in any AWS partition, with an optional
+// path: arn:aws:iam::<12-digit account>:role/<path/>name.
+var awsRoleARNPattern = regexp.MustCompile(`^arn:aws(-[a-z]+)*:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]+$`)
+
+// NotARoleARNSentence is the answer to a default AWS role that is not a role
+// ARN. Pinned word for word in the tests.
+func NotARoleARNSentence(got string) string {
+	return fmt.Sprintf("The default AWS role must be the role's full ARN, like arn:aws:iam::111122223333:role/sharko. Sharko got %q.", got)
+}
+
 // validateConnectionRequest checks that the create/update request has the
 // minimum fields needed for a usable connection. All errors are wrapped with
 // ErrValidation so handlers surface them as 400 with the underlying message.
@@ -451,6 +462,15 @@ func validateConnectionRequest(req models.CreateConnectionRequest) error {
 	// the next door from being added without it.
 	if err := models.ValidateArgocdServerURL(req.Argocd.ServerURL); err != nil {
 		return wrapValidationError(err.Error(), err)
+	}
+
+	// A default AWS role that is not a role ARN would only fail much later,
+	// the first time Sharko makes an EKS token with it (LO-101: Settings has a
+	// field for it now). Say so at save time instead.
+	for _, p := range []*models.ProviderConfig{req.Provider, req.AddonSecretProvider} {
+		if p != nil && p.RoleARN != "" && !awsRoleARNPattern.MatchString(p.RoleARN) {
+			return newValidationError("%s", NotARoleARNSentence(p.RoleARN))
+		}
 	}
 
 	probe := models.Connection{Name: "_probe", Git: req.Git}
