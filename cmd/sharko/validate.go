@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -18,6 +19,10 @@ var validateCmd = &cobra.Command{
 	Use:   "validate [path]",
 	Short: "Validate Sharko configuration files",
 	Long: `Validates addons-catalog.yaml and managed-clusters.yaml schema.
+
+A repo in the v4 layout (catalog.yaml, managed-clusters.yaml and a
+cluster-addons folder at its root) is checked the same way as
+"sharko validate-config" checks it.
 
 If a path is supplied the files are read from disk.  Each entry is checked for
 required fields and all errors are printed before exiting with a non-zero status
@@ -39,6 +44,19 @@ if any validation failed.`,
 			if _, legacyErr := os.Stat(legacyPath); legacyErr == nil {
 				managedClustersPath = legacyPath
 			}
+		}
+
+		// A repo in the v4 layout has none of the old files. Check it the
+		// way validate-config does instead of saying nothing was found.
+		if !fileExists(catalogPath) && !fileExists(managedClustersPath) && isV4Layout(repoPath) {
+			fmt.Println("This folder uses the v4 layout, so it is checked the way validate-config checks it.")
+			if err := runValidateConfig(cmd.OutOrStdout(), repoPath, false); err != nil {
+				if errors.Is(err, errValidationFailed) {
+					return fmt.Errorf("validation failed")
+				}
+				return err
+			}
+			return nil
 		}
 
 		allOK := true
@@ -90,6 +108,22 @@ if any validation failed.`,
 		}
 		return nil
 	},
+}
+
+func fileExists(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && !st.IsDir()
+}
+
+// isV4Layout says whether the folder holds the v4 files at its root.
+func isV4Layout(dir string) bool {
+	for _, f := range []string{"catalog.yaml", "managed-clusters.yaml"} {
+		if fileExists(filepath.Join(dir, f)) {
+			return true
+		}
+	}
+	st, err := os.Stat(filepath.Join(dir, "cluster-addons"))
+	return err == nil && st.IsDir()
 }
 
 // ValidateNothingCheckedMessage is what validate says when it found neither

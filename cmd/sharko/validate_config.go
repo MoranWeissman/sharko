@@ -52,8 +52,8 @@ func init() {
 // errValidationFailed sentinel from RunE so cobra's Execute exits 1.
 var validateConfigCmd = &cobra.Command{
 	Use:   "validate-config <file-or-directory>",
-	Short: "Validate Sharko configuration YAML against committed JSON Schema",
-	Long: `Validate Sharko configuration YAML against committed JSON Schema.
+	Short: "Validate Sharko configuration YAML against the schemas built into Sharko",
+	Long: `Validate Sharko configuration YAML against the schemas built into Sharko.
 
 Usage:
   sharko validate-config <file>
@@ -62,7 +62,7 @@ Usage:
 
 Validates files whose top-level apiVersion is sharko.dev/v1 (or the
 legacy sharko.io/v1, still accepted for compatibility) against the
-committed schemas at internal/schema/*.v1.json. Files without either
+schemas built into Sharko. Files without either
 apiVersion are skipped (not Sharko-managed). Exits 0 if all files
 validate or are skipped; exits 1 if any file fails validation.
 

@@ -422,3 +422,17 @@ spec:
 		t.Errorf("expected ✓ for v4 file %q, got:\n%s", v4Path, out)
 	}
 }
+
+// LO-83: the help names no source path inside Sharko's own code.
+func TestValidateConfigHelp_NamesNoSourcePath_LO83(t *testing.T) {
+	for _, s := range []string{validateConfigCmd.Short, validateConfigCmd.Long} {
+		for _, bad := range []string{"internal/schema", ".v1.json", "committed"} {
+			if strings.Contains(s, bad) {
+				t.Errorf("help shows %q:\n%s", bad, s)
+			}
+		}
+	}
+	if !strings.Contains(validateConfigCmd.Long, "schemas built into Sharko") {
+		t.Errorf("help should say the schemas are built in:\n%s", validateConfigCmd.Long)
+	}
+}

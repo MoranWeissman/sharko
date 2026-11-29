@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -96,5 +97,27 @@ func TestValidate_FoundNeitherFile_IsNotASilentPass(t *testing.T) {
 	want := "nothing was checked: neither configuration/addons-catalog.yaml nor configuration/managed-clusters.yaml was found. Give the folder that holds the configuration folder, not a file. For a repo in the v4 layout, use: sharko validate-config"
 	if err == nil || err.Error() != want {
 		t.Fatalf("err = %v, want %q", err, want)
+	}
+}
+
+// LO-82: a v4 repo is checked, not called empty.
+func TestValidate_V4LayoutIsCheckedNotCalledEmpty_LO82(t *testing.T) {
+	dir := t.TempDir()
+	mustMkdirAll(t, filepath.Join(dir, "cluster-addons"))
+	writeTempFile(t, filepath.Join(dir, "cluster-addons"), "prod-eu.yaml", validClusterAddons)
+	out, err := captureStdoutT(t, func() error { return validateCmd.RunE(validateCmd, []string{dir}) })
+	if err != nil {
+		t.Fatalf("a valid v4 repo must pass: %v\n%s", err, out)
+	}
+	if strings.Contains(out, "nothing was checked") || strings.Contains(out, "[SKIP]") {
+		t.Errorf("old-layout wording for a v4 repo:\n%s", out)
+	}
+	if !strings.Contains(out, "prod-eu.yaml") {
+		t.Errorf("the v4 file was not checked:\n%s", out)
+	}
+	// A broken v4 file fails.
+	writeTempFile(t, filepath.Join(dir, "cluster-addons"), "bad.yaml", "apiVersion: sharko.dev/v1\nkind: ClusterAddons\ncluster: other\naddons: 5\n")
+	if _, err := captureStdoutT(t, func() error { return validateCmd.RunE(validateCmd, []string{dir}) }); err == nil {
+		t.Errorf("a broken v4 file must fail validate")
 	}
 }
