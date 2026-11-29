@@ -189,7 +189,11 @@ func (s *Server) handleRegisterCluster(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Tier 1: operational action — service token + co-author trailer.
-	ctx, git, _, err := s.GitProviderForTier(r.Context(), r, audit.Tier1)
+	// The steps belong together; closing the tab must not cut them in two
+	// (LO-87, same as adopt and take over).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	ctx, git, _, err := s.GitProviderForTier(opCtx, r, audit.Tier1)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return

@@ -205,7 +205,11 @@ func (s *Server) handleEnableAddonV4(w http.ResponseWriter, r *http.Request) {
 	s.attachPRTracker(orch)
 	orch.SetSecretManagement(s.addonSecretDefs, s.secretFetcher, remoteclient.NewClientFromKubeconfig)
 
-	result, orchErr := orch.EnableAddonV4(r.Context(), req)
+	// The steps belong together; closing the tab must not cut them in two
+	// (LO-87, same as adopt and take over).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	result, orchErr := orch.EnableAddonV4(opCtx, req)
 	if orchErr != nil {
 		var verr *orchestrator.V4SemanticValidationError
 		if errors.As(orchErr, &verr) {
