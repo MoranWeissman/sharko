@@ -635,8 +635,10 @@ func (s *ClusterService) GetClusterComparison(ctx context.Context, clusterName s
 		if trackedArgocdApps[appName] {
 			continue
 		}
-		// Skip known infrastructure apps that aren't addons
-		if isInfrastructureApp(appName) {
+		// Skip known infrastructure apps that aren't addons. Sharko's own
+		// connectivity-check app is let through: isInfrastructureApp counts it
+		// as a system app (LO-126), but this page lists it on purpose.
+		if isInfrastructureApp(appName) && appName != connectivityCheckAppName {
 			continue
 		}
 		// Sharko's own connectivity-check app: visible but distinct.
