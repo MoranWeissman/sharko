@@ -1,0 +1,48 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Sharko chart values",
+  "description": "Only the settings that used to install without a word when they were wrong are checked here. Everything else is left open.",
+  "type": "object",
+  "properties": {
+    "ai": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "provider": {
+          "type": "string",
+          "enum": ["", "ollama", "claude", "openai", "gemini", "custom-openai"]
+        },
+        "baseURL": { "type": "string" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "enabled": { "const": true } },
+            "required": ["enabled"]
+          },
+          "then": {
+            "properties": {
+              "provider": {
+                "type": "string",
+                "enum": ["ollama", "claude", "openai", "gemini", "custom-openai"]
+              }
+            },
+            "required": ["provider"]
+          }
+        },
+        {
+          "if": {
+            "properties": { "provider": { "const": "custom-openai" } },
+            "required": ["provider"]
+          },
+          "then": {
+            "properties": {
+              "baseURL": { "type": "string", "minLength": 1 }
+            },
+            "required": ["baseURL"]
+          }
+        }
+      ]
+    }
+  }
+}

@@ -168,10 +168,14 @@ rules:
     resources: ["configmaps"]
     resourceNames: [{{ printf "%s-users" (include "sharko.fullname" .) | quote }}]
     verbs: ["get"]
-  # V3 E1: Kubernetes events for Sharko operational failures/successes
+  # V3 E1: Kubernetes events for Sharko operational failures/successes.
+  # "patch" is needed as well as "create": when the same event happens again,
+  # Kubernetes counts it on the event that is already there (a patch) instead
+  # of writing a new one. With "create" only, every repeat was refused with
+  # "forbidden" and the repair events were lost (LO-116).
   - apiGroups: [""]
     resources: ["events"]
-    verbs: ["create"]
+    verbs: ["create", "patch"]
 ---
 # Bind auth role to the service account
 apiVersion: rbac.authorization.k8s.io/v1
