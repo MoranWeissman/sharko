@@ -82,6 +82,7 @@ var prListCmd = &cobra.Command{
 				Operation  string `json:"operation"`
 				User       string `json:"user"`
 				LastStatus string `json:"last_status"`
+				GaveUp     bool   `json:"finish_gave_up"`
 				CreatedAt  string `json:"created_at"`
 				FollowUp   *struct {
 					Finish string `json:"finish"`
@@ -100,6 +101,7 @@ var prListCmd = &cobra.Command{
 		// Calculate column widths
 		idW, statusW, clusterW, opW, userW := 4, 6, 7, 9, 4
 		for i := range resp.PRs {
+			resp.PRs[i].LastStatus = prStatusText(resp.PRs[i].LastStatus, resp.PRs[i].GaveUp)
 			resp.PRs[i].Operation = prOperationName(resp.PRs[i].Operation, resp.PRs[i].FollowUp != nil && resp.PRs[i].FollowUp.Finish == "takeover")
 		}
 		for _, pr := range resp.PRs {
@@ -173,6 +175,7 @@ var prStatusCmd = &cobra.Command{
 			Source     string `json:"source"`
 			CreatedAt  string `json:"created_at"`
 			LastStatus string `json:"last_status"`
+			GaveUp     bool   `json:"finish_gave_up"`
 			LastPolled string `json:"last_polled_at"`
 			FollowUp   *struct {
 				Finish string `json:"finish"`
@@ -183,7 +186,7 @@ var prStatusCmd = &cobra.Command{
 		}
 
 		fmt.Printf("PR #%d — %s\n", pr.PRID, pr.PRTitle)
-		fmt.Printf("  Status:    %s\n", pr.LastStatus)
+		fmt.Printf("  Status:    %s\n", prStatusText(pr.LastStatus, pr.GaveUp))
 		fmt.Printf("  URL:       %s\n", pr.PRUrl)
 		fmt.Printf("  Branch:    %s → %s\n", pr.PRBranch, pr.PRBase)
 		if pr.Cluster != "" {
@@ -222,11 +225,12 @@ var prRefreshCmd = &cobra.Command{
 		var pr struct {
 			PRID       int    `json:"pr_id"`
 			LastStatus string `json:"last_status"`
+			GaveUp     bool   `json:"finish_gave_up"`
 		}
 		if err := json.Unmarshal(respBody, &pr); err != nil {
 			return nil // refresh succeeded even if we can't parse
 		}
-		fmt.Printf("  Status: %s\n", pr.LastStatus)
+		fmt.Printf("  Status: %s\n", prStatusText(pr.LastStatus, pr.GaveUp))
 
 		return nil
 	},
@@ -301,4 +305,14 @@ func prOperationName(operation string, isTakeover bool) string {
 		return "takeover-cluster"
 	}
 	return operation
+}
+
+// prStatusText is the status as the CLI prints it. A pull request that merged
+// but whose follow-up work Sharko gave up on must not read as plain "merged":
+// the work after the merge was not done (LO-67).
+func prStatusText(status string, gaveUp bool) string {
+	if gaveUp {
+		return status + " (the work after it failed and Sharko stopped trying, finish it by hand)"
+	}
+	return status
 }

@@ -45,8 +45,13 @@ type PRItem struct {
 	// merged or closed while Sharko still has to finish its work on the
 	// cluster (EP3 dry run round S, S21); otherwise the same as
 	// last_status.
-	Status     string `json:"status" enums:"open,merged,closed,finishing"`
-	LastPolled string `json:"last_polled_at"`
+	Status string `json:"status" enums:"open,merged,closed,finishing"`
+	// FinishGaveUp is true when the pull request merged or closed but every
+	// try to do the work after it failed and Sharko stopped trying. The
+	// status above still says what Git said; this says the work after it
+	// was not done (LO-67).
+	FinishGaveUp bool   `json:"finish_gave_up,omitempty"`
+	LastPolled   string `json:"last_polled_at"`
 }
 
 // Default and hard cap for the ?limit= query parameter on /api/v1/prs.
@@ -124,20 +129,21 @@ func (s *Server) handleListPRs(w http.ResponseWriter, r *http.Request) {
 	items := make([]PRItem, 0, len(prs))
 	for _, pr := range prs {
 		items = append(items, PRItem{
-			PRID:       pr.PRID,
-			PRUrl:      pr.PRUrl,
-			PRBranch:   pr.PRBranch,
-			PRTitle:    pr.PRTitle,
-			PRBase:     pr.PRBase,
-			Cluster:    pr.Cluster,
-			Addon:      pr.Addon,
-			Operation:  pr.Operation,
-			User:       pr.User,
-			Source:     pr.Source,
-			CreatedAt:  pr.CreatedAt.Format("2006-01-02T15:04:05Z"),
-			LastStatus: pr.LastStatus,
-			Status:     prtracker.ListStatus(pr),
-			LastPolled: pr.LastPolled.Format("2006-01-02T15:04:05Z"),
+			PRID:         pr.PRID,
+			PRUrl:        pr.PRUrl,
+			PRBranch:     pr.PRBranch,
+			PRTitle:      pr.PRTitle,
+			PRBase:       pr.PRBase,
+			Cluster:      pr.Cluster,
+			Addon:        pr.Addon,
+			Operation:    pr.Operation,
+			User:         pr.User,
+			Source:       pr.Source,
+			CreatedAt:    pr.CreatedAt.Format("2006-01-02T15:04:05Z"),
+			LastStatus:   pr.LastStatus,
+			Status:       prtracker.ListStatus(pr),
+			FinishGaveUp: pr.GaveUp,
+			LastPolled:   pr.LastPolled.Format("2006-01-02T15:04:05Z"),
 		})
 	}
 
@@ -185,19 +191,20 @@ func (s *Server) handleGetPR(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, PRItem{
-		PRID:       pr.PRID,
-		PRUrl:      pr.PRUrl,
-		PRBranch:   pr.PRBranch,
-		PRTitle:    pr.PRTitle,
-		PRBase:     pr.PRBase,
-		Cluster:    pr.Cluster,
-		Operation:  pr.Operation,
-		User:       pr.User,
-		Source:     pr.Source,
-		CreatedAt:  pr.CreatedAt.Format("2006-01-02T15:04:05Z"),
-		LastStatus: pr.LastStatus,
-		Status:     prtracker.ListStatus(*pr),
-		LastPolled: pr.LastPolled.Format("2006-01-02T15:04:05Z"),
+		PRID:         pr.PRID,
+		PRUrl:        pr.PRUrl,
+		PRBranch:     pr.PRBranch,
+		PRTitle:      pr.PRTitle,
+		PRBase:       pr.PRBase,
+		Cluster:      pr.Cluster,
+		Operation:    pr.Operation,
+		User:         pr.User,
+		Source:       pr.Source,
+		CreatedAt:    pr.CreatedAt.Format("2006-01-02T15:04:05Z"),
+		LastStatus:   pr.LastStatus,
+		Status:       prtracker.ListStatus(*pr),
+		FinishGaveUp: pr.GaveUp,
+		LastPolled:   pr.LastPolled.Format("2006-01-02T15:04:05Z"),
 	})
 }
 
@@ -281,19 +288,20 @@ func (s *Server) handleRefreshPR(w http.ResponseWriter, r *http.Request) {
 		Resource: fmt.Sprintf("pr:%d", id),
 	})
 	writeJSON(w, http.StatusOK, PRItem{
-		PRID:       pr.PRID,
-		PRUrl:      pr.PRUrl,
-		PRBranch:   pr.PRBranch,
-		PRTitle:    pr.PRTitle,
-		PRBase:     pr.PRBase,
-		Cluster:    pr.Cluster,
-		Operation:  pr.Operation,
-		User:       pr.User,
-		Source:     pr.Source,
-		CreatedAt:  pr.CreatedAt.Format("2006-01-02T15:04:05Z"),
-		LastStatus: pr.LastStatus,
-		Status:     s.refreshedStatus(r.Context(), *pr),
-		LastPolled: pr.LastPolled.Format("2006-01-02T15:04:05Z"),
+		PRID:         pr.PRID,
+		PRUrl:        pr.PRUrl,
+		PRBranch:     pr.PRBranch,
+		PRTitle:      pr.PRTitle,
+		PRBase:       pr.PRBase,
+		Cluster:      pr.Cluster,
+		Operation:    pr.Operation,
+		User:         pr.User,
+		Source:       pr.Source,
+		CreatedAt:    pr.CreatedAt.Format("2006-01-02T15:04:05Z"),
+		LastStatus:   pr.LastStatus,
+		Status:       s.refreshedStatus(r.Context(), *pr),
+		FinishGaveUp: pr.GaveUp,
+		LastPolled:   pr.LastPolled.Format("2006-01-02T15:04:05Z"),
 	})
 }
 

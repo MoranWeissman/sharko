@@ -183,3 +183,29 @@ func TestHandleListPRs_ShowsFinishing_RoundS(t *testing.T) {
 		t.Fatalf("?status=closed = %+v, want the given-up PR 3 with status closed", c)
 	}
 }
+
+// LO-67: a pull request whose follow-up work was given up says so in the
+// list, instead of looking like any other merged one.
+func TestHandleListPRs_SaysWhenTheFinishWasGivenUp_LO67(t *testing.T) {
+	now := time.Now()
+	srv := newPrsFilterTestServer(t, []prtracker.PRInfo{
+		{PRID: 3, Operation: "adopt-cluster", Cluster: "d", LastStatus: "merged", GaveUp: true, CreatedAt: now},
+		{PRID: 4, Operation: "adopt-cluster", Cluster: "e", LastStatus: "merged", CreatedAt: now.Add(-time.Minute), FinishAttempts: 1},
+	})
+	rr := httptest.NewRecorder()
+	srv.handleListPRs(rr, httptest.NewRequest(http.MethodGet, "/api/v1/prs?status=merged", nil))
+	var resp PRListResponse
+	if err := json.NewDecoder(rr.Body).Decode(&resp); err != nil {
+		t.Fatal(err)
+	}
+	byID := map[int]PRItem{}
+	for _, p := range resp.PRs {
+		byID[p.PRID] = p
+	}
+	if !byID[3].FinishGaveUp {
+		t.Errorf("PR 3 gave up its finish, but finish_gave_up is false: %+v", byID[3])
+	}
+	if byID[4].FinishGaveUp {
+		t.Errorf("PR 4 is still finishing, but finish_gave_up is true")
+	}
+}
