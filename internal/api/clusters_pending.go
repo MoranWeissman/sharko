@@ -73,6 +73,7 @@ func resolvePendingRegistrations(
 	// "<commit-prefix> remove cluster <name>"
 	// "<commit-prefix> adopt cluster <name>"
 	// "<commit-prefix> take over cluster <name>"
+	// "<commit-prefix> unadopt cluster <name>"
 	//   |-------- common header -------|
 	//
 	// The header includes the commit prefix and the space after it, so
@@ -88,6 +89,8 @@ func resolvePendingRegistrations(
 		{prefix + " remove cluster ", models.PendingOperationRemove},
 		{prefix + " adopt cluster ", models.PendingOperationAdopt},
 		{prefix + " take over cluster ", models.PendingOperationTakeover},
+		// LO-92: an open un-adopt pull request had no row at all.
+		{prefix + " unadopt cluster ", models.PendingOperationUnadopt},
 	}
 
 	for i := range prs {

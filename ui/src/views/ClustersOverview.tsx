@@ -386,11 +386,12 @@ export function availableFailureKind(err: unknown): 'failed' | 'skipped' {
 export const PICKER_ENTER_BY_HAND = 'Enter a different cluster by hand';
 
 // What an open pull request in the pending table is for.
-const PENDING_OPERATION_LABEL: Record<string, string> = {
+export const PENDING_OPERATION_LABEL: Record<string, string> = {
   register: 'Register',
   adopt: 'Adopt',
   takeover: 'Take ownership',
   remove: 'Remove',
+  unadopt: 'Un-adopt',
 };
 // An operation this page does not know yet (a newer server).
 const PENDING_OPERATION_OTHER = 'Change';

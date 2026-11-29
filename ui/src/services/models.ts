@@ -664,7 +664,7 @@ export interface ClusterHealthStats {
 
 // What an open pull request in the pending table is for. An older server
 // sends none of these, and the row then means "register".
-export type PendingOperation = 'register' | 'adopt' | 'takeover' | 'remove'
+export type PendingOperation = 'register' | 'adopt' | 'takeover' | 'remove' | 'unadopt'
 
 export interface PendingRegistration {
   cluster_name: string
