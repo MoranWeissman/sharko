@@ -252,20 +252,27 @@ export function TestConnectionModal({ clusterName, open, onClose, onSuggestionSe
                 {TEST_LOGIN_NOT_READ}
               </p>
             )}
-            <div
-              title={SHARKO_CONN_TOOLTIP}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${
-                testResult.reachable || testResult.success
-                  ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
-                  : loginNotRead
-                    ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300'
-                    : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
-              }`}
-            >
-              {testResult.reachable || testResult.success
-                ? `Connected${testResult.server_version ? ` — ${testResult.server_version}` : ''}`
-                : testResult.error || testResult.error_message || 'Unreachable'}
-            </div>
+            {/* A pass is a short pill. A failure is a whole sentence (the AWS
+              * ones run long), so it is a block that wraps. Inside a round pill
+              * the sentence ran over the edge (LO-65). */}
+            {(() => {
+              const passed = testResult.reachable || testResult.success;
+              const tone = passed
+                ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
+                : loginNotRead
+                  ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300'
+                  : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400';
+              const shape = passed
+                ? 'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium'
+                : 'block max-w-full whitespace-normal break-words rounded-lg px-3 py-2 text-sm font-medium';
+              return (
+                <div title={SHARKO_CONN_TOOLTIP} data-testid="test-result-summary" data-shape={passed ? 'pill' : 'block'} className={`${shape} ${tone}`}>
+                  {passed
+                    ? `Connected${testResult.server_version ? ` — ${testResult.server_version}` : ''}`
+                    : testResult.error || testResult.error_message || 'Unreachable'}
+                </div>
+              );
+            })()}
 
             {/* Suggestions panel */}
             {!testResult.reachable && !testResult.success && testResult.suggestions && testResult.suggestions.length > 0 && (
