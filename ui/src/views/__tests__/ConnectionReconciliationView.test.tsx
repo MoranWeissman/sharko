@@ -399,6 +399,7 @@ describe('page-state matrix v3 — headline, qualifier, offered action per row',
     // Routine success renders compactly (ruling 5).
     expect(screen.getByTestId('recon-conditions-compact')).toBeTruthy()
     expect(screen.getByTestId('recon-conditions-compact').textContent).toContain('All 6 checks passed.')
+    expect(within(screen.getByTestId('recon-conditions-compact')).queryByTestId('recon-routine-icon-ok')).not.toBeNull()
     // A healthy state has NO repair action, no sync action, no plan section.
     expect(screen.queryByTestId('recon-action-repair')).toBeNull()
     expect(screen.queryByTestId('recon-action-sync')).toBeNull()
@@ -1732,6 +1733,13 @@ describe('P6 — foreign-owned: the boundary is stated once, and the takeover do
     // backend-read failure as its reason.
     expect(screen.getByTestId('recon-sync-headline').textContent).toBe(CONNECTION_SENTENCES.headlineUnknownCheckFailed)
     expect(screen.getByTestId('recon-sync-reason').textContent).toBe(S.failBackendRead)
+
+    // LO-63: the "other checks passed. The check did not finish." line must not
+    // carry a green tick. It carries the amber mark.
+    const routine = screen.getByTestId('recon-conditions-compact')
+    expect(routine.textContent).toContain(CONNECTION_SENTENCES.condCheckDidNotFinish)
+    expect(within(routine).queryByTestId('recon-routine-icon-unfinished')).not.toBeNull()
+    expect(within(routine).queryByTestId('recon-routine-icon-ok')).toBeNull()
 
     // The three facts the server now sends, and no ownership row among them.
     // BREAK TEST 8 aims here too.

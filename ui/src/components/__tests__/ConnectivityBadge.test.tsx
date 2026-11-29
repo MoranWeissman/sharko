@@ -73,10 +73,11 @@ describe('ConnectivityBadge', () => {
 
   // --- check_failed ---
 
-  it('check_failed: shows amber "Connectivity check failed" badge', () => {
+  it('check_failed: shows amber "Deploy check failed" badge, never "Connectivity check failed"', () => {
     render(<ConnectivityBadge connectivityStatus="check_failed" />);
-    expect(screen.getByText(/Connectivity check failed/)).toBeInTheDocument();
-    const badge = screen.getByText(/Connectivity check failed/).closest('span');
+    expect(screen.getByText('Deploy check failed')).toBeInTheDocument();
+    expect(screen.queryByText(/Connectivity check failed/)).toBeNull();
+    const badge = screen.getByText('Deploy check failed').closest('span');
     expect(badge?.className).toContain('amber');
   });
 
@@ -87,7 +88,7 @@ describe('ConnectivityBadge', () => {
     render(
       <ConnectivityBadge connectivityStatus="check_failed" connectivityDetail="namespace not found" />,
     );
-    const trigger = screen.getByText(/Connectivity check failed/).closest('span');
+    const trigger = screen.getByText('Deploy check failed').closest('span');
     expect(trigger?.getAttribute('data-detail')).toBe('namespace not found');
   });
 
