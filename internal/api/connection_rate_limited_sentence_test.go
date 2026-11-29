@@ -36,3 +36,27 @@ func TestConnectionTest_RateLimitedHasItsOwnSentence(t *testing.T) {
 		t.Errorf("a plain network failure changed: %v", plain["message"])
 	}
 }
+
+// LO-89: the `code` field comes from the same check as the message, not from
+// the older general one. AWS turning the login down used to send no code, and
+// AWS not answering sent ERR_NETWORK.
+func TestConnectionTest_CodeMatchesTheMessageCheck(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"AWS turned the login down", awsRefusedErr(), "ERR_AWS_LOGIN_REFUSED"},
+		{"AWS never answered", awsUnreachableErr(), "ERR_AWS_UNREACHABLE"},
+		{"Sharko has no AWS login", awsNoLoginErr(), "ERR_AWS_NO_LOGIN"},
+	}
+	for _, c := range cases {
+		body := connectionErrorFields(connectionKindVault, c.err)
+		if body["code"] != c.want {
+			t.Errorf("%s: code = %v, want %s", c.name, body["code"], c.want)
+		}
+		if body["code"] == "ERR_NETWORK" {
+			t.Errorf("%s: the old check's code came back", c.name)
+		}
+	}
+}

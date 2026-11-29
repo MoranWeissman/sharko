@@ -80,6 +80,14 @@ func connectionErrorFields(kind connectionKind, err error) map[string]interface{
 	if hint != "" {
 		body["hint"] = hint
 	}
+	// LO-89: the code is the one the message was picked from. It used to be
+	// shapeError's own classification, which is an older, separate check: it
+	// sent nothing for "AWS turned the login down" and ERR_NETWORK for "AWS
+	// did not answer", while the message beside it was right.
+	_, shown := normalizeConnectionFailurePair(kind, failureCode)
+	if shown != verify.ERR_UNKNOWN {
+		code = string(shown)
+	}
 	if code != "" {
 		body["code"] = code
 	}
