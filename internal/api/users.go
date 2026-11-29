@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"sort"
 
@@ -245,15 +246,24 @@ func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// ResetPasswordRequest is the optional body of a password reset.
+type ResetPasswordRequest struct {
+	// RevokeAPIKeys says whether the API keys the user created are revoked
+	// with the reset. Left out, they are revoked.
+	RevokeAPIKeys *bool `json:"revoke_api_keys,omitempty"`
+}
+
 // handleResetPassword godoc
 //
 // @Summary Reset user password
-// @Description Resets a user's password and returns a new temporary password (admin only)
+// @Description Resets a user's password and returns a new temporary password (admin only). The API keys the user created are revoked too, unless the body says "revoke_api_keys": false. The body can be left out.
 // @Tags auth
+// @Accept json
 // @Produce json
 // @Security BearerAuth
 // @Param username path string true "Username"
-// @Success 200 {object} map[string]interface{} "Temp password"
+// @Param body body ResetPasswordRequest false "Whether the user's API keys are revoked too (default true)"
+// @Success 200 {object} map[string]interface{} "Temp password, and the API keys that were revoked"
 // @Failure 400 {object} map[string]interface{} "Bad request"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 403 {object} map[string]interface{} "Forbidden"
@@ -271,10 +281,42 @@ func (s *Server) handleResetPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The body is optional. Left out, the keys are revoked: a reset is most
+	// often done because someone else may have used the account, and a key
+	// they made would still let them in.
+	var req ResetPasswordRequest
+	if r.Body != nil {
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+			writeError(w, http.StatusBadRequest, "invalid request body")
+			return
+		}
+	}
+	revokeKeys := req.RevokeAPIKeys == nil || *req.RevokeAPIKeys
+
+	if s.authStore.GetUser(username) == nil {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("user %q not found", username))
+		return
+	}
+
+	// The keys go first, so a reset that was asked to cut the user off
+	// never ends with a new password and the old keys still working.
+	revoked := []string{}
+	if revokeKeys {
+		names, err := s.authStore.RevokeTokensCreatedBy(username)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, fmt.Sprintf(PasswordNotResetKeysNotRevokedSentence, username))
+			return
+		}
+		revoked = append(revoked, names...)
+	}
+
 	tempPassword, err := s.authStore.ResetPassword(username)
 	if err != nil {
 		// The text holds no password or hash (see auth.ResetPassword).
-		writeError(w, userErrorStatus(err), err.Error())
+		writeJSON(w, userErrorStatus(err), map[string]interface{}{
+			"error":            err.Error(),
+			"revoked_api_keys": revoked,
+		})
 		return
 	}
 
@@ -284,14 +326,20 @@ func (s *Server) handleResetPassword(w http.ResponseWriter, r *http.Request) {
 	audit.Enrich(r.Context(), audit.Fields{
 		Event:    "password_reset",
 		Resource: fmt.Sprintf("user:%s", username),
-		Detail:   fmt.Sprintf("logins ended: %d", ended),
+		Detail:   fmt.Sprintf("logins ended: %d, API keys revoked: %d", ended, len(revoked)),
 	})
-	writeJSON(w, http.StatusOK, map[string]string{
-		"username":      username,
-		"temp_password": tempPassword,
-		"message":       "Password reset. Share the new temporary password.",
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"username":         username,
+		"temp_password":    tempPassword,
+		"message":          "Password reset. Share the new temporary password.",
+		"revoked_api_keys": revoked,
 	})
 }
+
+// PasswordNotResetKeysNotRevokedSentence is the answer when a reset was asked
+// to revoke the user's API keys and they could not be revoked, so the
+// password was not reset either. The %q is the user name.
+const PasswordNotResetKeysNotRevokedSentence = "The password of %q was not reset, because the API keys they created could not be revoked. Nothing was changed. Try again, or reset without revoking the keys."
 
 // UserNotDeletedKeysNotRevokedSentence is the answer when the API keys a user
 // created could not be revoked, so the user was not deleted either. The %q is

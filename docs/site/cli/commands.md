@@ -870,11 +870,12 @@ sharko user list                          # list all users
 sharko user create <username>             # create a new user
 sharko user delete <username>             # delete a user
 sharko user update <username>             # update a user's role or enabled status
+sharko user reset-password <username>     # give a user a new temporary password
 ```
 
 `sharko user update` takes `--role admin|operator|viewer` and `--enabled=true|false`. Changing only the role leaves a switched-off account switched off. Pass `--enabled=true` to switch it on again.
 
-There is no command to change a user's password. An admin resets it in **Settings → Users**, or through the API. A reset logs the user out everywhere.
+`sharko user reset-password <username>` makes a new temporary password and prints it once. The user is logged out everywhere, and the API keys they created are revoked. Add `--keep-api-keys` to keep those keys working. An admin can do the same in **Settings → Users**.
 
 `sharko user delete` also logs the user out and revokes the API keys they created. A disabled user is refused on every call, and so are the keys they created, until the user is enabled again.
 

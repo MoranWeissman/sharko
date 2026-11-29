@@ -35,6 +35,20 @@ export const ADMIN_LEGEND = '— everything, including users, keys and settings'
 export const OPERATOR_LEGEND =
   '— register and adopt clusters, turn addons on and off, add addons to the catalog. Cannot remove things, change settings or manage users'
 
+/** The reset dialog. Pinned by exact text. */
+export const RESET_DIALOG_DESCRIPTION =
+  'They are logged out everywhere and need the new temporary password to get back in.'
+export const RESET_REVOKE_KEYS_LABEL = 'Also revoke the API keys this user created'
+export const RESET_REVOKE_KEYS_HINT =
+  'Leave this on if someone else may have used the account. A revoked key stops working for good.'
+
+/** The line under a new temporary password that names the keys revoked with the reset. */
+export function revokedKeysSentence(names: string[]): string {
+  return names.length === 1
+    ? `This API key they created was revoked: ${names[0]}.`
+    : `These API keys they created were revoked: ${names.join(', ')}.`
+}
+
 export function UserManagement({ embedded }: { embedded?: boolean } = {}) {
   const [users, setUsers] = useState<UserAccount[]>([])
   const [loading, setLoading] = useState(true)
@@ -43,7 +57,11 @@ export function UserManagement({ embedded }: { embedded?: boolean } = {}) {
   const [newUsername, setNewUsername] = useState('')
   const [newRole, setNewRole] = useState('viewer')
   const [tempPassword, setTempPassword] = useState<string | null>(null)
+  const [revokedKeys, setRevokedKeys] = useState<string[]>([])
   const [actionError, setActionError] = useState<string | null>(null)
+  const [resetTarget, setResetTarget] = useState<string | null>(null)
+  const [resetRevokeKeys, setResetRevokeKeys] = useState(true)
+  const [resetting, setResetting] = useState(false)
 
   // Token management state
   const [tokens, setTokens] = useState<APIToken[]>([])
@@ -99,6 +117,7 @@ export function UserManagement({ embedded }: { embedded?: boolean } = {}) {
     try {
       const result = await api.createUser({ username: newUsername.trim(), role: newRole })
       setTempPassword(result.temp_password)
+      setRevokedKeys([])
       setNewUsername('')
       setNewRole('viewer')
       setShowAddForm(false)
@@ -128,14 +147,24 @@ export function UserManagement({ embedded }: { embedded?: boolean } = {}) {
     }
   }
 
-  const handleResetPassword = async (username: string) => {
-    if (!confirm(`Reset password for ${username}? They are logged out everywhere and need the new temporary password to get back in.`)) return
+  const handleResetPassword = (username: string) => {
+    setResetRevokeKeys(true)
+    setResetTarget(username)
+  }
+
+  const confirmResetPassword = async () => {
+    if (!resetTarget) return
     setActionError(null)
+    setResetting(true)
     try {
-      const result = await api.resetPassword(username)
+      const result = await api.resetPassword(resetTarget, resetRevokeKeys)
       setTempPassword(result.temp_password)
+      setRevokedKeys(result.revoked_api_keys ?? [])
     } catch (e: unknown) {
       setActionError(e instanceof Error ? e.message : 'Failed to reset password')
+    } finally {
+      setResetting(false)
+      setResetTarget(null)
     }
   }
 
@@ -289,6 +318,11 @@ export function UserManagement({ embedded }: { embedded?: boolean } = {}) {
               <code className="mt-2 block rounded bg-green-100 px-3 py-2 font-mono text-lg font-bold text-green-900 dark:bg-green-800 dark:text-green-100">
                 {tempPassword}
               </code>
+              {revokedKeys.length > 0 && (
+                <p className="mt-2 text-sm text-green-700 dark:text-green-300">
+                  {revokedKeysSentence(revokedKeys)}
+                </p>
+              )}
             </div>
             <button onClick={() => setTempPassword(null)} className="text-green-500 hover:text-green-700">
               <X className="h-5 w-5" />
@@ -665,6 +699,31 @@ export function UserManagement({ embedded }: { embedded?: boolean } = {}) {
         confirmText="Revoke"
         destructive
         loading={revoking}
+      />
+
+      {/* Reset password confirmation */}
+      <ConfirmationModal
+        open={!!resetTarget}
+        onClose={() => setResetTarget(null)}
+        onConfirm={() => void confirmResetPassword()}
+        title={`Reset password for ${resetTarget}?`}
+        description={RESET_DIALOG_DESCRIPTION}
+        confirmText="Reset password"
+        loading={resetting}
+        extraContent={
+          <label className="flex items-start gap-2 text-sm text-[#0a3a5a] dark:text-gray-300">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={resetRevokeKeys}
+              onChange={(e) => setResetRevokeKeys(e.target.checked)}
+            />
+            <span>
+              {RESET_REVOKE_KEYS_LABEL}
+              <span className="block text-xs text-[#3a6a8a] dark:text-gray-500">{RESET_REVOKE_KEYS_HINT}</span>
+            </span>
+          </label>
+        }
       />
     </div>
   )

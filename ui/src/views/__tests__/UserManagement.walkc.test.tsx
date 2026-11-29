@@ -65,21 +65,67 @@ describe('UserManagement — sentences that are true', () => {
   })
 
   it('the temporary password note says what really happens', async () => {
-    resetPasswordMock.mockResolvedValue({ username: 'bob', temp_password: 'TempPass1234' })
+    resetPasswordMock.mockResolvedValue({ username: 'bob', temp_password: 'TempPass1234', revoked_api_keys: [] })
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
     const user = userEvent.setup()
     render(<UserManagement />)
     await waitFor(() => expect(screen.getByText('bob')).toBeInTheDocument())
 
     await user.click(screen.getByTitle(/Reset password/i))
-    expect(confirmSpy).toHaveBeenCalledWith(
-      'Reset password for bob? They are logged out everywhere and need the new temporary password to get back in.',
-    )
+    expect(await screen.findByText('Reset password for bob?')).toBeInTheDocument()
+    expect(
+      screen.getByText('They are logged out everywhere and need the new temporary password to get back in.'),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Reset password' }))
     expect(
       await screen.findByText('Share this with the user. They should change it after they log in, on the Account page.'),
     ).toBeInTheDocument()
     expect(screen.queryByText(/must change it on first login/)).not.toBeInTheDocument()
+    // The browser's own yes/no box is gone; the dialog asks instead.
+    expect(confirmSpy).not.toHaveBeenCalled()
     confirmSpy.mockRestore()
+  })
+
+  // LO-21: a reset used to leave the user's API keys working.
+  it('a reset revokes the keys unless the admin unticks the box', async () => {
+    resetPasswordMock.mockResolvedValue({ username: 'bob', temp_password: 'TempPass1234', revoked_api_keys: ['ci-key', 'laptop'] })
+    const user = userEvent.setup()
+    render(<UserManagement />)
+    await waitFor(() => expect(screen.getByText('bob')).toBeInTheDocument())
+
+    await user.click(screen.getByTitle(/Reset password/i))
+    const box = await screen.findByRole('checkbox', { name: /Also revoke the API keys this user created/ })
+    expect(box).toBeChecked()
+    expect(
+      screen.getByText('Leave this on if someone else may have used the account. A revoked key stops working for good.'),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Reset password' }))
+    await waitFor(() => expect(resetPasswordMock).toHaveBeenCalledWith('bob', true))
+    expect(await screen.findByText('These API keys they created were revoked: ci-key, laptop.')).toBeInTheDocument()
+  })
+
+  it('an admin can keep the keys', async () => {
+    resetPasswordMock.mockResolvedValue({ username: 'bob', temp_password: 'TempPass1234', revoked_api_keys: [] })
+    const user = userEvent.setup()
+    render(<UserManagement />)
+    await waitFor(() => expect(screen.getByText('bob')).toBeInTheDocument())
+
+    await user.click(screen.getByTitle(/Reset password/i))
+    await user.click(await screen.findByRole('checkbox', { name: /Also revoke the API keys this user created/ }))
+    await user.click(screen.getByRole('button', { name: 'Reset password' }))
+    await waitFor(() => expect(resetPasswordMock).toHaveBeenCalledWith('bob', false))
+    expect(await screen.findByText('TempPass1234')).toBeInTheDocument()
+    expect(screen.queryByText(/were revoked/)).not.toBeInTheDocument()
+  })
+
+  it('one revoked key is named in the singular', async () => {
+    resetPasswordMock.mockResolvedValue({ username: 'bob', temp_password: 'TempPass1234', revoked_api_keys: ['ci-key'] })
+    const user = userEvent.setup()
+    render(<UserManagement />)
+    await waitFor(() => expect(screen.getByText('bob')).toBeInTheDocument())
+    await user.click(screen.getByTitle(/Reset password/i))
+    await user.click(await screen.findByRole('button', { name: 'Reset password' }))
+    expect(await screen.findByText('This API key they created was revoked: ci-key.')).toBeInTheDocument()
   })
 
   it('deleting a user says what it ends', async () => {

@@ -230,9 +230,12 @@ and it cannot be the same as the current one. When an admin creates a user or
 resets a password, Sharko shows a temporary password once: "Share this with
 the user. They should change it after they log in, on the Account page."
 Sharko does not force the change. A reset logs the user out everywhere. A
-reset does not touch the API keys the user created: they keep working. If you
-reset a password because someone else may have used the account, also look at
-that user's keys in Settings, API Keys, and revoke the ones you do not know. After
+reset also revokes the API keys the user created, unless the admin keeps them:
+untick **Also revoke the API keys this user created** on the reset screen, add
+`--keep-api-keys` to `sharko user reset-password`, or send
+`{"revoke_api_keys": false}` to `POST /api/v1/users/{username}/reset-password`.
+The keys are revoked first: if they cannot be revoked, the password is not
+reset and nothing is changed. After
 a user changes their own password they stay logged in where they made the
 change, and every other place where they were logged in is logged out. A
 wrong current password changes nothing and does not end the login.

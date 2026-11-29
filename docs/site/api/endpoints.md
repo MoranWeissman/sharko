@@ -324,7 +324,7 @@ That difference is deliberate: someone guessing at key names learns nothing.
 
 Two more refusals name the key (both `401`):
 
-- `API token "NAME" cannot be used: the user who created it is disabled`. The key works again when the user is enabled again. When a user is deleted, the keys they created are revoked; the `DELETE /users/{name}` answer lists them in `revoked_api_keys`.
+- `API token "NAME" cannot be used: the user who created it is disabled`. The key works again when the user is enabled again. When a user is deleted, the keys they created are revoked; the `DELETE /users/{name}` answer lists them in `revoked_api_keys`. A password reset (`POST /users/{name}/reset-password`) revokes them too and lists them the same way, unless the body is `{"revoke_api_keys": false}`. A user name that does not exist answers `404` on all three user calls (`PUT`, `DELETE` and the reset).
 - `API token "NAME" cannot be used: a user has the same name. Revoke this token and create one with another name`.
 
 An API key cannot change a password. `POST /auth/update-password` with a key answers `403`: "An API key has no password to change. Log in as the user to change that user's password."
