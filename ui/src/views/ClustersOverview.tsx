@@ -396,6 +396,10 @@ const PENDING_OPERATION_LABEL: Record<string, string> = {
 // An operation this page does not know yet (a newer server).
 const PENDING_OPERATION_OTHER = 'Change';
 
+/** Help under the Role ARN box in the Register dialog. Pinned by exact text. */
+export const ROLE_ARN_HELP =
+  "Only fill this in to connect through a different AWS role. If you leave it empty, Sharko uses its own AWS login."
+
 export function ClustersOverview() {
   const [allClusters, setAllClusters] = useState<Cluster[]>([]);
   // Mirror the latest allClusters in a ref so fetchData's catch block can read
@@ -2237,7 +2241,7 @@ export function ClustersOverview() {
                     className="w-full rounded-md border border-[#5a9dd0] px-3 py-2 text-sm focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder-[#5a8aaa]"
                   />
                   <p className="mt-1 text-sm text-[#2a5a7a] dark:text-gray-500">
-                    Cross-account override — leave empty to use the identity shown above.
+                    {ROLE_ARN_HELP}
                   </p>
                 </div>
                 <div>

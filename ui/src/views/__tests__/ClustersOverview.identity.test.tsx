@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { ClustersOverview } from '@/views/ClustersOverview';
+import { ClustersOverview, ROLE_ARN_HELP } from '@/views/ClustersOverview';
 import { AuthContext } from '@/hooks/useAuth';
 
 // V2-cleanup-88.5 — the two-layer registration dialog. V2-cleanup-89.2
@@ -140,8 +140,15 @@ describe('ClustersOverview — two-layer registration dialog (V2-cleanup-88.5)',
     // credentials, not cluster type, so the strip never claims the
     // cluster IS or ISN'T EKS.
     expect(
-      screen.getByText(/Sharko will connect with the credentials you provide/),
+      screen.getByText(/Sharko has no AWS login of its own here, so it will use the cluster login you enter below\./),
     ).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('the credentials you provide');
+    // LO-48: the Role ARN help names no thing the reader cannot find.
+    expect(screen.getByText(ROLE_ARN_HELP)).toBeInTheDocument();
+    expect(ROLE_ARN_HELP).toBe(
+      'Only fill this in to connect through a different AWS role. If you leave it empty, Sharko uses its own AWS login.',
+    );
+    expect(document.body.textContent).not.toContain('identity shown above');
     const guideLink = screen.getByRole('link', { name: /see the setup guide/i });
     expect(guideLink).toHaveAttribute(
       'href',
