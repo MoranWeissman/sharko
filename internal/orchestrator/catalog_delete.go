@@ -12,6 +12,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"path"
 	"sort"
 	"strings"
@@ -67,6 +68,9 @@ func (e *CatalogDeleteBlockedError) Error() string {
 type CatalogDeleteConfirmationError struct {
 	Addon        string
 	FilesRemoved []string
+	// Warnings are the same sentences a dry run carries, for example that
+	// another pull request that changes catalog.yaml is still open.
+	Warnings []string
 }
 
 func (e *CatalogDeleteConfirmationError) Error() string {
@@ -202,10 +206,19 @@ func (o *Orchestrator) DeleteFromCatalog(ctx context.Context, req DeleteFromCata
 	}
 	existingDeletePaths = append(existingDeletePaths, strayValues...)
 
+	// Story A of epic NO-LEFTOVERS-2026-11-29, LO-09: two removals opened
+	// at the same time both edit catalog.yaml, and once one was merged Git
+	// could not merge the other, with nothing said before. Look for open
+	// pull requests that change catalog.yaml first, and say so in the
+	// impact report, the preview and the answer. Listed before this
+	// removal's own pull request is opened, so it never names itself.
+	warnings := o.openCatalogPRWarnings(ctx)
+
 	if !req.Yes && !req.DryRun {
 		return nil, &CatalogDeleteConfirmationError{
 			Addon:        req.Name,
 			FilesRemoved: append([]string{config.AddonCatalogPath}, existingDeletePaths...),
+			Warnings:     warnings,
 		}
 	}
 
@@ -214,7 +227,6 @@ func (o *Orchestrator) DeleteFromCatalog(ctx context.Context, req DeleteFromCata
 	if err != nil {
 		return nil, fmt.Errorf("rendering %s: %w", config.AddonCatalogPath, err)
 	}
-	var warnings []string
 	if reformatted {
 		warnings = append(warnings, CatalogRewriteNote)
 	}
@@ -254,4 +266,68 @@ func (o *Orchestrator) DeleteFromCatalog(ctx context.Context, req DeleteFromCata
 	}
 	gitResult.Warnings = append(gitResult.Warnings, warnings...)
 	return gitResult, nil
+}
+
+// openCatalogPRWarnings is the warning a catalog removal carries while other
+// pull requests that Sharko opened and that change catalog.yaml are still
+// open, or nothing. A list that cannot be read only loses the warning: the
+// removal itself does not depend on it.
+func (o *Orchestrator) openCatalogPRWarnings(ctx context.Context) []string {
+	prs, err := o.git.ListPullRequests(ctx, "open")
+	if err != nil {
+		slog.Warn("catalog removal: could not list open pull requests", "error", err)
+		return nil
+	}
+	var clash []gitprovider.PullRequest
+	for _, pr := range prs {
+		if prChangesCatalog(pr, o.gitops.BaseBranch) {
+			clash = append(clash, pr)
+		}
+	}
+	if len(clash) == 0 {
+		return nil
+	}
+	return []string{OpenCatalogPRsMessage(clash)}
+}
+
+// prChangesCatalog reports whether pr is a pull request Sharko opened
+// against base whose list of changed files names catalog.yaml. buildPRBody
+// writes that list into every pull request Sharko opens.
+func prChangesCatalog(pr gitprovider.PullRequest, base string) bool {
+	if pr.TargetBranch != "" && base != "" && pr.TargetBranch != base {
+		return false
+	}
+	if !strings.Contains(pr.Description, prBodyFooter) {
+		return false
+	}
+	for _, line := range strings.Split(pr.Description, "\n") {
+		switch strings.TrimSpace(line) {
+		case "- " + config.AddonCatalogPath, "- " + config.AddonCatalogPath + " (removed)":
+			return true
+		}
+	}
+	return false
+}
+
+// OpenCatalogPRsMessage is the sentence for open pull requests that also
+// change catalog.yaml.
+func OpenCatalogPRsMessage(prs []gitprovider.PullRequest) string {
+	names := make([]string, 0, len(prs))
+	for _, pr := range prs {
+		title := fmt.Sprintf("%q", pr.Title)
+		if n := PRNumber(pr.ID, pr.URL); n > 0 {
+			names = append(names, fmt.Sprintf("#%d (%s)", n, title))
+		} else {
+			names = append(names, title)
+		}
+	}
+	if len(names) == 1 {
+		return "Pull request " + names[0] + " also changes catalog.yaml and is still open. " +
+			"Once one of the two is merged, Git may not be able to merge the other. " +
+			"Merge or close it before you merge this removal."
+	}
+	list := strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+	return "Pull requests " + list + " also change catalog.yaml and are still open. " +
+		"Once one of them is merged, Git may not be able to merge the others. " +
+		"Merge or close them before you merge this removal."
 }

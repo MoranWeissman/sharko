@@ -574,7 +574,7 @@ func writeEditCatalogEntryError(w http.ResponseWriter, err error) {
 // handleDeleteOrgCatalogAddon godoc
 //
 // @Summary Remove an approved addon
-// @Description Removes one addon's entry from catalog.yaml — and its values/global/{name}.yaml (plus any stray values/clusters/*/{name}.yaml left over from an earlier enable/disable cycle) — as one pull request. Refuses with 409 (code addon_enabled_on_clusters) when the addon is still switched on in any cluster: a delete must never leave a cluster pointing an enabled addon at a catalog entry that no longer exists — switch it off on those clusters first (DELETE /api/v1/v4/clusters/{cluster}/addons/{addon}), then delete it here. Without confirmation (yes: true in the body, or ?confirm=true) and without dry_run, returns a 400 impact report naming every file the delete would touch — the same contract shape as DELETE /api/v1/addons/{name} (the v3 door), so a client written against that one confirms this one the same way. dry_run returns a 200 preview with real diffs.
+// @Description Removes one addon's entry from catalog.yaml — and its values/global/{name}.yaml (plus any stray values/clusters/*/{name}.yaml left over from an earlier enable/disable cycle) — as one pull request. Refuses with 409 (code addon_enabled_on_clusters) when the addon is still switched on in any cluster: a delete must never leave a cluster pointing an enabled addon at a catalog entry that no longer exists — switch it off on those clusters first (DELETE /api/v1/v4/clusters/{cluster}/addons/{addon}), then delete it here. Without confirmation (yes: true in the body, or ?confirm=true) and without dry_run, returns a 400 impact report naming every file the delete would touch — the same contract shape as DELETE /api/v1/addons/{name} (the v3 door), so a client written against that one confirms this one the same way. dry_run returns a 200 preview with real diffs. While another pull request Sharko opened that changes catalog.yaml is still open, the impact report, the preview and the answer carry a warnings list that names it: once one of the two is merged, Git may not be able to merge the other.
 // @Tags catalog
 // @Accept json
 // @Produce json
@@ -686,13 +686,19 @@ func writeDeleteFromCatalogError(w http.ResponseWriter, err error) {
 		writeCodedError(w, http.StatusConflict, CodeAddonEnabledOnClusters, blocked.Error(),
 			map[string]interface{}{"addon": blocked.Addon, "clusters": blocked.Clusters})
 	case errors.As(err, &confirmErr):
-		writeJSON(w, http.StatusBadRequest, map[string]interface{}{
+		body := map[string]interface{}{
 			"error": confirmErr.Error(),
 			"impact": map[string]interface{}{
 				"addon":         confirmErr.Addon,
 				"files_removed": confirmErr.FilesRemoved,
 			},
-		})
+		}
+		// LO-09: the impact report also says when another pull request that
+		// changes catalog.yaml is still open.
+		if len(confirmErr.Warnings) > 0 {
+			body["warnings"] = confirmErr.Warnings
+		}
+		writeJSON(w, http.StatusBadRequest, body)
 	default:
 		writeError(w, http.StatusBadGateway, err.Error())
 	}

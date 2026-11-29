@@ -1183,7 +1183,11 @@ export async function removeAddonFromCatalogV4(name: string, dryRun = false): Pr
     await throwApiError(res)
   }
   const body = unwrapAttribution<PRWriteResult & { dry_run?: DryRunResult }>(await res.json())
-  if (dryRun) return body.dry_run ?? (body as unknown as DryRunResult)
+  if (dryRun) {
+    const preview = body.dry_run ?? (body as unknown as DryRunResult)
+    // The warnings sit next to the preview in the answer, not inside it.
+    return body.warnings && body.warnings.length > 0 ? { ...preview, warnings: body.warnings } : preview
+  }
   return body
 }
 
