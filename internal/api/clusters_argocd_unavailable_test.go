@@ -6,7 +6,12 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/MoranWeissman/sharko/internal/argosecrets"
+	"github.com/MoranWeissman/sharko/internal/clusterreconciler"
 	"github.com/MoranWeissman/sharko/internal/models"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes/fake"
 )
 
 // argoListFailingSrv answers every ArgoCD call normally except the cluster
@@ -117,4 +122,44 @@ func TestListClusters_WhenArgoCDCannotBeRead(t *testing.T) {
 			}
 		}
 	})
+}
+
+// LO-64: while ArgoCD cannot be read, the list used to lose the "adopted" and
+// "taken over" marks (they come from ArgoCD), so the Un-adopt button vanished
+// exactly when the page was already in trouble. The marks live on the cluster
+// Secret, so the list reads them there.
+func TestListClusters_AdoptedMarkSurvivesArgoCDFailing(t *testing.T) {
+	live := &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Name: "prod-eu", Namespace: "argocd",
+			Annotations: map[string]string{
+				argosecrets.AnnotationAdopted:     "true",
+				argosecrets.AnnotationTakenOverAt: "2026-01-01T00:00:00Z",
+			}},
+	}
+	plain := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "prod-us", Namespace: "argocd"}}
+	recon := clusterreconciler.New(clusterreconciler.Deps{
+		ArgoClient: fake.NewSimpleClientset(live, plain),
+		Namespace:  "argocd",
+	})
+	argo := argoListFailingSrv(t, http.StatusInternalServerError)
+	gp := &reconcileFakeGP{managedYAML: []byte("clusters:\n- name: prod-eu\n  labels: {}\n- name: prod-us\n  labels: {}\n")}
+	srv, router := reconcileTestServer(t, gp, argo.URL)
+	srv.SetClusterReconciler(recon)
+
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/clusters", nil))
+	var body models.ClustersResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decoding: %v (body=%s)", err, w.Body.String())
+	}
+	got := map[string]models.Cluster{}
+	for _, c := range body.Clusters {
+		got[c.Name] = c
+	}
+	if !got["prod-eu"].Adopted || !got["prod-eu"].TakenOver {
+		t.Errorf("prod-eu adopted=%v taken_over=%v, want both true while ArgoCD is down", got["prod-eu"].Adopted, got["prod-eu"].TakenOver)
+	}
+	if got["prod-us"].Adopted || got["prod-us"].TakenOver {
+		t.Errorf("prod-us carries marks it does not have")
+	}
 }

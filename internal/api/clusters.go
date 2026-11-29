@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/argosecrets"
 	"github.com/MoranWeissman/sharko/internal/models"
 	"github.com/MoranWeissman/sharko/internal/observations"
+	"k8s.io/client-go/kubernetes"
 )
 
 // handleListClusters handles GET /api/v1/clusters
@@ -128,6 +130,15 @@ func (s *Server) handleListClusters(w http.ResponseWriter, r *http.Request) {
 	var obsMap map[string]*observations.Observation
 	if s.obsStore != nil {
 		obsMap, _ = s.obsStore.ListObservations(r.Context())
+	}
+
+	// LO-64: when ArgoCD cannot be read, the adopted and taken-over marks come
+	// back empty and the page stops showing Un-adopt. The marks live on the
+	// cluster Secret, which Sharko can still read, so read them from there.
+	if resp.ArgocdUnavailableReason != "" {
+		if k8sClient, namespace, ok := s.k8sClientAndNamespace(); ok {
+			fillOwnershipMarksFromSecrets(r.Context(), k8sClient, namespace, resp.Clusters)
+		}
 	}
 
 	backendConfigured := s.credProvider() != nil
@@ -576,4 +587,22 @@ func argocdKnowsCluster(r *http.Request, ac *argocd.Client, name string) bool {
 		}
 	}
 	return false
+}
+
+// fillOwnershipMarksFromSecrets sets Adopted and TakenOver on each cluster from
+// the annotations on its ArgoCD cluster Secret. Used only when ArgoCD itself
+// could not be read (LO-64). A Secret that cannot be read leaves the cluster as
+// it was.
+func fillOwnershipMarksFromSecrets(ctx context.Context, client kubernetes.Interface, namespace string, clusters []models.Cluster) {
+	for i := range clusters {
+		if !clusters[i].Managed {
+			continue
+		}
+		secret, err := argosecrets.GetClusterSecret(ctx, client, namespace, clusters[i].Name)
+		if err != nil || secret == nil {
+			continue
+		}
+		clusters[i].Adopted = argosecrets.IsAdopted(secret.Annotations)
+		clusters[i].TakenOver = strings.TrimSpace(secret.Annotations[argosecrets.AnnotationTakenOverAt]) != ""
+	}
 }
