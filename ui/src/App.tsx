@@ -9,6 +9,7 @@ import { Layout } from '@/components/Layout'
 import { Login } from '@/views/Login'
 import { FirstRunWizard } from '@/components/FirstRunWizard'
 import { ConnectionErrorBanner } from '@/components/ConnectionErrorBanner'
+import { ClusterLoginBanner } from '@/components/ClusterLoginBanner'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { api } from '@/services/api'
 import type { RepoStatusResponse } from '@/services/api'
@@ -310,6 +311,7 @@ export function ConnectedApp() {
           onOpenRepair={() => setRepairWizardOpen(true)}
         />
       )}
+      <ClusterLoginBanner />
       <div className="min-h-0 flex-1">
       <Routes>
         <Route path="/" element={<Layout />}>
