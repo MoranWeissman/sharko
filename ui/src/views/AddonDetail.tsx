@@ -636,10 +636,14 @@ function InlineUpgradeResults({
           className="mb-4 rounded-lg border border-[#6aade0] bg-white p-4 dark:border-gray-700 dark:bg-gray-900"
         >
           <p className="text-sm font-semibold text-[#0a2a4a] dark:text-gray-100">
-            {(result.follows_default ?? []).length} setting{(result.follows_default ?? []).length !== 1 ? 's' : ''} in the global values file move to the new chart defaults
+            {(result.follows_default ?? []).length === 1
+              ? '1 setting in the global values file moves to the new chart defaults'
+              : `${(result.follows_default ?? []).length} settings in the global values file move to the new chart defaults`}
           </p>
           <p className="mt-0.5 text-xs text-[#2a5a7a] dark:text-gray-400">
-            Nobody changed these, so an upgrade for all clusters updates them in the same pull request.
+            {(result.follows_default ?? []).length === 1
+              ? 'Nobody changed it, so an upgrade for all clusters updates it in the same pull request.'
+              : 'Nobody changed these, so an upgrade for all clusters updates them in the same pull request.'}
           </p>
           <div className="mt-2 space-y-1">
             {(result.follows_default ?? []).slice(0, 8).map((f: ValueDiffEntry) => (
