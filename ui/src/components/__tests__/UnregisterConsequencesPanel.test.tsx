@@ -14,7 +14,7 @@ vi.mock('@/services/api', () => ({
 
 const response: UnregisterConsequencesResponse = {
   cluster: 'prod-eu',
-  summary: 'Unregistering prod-eu has 2 thing(s) worth reading carefully first. Nothing has been changed yet.',
+  summary: 'Unregistering prod-eu has 1 warning to read carefully first, out of the 2 things listed below. Nothing has been changed yet.',
   confirmation_required: 'Nothing here has happened yet. To go ahead, send DELETE …',
   consequences: [
     {
