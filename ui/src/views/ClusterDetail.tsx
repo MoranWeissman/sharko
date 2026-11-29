@@ -189,6 +189,17 @@ function relativeTime(isoString: string): string {
 const SYNC_POLL_MAX_ATTEMPTS = 4;
 const SYNC_POLL_INTERVAL_MS = 2000;
 
+// LO-41: a green "Synced" and a green "No differences" are only honest while
+// the check behind them is fresh. A label can be taken off by hand a second
+// after the check ran. Older than this, the pill and the tick turn neutral
+// (the words "as of the last check, ..." stay).
+export const SYNC_FRESH_WINDOW_MS = 10_000;
+export function isSyncCheckFresh(isoTime: string | undefined, nowMs: number = Date.now()): boolean {
+  if (!isoTime) return false;
+  const t = new Date(isoTime).getTime();
+  return !Number.isNaN(t) && nowMs - t < SYNC_FRESH_WINDOW_MS;
+}
+
 // Map GitOps sync states to severity levels and colors from clusterStatus.ts contract.
 // Synced → good (green), OutOfSync → attention (amber), Sync failed → problem (red),
 // Reconciling → pending (blue), Not synced yet → unknown (neutral/gray).
@@ -1953,7 +1964,12 @@ CLUSTER_NOT_FOUND_DESCRIPTION
           syncStatusLabel = 'Synced';
           syncState = 'synced';
         }
-        const { bgClass, textClass } = getSyncStatusStyle(syncState);
+        // LO-41: green only while the check is fresh; an older "Synced" is
+        // drawn neutral because the labels may have changed since.
+        const checkFresh = isSyncCheckFresh(lastRec?.time);
+        const { bgClass, textClass } = getSyncStatusStyle(
+          syncState === 'synced' && !checkFresh ? 'unknown' : syncState,
+        );
 
         return (
           <div className="space-y-3 rounded-lg ring-2 ring-[#6aade0] bg-[#f0f7ff] px-5 py-4 dark:ring-gray-700 dark:bg-gray-800">
@@ -2104,8 +2120,16 @@ CLUSTER_NOT_FOUND_DESCRIPTION
                   </div>
                 ) : !hasDrift ? (
                   <div className="flex items-center gap-2">
-                    <CheckCircle className="h-4 w-4 shrink-0 text-green-600 dark:text-green-400" />
-                    <p className="text-sm font-medium text-green-700 dark:text-green-400">{DIFF_NO_DIFFERENCES}</p>
+                    <CheckCircle
+                      data-testid="diff-no-differences-icon"
+                      className={`h-4 w-4 shrink-0 ${checkFresh ? 'text-green-600 dark:text-green-400' : 'text-[#5a8aaa] dark:text-gray-500'}`}
+                    />
+                    <p
+                      data-testid="diff-no-differences-text"
+                      className={`text-sm font-medium ${checkFresh ? 'text-green-700 dark:text-green-400' : 'text-[#2a5a7a] dark:text-gray-300'}`}
+                    >
+                      {DIFF_NO_DIFFERENCES}
+                    </p>
                   </div>
                 ) : (
                   <div className="space-y-2.5">
