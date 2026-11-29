@@ -1117,6 +1117,27 @@ func UnregisterUnknownClusterMessage(name string) string {
 	return fmt.Sprintf("Sharko has no cluster called %q: it is not in the list of managed clusters and ArgoCD has no connection for it. There is nothing to remove. Check the name with: sharko list-clusters", name)
 }
 
+// ClusterTestUnknownMessage is the answer for a connection test on a name
+// Sharko has no record of. Exported so tests pin it by exact text.
+func ClusterTestUnknownMessage(name string) string {
+	return fmt.Sprintf("Sharko has no cluster called %q: it is not in the list of managed clusters and ArgoCD has no connection for it, so there is nothing to test. Check the name with: sharko list-clusters", name)
+}
+
+// clusterUnknownToSharko says whether a name is neither in Sharko's list of
+// managed clusters nor held by ArgoCD. Any doubt (no ArgoCD secrets, an
+// unreadable list) answers false, so a real cluster is never called unknown.
+func (s *Server) clusterUnknownToSharko(r *http.Request, name string) bool {
+	if s.argoSecretManager == nil || s.connSvc == nil {
+		return false
+	}
+	d, err := s.argoSecretManager.GetClusterSecretDetail(r.Context(), name)
+	if err != nil || d.Found {
+		return false
+	}
+	names, _, err := s.registeredClusterNames(r)
+	return err == nil && !stringInList(names, name)
+}
+
 func stringInList(list []string, v string) bool {
 	for _, x := range list {
 		if x == v {

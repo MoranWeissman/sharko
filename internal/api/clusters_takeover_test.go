@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -20,6 +21,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/appsets"
 	"github.com/MoranWeissman/sharko/internal/argosecrets"
 	"github.com/MoranWeissman/sharko/internal/config"
+	"github.com/MoranWeissman/sharko/internal/credsafe"
 	"github.com/MoranWeissman/sharko/internal/gitprovider"
 	"github.com/MoranWeissman/sharko/internal/models"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
@@ -975,5 +977,33 @@ func TestTakeover_OpenRegisterPR_Is409(t *testing.T) {
 	}
 	if gp.prs != 0 {
 		t.Fatalf("a pull request was opened: %d", gp.prs)
+	}
+}
+
+// LO-86: a connection test on a name Sharko has never heard of says so,
+// instead of blaming the secrets provider. A real cluster still gets the
+// secret-store answer.
+func TestTestCluster_UnknownNameSaysSharkoHasNoSuchCluster(t *testing.T) {
+	gp := newTakeoverFakeGP()
+	srv, router, _ := takeoverTestServer(t, gp, []*corev1.Secret{takenOverSecret()}, fakeAppSetReader{})
+	missing := credsafe.Mark(credsafe.MarkNotFound(errors.New("zz9-store-words")))
+	srv.publishProviders(&recordingCredProvider{err: missing}, nil, nil)
+
+	post := func(name string) testClusterResponse {
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, roleReq(http.MethodPost, "/api/v1/clusters/"+name+"/test", "admin", nil))
+		var resp testClusterResponse
+		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("decode: %v (%s)", err, w.Body.String())
+		}
+		return resp
+	}
+	want := `Sharko has no cluster called "nosuch": it is not in the list of managed clusters and ArgoCD has no connection for it, so there is nothing to test. Check the name with: sharko list-clusters`
+	got := post("nosuch")
+	if got.ErrorMessage != want || got.ErrorCode != "ERR_UNKNOWN_CLUSTER" {
+		t.Fatalf("unknown name: code %q message %q, want ERR_UNKNOWN_CLUSTER and %q", got.ErrorCode, got.ErrorMessage, want)
+	}
+	if known := post("prod-eu"); known.ErrorCode == "ERR_UNKNOWN_CLUSTER" || strings.Contains(known.ErrorMessage, "has no cluster called") {
+		t.Fatalf("a real cluster was called unknown: %+v", known)
 	}
 }
