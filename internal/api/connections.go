@@ -212,6 +212,7 @@ func (s *Server) handleUpdateConnection(w http.ResponseWriter, r *http.Request) 
 // @Success 200 {object} map[string]interface{} "Connection deleted"
 // @Failure 400 {object} map[string]interface{} "Bad request"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
+// @Failure 404 {object} map[string]interface{} "No connection with that name"
 // @Failure 500 {object} map[string]interface{} "Internal error"
 // @Router /connections/{name} [delete]
 func (s *Server) handleDeleteConnection(w http.ResponseWriter, r *http.Request) {
@@ -225,6 +226,10 @@ func (s *Server) handleDeleteConnection(w http.ResponseWriter, r *http.Request) 
 	}
 
 	if err := s.connSvc.Delete(name); err != nil {
+		if errors.Is(err, config.ErrConnectionNotFound) {
+			writeError(w, http.StatusNotFound, fmt.Sprintf("connection %q does not exist", name))
+			return
+		}
 		writeServerError(w, http.StatusInternalServerError, "delete_connection", err)
 		return
 	}

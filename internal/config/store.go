@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"sync"
@@ -171,6 +172,20 @@ func (s *FileStore) SaveConnection(conn models.Connection) error {
 	return s.save(cfg)
 }
 
+// ErrConnectionNotFound is matched (errors.Is) when a delete names a
+// connection that does not exist, so the API can answer 404 and not 500.
+var ErrConnectionNotFound = errors.New("connection not found")
+
+// ConnectionNotFound builds the error that matches ErrConnectionNotFound.
+func ConnectionNotFound(name string) error { return connectionNotFoundError{name} }
+
+type connectionNotFoundError struct{ name string }
+
+func (e connectionNotFoundError) Error() string {
+	return fmt.Sprintf("connection %q not found", e.name)
+}
+func (e connectionNotFoundError) Is(target error) bool { return target == ErrConnectionNotFound }
+
 func (s *FileStore) DeleteConnection(name string) error {
 	cfg, err := s.load()
 	if err != nil {
@@ -185,7 +200,7 @@ func (s *FileStore) DeleteConnection(name string) error {
 	}
 
 	if len(connections) == len(cfg.Connections) {
-		return fmt.Errorf("connection %q not found", name)
+		return connectionNotFoundError{name}
 	}
 
 	cfg.Connections = connections
