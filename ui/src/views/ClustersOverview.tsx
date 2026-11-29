@@ -1,3 +1,4 @@
+import { TimeChip } from '@/components/resource/TimeChip'
 import { useState, useEffect, useMemo, useCallback, useRef, type ReactNode } from 'react';
 import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import {
@@ -2681,7 +2682,7 @@ export function ClustersOverview() {
                       {p.branch || '--'}
                     </td>
                     <td className="px-6 py-3 text-sm text-[#2a5a7a] dark:text-gray-400">
-                      {p.opened_at || '--'}
+                      <TimeChip iso={p.opened_at} />
                     </td>
                     <td className="px-6 py-3">
                       {p.pr_url ? (
@@ -2752,7 +2753,7 @@ export function ClustersOverview() {
                       {o.server_url || '--'}
                     </td>
                     <td className="px-6 py-3 text-sm text-[#2a5a7a] dark:text-gray-400">
-                      {o.last_seen_at || '--'}
+                      <TimeChip iso={o.last_seen_at} />
                     </td>
                     <td className="px-6 py-3">
                       <RoleGuard adminOnly>
