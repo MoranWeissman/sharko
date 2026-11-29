@@ -79,6 +79,11 @@ in one diff.`,
 			fmt.Println("failed")
 			return err
 		}
+		// With no personal token the server wraps the answer as
+		// {"result": ..., "attribution_warning": ...}. Unwrap it first, so
+		// both the "already there" and the pull request answers read the
+		// same either way.
+		respBody, note := unwrapAttribution(respBody)
 		// 200 is "already there, nothing opened"; 201 is a pull request.
 		if status == 200 {
 			var already struct {
@@ -97,37 +102,22 @@ in one diff.`,
 		}
 		fmt.Println("done")
 
-		// The handler returns the result flat (pr_url/branch at the top
-		// level) unless the attribution-fallback wrapper kicks in, in which
-		// case the same fields live under "result". Try flat first, then the
-		// wrapped shape, so this keeps working either way.
 		var flat struct {
 			PRUrl  string `json:"pr_url"`
 			Branch string `json:"branch"`
 		}
-		var wrapped struct {
-			Result struct {
-				PRUrl  string `json:"pr_url"`
-				Branch string `json:"branch"`
-			} `json:"result"`
-			AttributionWarning string `json:"attribution_warning"`
-		}
 		_ = json.Unmarshal(respBody, &flat)
-		_ = json.Unmarshal(respBody, &wrapped)
 
 		if enableOn != "" {
 			fmt.Printf("%s added to catalog.yaml and switched on for %s.\n", name, enableOn)
 		} else {
 			fmt.Printf("%s added to catalog.yaml.\n", name)
 		}
-		switch {
-		case flat.PRUrl != "":
+		if flat.PRUrl != "" {
 			fmt.Printf("  Review and merge: %s\n", flat.PRUrl)
-		case wrapped.Result.PRUrl != "":
-			fmt.Printf("  Review and merge: %s\n", wrapped.Result.PRUrl)
 		}
-		if wrapped.AttributionWarning != "" {
-			fmt.Printf("  Note: %s\n", wrapped.AttributionWarning)
+		if note != "" {
+			fmt.Printf("  Note: %s\n", note)
 		}
 		return nil
 	},
