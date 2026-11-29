@@ -62,20 +62,27 @@ export const SWITCH_BACKEND_CONFIRM = 'Switch backend'
  */
 const BACKEND_LOGIN_SOURCES = ['secret-kubeconfig', 'eks-token']
 /**
- * A cluster with no recorded login source (an older entry) is tried against the
- * backend first (internal/providers routing: the "" case), so it counts too.
+ * Which clusters a backend switch can hit (LO-102).
+ *
+ * - A cluster whose entry names a backend login (secret-kubeconfig or
+ *   eks-token) counts whoever runs its ArgoCD connection: Sharko's connection
+ *   test and diagnose read that login from the backend for an adopted cluster
+ *   and for one the user manages too (internal/api cred_lookup routing).
+ * - A cluster with no recorded login source (an older entry) is tried against
+ *   the backend first (the "" case), so it counts when Sharko runs its
+ *   connection. An adopted cluster, or one the user manages, with no recorded
+ *   source keeps its login in its own ArgoCD connection, which Sharko falls
+ *   back to, so it does not count.
+ * - A cluster that is not in Git has no entry, so it does not count.
  */
-function readsFromBackend(credsSource: string | undefined): boolean {
-  return !credsSource || BACKEND_LOGIN_SOURCES.includes(credsSource)
+function readsLoginFromBackend(c: ClusterInfo): boolean {
+  if (c.managed === false) return false
+  if (c.creds_source) return BACKEND_LOGIN_SOURCES.includes(c.creds_source)
+  return ownedBySharko(c)
 }
-/**
- * A cluster counts only when Sharko owns its connection. An adopted cluster
- * keeps the ArgoCD connection it already had (Sharko only checks its addon
- * labels), and a cluster the user manages is theirs: neither has a login in
- * the backend that a switch could lose.
- */
+/** Sharko runs this cluster's ArgoCD connection: not adopted, not the user's. */
 function ownedBySharko(c: ClusterInfo): boolean {
-  return c.managed !== false && !c.adopted && (!c.connection_managed_by || c.connection_managed_by === 'sharko')
+  return !c.adopted && (!c.connection_managed_by || c.connection_managed_by === 'sharko')
 }
 /** Said beside a cluster whose login source was never recorded. */
 export const SWITCH_BACKEND_UNRECORDED_NOTE = 'login source not recorded, tried in the backend first'
@@ -340,7 +347,7 @@ export function SecretsProviderSection() {
       let eks: string[] = []
       let unrecorded: string[] = []
       try {
-        const hit = (await listAllClusters()).filter((c) => ownedBySharko(c) && readsFromBackend(c.creds_source))
+        const hit = (await listAllClusters()).filter(readsLoginFromBackend)
         names = hit.map((c) => c.name)
         eks = hit.filter((c) => c.creds_source === 'eks-token').map((c) => c.name)
         unrecorded = hit.filter((c) => !c.creds_source).map((c) => c.name)
