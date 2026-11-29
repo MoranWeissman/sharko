@@ -90,3 +90,21 @@ func parseQueryParams(r *http.Request) queryParams {
 		Filter:  r.URL.Query().Get("filter"),
 	}
 }
+
+// rejectBadPagination answers 400 and returns true when ?page= or ?per_page=
+// is not a whole number of 1 or more. Before this, page=abc was read as page
+// 1 and the caller never learned the value had been thrown away (LO-86).
+// per_page above the cap is still clamped, because that is documented.
+func rejectBadPagination(w http.ResponseWriter, r *http.Request) bool {
+	for _, name := range []string{"page", "per_page"} {
+		v := r.URL.Query().Get(name)
+		if v == "" {
+			continue
+		}
+		if n, err := strconv.Atoi(v); err != nil || n < 1 {
+			writeError(w, http.StatusBadRequest, fmt.Sprintf("%s must be a whole number of 1 or more, got %q", name, v))
+			return true
+		}
+	}
+	return false
+}

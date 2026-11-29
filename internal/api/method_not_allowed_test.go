@@ -34,3 +34,32 @@ func TestWrongMethodIs405NotFound404_LO86(t *testing.T) {
 		t.Errorf("unknown path: status %d, want 404", w.Code)
 	}
 }
+
+// LO-86: page=abc is refused with 400, not read as page 1.
+func TestBadPaginationIs400_LO86(t *testing.T) {
+	srv := newTestServer()
+	h := NewRouter(srv, nil)
+	for _, q := range []string{"page=abc", "page=0", "page=-2", "per_page=abc", "per_page=0"} {
+		r := httptest.NewRequest(http.MethodGet, "/api/v1/notifications?"+q, nil)
+		r.Header.Set("X-Sharko-User", "admin")
+		r.Header.Set("X-Sharko-Role", "admin")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != http.StatusBadRequest {
+			t.Errorf("%s: status %d, want 400: %s", q, w.Code, w.Body.String())
+		}
+		if !strings.Contains(w.Body.String(), "must be a whole number of 1 or more") {
+			t.Errorf("%s: body %s", q, w.Body.String())
+		}
+	}
+	for _, q := range []string{"page=2", "per_page=500", ""} {
+		r := httptest.NewRequest(http.MethodGet, "/api/v1/notifications?"+q, nil)
+		r.Header.Set("X-Sharko-User", "admin")
+		r.Header.Set("X-Sharko-Role", "admin")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != http.StatusOK {
+			t.Errorf("%s: status %d, want 200", q, w.Code)
+		}
+	}
+}

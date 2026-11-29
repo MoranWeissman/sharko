@@ -666,9 +666,13 @@ var addonValuesSecretRepairDetail = map[string]string{
 // @Param per_page query int false "Rows paging: items per page, default 20, max 100"
 // @Success 200 {object} managedSecretsResponse "Managed secrets summary"
 // @Failure 403 {object} map[string]interface{} "Forbidden"
+// @Failure 400 {object} map[string]interface{} "page or per_page is not a whole number of 1 or more"
 // @Router /system/managed-secrets [get]
 func (s *Server) handleGetManagedSecrets(w http.ResponseWriter, r *http.Request) {
 	if !authz.RequireWithResponse(w, r, "managed-secrets.list") {
+		return
+	}
+	if rejectBadPagination(w, r) {
 		return
 	}
 
