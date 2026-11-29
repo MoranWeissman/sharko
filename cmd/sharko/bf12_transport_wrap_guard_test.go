@@ -343,10 +343,11 @@ var bf12Sites = map[string]bf12Site{
 	"internal/helm/fetcher.go::Fetcher.fetchChartYAML::Client.Do": {bf12Described, ""},
 	// internal/helm/fetcher.go:372
 	"internal/helm/fetcher.go::Fetcher.fetchChartYAML::NewRequestWithContext": {bf12Described, ""},
-	// internal/helm/fetcher.go:521
-	"internal/helm/fetcher.go::Fetcher.fetchGitHubRelease::Client.Do": {bf12Described, ""},
-	// internal/helm/fetcher.go:511
-	"internal/helm/fetcher.go::Fetcher.fetchGitHubRelease::NewRequestWithContext": {bf12Described, ""},
+	// internal/helm/fetcher.go:993 (LO-07: the one GitHub releases call
+	// that fetchGitHubRelease and listGitHubReleases share)
+	"internal/helm/fetcher.go::Fetcher.githubAPIGet::Client.Do": {bf12Described, ""},
+	// internal/helm/fetcher.go:983
+	"internal/helm/fetcher.go::Fetcher.githubAPIGet::NewRequestWithContext": {bf12Described, ""},
 	// internal/helm/fetcher.go:121
 	"internal/helm/fetcher.go::Fetcher.getIndex::Client.Do": {bf12Described, ""},
 	// internal/helm/fetcher.go:107

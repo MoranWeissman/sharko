@@ -464,8 +464,9 @@ func (s *UpgradeService) CheckUpgrade(ctx context.Context, addonName, targetVers
 
 	totalChanges := len(addedEntries) + len(removedEntries) + len(changedEntries)
 
-	// Fetch release notes for the target version
-	releaseNotes, _ := s.fetcher.FetchReleaseNotes(ctx, addon.RepoURL, addon.Chart, targetVersion)
+	// Release notes of every version the upgrade moves over, not only the
+	// target (LO-07).
+	releaseNotes, _ := s.fetcher.FetchReleaseNotesBetween(ctx, addon.RepoURL, addon.Chart, currentVersion, targetVersion)
 
 	return &models.UpgradeCheckResponse{
 		AddonName:           addonName,

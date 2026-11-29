@@ -4,10 +4,21 @@ package service
 // leftovers.
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
 	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"sync"
 	"testing"
 
 	"github.com/MoranWeissman/sharko/internal/config"
+	"github.com/MoranWeissman/sharko/internal/helm"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
 )
 
@@ -114,4 +125,114 @@ func TestCheckUpgrade_V4_CatalogVersionGone_ListsNothingAsMoving(t *testing.T) {
 	if len(resp.FollowsDefault) != 0 {
 		t.Errorf("the upgrade cannot download 6.7.1 to compare with, so nothing moves: %+v", resp.FollowsDefault)
 	}
+}
+
+// ─── LO-07: release notes for every version the upgrade moves over ──────
+
+// podinfoChartWithSources is a chart archive whose Chart.yaml names the
+// GitHub repository example/podinfo, where the release notes are read from.
+func podinfoChartWithSources(t *testing.T, version string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	for _, f := range []struct{ name, body string }{
+		{"podinfo/Chart.yaml", "name: podinfo\nversion: " + version + "\nsources:\n- https://github.com/example/podinfo\n"},
+		{"podinfo/values.yaml", podinfoDefaults(version)},
+	} {
+		if err := tw.WriteHeader(&tar.Header{Name: f.name, Mode: 0o644, Size: int64(len(f.body))}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write([]byte(f.body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// A jump from 6.7.1 over 6.8.0 to 6.9.0: Analyze shows the notes of both
+// versions it moves over. It used to show only 6.9.0's.
+func TestCheckUpgrade_V4_JumpOverTwoVersions_ShowsBothReleaseNotes(t *testing.T) {
+	versions := []string{"6.7.1", "6.8.0", "6.9.0"}
+	tarballs := map[string][]byte{}
+	var index strings.Builder
+	index.WriteString("apiVersion: v1\nentries:\n  podinfo:\n")
+	for _, v := range versions {
+		fmt.Fprintf(&index, "  - version: %q\n    urls:\n    - \"podinfo-%s.tgz\"\n", v, v)
+		tarballs["/podinfo-"+v+".tgz"] = podinfoChartWithSources(t, v)
+	}
+	charts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/index.yaml" {
+			_, _ = w.Write([]byte(index.String()))
+			return
+		}
+		if body, ok := tarballs[r.URL.Path]; ok {
+			_, _ = w.Write(body)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer charts.Close()
+
+	var githubCalls []string
+	var mu sync.Mutex
+	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		githubCalls = append(githubCalls, r.URL.RequestURI())
+		mu.Unlock()
+		if r.URL.Path != "/repos/example/podinfo/releases" {
+			http.NotFound(w, r)
+			return
+		}
+		_ = json.NewEncoder(w).Encode([]map[string]string{
+			{"tag_name": "6.9.0", "name": "6.9.0", "body": "What changed in 6.9.0."},
+			{"tag_name": "6.8.0", "name": "6.8.0", "body": "What changed in 6.8.0."},
+			{"tag_name": "6.7.1", "name": "6.7.1", "body": "What changed in 6.7.1."},
+		})
+	}))
+	defer gh.Close()
+	ghURL, _ := url.Parse(gh.URL)
+	client := &http.Client{Transport: rewriteGitHubTransport{to: ghURL}}
+
+	svc := newTestUpgradeSvc(nil)
+	svc.fetcher = helm.NewFetcherWithClient(client)
+	gp := &fakeGitProvider{files: map[string][]byte{
+		orchestrator.EnginePinPath: []byte("apiVersion: argoproj.io/v1alpha1\nkind: Application\n"),
+		config.AddonCatalogPath:    v4DeltaYAML(t, "podinfo", charts.URL, "podinfo", "6.7.1"),
+	}}
+
+	resp, err := svc.CheckUpgrade(context.Background(), "podinfo", "6.9.0", gp)
+	if err != nil {
+		t.Fatalf("CheckUpgrade: %v", err)
+	}
+	want := "Release notes for both versions after 6.7.1, up to 6.9.0, newest first.\n\n" +
+		"## Release: 6.9.0 (6.9.0)\n\nWhat changed in 6.9.0.\n\n" +
+		"## Release: 6.8.0 (6.8.0)\n\nWhat changed in 6.8.0."
+	if resp.ReleaseNotes != want {
+		t.Errorf("release notes =\n%s\nwant\n%s", resp.ReleaseNotes, want)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(githubCalls) != 1 {
+		t.Errorf("GitHub calls = %v, want one", githubCalls)
+	}
+}
+
+// rewriteGitHubTransport sends api.github.com requests to a local server.
+type rewriteGitHubTransport struct{ to *url.URL }
+
+func (rt rewriteGitHubTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.URL.Host == "api.github.com" {
+		req = req.Clone(req.Context())
+		req.URL.Scheme = rt.to.Scheme
+		req.URL.Host = rt.to.Host
+		req.Host = rt.to.Host
+	}
+	return http.DefaultTransport.RoundTrip(req)
 }
