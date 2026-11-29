@@ -72,6 +72,17 @@ type DashboardService struct {
 	// package doc for why this is per-instance rather than a package-level
 	// global.
 	cache *readcache.Cache
+
+	// renewalFailingFn says whether a cluster's EKS token renewal is failing.
+	// A cluster in that state is not counted as connected, the same rule the
+	// clusters list uses (LO-62). nil (tests, harness): nobody is failing.
+	renewalFailingFn func(name string) bool
+}
+
+// SetRenewalFailingFn wires the "is this cluster's token renewal failing"
+// answer the connected count needs.
+func (s *DashboardService) SetRenewalFailingFn(fn func(name string) bool) {
+	s.renewalFailingFn = fn
 }
 
 // SetCache replaces this service's read cache with a shared instance (see
@@ -383,7 +394,14 @@ func (s *DashboardService) getStatsUncached(ctx context.Context, gp gitprovider.
 			}
 			switch entry.ConnectionState {
 			case "Successful", "Connected":
-				clusterStats.Connected++
+				if s.renewalFailingFn != nil && s.renewalFailingFn(name) {
+					// Same rule as the clusters list: ArgoCD still says
+					// connected because the old token works, but it will
+					// not for long (LO-62).
+					clusterStats.Failed++
+				} else {
+					clusterStats.Connected++
+				}
 			case "", "Unknown":
 				if gitStats.enabledCountByCluster[name] == 0 {
 					// Nothing enabled on this cluster — ArgoCD has

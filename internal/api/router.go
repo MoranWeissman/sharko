@@ -674,7 +674,7 @@ func NewServer(
 	// check, which holds one entry per cluster whose login it can't read.
 	notificationStore := notifications.NewStore(100, nil)
 
-	return &Server{
+	srv := &Server{
 		connSvc:           connSvc,
 		clusterSvc:        clusterSvc,
 		addonSvc:          addonSvc,
@@ -695,6 +695,13 @@ func NewServer(
 		startTime:         time.Now(),
 		readCache:         readCache,
 	}
+	// LO-62: the dashboard counts a cluster whose EKS token renewal is failing
+	// the same way the clusters list does: not connected. The reconciler is
+	// wired after this, so the answer is read live.
+	dashboardSvc.SetRenewalFailingFn(func(name string) bool {
+		return srv.clusterRecon.TokenRenewalFailing(name)
+	})
+	return srv
 }
 
 // InvalidateReadCache drops every entry in the shared read cache (perf

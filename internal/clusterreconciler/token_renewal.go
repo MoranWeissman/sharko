@@ -140,6 +140,19 @@ func (r *Reconciler) clearTokenRenewalTrouble(name string) {
 	delete(r.tokenRenewal, name)
 }
 
+// pruneTokenRenewalTrouble forgets trouble for clusters that are no longer in
+// Git. Renewal only runs for clusters in Git, so without this a cluster that
+// was taken out would stay "failing" for ever in the counts.
+func (r *Reconciler) pruneTokenRenewalTrouble(inGit map[string]models.ManagedClusterEntry) {
+	r.tokenRenewalMu.Lock()
+	defer r.tokenRenewalMu.Unlock()
+	for name := range r.tokenRenewal {
+		if _, ok := inGit[name]; !ok {
+			delete(r.tokenRenewal, name)
+		}
+	}
+}
+
 // markTokenRenewalTrouble records a failed renewal and returns true when this
 // is the first failure of a new run of failures.
 func (r *Reconciler) markTokenRenewalTrouble(name string, now time.Time, kind tokenRenewalTroubleKind) bool {

@@ -182,6 +182,9 @@ func (s *Server) computeFleetStatus(ctx context.Context) (*fleetStatusResponse, 
 		} else {
 			resp.TotalClusters = len(clustersResp.Clusters)
 			for _, c := range clustersResp.Clusters {
+				// LO-62: a failing EKS token renewal is not "connected", the
+				// same rule the clusters list applies.
+				applyTokenRenewalTrouble(&c, s.clusterRecon)
 				switch c.ConnectionStatus {
 				case "Successful":
 					resp.HealthyClusters++

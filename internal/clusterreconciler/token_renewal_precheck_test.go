@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MoranWeissman/sharko/internal/models"
+
 	"github.com/MoranWeissman/sharko/internal/audit"
 	"github.com/MoranWeissman/sharko/internal/credsafe"
 	"github.com/MoranWeissman/sharko/internal/providers"
@@ -259,5 +261,19 @@ func TestTokenRenewal_UnreadableStillSaysCouldNotGetAToken(t *testing.T) {
 	sentence, _ := g.r.TokenRenewalTrouble(renewalCluster)
 	if sentence != wantRenewalFailedSentence {
 		t.Errorf("a store that failed for another reason got %q", sentence)
+	}
+}
+
+func TestTokenRenewal_ClusterTakenOutOfGitStopsFailing(t *testing.T) {
+	r := &Reconciler{}
+	now := time.Now()
+	r.markTokenRenewalTrouble("gone", now, troubleNoToken)
+	r.markTokenRenewalTrouble("kept", now, troubleNoToken)
+	r.pruneTokenRenewalTrouble(map[string]models.ManagedClusterEntry{"kept": {}})
+	if r.TokenRenewalFailing("gone") {
+		t.Fatal("a cluster that is no longer in Git must not stay failing")
+	}
+	if !r.TokenRenewalFailing("kept") {
+		t.Fatal("a cluster still in Git must keep its trouble")
 	}
 }
