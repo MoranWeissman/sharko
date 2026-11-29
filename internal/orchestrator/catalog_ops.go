@@ -285,25 +285,10 @@ func (o *Orchestrator) AddToCatalog(ctx context.Context, req AddToCatalogRequest
 	// built from the request, so adding an addon a second time deleted its
 	// settings, its secrets (with the push block), its extra sources and its
 	// extra Helm values, and the compare below called that a change.
-	allAlreadyThere := true
-	// versionMoves lists the addons this request moves to another chart
-	// version, with the entry as it was. Their global values file follows.
-	versionMoves := make(map[string]config.AddonCatalogEntry)
 	for name, entry := range entries {
-		old, there := spec.Addons[name]
-		if there {
-			entry = keepUnsetCatalogFields(old, entry, inputs[name])
-			entries[name] = entry
-			if entry.Version != old.Version && entry.RepoURL == old.RepoURL && entry.Chart == old.Chart {
-				versionMoves[name] = old
-			}
+		if old, there := spec.Addons[name]; there {
+			entries[name] = keepUnsetCatalogFields(old, entry, inputs[name])
 		}
-		if !there || !reflect.DeepEqual(old, entry) {
-			allAlreadyThere = false
-		}
-	}
-	for name, entry := range entries {
-		spec.Addons[name] = entry
 	}
 
 	// Check ONLY what this request is adding (review finding M2). The old
@@ -313,7 +298,7 @@ func (o *Orchestrator) AddToCatalog(ctx context.Context, req AddToCatalogRequest
 	// file's own structure is still checked, by the parse above and by
 	// SaveAddonCatalog's schema validation below.
 	for _, name := range names {
-		if err := catalog.ValidateCatalogEntry(name, spec.Addons[name]); err != nil {
+		if err := catalog.ValidateCatalogEntry(name, entries[name]); err != nil {
 			return nil, err
 		}
 	}
@@ -324,16 +309,40 @@ func (o *Orchestrator) AddToCatalog(ctx context.Context, req AddToCatalogRequest
 	// reach does NOT stop an add: Sharko may simply have no route to a
 	// repository that ArgoCD can reach, and the add never depended on that
 	// route before. It is said out loud instead.
+	//
+	// The entry keeps the version as the chart repository spells it, and
+	// this runs BEFORE the "already in your catalog" compare below, so
+	// adding "v6.8.0" to a catalog that has "6.8.0" is "already there".
 	var versionWarnings []string
 	for _, name := range names {
-		entry := spec.Addons[name]
-		if err := o.checkChartVersion(ctx, name, entry.RepoURL, entry.Chart, entry.Version); err != nil {
+		entry := entries[name]
+		resolved, err := o.checkChartVersion(ctx, name, entry.RepoURL, entry.Chart, entry.Version)
+		if err != nil {
 			if errors.Is(err, ErrChartVersionLookupFailed) {
-				versionWarnings = append(versionWarnings, CatalogAddVersionNotCheckedWarning(name, entry.Version))
+				versionWarnings = append(versionWarnings, catalogAddVersionNotCheckedWarningFor(err, name, entry.Version))
 				continue
 			}
 			return nil, err
 		}
+		entry.Version = resolved
+		entries[name] = entry
+	}
+
+	allAlreadyThere := true
+	// versionMoves lists the addons this request moves to another chart
+	// version, with the entry as it was. Their global values file follows.
+	versionMoves := make(map[string]config.AddonCatalogEntry)
+	for name, entry := range entries {
+		old, there := spec.Addons[name]
+		if there && entry.Version != old.Version && entry.RepoURL == old.RepoURL && entry.Chart == old.Chart {
+			versionMoves[name] = old
+		}
+		if !there || !reflect.DeepEqual(old, entry) {
+			allAlreadyThere = false
+		}
+	}
+	for name, entry := range entries {
+		spec.Addons[name] = entry
 	}
 
 	catalogBody, reformatted, err := writeCatalogFile(existingCatalog, spec, entries, names)
@@ -752,6 +761,35 @@ func CatalogAddVersionNotCheckedWarning(addon, version string) string {
 	return fmt.Sprintf(
 		"Sharko could not reach the chart repository of %s, so it did not check that version %s exists. If the version is wrong, ArgoCD will not be able to install it.",
 		addon, version)
+}
+
+// CatalogAddVersionNotCheckedNeedsLoginWarning is said when an addon is
+// added while its chart repository asks for a sign-in. Sharko did reach the
+// repository, so "could not reach" would not be true.
+func CatalogAddVersionNotCheckedNeedsLoginWarning(addon, version string) string {
+	return fmt.Sprintf(
+		"The chart repository of %s asks for a sign-in, and Sharko cannot sign in to a chart repository yet, so it did not check that version %s exists. If the version is wrong, ArgoCD will not be able to install it.",
+		addon, version)
+}
+
+// CatalogAddVersionNotCheckedTooLargeWarning is said when an addon is added
+// while its chart repository's list of versions is too big to read.
+func CatalogAddVersionNotCheckedTooLargeWarning(addon, version string) string {
+	return fmt.Sprintf(
+		"The list of versions in the chart repository of %s is bigger than %s, the most Sharko reads, so it did not check that version %s exists. If the version is wrong, ArgoCD will not be able to install it.",
+		addon, ChartIndexMaxSizeText, version)
+}
+
+// catalogAddVersionNotCheckedWarningFor picks the warning that says why the
+// version could not be checked.
+func catalogAddVersionNotCheckedWarningFor(err error, addon, version string) string {
+	switch {
+	case errors.Is(err, ErrChartRepoNeedsLogin):
+		return CatalogAddVersionNotCheckedNeedsLoginWarning(addon, version)
+	case errors.Is(err, ErrChartIndexTooLarge):
+		return CatalogAddVersionNotCheckedTooLargeWarning(addon, version)
+	}
+	return CatalogAddVersionNotCheckedWarning(addon, version)
 }
 
 // readCatalog reads and parses the org's catalog.yaml. A file that does not

@@ -43,6 +43,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/gitops"
 	"github.com/MoranWeissman/sharko/internal/gitprovider"
 	"github.com/MoranWeissman/sharko/internal/models"
+	"gopkg.in/yaml.v3"
 )
 
 // ErrUpgradeNothingToDo marks an upgrade that would change nothing: the
@@ -53,6 +54,49 @@ var ErrUpgradeNothingToDo = errors.New("nothing to upgrade")
 // UpgradeNothingToDoMessage is the sentence for ErrUpgradeNothingToDo.
 func UpgradeNothingToDoMessage(addon, version string) string {
 	return fmt.Sprintf("%s is already on version %s on every cluster. Nothing to change.", addon, version)
+}
+
+// UpgradeNothingToDoClustersAheadMessage is the sentence for
+// ErrUpgradeNothingToDo when every cluster is on version except the named
+// ones, which run something newer. "On every cluster" would not be true.
+func UpgradeNothingToDoClustersAheadMessage(addon, version string, ahead []string) string {
+	verb := "runs"
+	if len(ahead) > 1 {
+		verb = "run"
+	}
+	return fmt.Sprintf(
+		"%s is already on version %s on every cluster except %s, which %s a newer version. An upgrade for all clusters never moves a cluster down, so there is nothing to change.",
+		addon, version, joinWithAnd(ahead), verb)
+}
+
+// joinWithAnd joins names as a person would say them: "a", "a and b",
+// "a, b and c".
+func joinWithAnd(items []string) string {
+	switch len(items) {
+	case 0:
+		return ""
+	case 1:
+		return items[0]
+	}
+	return strings.Join(items[:len(items)-1], ", ") + " and " + items[len(items)-1]
+}
+
+// yamlFileHasNoDocument reports whether data is empty, comments only, or a
+// bare "---" / null document: a file that says nothing. A file that does not
+// parse is NOT empty — that is a real problem and is reported as one.
+func yamlFileHasNoDocument(data []byte) bool {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return false
+	}
+	if doc.Kind == 0 {
+		return true
+	}
+	if doc.Kind == yaml.DocumentNode && len(doc.Content) == 1 &&
+		doc.Content[0].Kind == yaml.ScalarNode && doc.Content[0].Tag == "!!null" {
+		return true
+	}
+	return doc.Kind == yaml.DocumentNode && len(doc.Content) == 0
 }
 
 // ErrUpgradeRequestInvalid marks a request Sharko cannot act on as written
@@ -274,6 +318,13 @@ func (o *Orchestrator) planUpgradeAddonV4(ctx context.Context, state *upgradeV4S
 	var pins []pinned
 	var keptAhead []string
 	for _, p := range sortedByteMapKeys(state.clusterCurrent) {
+		if yamlFileHasNoDocument(state.clusterCurrent[p]) {
+			// An empty or comments-only cluster file has no addon switched
+			// on, so it has nothing to upgrade. It used to stop the upgrade
+			// of this addon for EVERY cluster with "not a Sharko document".
+			// A file that is broken is still a hard stop below.
+			continue
+		}
 		spec, err := models.LoadClusterAddons(state.clusterCurrent[p])
 		if err != nil {
 			return fmt.Errorf("reading %s: %w", p, err)
@@ -289,12 +340,21 @@ func (o *Orchestrator) planUpgradeAddonV4(ctx context.Context, state *upgradeV4S
 		pins = append(pins, pinned{path: p, cluster: state.clusterNames[p]})
 	}
 
-	if oldVersion == version && len(pins) == 0 {
-		return newUserFacingError(ErrUpgradeNothingToDo, UpgradeNothingToDoMessage(addon, version))
+	// "v6.8.0" and "6.8.0" are one version. The sentence names it the way
+	// catalog.yaml spells it.
+	if sameChartVersion(oldVersion, version) && len(pins) == 0 {
+		if len(keptAhead) > 0 {
+			// Not "every cluster": some run a newer version, and an
+			// upgrade for all clusters never moves them down.
+			return newUserFacingError(ErrUpgradeNothingToDo, UpgradeNothingToDoClustersAheadMessage(addon, oldVersion, keptAhead))
+		}
+		return newUserFacingError(ErrUpgradeNothingToDo, UpgradeNothingToDoMessage(addon, oldVersion))
 	}
 
-	// The version has to exist before anything is written.
-	if err := o.checkChartVersion(ctx, addon, entry.RepoURL, entry.Chart, version); err != nil {
+	// The version has to exist before anything is written, and what is
+	// written is the version as the chart repository spells it.
+	version, err := o.checkChartVersion(ctx, addon, entry.RepoURL, entry.Chart, version)
+	if err != nil {
 		return err
 	}
 

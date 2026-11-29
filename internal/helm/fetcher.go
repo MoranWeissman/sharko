@@ -18,6 +18,38 @@ import (
 	"github.com/MoranWeissman/sharko/internal/credsafe"
 )
 
+// maxIndexBytes is the most of a chart repository's index.yaml Sharko reads.
+// The orchestrator tells people this number (ChartIndexMaxSizeText); keep the
+// two the same.
+const maxIndexBytes = 10 * 1024 * 1024
+
+// ErrIndexTooLarge is returned when a chart repository's index.yaml is bigger
+// than maxIndexBytes. Trying again does not help, so callers say so instead
+// of "try again in a moment".
+var ErrIndexTooLarge = errors.New("the chart index is bigger than 10 MB, the most Sharko reads")
+
+// ErrIndexNeedsLogin matches (errors.Is) an IndexStatusError for a 401 or a
+// 403: the chart repository wants a sign-in, or does not let Sharko in.
+// Sharko cannot sign in to a chart repository, so trying again does not help.
+var ErrIndexNeedsLogin = errors.New("the chart repository asks for a sign-in")
+
+// IndexStatusError is a chart repository answering its index.yaml with a
+// status other than 200. Its text is the same one this error always had, so
+// code that matched the text keeps working.
+type IndexStatusError struct {
+	StatusCode int
+}
+
+func (e *IndexStatusError) Error() string {
+	return fmt.Sprintf("fetching index returned status %d", e.StatusCode)
+}
+
+// Is makes errors.Is(err, ErrIndexNeedsLogin) true for a 401 or a 403.
+func (e *IndexStatusError) Is(target error) bool {
+	return target == ErrIndexNeedsLogin &&
+		(e.StatusCode == http.StatusUnauthorized || e.StatusCode == http.StatusForbidden)
+}
+
 // ErrOCIVersionCheckUnsupported is returned by ListVersions (and anything
 // built on it) for an oci:// repo URL. Classic Helm repos publish a plain
 // HTTP index.yaml; OCI registries don't — listing tags there needs the
@@ -168,12 +200,21 @@ func (f *Fetcher) getIndex(ctx context.Context, repoURL string) (*repoIndex, err
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("fetching index returned status %d", resp.StatusCode)
+		return nil, &IndexStatusError{StatusCode: resp.StatusCode}
 	}
 
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 10*1024*1024))
+	// One byte more than the limit is read, so an index that is too big is
+	// told apart from one that is exactly the limit. A cut-off index used
+	// to go on to the parse below: it either failed with a confusing parse
+	// error, or — cut at the end of a line — parsed fine with the newest
+	// versions missing, so a version that IS published was called "not
+	// found".
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxIndexBytes+1))
 	if err != nil {
 		return nil, fmt.Errorf("reading index: %w", err)
+	}
+	if len(body) > maxIndexBytes {
+		return nil, fmt.Errorf("reading index: %w", ErrIndexTooLarge)
 	}
 
 	var parsed repoIndex

@@ -18,7 +18,9 @@ package orchestrator
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 
@@ -85,10 +87,26 @@ func (o *Orchestrator) UpgradeAddonClustersV4(ctx context.Context, req UpgradeAd
 	// somewhere but missing from catalog.yaml (a hand edit) still upgrades
 	// the way it always did; only the checks that need the entry are
 	// skipped for it.
+	//
+	// "Missing from catalog.yaml" means exactly that: Sharko read the file
+	// and the addon is not in it. A catalog Sharko could NOT read (Git did
+	// not answer, or the file is broken) says nothing about the addon, so
+	// it stops the upgrade instead of letting an unchecked version through.
 	entry, entryErr := o.catalogAddonForV4(ctx, req.Addon)
+	if entryErr != nil && !errors.Is(entryErr, ErrV4AddonNotInCatalog) {
+		if errors.Is(entryErr, ErrCatalogFileEmpty) {
+			return nil, entryErr
+		}
+		slog.Warn("cluster upgrade: could not read the catalog", "addon", req.Addon, "error", entryErr)
+		return nil, newUserFacingError(ErrUpgradeCatalogUnreadable, UpgradeCatalogUnreadableMessage(req.Addon, req.Version))
+	}
 	inCatalog := entryErr == nil
 
-	writes := make([]clusterAddonsWrite, 0, len(clusters))
+	type chosenCluster struct {
+		cluster, path string
+		existing      []byte
+	}
+	chosen := make([]chosenCluster, 0, len(clusters))
 	// currentVersions holds the version each chosen cluster runs today.
 	currentVersions := make(map[string]string, len(clusters))
 	for _, cluster := range clusters {
@@ -115,13 +133,7 @@ func (o *Orchestrator) UpgradeAddonClustersV4(ctx context.Context, req UpgradeAd
 			current = entry.Version
 		}
 		currentVersions[cluster] = current
-
-		version := req.Version
-		updated, err := gitops.SetClusterAddonsAddon(existing, cluster, req.Addon, true, &version, nil)
-		if err != nil {
-			return nil, fmt.Errorf("updating %s: %w", clusterPath, err)
-		}
-		writes = append(writes, clusterAddonsWrite{cluster: cluster, path: clusterPath, existing: existing, updated: updated})
+		chosen = append(chosen, chosenCluster{cluster: cluster, path: clusterPath, existing: existing})
 	}
 
 	var warnings []string
@@ -130,21 +142,36 @@ func (o *Orchestrator) UpgradeAddonClustersV4(ctx context.Context, req UpgradeAd
 		// change to make, and an empty pull request helps nobody.
 		allSame := true
 		for _, cluster := range clusters {
-			if currentVersions[cluster] != req.Version {
+			if !sameChartVersion(currentVersions[cluster], req.Version) {
 				allSame = false
 				break
 			}
 		}
 		if allSame {
-			return nil, newUserFacingError(ErrUpgradeNothingToDo, UpgradeClustersNothingToDoMessage(req.Addon, req.Version, clusters))
+			// Named the way the cluster file spells it ("v6.9.0" and
+			// "6.9.0" are one version).
+			return nil, newUserFacingError(ErrUpgradeNothingToDo, UpgradeClustersNothingToDoMessage(req.Addon, currentVersions[clusters[0]], clusters))
 		}
 
-		// The version has to exist before anything is written.
-		if err := o.checkChartVersion(ctx, req.Addon, entry.RepoURL, entry.Chart, req.Version); err != nil {
+		// The version has to exist before anything is written, and the pin
+		// written is the version as the chart repository spells it.
+		resolved, err := o.checkChartVersion(ctx, req.Addon, entry.RepoURL, entry.Chart, req.Version)
+		if err != nil {
 			return nil, err
 		}
+		req.Version = resolved
 
 		warnings = append(warnings, o.sharedValuesWarnings(ctx, req.Addon, entry.RepoURL, entry.Chart, currentVersions, req.Version)...)
+	}
+
+	writes := make([]clusterAddonsWrite, 0, len(chosen))
+	for _, c := range chosen {
+		version := req.Version
+		updated, err := gitops.SetClusterAddonsAddon(c.existing, c.cluster, req.Addon, true, &version, nil)
+		if err != nil {
+			return nil, fmt.Errorf("updating %s: %w", c.path, err)
+		}
+		writes = append(writes, clusterAddonsWrite{cluster: c.cluster, path: c.path, existing: c.existing, updated: updated})
 	}
 
 	verb := "Upgrade"
@@ -202,6 +229,18 @@ func (o *Orchestrator) UpgradeAddonClustersV4(ctx context.Context, req UpgradeAd
 	return gitResult, nil
 }
 
+// ErrUpgradeCatalogUnreadable marks a some-clusters upgrade stopped because
+// catalog.yaml could not be read, so the version could not be checked.
+var ErrUpgradeCatalogUnreadable = errors.New("catalog could not be read")
+
+// UpgradeCatalogUnreadableMessage is the sentence for
+// ErrUpgradeCatalogUnreadable.
+func UpgradeCatalogUnreadableMessage(addon, version string) string {
+	return fmt.Sprintf(
+		"Sharko could not read catalog.yaml, so it could not check that version %s of %s exists. Nothing was changed. Check that catalog.yaml is in Git and is valid, and that Sharko can reach your Git host, then try again.",
+		version, addon)
+}
+
 // UpgradeClustersNothingToDoMessage is said when every chosen cluster already
 // runs the asked-for version.
 func UpgradeClustersNothingToDoMessage(addon, version string, clusters []string) string {
@@ -252,7 +291,7 @@ func (o *Orchestrator) sharedValuesWarnings(ctx context.Context, addon, repoURL,
 	seen := map[string]bool{}
 	byPath := map[string]KeptDefault{}
 	for _, cur := range currentVersions {
-		if cur == "" || cur == target || seen[cur] {
+		if cur == "" || sameChartVersion(cur, target) || seen[cur] {
 			continue
 		}
 		seen[cur] = true
