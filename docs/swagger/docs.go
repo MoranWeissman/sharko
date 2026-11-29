@@ -10730,6 +10730,10 @@ const docTemplate = `{
                 "namespace": {
                     "type": "string"
                 },
+                "reason": {
+                    "description": "Reason is Sharko's own sentence for why the application is in Error or\nfailing (broken YAML in a values file, a bad chart version, a failed\nsync). It is chosen from the KIND of ArgoCD failure and never carries\nArgoCD's own text, which quotes the repository address.",
+                    "type": "string"
+                },
                 "status": {
                     "type": "string"
                 },

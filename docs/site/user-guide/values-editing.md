@@ -59,7 +59,7 @@ Some charts really have a top block with the addon's own name. Reloader is one (
 
 To clear an override for one cluster, delete the lines (or the file) in `values/clusters/<cluster>/<addon>.yaml`. The cluster then follows the global file again.
 
-If the YAML in Git cannot be read, ArgoCD reports a comparison error and keeps the addon's pods running as they were. The Sharko pages show the addon as unknown or in error without saying why. The reason is in the ArgoCD Application.
+If the YAML in Git cannot be read, ArgoCD reports a comparison error and keeps the addon's pods running as they were. The addon page shows the addon as unknown or in error, and says in one sentence what kind of problem it is, for example a values file with broken YAML. Sharko does not repeat ArgoCD's own error text, because that text can quote the repository address. The full text is in the ArgoCD Application.
 
 The same values can be given for one cluster when you turn an addon on from the command line: `sharko enable-addon <cluster> <addon> --values-json '{"replicaCount": 3}'` writes them to the per-cluster file in the same pull request.
 

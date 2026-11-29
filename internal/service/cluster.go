@@ -1132,6 +1132,21 @@ func classifyAddonApp(app models.ArgocdApplication) (status string, syncFailing 
 	return classifyHealth(health, ""), false
 }
 
+// argocdReasonFor is Sharko's sentence for why an application is in Error or
+// failing, picked from the kind of ArgoCD condition and never from its text.
+// An application that is healthy and in sync gets none, even when ArgoCD keeps
+// an old condition on it.
+func argocdReasonFor(app models.ArgocdApplication) string {
+	if app.SyncStatus == "Synced" && app.HealthStatus == "Healthy" {
+		return ""
+	}
+	types := make([]string, 0, len(app.Conditions))
+	for _, c := range app.Conditions {
+		types = append(types, c.Type)
+	}
+	return credsafe.ArgocdProblemReason(types, app.OperationPhase)
+}
+
 // versionNotLoadedIssue is the reason shown when ArgoCD cannot work out what
 // to deploy for the version Git asks for, while an older version (or
 // nothing) keeps running. Before this the row said "Error" with no reason

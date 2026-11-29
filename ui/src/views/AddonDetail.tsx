@@ -2524,6 +2524,14 @@ export function AddonDetail() {
                             <StatusBadge
                               status={app.health_status ?? 'Unknown'}
                             />
+                            {app.reason && (
+                              <p
+                                data-testid="addon-app-reason"
+                                className="mt-1 max-w-xs text-xs text-[#3a6a8a] dark:text-gray-400"
+                              >
+                                {app.reason}
+                              </p>
+                            )}
                           </td>
                           <td className="px-4 py-3">
                             <span className="font-mono text-xs text-[#1a4a6a] dark:text-gray-400">

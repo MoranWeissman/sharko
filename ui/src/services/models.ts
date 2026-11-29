@@ -988,6 +988,8 @@ export interface AddonDeploymentInfo {
   sync_status?: string
   health_status?: string
   application_name?: string
+  /** Sharko's own sentence for why the app is in Error or failing. Never ArgoCD's text. */
+  reason?: string
   status: string
 }
 
