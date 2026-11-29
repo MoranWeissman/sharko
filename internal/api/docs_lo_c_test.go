@@ -14,9 +14,11 @@ func TestDocsLoginRolesKeysPins(t *testing.T) {
 		security  = "docs/site/operator/security.md"
 		commands  = "docs/site/cli/commands.md"
 		endpoints = "docs/site/api/endpoints.md"
+		iamAuth   = "docs/site/operator/aws-iam-cluster-auth.md"
+		hubSpoke  = "docs/site/operator/eks-hub-and-spoke-identity.md"
 	)
 	docs := map[string]string{}
-	for _, rel := range []string{security, commands, endpoints} {
+	for _, rel := range []string{security, commands, endpoints, iamAuth, hubSpoke} {
 		docs[rel] = flatDoc(readDocForKindPins(t, rel))
 	}
 
@@ -29,6 +31,10 @@ func TestDocsLoginRolesKeysPins(t *testing.T) {
 		// LO-28: a missing user is 404.
 		{endpoints, "A user name that does not exist answers `404` on all three user calls (`PUT`, `DELETE` and the reset)."},
 		{commands, "sharko user reset-password <username>     # give a user a new temporary password"},
+		// LO-23: Sharko's own AWS identity is for admins only.
+		{security, "**Sharko's own AWS identity is for admins only.** The full identity holds the AWS account number. A viewer or an operator sees on the System page that Sharko has an AWS identity, and the line \"Only an admin can see which AWS identity it is.\" For them, `GET /api/v1/system/capabilities` leaves out `identity_arn`; `detected` and `method` are still there."},
+		{iamAuth, "Use an admin's API key for this call: for anyone else, the answer leaves out `identity_arn`, because it holds the AWS account number."},
+		{hubSpoke, "Use an admin's API key: for anyone else, the answer leaves out `identity_arn`, because it holds the AWS account number."},
 		{commands, "`sharko user reset-password <username>` makes a new temporary password and prints it once. The user is logged out everywhere, and the API keys they created are revoked. Add `--keep-api-keys` to keep those keys working. An admin can do the same in **Settings → Users**."},
 	}
 	for _, m := range must {

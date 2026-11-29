@@ -182,6 +182,12 @@ request, not just at login.
 | `operator` | The people who run day-to-day operations | Everything a viewer can do, plus: register/adopt/test/diagnose clusters, enable/disable addons, restart a stuck sync, create/update connections, test connections and credential providers, edit the addon catalog, create API tokens, renew and revoke *their own* tokens, trigger the secrets reconciler, and run the first-time setup. |
 | `admin` | Whoever owns the Sharko install | Everything an operator can do, plus the actions that reach past the caller's own work: delete a connection, remove or unadopt a cluster, remove an addon from the catalog, create/delete/change the role of other users, reset a user's password, revoke or renew *someone else's* token, change AI provider settings and test the AI connection (`POST /ai/test-config` and `POST /ai/test`), save dashboard layouts, edit ArgoCD resource exclusions, create/delete addon secrets, delete a pull request, refresh third-party catalog sources, and flip the security settings (probe mode, inline credentials, self-heal). |
 
+**Sharko's own AWS identity is for admins only.** The full identity holds
+the AWS account number. A viewer or an operator sees on the System page that
+Sharko has an AWS identity, and the line "Only an admin can see which AWS
+identity it is." For them, `GET /api/v1/system/capabilities` leaves out
+`identity_arn`; `detected` and `method` are still there.
+
 **New users and new API tokens get `viewer`** if no role is given. An admin
 has to choose `operator` or `admin` on purpose, both at `POST /api/v1/users`
 and at `POST /api/v1/tokens`.

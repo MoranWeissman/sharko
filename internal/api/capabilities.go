@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/MoranWeissman/sharko/internal/authz"
 	"github.com/MoranWeissman/sharko/internal/capabilities"
 )
 
@@ -30,15 +31,23 @@ type systemCapabilitiesResponse struct {
 // handleGetSystemCapabilities godoc
 //
 // @Summary Get auto-detected system capabilities
-// @Description Reports what Sharko has auto-detected about its own runtime: whether it is running with an AWS identity (EKS Pod Identity / IRSA / default credential chain) and, best-effort, whether the hub cluster looks like EKS. Detection is cached for the life of the process — sts:GetCallerIdentity is called at most once, never per-request. Any authenticated user may read this; the register-cluster screen needs it before the user has picked a role.
+// @Description Reports what Sharko has auto-detected about its own runtime: whether it is running with an AWS identity (EKS Pod Identity / IRSA / default credential chain) and, best-effort, whether the hub cluster looks like EKS. Detection is cached for the life of the process — sts:GetCallerIdentity is called at most once, never per-request. Any authenticated user may read this; the register-cluster screen needs it before the user has picked a role. The identity ARN (which holds the AWS account number) is sent to admins only: for a viewer or an operator, identity_arn is left out, while detected and method stay.
 // @Tags system
 // @Produce json
 // @Security BearerAuth
 // @Success 200 {object} systemCapabilitiesResponse "Detected capabilities"
 // @Router /system/capabilities [get]
 func (s *Server) handleGetSystemCapabilities(w http.ResponseWriter, r *http.Request) {
+	aws := s.getAWSDetector().Detect(r.Context())
+	// LO-23: the full identity ARN carries Sharko's AWS account number, so
+	// only an admin gets it. Everyone else still learns whether Sharko has
+	// an AWS identity and how (detected + method), which is all the
+	// register-cluster screen needs.
+	if !callerRole(r).AtLeast(authz.RoleAdmin) {
+		aws.IdentityARN = ""
+	}
 	writeJSON(w, http.StatusOK, systemCapabilitiesResponse{
-		AWS:         s.getAWSDetector().Detect(r.Context()),
+		AWS:         aws,
 		HubPlatform: s.getHubPlatformDetector().Detect(r.Context()),
 	})
 }
