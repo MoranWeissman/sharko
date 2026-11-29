@@ -1846,6 +1846,39 @@ func newLoginRateLimiter(limit int, window time.Duration) *loginRateLimiter {
 	return newRateLimiter(limit, window)
 }
 
+// readOnlyCheckLimit is how many read-only checks one address may run in a
+// window. It is separate from the write limit (LO-124).
+const readOnlyCheckLimit = 60
+
+// readOnlyCheckPaths are the POST endpoints that only look and never change
+// anything: the connection tests, the secrets-provider and AI tests, the
+// secret check and the upgrade check. The Diagnostics page runs several of
+// them each time it opens.
+var readOnlyCheckPaths = map[string]bool{
+	"/api/v1/connections/test":             true,
+	"/api/v1/connections/test-credentials": true,
+	"/api/v1/providers/test":               true,
+	"/api/v1/providers/test-config":        true,
+	"/api/v1/ai/test":                      true,
+	"/api/v1/ai/test-config":               true,
+	"/api/v1/secrets/check":                true,
+	"/api/v1/upgrade/check":                true,
+}
+
+// isReadOnlyCheckPath says whether a POST path is one of the read-only checks,
+// including the per-cluster diagnose and doctor checks.
+func isReadOnlyCheckPath(path string) bool {
+	if readOnlyCheckPaths[path] {
+		return true
+	}
+	const prefix = "/api/v1/clusters/"
+	if rest, ok := strings.CutPrefix(path, prefix); ok {
+		name, action, found := strings.Cut(rest, "/")
+		return found && name != "" && (action == "diagnose" || action == "doctor")
+	}
+	return false
+}
+
 // writeRateLimiter returns a middleware that rate-limits POST/PUT/PATCH/DELETE requests
 // per client IP. GET and OPTIONS requests pass through without consuming quota.
 //
@@ -1854,6 +1887,7 @@ func newLoginRateLimiter(limit int, window time.Duration) *loginRateLimiter {
 // header-believing way to identify a caller.
 func writeRateLimiter(limit int, window time.Duration, resolveIP func(*http.Request) string) func(http.Handler) http.Handler {
 	rl := newRateLimiter(limit, window)
+	checkRL := newRateLimiter(readOnlyCheckLimit, window)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.Method {
@@ -1863,7 +1897,14 @@ func writeRateLimiter(limit int, window time.Duration, resolveIP func(*http.Requ
 					next.ServeHTTP(w, r)
 					return
 				}
-				if !rl.Allow(resolveIP(r)) {
+				// LO-124: a check that only reads has its own, separate
+				// allowance, so opening the Diagnostics page never uses up
+				// the allowance for real changes.
+				limiter := rl
+				if isReadOnlyCheckPath(r.URL.Path) {
+					limiter = checkRL
+				}
+				if !limiter.Allow(resolveIP(r)) {
 					w.Header().Set("Retry-After", "60")
 					writeJSON(w, http.StatusTooManyRequests, errorResponse{
 						Error: SharkoRateLimitMessage,
