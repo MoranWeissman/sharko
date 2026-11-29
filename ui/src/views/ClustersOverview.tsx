@@ -347,6 +347,16 @@ function latestTestResultOf(r: unknown): ClusterLatestTest | undefined {
 export const AVAILABLE_CHECK_FAILED =
   "Sharko could not check which other clusters ArgoCD knows. Refresh to try again.";
 
+// LO-58: when ArgoCD refuses Sharko's token, a refresh cannot fix it, so the
+// page says what to change instead of "Refresh to try again". The server's
+// two sentences for this (argoListFailureSentence) start with these words.
+export const AVAILABLE_TOKEN_REFUSED =
+  "ArgoCD refused Sharko's token, so Sharko could not check which other clusters it knows. Replace the ArgoCD token in Settings → Connection. Refreshing will not fix this.";
+const ARGOCD_REFUSAL_PREFIXES = [
+  "ArgoCD refused Sharko's token",
+  "Sharko's ArgoCD account is not allowed to list",
+];
+
 // The two sentences the server sends when Sharko has no usable Git or ArgoCD
 // connection (internal/credsafe, pinned there by exact text). A refresh does
 // not fix that, so the page does not say "Refresh to try again" for it.
@@ -365,7 +375,7 @@ export function unadoptDescription(name: string): string {
   return `Un-adopt opens a pull request that takes "${name}" off the list of clusters Sharko manages. It does not delete the ArgoCD connection. Click Preview changes to see what the pull request changes.`;
 }
 
-export type AvailableStatus = 'pending' | 'ok' | 'failed' | 'skipped';
+export type AvailableStatus = 'pending' | 'ok' | 'failed' | 'refused' | 'skipped';
 
 /**
  * Sorts a failed GET /clusters/available into "say it could not check"
@@ -373,12 +383,13 @@ export type AvailableStatus = 'pending' | 'ok' | 'failed' | 'skipped';
  * (403), and a set-up with no usable connection is not fixed by a refresh:
  * neither is a failure the user can fix from this page (EP3 round S, S27).
  */
-export function availableFailureKind(err: unknown): 'failed' | 'skipped' {
+export function availableFailureKind(err: unknown): 'failed' | 'refused' | 'skipped' {
   // Read the fields, not `instanceof`: many tests mock the api module.
   const status = (err as { status?: unknown } | null)?.status;
   if (status === 401 || status === 403) return 'skipped';
   const message = err instanceof Error ? err.message : '';
   if (typeof status === 'number' && NO_USABLE_CONNECTION_ERRORS.includes(message)) return 'skipped';
+  if (ARGOCD_REFUSAL_PREFIXES.some((p) => message.startsWith(p))) return 'refused';
   return 'failed';
 }
 
@@ -558,7 +569,8 @@ export function ClustersOverview() {
   //               usable connection yet. Nothing to say about it here.
   // Only 'ok' lets the Add Cluster dialog say "Sharko checked ArgoCD".
   const [availableStatus, setAvailableStatus] = useState<AvailableStatus>('pending');
-  const availableFailed = availableStatus === 'failed';
+  const availableFailed = availableStatus === 'failed' || availableStatus === 'refused';
+  const availableFailedText = availableStatus === 'refused' ? AVAILABLE_TOKEN_REFUSED : AVAILABLE_CHECK_FAILED;
   // Each call gets a number. Only the answer to the newest call is used, so
   // a slow, older answer never replaces a newer one.
   const availableSeqRef = useRef(0);
@@ -1778,7 +1790,7 @@ export function ClustersOverview() {
           )}
           {availableFailed && (
             <p data-testid="argocd-known-failed" className="mt-1 text-sm text-amber-700 dark:text-amber-400">
-              {AVAILABLE_CHECK_FAILED}
+              {availableFailedText}
             </p>
           )}
         </div>
@@ -2047,7 +2059,7 @@ export function ClustersOverview() {
                 data-testid="discovered-check-failed"
                 className="text-sm text-amber-700 dark:text-amber-400"
               >
-                {AVAILABLE_CHECK_FAILED}
+                {availableFailedText}
               </p>
             )}
 
