@@ -253,7 +253,7 @@ describe('ClustersOverview — two-layer registration dialog (V2-cleanup-88.5)',
     expect(screen.queryByTestId('identity-strip')).not.toBeInTheDocument();
     expect(screen.queryByText(/Running on EKS\?/)).not.toBeInTheDocument();
     // Amazon EKS: the line shows, right where its fields are.
-    fireEvent.change(screen.getByDisplayValue(/Paste kubeconfig/i), { target: { value: 'eks-token' } });
+    fireEvent.change(screen.getByDisplayValue(/Paste a kubeconfig/i), { target: { value: 'eks-token' } });
     expect(await screen.findByTestId('identity-strip')).toBeInTheDocument();
     expect(screen.getByText(/Running on EKS\?/)).toBeInTheDocument();
   });

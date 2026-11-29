@@ -44,6 +44,8 @@ vi.mock('@/hooks/useConnections', () => ({
 
 vi.mock('@/services/api', () => ({
   api: {
+    // The cluster-login top bar asks for notifications (LO-66).
+    getNotifications: vi.fn(() => Promise.resolve({ notifications: [], unread_count: 0 })),
     getRepoStatus: vi.fn(() =>
       Promise.resolve({ initialized: true, bootstrap_synced: true }),
     ),
