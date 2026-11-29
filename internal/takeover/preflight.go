@@ -109,6 +109,12 @@ type Inputs struct {
 	// Cluster is the cluster name as ArgoCD knows it.
 	Cluster string
 
+	// Action is the door that asked for the report: take over (the
+	// default) or adopt. The checks are the same for both. Only the words
+	// differ, so a person adopting a cluster reads about adopting it, not
+	// about a takeover (LO-93).
+	Action Action
+
 	// SecretFound is false when there is no cluster Secret with that name
 	// in the argocd namespace at all.
 	SecretFound bool
@@ -157,6 +163,25 @@ type Inputs struct {
 	// already manages under that name — a re-run after a successful
 	// takeover, not a collision with a different cluster.
 	AlreadyTakenOver bool
+}
+
+// Action names the door a preflight report is for.
+type Action string
+
+const (
+	// ActionTakeOver is the take-over door. It is the zero value, so every
+	// caller that does not say otherwise gets the take-over words.
+	ActionTakeOver Action = ""
+	// ActionAdopt is the adopt door.
+	ActionAdopt Action = "adopt"
+)
+
+// say picks the sentence for the door the report is for.
+func (in Inputs) say(takeOver, adopt string) string {
+	if in.Action == ActionAdopt {
+		return adopt
+	}
+	return takeOver
 }
 
 // SharkoOwnedLabelKey reports whether a label key on a cluster Secret is
@@ -257,25 +282,33 @@ func Preflight(in Inputs) Report {
 	}
 	r.Ready = blocked == 0
 	r.NeedsAcknowledgement = warnings > 0
-	r.Summary = summarize(in.Cluster, blocked, warnings)
+	r.Summary = summarize(in, blocked, warnings)
 	return r
 }
 
-func summarize(cluster string, blocked, warnings int) string {
+func summarize(in Inputs, blocked, warnings int) string {
+	cluster := in.Cluster
 	switch {
 	case blocked > 0 && warnings > 0:
 		return fmt.Sprintf(
-			"%s is not ready to take over yet: %s to fix first, and %s to read before you go ahead.",
+			in.say("%s is not ready to take over yet: %s to fix first, and %s to read before you go ahead.",
+				"%s is not ready to adopt yet: %s to fix first, and %s to read before you go ahead."),
 			cluster, plural(blocked, "thing", "things"), plural(warnings, "thing", "things"))
 	case blocked > 0:
-		return fmt.Sprintf("%s is not ready to take over yet: %s to fix first.",
+		return fmt.Sprintf(
+			in.say("%s is not ready to take over yet: %s to fix first.",
+				"%s is not ready to adopt yet: %s to fix first."),
 			cluster, plural(blocked, "thing", "things"))
 	case warnings > 0:
 		return fmt.Sprintf(
-			"%s can be taken over, but there %s %s to read and agree to first.",
+			in.say("%s can be taken over, but there %s %s to read and agree to first.",
+				"%s can be adopted, but there %s %s to read and agree to first."),
 			cluster, isAre(warnings), plural(warnings, "thing", "things"))
 	default:
-		return fmt.Sprintf("%s is ready to take over — every check came back clean.", cluster)
+		return fmt.Sprintf(
+			in.say("%s is ready to take over — every check came back clean.",
+				"%s is ready to adopt — every check came back clean."),
+			cluster)
 	}
 }
 
@@ -303,8 +336,12 @@ func checkSecretOwner(in Inputs) Finding {
 	if !in.SecretFound {
 		f.Status = StatusBlocked
 		f.Detail = fmt.Sprintf("ArgoCD has no connection saved for %q.", in.Cluster)
-		f.WhatItMeans = "There is nothing to take over. Taking over means becoming the owner of a connection that already exists — this cluster does not have one."
-		f.WhatToDo = "If this cluster is new to ArgoCD, register it with Sharko instead of taking it over. If you expected it to be here, check you have the cluster name exactly right."
+		f.WhatItMeans = in.say(
+			"There is nothing to take over. Taking over means becoming the owner of a connection that already exists — this cluster does not have one.",
+			"There is nothing to adopt. Adopting means becoming the owner of a connection that already exists — this cluster does not have one.")
+		f.WhatToDo = in.say(
+			"If this cluster is new to ArgoCD, register it with Sharko instead of taking it over. If you expected it to be here, check you have the cluster name exactly right.",
+			"If this cluster is new to ArgoCD, register it with Sharko instead of adopting it. If you expected it to be here, check you have the cluster name exactly right.")
 		return f
 	}
 
@@ -314,7 +351,9 @@ func checkSecretOwner(in Inputs) Finding {
 	case in.ManagedBy == "sharko":
 		f.Status = StatusOK
 		f.Detail = fmt.Sprintf("Sharko already owns the connection for %q.", in.Cluster)
-		f.WhatItMeans = "This cluster has already been taken over. Running the takeover again changes nothing."
+		f.WhatItMeans = in.say(
+			"This cluster has already been taken over. Running the takeover again changes nothing.",
+			"This cluster is already Sharko's. Adopting it again changes nothing.")
 		f.WhatToDo = "Nothing to do."
 		return f
 
@@ -326,11 +365,13 @@ func checkSecretOwner(in Inputs) Finding {
 		// does not come off by itself), re-run this check.
 		f.Status = StatusBlocked
 		f.Detail = fmt.Sprintf("The connection is marked as owned by %q.", in.ManagedBy)
-		f.WhatItMeans = fmt.Sprintf(
+		f.WhatItMeans = fmt.Sprintf(in.say(
 			"Something called %q wrote this connection and can write it again. If it does, it puts its own connection back — and that undoes the takeover.",
+			"Something called %q wrote this connection and can write it again. If it does, it puts its own connection back — and that undoes the adopt."),
 			in.ManagedBy)
-		f.WhatToDo = fmt.Sprintf(
+		f.WhatToDo = fmt.Sprintf(in.say(
 			"Stop or retire whatever %q is — or stop it from managing this cluster's connection. Then remove its ownership marker from the connection: the marker does not come off by itself when the tool is turned off, and this check stays red while it is there. Once both are done, run this check again. It goes green, or drops to a warning asking you to confirm nobody manages this connection — and you approve the takeover from there.",
+			"Stop or retire whatever %q is — or stop it from managing this cluster's connection. Then remove its ownership marker from the connection: the marker does not come off by itself when the tool is turned off, and this check stays red while it is there. Once both are done, run this check again. It goes green, or drops to a warning asking you to confirm nobody manages this connection — and you adopt the cluster from there."),
 			in.ManagedBy)
 		return f
 
@@ -340,8 +381,9 @@ func checkSecretOwner(in Inputs) Finding {
 		// would put its own version back no matter what anyone acknowledged.
 		f.Status = StatusBlocked
 		f.Detail = fmt.Sprintf("The connection is being deployed by the ArgoCD application %q.", in.ForeignOwnerAppName)
-		f.WhatItMeans = fmt.Sprintf(
+		f.WhatItMeans = fmt.Sprintf(in.say(
 			"ArgoCD application %q builds this connection from a file in Git. If the takeover went ahead, the next time that application syncs it would put its own version back and the two would fight over the cluster.",
+			"ArgoCD application %q builds this connection from a file in Git. If the adopt went ahead, the next time that application syncs it would put its own version back and the two would fight over the cluster."),
 			in.ForeignOwnerAppName)
 		f.WhatToDo = fmt.Sprintf(
 			"Remove this cluster's connection from whatever %q deploys — or stop that application syncing it — then run this check again.",
@@ -375,7 +417,9 @@ func checkSecretOwner(in Inputs) Finding {
 		f.Detail = fmt.Sprintf("Nobody has claimed the connection for %q.", in.Cluster)
 		f.WhatItMeans = "Nothing has put its name on this connection, which usually means nothing manages it. But Sharko can only see the markers tools leave behind, so this is not proof — a tool that leaves no marker could still be managing it."
 	}
-	f.WhatToDo = "Check for yourself that nothing else manages this cluster's connection — Terraform, a script, another team's tooling. When you are sure, acknowledge this warning and approve the takeover."
+	f.WhatToDo = in.say(
+		"Check for yourself that nothing else manages this cluster's connection — Terraform, a script, another team's tooling. When you are sure, acknowledge this warning and approve the takeover.",
+		"Check for yourself that nothing else manages this cluster's connection — Terraform, a script, another team's tooling. When you are sure, acknowledge this warning and adopt the cluster.")
 	return f
 }
 
@@ -443,7 +487,7 @@ func checkApplicationSetSafety(in Inputs) Finding {
 	for _, a := range unsafe {
 		reasons = append(reasons, fmt.Sprintf("%s — %s", a.Name, a.WhyUnsafe()))
 	}
-	f.WhatItMeans = "Taking over does not change any labels by itself, so nothing is deleted today. But these are the ones to be careful with later, when you drop the old labels: " +
+	f.WhatItMeans = in.say("Taking over", "Adopting") + " does not change any labels by itself, so nothing is deleted today. But these are the ones to be careful with later, when you drop the old labels: " +
 		strings.Join(reasons, "; ") + "."
 	f.WhatToDo = "For each one, either set it to keep its resources when an Application goes away, or set it to never delete Applications — and do that before you drop this cluster's old labels. If you would rather keep them as they are, that is fine: acknowledge this warning, and take extra care at the drop-labels step."
 	return f
@@ -471,8 +515,12 @@ func checkApplications(in Inputs) Finding {
 	f.Status = StatusOK
 	f.Detail = fmt.Sprintf("%s deployed to this cluster: %s.",
 		plural(len(apps), "ArgoCD Application is", "ArgoCD Applications are"), strings.Join(apps, ", "))
-	f.WhatItMeans = "This is the full list of what would be affected if this cluster ever stopped matching the ApplicationSets that created them. The takeover itself does not touch any of them."
-	f.WhatToDo = "Read the list and make sure you recognise everything on it. If something here is business-critical, do the takeover during a quiet window."
+	f.WhatItMeans = in.say(
+		"This is the full list of what would be affected if this cluster ever stopped matching the ApplicationSets that created them. The takeover itself does not touch any of them.",
+		"This is the full list of what would be affected if this cluster ever stopped matching the ApplicationSets that created them. The adopt itself does not touch any of them.")
+	f.WhatToDo = in.say(
+		"Read the list and make sure you recognise everything on it. If something here is business-critical, do the takeover during a quiet window.",
+		"Read the list and make sure you recognise everything on it. If something here is business-critical, adopt it during a quiet window.")
 	return f
 }
 
@@ -492,8 +540,9 @@ func checkNameCollision(in Inputs) Finding {
 	if in.RegisteredClustersError != "" {
 		f.Status = StatusBlocked
 		f.Detail = "Sharko could not read its own list of clusters: " + in.RegisteredClustersError
-		f.WhatItMeans = fmt.Sprintf(
+		f.WhatItMeans = fmt.Sprintf(in.say(
 			"Sharko cannot tell you whether it already has a cluster called %q. It is not saying the name is taken — it is saying it does not know, and taking over on a name that turns out to belong to a different cluster would start applying that cluster's settings to this one.",
+			"Sharko cannot tell you whether it already has a cluster called %q. It is not saying the name is taken — it is saying it does not know, and adopting on a name that turns out to belong to a different cluster would start applying that cluster's settings to this one."),
 			in.Cluster)
 		f.WhatToDo = "Check Sharko's Git connection is working, then run this check again. It goes green as soon as the list can be read."
 		return f
@@ -518,7 +567,9 @@ func checkNameCollision(in Inputs) Finding {
 	if in.AlreadyTakenOver {
 		f.Status = StatusOK
 		f.Detail = fmt.Sprintf("Sharko already has %q — and it is this same cluster.", in.Cluster)
-		f.WhatItMeans = "This cluster has been taken over already. Running it again will not create a duplicate."
+		f.WhatItMeans = in.say(
+			"This cluster has been taken over already. Running it again will not create a duplicate.",
+			"This cluster is already Sharko's. Running it again will not create a duplicate.")
 		f.WhatToDo = "Nothing to do."
 		return f
 	}

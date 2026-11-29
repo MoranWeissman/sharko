@@ -93,7 +93,7 @@ func (o *Orchestrator) v4RegisteredAndJoinedClusters(ctx context.Context) (names
 // than assume: a failure to read the ApplicationSets is reported as
 // "Sharko could not check", never as "all clear".
 func (o *Orchestrator) gatherAdoptPreflightInputs(ctx context.Context, clusterName, serverURL string) (takeover.Inputs, error) {
-	in := takeover.Inputs{Cluster: clusterName}
+	in := takeover.Inputs{Cluster: clusterName, Action: takeover.ActionAdopt}
 
 	// (a) who owns the existing cluster Secret. Adopting on a v4 repo
 	// requires the same in-cluster install the brownfield-takeover door
