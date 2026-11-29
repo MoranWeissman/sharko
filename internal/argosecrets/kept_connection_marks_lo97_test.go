@@ -27,6 +27,7 @@ func keptAdoptedSecret(prID int) (*fake.Clientset, *Manager) {
 		AnnotationAdoptedLegacy:              "true",
 		AnnotationAdoptedDoubledPrefixLegacy: "true",
 		AnnotationTakenOverAt:                "2026-11-20T10:00:00Z",
+		AnnotationAdoptedAt:                  "2026-11-20T10:00:00Z",
 		AnnotationTakeoverPreservedLabels:    "team",
 		"owner-note":                         "keep me",
 	}
@@ -39,6 +40,7 @@ var lo97Marks = []string{
 	AnnotationAdoptedLegacy,
 	AnnotationAdoptedDoubledPrefixLegacy,
 	AnnotationTakenOverAt,
+	AnnotationAdoptedAt, // LO-99
 	AnnotationTakeoverPreservedLabels,
 }
 

@@ -152,7 +152,7 @@ func (o *Orchestrator) TakeoverClusterGit(ctx context.Context, req TakeoverClust
 		}
 	}
 
-	build, err := o.buildTakeoverFiles(ctx, req.Name, req.Region)
+	build, err := o.buildTakeoverFiles(ctx, req.Name, req.Region, models.EntryAddedByTakeover)
 	if err != nil {
 		return nil, err
 	}
@@ -370,7 +370,13 @@ func (b *takeoverFilesBuild) files() map[string][]byte {
 // whole, so a swallowed read error would open a pull request that drops
 // every OTHER cluster out of the fleet, or wipes an existing addon
 // assignment. Only a genuinely absent file starts from an empty document.
-func (o *Orchestrator) buildTakeoverFiles(ctx context.Context, name, region string) (*takeoverFilesBuild, error) {
+//
+// addedBy is the door's own mark on a NEW entry (LO-99):
+// models.EntryAddedByAdopt or models.EntryAddedByTakeover. The name-clash
+// check reads it later to tell a cut-off try of this same door from a
+// different cluster that shares the name. An entry already in the list is
+// left as it is.
+func (o *Orchestrator) buildTakeoverFiles(ctx context.Context, name, region, addedBy string) (*takeoverFilesBuild, error) {
 	clusterPath, err := v4ClusterAddonsPath(name)
 	if err != nil {
 		return nil, err
@@ -405,8 +411,9 @@ func (o *Orchestrator) buildTakeoverFiles(ctx context.Context, name, region stri
 	// The fleet entry carries no addon labels: in v4 those live in
 	// cluster-addons/<name>.yaml, and a takeover/adopt enables nothing.
 	updatedConnections, addErr := gitops.AddClusterEntry(connectionsData, gitops.ClusterEntryInput{
-		Name:   name,
-		Region: region,
+		Name:    name,
+		Region:  region,
+		AddedBy: addedBy,
 	})
 	if addErr != nil {
 		return nil, fmt.Errorf("adding %q to %s: %w", name, V4ManagedClustersPath, addErr)

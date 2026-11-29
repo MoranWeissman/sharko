@@ -1786,6 +1786,7 @@ func dropAdoptAndTakeOverMarks(annotations map[string]string) {
 	delete(annotations, AnnotationAdoptedDoubledPrefixLegacy)
 	delete(annotations, AnnotationAdoptedLegacy)
 	delete(annotations, AnnotationTakenOverAt)
+	delete(annotations, AnnotationAdoptedAt)
 	delete(annotations, AnnotationTakeoverPreservedLabels)
 }
 

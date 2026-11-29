@@ -150,7 +150,8 @@ type Inputs struct {
 	// own fleet record.
 	RegisteredClusters []string
 	// JoinedClusters is the part of RegisteredClusters whose entry was
-	// written by an earlier adopt or take over (no credentials recorded).
+	// written by an earlier adopt or take over, read from the entry's own
+	// addedBy mark (LO-99), never guessed from missing credentials.
 	// Such an entry with a connection Sharko does not own yet means that
 	// earlier try did not finish: the same cluster, not a name clash.
 	JoinedClusters []string
@@ -575,7 +576,8 @@ func checkNameCollision(in Inputs) Finding {
 	}
 
 	// Sharko has the name in its list, but does not own the connection. When
-	// the entry was written by an earlier adopt or take over, that try was
+	// the entry carries the addedBy mark of an earlier adopt or take over
+	// (LO-99; an entry with no mark never counts), that try was
 	// cut off before it finished (the tab was closed, Sharko restarted):
 	// this is the same cluster, and running the adopt again finishes it.
 	// Anything else (an entry Sharko registered itself) is a real clash.

@@ -22,6 +22,12 @@ import (
 // and only chance to correct it for free.
 const AnnotationAdopted = "sharko.dev/adopted"
 
+// AnnotationAdoptedAt records when an adopt finished, as an RFC3339 time
+// (LO-99). An adopt writes this, never sharko.dev/taken-over-at: that one
+// belongs to the take over. Kept in lockstep with
+// internal/argosecrets.AnnotationAdoptedAt.
+const AnnotationAdoptedAt = "sharko.dev/adopted-at"
+
 // AnnotationAdoptedDoubledPrefixLegacy is the short-lived V2-cleanup-59
 // canonical spelling ("sharko.sharko.dev/adopted"), superseded by
 // AnnotationAdopted (L10, V2-cleanup-60.5). Only ever READ. Kept in
