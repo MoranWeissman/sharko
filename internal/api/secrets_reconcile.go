@@ -149,6 +149,14 @@ type ReconcileStatusResponse struct {
 	// LastRun is RFC3339, omitted (not null, not the Go zero time) when no
 	// reconcile run has completed yet.
 	LastRun string `json:"last_run,omitempty"`
+	// LastError is the plain sentence for the first error of the last run
+	// (the same safe sentence the System page shows, never the raw error
+	// text, so it passes the same leak check). Omitted when the last run had
+	// no errors.
+	LastError string `json:"last_error,omitempty"`
+	// LastErrorCluster names the cluster LastError is about, when it is
+	// about one.
+	LastErrorCluster string `json:"last_error_cluster,omitempty"`
 }
 
 // handleReconcileStatus godoc
@@ -183,6 +191,10 @@ func (s *Server) handleReconcileStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	if !stats.LastRun.IsZero() {
 		resp.LastRun = stats.LastRun.UTC().Format(time.RFC3339)
+	}
+	if stats.Errors > 0 {
+		resp.LastError = s.secretReconciler.LastError()
+		resp.LastErrorCluster = s.secretReconciler.LastErrorCluster()
 	}
 	writeJSON(w, http.StatusOK, resp)
 }

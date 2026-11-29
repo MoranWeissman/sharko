@@ -63,6 +63,9 @@ var secretStatusCmd = &cobra.Command{
 			Errors   int    `json:"errors"`
 			Duration string `json:"duration"`
 			LastRun  string `json:"last_run"`
+			// The plain reason for the first error, and the cluster it is about.
+			LastError        string `json:"last_error"`
+			LastErrorCluster string `json:"last_error_cluster"`
 		}
 		if err := json.Unmarshal(body, &stats); err != nil {
 			return fmt.Errorf("invalid response: %w", err)
@@ -70,7 +73,11 @@ var secretStatusCmd = &cobra.Command{
 
 		fmt.Println("Secret Reconciliation Status")
 		fmt.Println("────────────────────────────")
-		fmt.Printf("Last run:  %s\n", stats.LastRun)
+		if stats.LastRun == "" {
+			fmt.Println("Last run:  never. No run has finished since Sharko started.")
+		} else {
+			fmt.Printf("Last run:  %s (the numbers below are from that run only)\n", stats.LastRun)
+		}
 		fmt.Printf("Duration:  %s\n", stats.Duration)
 		fmt.Printf("Checked:   %d\n", stats.Checked)
 		fmt.Printf("Created:   %d\n", stats.Created)
@@ -78,6 +85,16 @@ var secretStatusCmd = &cobra.Command{
 		fmt.Printf("Deleted:   %d\n", stats.Deleted)
 		fmt.Printf("Skipped:   %d\n", stats.Skipped)
 		fmt.Printf("Errors:    %d\n", stats.Errors)
+		if stats.Errors > 0 && stats.LastError != "" {
+			if stats.LastErrorCluster != "" {
+				fmt.Printf("Reason:    %s (cluster %s)\n", stats.LastError, stats.LastErrorCluster)
+			} else {
+				fmt.Printf("Reason:    %s\n", stats.LastError)
+			}
+			if stats.Errors > 1 {
+				fmt.Printf("           This is the first of %d errors.\n", stats.Errors)
+			}
+		}
 		return nil
 	},
 }
