@@ -351,7 +351,7 @@ export function UserManagement({ embedded }: { embedded?: boolean } = {}) {
                   autoFocus
                 />
                 <p className="mt-1 text-xs text-[#3a6a8a] dark:text-gray-500">
-                  A user name can use letters, numbers, dots, dashes and underscores, with no spaces.
+                  A user name can use letters, numbers, dots, dashes and underscores, with no spaces, up to 63 characters.
                 </p>
               </div>
               <div className="w-40">

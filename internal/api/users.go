@@ -70,6 +70,10 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, auth.InvalidUsernameSentence)
 			return
 		}
+		if errors.Is(err, auth.ErrUsernameTooLong) {
+			writeError(w, http.StatusBadRequest, auth.UsernameTooLongSentence)
+			return
+		}
 		// What the caller asked for was wrong: 400. Anything else is a
 		// storage failure on our side: 500. The text holds no password or
 		// hash (see createUserK8s).
@@ -110,6 +114,7 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 // @Failure 400 {object} map[string]interface{} "Bad request"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 403 {object} map[string]interface{} "Forbidden"
+// @Failure 404 {object} map[string]interface{} "No user has this name"
 // @Failure 500 {object} map[string]interface{} "The user could not be saved"
 // @Router /users/{username} [put]
 func (s *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
@@ -175,6 +180,7 @@ func (s *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 // @Failure 400 {object} map[string]interface{} "Bad request"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 403 {object} map[string]interface{} "Forbidden"
+// @Failure 404 {object} map[string]interface{} "No user has this name"
 // @Failure 500 {object} map[string]interface{} "The user could not be removed"
 // @Router /users/{username} [delete]
 func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
@@ -230,6 +236,7 @@ func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 // @Failure 400 {object} map[string]interface{} "Bad request"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 403 {object} map[string]interface{} "Forbidden"
+// @Failure 404 {object} map[string]interface{} "No user has this name"
 // @Failure 500 {object} map[string]interface{} "The new password could not be saved"
 // @Router /users/{username}/reset-password [post]
 func (s *Server) handleResetPassword(w http.ResponseWriter, r *http.Request) {
@@ -274,9 +281,13 @@ const UserDeletedKeysNotRevokedSentence = "User %q was deleted, but the API keys
 const CreateUserMessage = "User created. Share the temporary password with them. They should change it after they log in, on the Account page."
 
 // userErrorStatus picks the status for an error from CreateUser,
-// UpdateUser, DeleteUser or ResetPassword: 400 when what the caller asked for
-// was wrong, 500 when saving to storage failed.
+// UpdateUser, DeleteUser or ResetPassword: 404 when the user does not exist,
+// 400 when anything else the caller asked for was wrong, 500 when saving to
+// storage failed.
 func userErrorStatus(err error) int {
+	if auth.IsNotFoundError(err) {
+		return http.StatusNotFound
+	}
 	if auth.IsInputError(err) {
 		return http.StatusBadRequest
 	}

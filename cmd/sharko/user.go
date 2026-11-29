@@ -67,7 +67,7 @@ var userListCmd = &cobra.Command{
 var userCreateCmd = &cobra.Command{
 	Use:   "create <username>",
 	Short: "Create a new user",
-	Long:  "Create a new user. A user name can use letters, numbers, dots, dashes and underscores, with no spaces.",
+	Long:  "Create a new user. A user name can use letters, numbers, dots, dashes and underscores, with no spaces, up to 63 characters.",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		username := args[0]
@@ -185,6 +185,9 @@ var userUpdateCmd = &cobra.Command{
 	},
 }
 
+// userUpdateEnabledHelp is the help line of `sharko user update --enabled`.
+const userUpdateEnabledHelp = "Turn the user on (true) or off (false). Left out, the saved state stays."
+
 func init() {
 	userListCmd.Flags().String("output", "table", "Output format (table, json)")
 
@@ -193,7 +196,10 @@ func init() {
 	userDeleteCmd.Flags().BoolP("yes", "y", false, "Skip confirmation prompt")
 
 	userUpdateCmd.Flags().String("role", "", "New role (admin, operator, viewer)")
-	userUpdateCmd.Flags().Bool("enabled", true, "Enable or disable the user")
+	// The default is false only so the help does not print "(default
+	// true)": a left-out --enabled is never sent, so the saved state stays
+	// (leftover LO-32). A bare --enabled still means true.
+	userUpdateCmd.Flags().Bool("enabled", false, userUpdateEnabledHelp)
 
 	userCmd.AddCommand(userListCmd)
 	userCmd.AddCommand(userCreateCmd)

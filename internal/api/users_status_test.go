@@ -126,12 +126,12 @@ func TestHandleDeleteUser_StorageFailureIs500(t *testing.T) {
 	}
 }
 
-func TestHandleDeleteUser_NotFoundIs400(t *testing.T) {
+func TestHandleDeleteUser_NotFoundIs404(t *testing.T) {
 	st, _ := newTestAuthStoreWithClient(t)
 	s := &Server{authStore: st, auditLog: audit.NewLog(100)}
 	code, msg := doDeleteUser(t, s, "nobody")
-	if code != http.StatusBadRequest {
-		t.Errorf("an unknown user must be 400, got %d", code)
+	if code != http.StatusNotFound {
+		t.Errorf("an unknown user must be 404, got %d", code)
 	}
 	if msg != `user "nobody" not found` {
 		t.Errorf("error = %q", msg)
@@ -163,7 +163,8 @@ func doResetPassword(t *testing.T, s *Server, name string) (int, string, string)
 	return w.Code, errorField(t, w), w.Body.String()
 }
 
-// Updating a user: a storage failure is 500, an unknown user or role is 400.
+// Updating a user: a storage failure is 500, an unknown user is 404 and an
+// unknown role is 400.
 func TestHandleUpdateUser_StorageFailureIs500(t *testing.T) {
 	st, cs := newTestAuthStoreWithClient(t)
 	s := &Server{authStore: st, auditLog: audit.NewLog(100)}
@@ -182,12 +183,12 @@ func TestHandleUpdateUser_StorageFailureIs500(t *testing.T) {
 	}
 }
 
-func TestHandleUpdateUser_NotFoundIs400(t *testing.T) {
+func TestHandleUpdateUser_NotFoundIs404(t *testing.T) {
 	st, _ := newTestAuthStoreWithClient(t)
 	s := &Server{authStore: st, auditLog: audit.NewLog(100)}
 	code, msg := doUpdateUser(t, s, "nobody", `{"role":"viewer"}`)
-	if code != http.StatusBadRequest {
-		t.Errorf("an unknown user must be 400, got %d", code)
+	if code != http.StatusNotFound {
+		t.Errorf("an unknown user must be 404, got %d", code)
 	}
 	if msg != `user "nobody" not found` {
 		t.Errorf("error = %q", msg)
@@ -209,7 +210,7 @@ func TestHandleUpdateUser_BadRoleIs400(t *testing.T) {
 	}
 }
 
-// Resetting a password: a storage failure is 500, an unknown user is 400,
+// Resetting a password: a storage failure is 500, an unknown user is 404,
 // and the answer to a failure carries no password or hash.
 func TestHandleResetPassword_StorageFailureIs500(t *testing.T) {
 	st, cs := newTestAuthStoreWithClient(t)
@@ -232,12 +233,12 @@ func TestHandleResetPassword_StorageFailureIs500(t *testing.T) {
 	}
 }
 
-func TestHandleResetPassword_NotFoundIs400(t *testing.T) {
+func TestHandleResetPassword_NotFoundIs404(t *testing.T) {
 	st, _ := newTestAuthStoreWithClient(t)
 	s := &Server{authStore: st, auditLog: audit.NewLog(100)}
 	code, msg, _ := doResetPassword(t, s, "nobody")
-	if code != http.StatusBadRequest {
-		t.Errorf("an unknown user must be 400, got %d", code)
+	if code != http.StatusNotFound {
+		t.Errorf("an unknown user must be 404, got %d", code)
 	}
 	if msg != `user "nobody" not found` {
 		t.Errorf("error = %q", msg)

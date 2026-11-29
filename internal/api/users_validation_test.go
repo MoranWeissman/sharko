@@ -72,7 +72,7 @@ func TestHandleCreateUser_InvalidUsername(t *testing.T) {
 			name:         "too long username",
 			username:     strings.Repeat("a", 64),
 			expectedCode: http.StatusBadRequest,
-			expectedMsg:  auth.InvalidUsernameSentence,
+			expectedMsg:  auth.UsernameTooLongSentence,
 		},
 		{
 			name:         "valid username",
@@ -128,7 +128,7 @@ func TestHandleCreateUser_InvalidUsername(t *testing.T) {
 
 // TestExactErrorMessage_API verifies the exact error message text in the API response.
 func TestExactErrorMessage_API(t *testing.T) {
-	const expectedMessage = "A user name can use letters, numbers, dots, dashes and underscores, with no spaces."
+	const expectedMessage = "A user name can use letters, numbers, dots, dashes and underscores, with no spaces, up to 63 characters."
 
 	authStore := newTestAuthStore(t)
 	auditLog := audit.NewLog(100)

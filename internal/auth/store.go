@@ -86,7 +86,15 @@ var usernamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$`)
 // breaks the rule in usernamePattern. The API sends it as the 400 message.
 // The UI helper text (ui/src/views/UserManagement.tsx) and the CLI help
 // (cmd/sharko/user.go) carry the same words; tests tie both to this const.
-const InvalidUsernameSentence = "A user name can use letters, numbers, dots, dashes and underscores, with no spaces."
+const InvalidUsernameSentence = "A user name can use letters, numbers, dots, dashes and underscores, with no spaces, up to 63 characters."
+
+// UsernameTooLongSentence is the exact sentence shown when a user name is
+// longer than usernamePattern allows. It used to get the general sentence
+// above, which says nothing about the length (leftover LO-27).
+const UsernameTooLongSentence = "This user name is too long. A user name can be at most 63 characters."
+
+// maxUsernameLength is the longest user name usernamePattern allows.
+const maxUsernameLength = 63
 
 // maxPasswordBytes is the longest password bcrypt can hash.
 const maxPasswordBytes = 72
@@ -100,6 +108,10 @@ const (
 // ErrInvalidUsername is returned by CreateUser when the user name breaks the
 // rule. Callers spot it with errors.Is, never by reading the error text.
 var ErrInvalidUsername error = &InputError{msg: InvalidUsernameSentence}
+
+// ErrUsernameTooLong is returned by CreateUser when the user name is longer
+// than maxUsernameLength. Callers spot it with errors.Is.
+var ErrUsernameTooLong error = &InputError{msg: UsernameTooLongSentence}
 
 // reservedNames are the names Sharko writes into the audit log for work
 // nobody logged in for: its own background work ("sharko", "system"), rows
@@ -131,12 +143,29 @@ func IsReservedName(name string) bool {
 // CreateUser, UpdateUser, DeleteUser, ResetPassword and UpdatePassword return
 // it as is, never wrapped, so the API can tell it apart from a storage failure (see
 // IsInputError).
-type InputError struct{ msg string }
+type InputError struct {
+	msg string
+	// notFound marks "the user asked for does not exist", so the API can
+	// answer 404 instead of 400 (leftover LO-28).
+	notFound bool
+}
 
 func (e *InputError) Error() string { return e.msg }
 
 func inputErrorf(format string, args ...any) error {
 	return &InputError{msg: fmt.Sprintf(format, args...)}
+}
+
+// errUserNotFound is the input error for a user that does not exist.
+func errUserNotFound(username string) error {
+	return &InputError{msg: fmt.Sprintf("user %q not found", username), notFound: true}
+}
+
+// IsNotFoundError reports whether err says the user asked for does not
+// exist. Such an error is an input error too (see IsInputError).
+func IsNotFoundError(err error) bool {
+	ie, ok := err.(*InputError)
+	return ok && ie != nil && ie.notFound
 }
 
 // IsInputError reports whether err is ONLY an input error. An input error
@@ -177,7 +206,16 @@ type Store struct {
 	// it both could pass the check, and a lost answer on one of them could
 	// make it report a user the other one made (LO-7 R1). It is a separate
 	// lock from mu, because CreateUser takes mu for short reads and writes.
+	//
+	// UpdateUserFields and DeleteUser hold it too, from the read of the saved
+	// user to the last write. Two changes to one user at the same instant (a
+	// disable and a role change) used to each read the old user, and the
+	// one that wrote last undid the other (leftover LO-19).
 	createMu sync.Mutex
+	// afterUserFieldsRead is a test seam: when set, UpdateUserFields calls it
+	// between reading the saved user and writing the change, so a test can
+	// force two changes into the worst order.
+	afterUserFieldsRead func()
 	// Cached data from K8s
 	users    map[string]*UserAccount
 	passHash map[string]string // username -> bcrypt hash
@@ -399,6 +437,9 @@ func (s *Store) ListUsers() []UserAccount {
 func (s *Store) CreateUser(username, role string) (string, error) {
 	if username == "" {
 		return "", inputErrorf("username is required")
+	}
+	if len(username) > maxUsernameLength {
+		return "", ErrUsernameTooLong
 	}
 	if !usernamePattern.MatchString(username) {
 		return "", ErrInvalidUsername
@@ -682,6 +723,15 @@ func (s *Store) UpdateUser(username string, enabled bool, role string) error {
 // touch the on/off state: it used to turn a disabled account back on, because
 // a missing "enabled" was read as true.
 func (s *Store) UpdateUserFields(username string, enabledPtr *bool, role string) error {
+	if role != "" && role != "admin" && role != "operator" && role != "viewer" {
+		return inputErrorf("role must be admin, operator, or viewer")
+	}
+
+	// One change to the users at a time, from the read below to the last
+	// write, so a second change starts from the first one's result.
+	s.createMu.Lock()
+	defer s.createMu.Unlock()
+
 	s.mu.RLock()
 	user, exists := s.users[username]
 	var saved UserAccount
@@ -690,23 +740,26 @@ func (s *Store) UpdateUserFields(username string, enabledPtr *bool, role string)
 	}
 	s.mu.RUnlock()
 	if !exists {
-		return inputErrorf("user %q not found", username)
+		return errUserNotFound(username)
 	}
-	user = &saved
+	if s.afterUserFieldsRead != nil {
+		s.afterUserFieldsRead()
+	}
 	enabled := saved.Enabled
 	if enabledPtr != nil {
 		enabled = *enabledPtr
 	}
-
-	if role != "" && role != "admin" && role != "operator" && role != "viewer" {
-		return inputErrorf("role must be admin, operator, or viewer")
-	}
+	requestedRole := role
 	if role == "" {
-		role = user.Role
+		role = saved.Role
 	}
 
 	if s.mode == ModeK8s {
-		if err := s.updateUserEntryK8s(context.Background(), username, enabled, role); err != nil {
+		// The left-out parts come from the saved entry read inside the
+		// write, not from our copy in memory, which can be behind.
+		var err error
+		enabled, role, err = s.updateUserEntryK8s(context.Background(), username, enabledPtr, requestedRole, saved.Role)
+		if err != nil {
 			return err
 		}
 	}
@@ -720,11 +773,19 @@ func (s *Store) UpdateUserFields(username string, enabledPtr *bool, role string)
 }
 
 // updateUserEntryK8s writes the new role and enabled status for username
-// into the users ConfigMap.
-func (s *Store) updateUserEntryK8s(ctx context.Context, username string, enabled bool, role string) error {
+// into the users ConfigMap, and returns what it wrote.
+//
+// A nil enabledPtr keeps the enabled status saved in the ConfigMap, and an
+// empty role keeps the saved role (memoryRole, our copy in memory, is used
+// only when the saved entry has no role). Both are read fresh inside every
+// retry, so a change saved a moment earlier is never undone with an old
+// value. A user that is no longer in the ConfigMap is not written back.
+func (s *Store) updateUserEntryK8s(ctx context.Context, username string, enabledPtr *bool, role, memoryRole string) (bool, string, error) {
 	cms := s.clientset.CoreV1().ConfigMaps(s.namespace)
 	cmName := s.secretName + "-users"
-	return retry.RetryOnConflict(retry.DefaultRetry, func() error {
+	var wroteEnabled bool
+	var wroteRole string
+	err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
 		cm, err := cms.Get(ctx, cmName, metav1.GetOptions{})
 		if err != nil {
 			return fmt.Errorf("reading ConfigMap: %w", err)
@@ -738,7 +799,23 @@ func (s *Store) updateUserEntryK8s(ctx context.Context, username string, enabled
 				return fmt.Errorf("reading the user list in the ConfigMap: %w", err)
 			}
 		}
-		accounts[username] = usersAccount{Enabled: enabled, Role: role}
+		current, ok := accounts[username]
+		if !ok {
+			return errUserNotFound(username)
+		}
+		enabled := current.Enabled
+		if enabledPtr != nil {
+			enabled = *enabledPtr
+		}
+		newRole := role
+		if newRole == "" {
+			newRole = current.Role
+		}
+		if newRole == "" {
+			newRole = memoryRole
+		}
+		wroteEnabled, wroteRole = enabled, newRole
+		accounts[username] = usersAccount{Enabled: enabled, Role: newRole}
 		data, err := yaml.Marshal(accounts)
 		if err != nil {
 			return fmt.Errorf("writing the user list: %w", err)
@@ -750,6 +827,10 @@ func (s *Store) updateUserEntryK8s(ctx context.Context, username string, enabled
 		}
 		return nil
 	})
+	if err != nil {
+		return false, "", err
+	}
+	return wroteEnabled, wroteRole, nil
 }
 
 // DeleteUser removes a user account.
@@ -762,11 +843,17 @@ func (s *Store) updateUserEntryK8s(ctx context.Context, username string, enabled
 // way createUserK8s does, and every error is returned. No error holds a
 // password, its hash, or a token.
 func (s *Store) DeleteUser(username string) error {
+	// Not at the same time as a create or a change of this user (see
+	// createMu): a change that read the user before the delete would write
+	// it back.
+	s.createMu.Lock()
+	defer s.createMu.Unlock()
+
 	s.mu.RLock()
 	_, exists := s.users[username]
 	s.mu.RUnlock()
 	if !exists {
-		return inputErrorf("user %q not found", username)
+		return errUserNotFound(username)
 	}
 
 	if s.mode == ModeK8s {
@@ -878,7 +965,7 @@ func (s *Store) ResetPassword(username string) (string, error) {
 	_, exists := s.users[username]
 	s.mu.RUnlock()
 	if !exists {
-		return "", inputErrorf("user %q not found", username)
+		return "", errUserNotFound(username)
 	}
 
 	tempPass := generateTempPassword()
