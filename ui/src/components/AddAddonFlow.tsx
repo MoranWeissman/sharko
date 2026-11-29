@@ -44,6 +44,10 @@ import {
 /** The coarse submit phase shared by both add-addon callers. */
 export type SubmitPhase = PRPhase
 
+/** LO-13: the one line under the Preview heading. Pinned word for word by a test. */
+export const PREVIEW_LEFT_OUT_SENTENCE =
+  'Comments are left out and password-like values are hidden in this preview.'
+
 export interface DryRunPreviewProps {
   result: DryRunResult
 }
@@ -96,6 +100,9 @@ export function DryRunPreview({ result }: DryRunPreviewProps) {
       <h4 className="mb-2 text-sm font-semibold text-[#0a2a4a] dark:text-gray-200">
         Preview
       </h4>
+      <p className="mb-2 text-xs text-[#3a6a8a] dark:text-gray-400" data-testid="preview-left-out">
+        {PREVIEW_LEFT_OUT_SENTENCE}
+      </p>
       <div className="space-y-2 text-xs text-[#2a5a7a] dark:text-gray-400 min-w-0">
         <div className="min-w-0">
           <span className="font-medium text-[#0a3a5a] dark:text-gray-300">

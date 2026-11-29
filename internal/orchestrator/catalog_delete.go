@@ -239,7 +239,7 @@ func (o *Orchestrator) DeleteFromCatalog(ctx context.Context, req DeleteFromCata
 			DryRun: &DryRunResult{
 				EffectiveAddons: []string{},
 				FilesToWrite:    previews,
-				PRTitle:         o.gitops.CommitPrefix + " " + title,
+				PRTitle:         o.gitops.CommitPrefix + " " + strings.ToLower(title),
 				SecretsToCreate: []string{},
 			},
 			Warnings: warnings,

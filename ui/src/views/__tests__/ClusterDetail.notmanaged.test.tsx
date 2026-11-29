@@ -63,6 +63,9 @@ let availableDelay = 0;
 // What the addon catalog lists.
 let catalogAddons: string[] = [];
 // What /clusters/available lists. Tests change it.
+// What the cluster list (GET /clusters) says. LO-11: a cluster listed with
+// managed:false needs no comparison call.
+let clusterList: Array<{ name: string; managed?: boolean }> = [];
 let availableList: Array<{ name: string; server_url?: string }> = [{ name: NAME, server_url: 'https://legacy.example.com' }];
 const calls: string[] = [];
 
@@ -75,6 +78,7 @@ function installFetch() {
       const path = url.split('?')[0];
       calls.push(path);
       if (/^\/api\/v1\/clusters\/[^/]+\/comparison$/.test(path)) return comparison();
+      if (path === '/api/v1/clusters') return jsonResponse(200, { clusters: clusterList });
       if (path === '/api/v1/clusters/available') {
         if (availableDelay > 0) await new Promise((r) => setTimeout(r, availableDelay));
         return jsonResponse(200, { clusters: availableList });
@@ -109,6 +113,7 @@ describe('ClusterDetail — not managed, against the real comparison answer', ()
     localStorage.setItem('sharko-auth-token', 'test-token');
     comparison = () => jsonResponse(404, NOT_MANAGED_BODY);
     availableDelay = 0;
+    clusterList = [];
     installFetch();
   });
   afterEach(() => {
@@ -232,6 +237,32 @@ describe('ClusterDetail — not managed, against the real comparison answer', ()
     expect(await screen.findByText(want)).toBeInTheDocument();
     expect(CLUSTER_NOT_FOUND_DESCRIPTION).toBe(want);
     expect(document.body.textContent).not.toContain('look under "Pending Registrations" for an open PR');
+  });
+
+  // LO-11: the list already says Sharko does not manage this cluster, so the
+  // page must not ask for its comparison (that answers 404 and puts a red
+  // line in the browser console every time).
+  it('LO-11: a cluster the list says is not managed never asks for the comparison', async () => {
+    clusterList = [{ name: NAME, managed: false }];
+    renderPage();
+    expect(await screen.findByText(NOT_MANAGED_TITLE)).toBeInTheDocument();
+    expect(screen.getByTestId('not-managed-adopt')).toBeInTheDocument();
+    expect(comparisonCalls()).toBe(0);
+  });
+
+  it('LO-11: a cluster the list says is managed still loads its comparison', async () => {
+    clusterList = [{ name: NAME, managed: true }];
+    comparison = () => jsonResponse(200, managedComparison());
+    renderPage();
+    await waitFor(() => expect(comparisonCalls()).toBe(1));
+    expect(screen.queryByText(NOT_MANAGED_TITLE)).not.toBeInTheDocument();
+  });
+
+  it('LO-11: when the list cannot be read, the comparison answer still decides', async () => {
+    clusterList = [];
+    renderPage();
+    expect(await screen.findByText(NOT_MANAGED_TITLE)).toBeInTheDocument();
+    expect(comparisonCalls()).toBeGreaterThan(0);
   });
 });
 

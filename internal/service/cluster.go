@@ -780,7 +780,7 @@ func (s *ClusterService) GetConfigDiff(ctx context.Context, clusterName string, 
 		}
 
 		clusterYAMLStr := string(clusterYAML)
-		hasOverrides := strings.TrimSpace(clusterYAMLStr) != strings.TrimSpace(globalYAML)
+		hasOverrides := valuesHaveSettings(clusterYAMLStr) && strings.TrimSpace(clusterYAMLStr) != strings.TrimSpace(globalYAML)
 
 		resp.AddonDiffs = append(resp.AddonDiffs, models.ConfigDiffEntry{
 			AddonName:     addonName,
@@ -856,7 +856,7 @@ func (s *ClusterService) getConfigDiffV4(ctx context.Context, clusterName string
 		}
 
 		clusterYAMLStr := string(clusterData)
-		hasOverrides := strings.TrimSpace(clusterYAMLStr) != strings.TrimSpace(globalYAML)
+		hasOverrides := valuesHaveSettings(clusterYAMLStr) && strings.TrimSpace(clusterYAMLStr) != strings.TrimSpace(globalYAML)
 
 		resp.AddonDiffs = append(resp.AddonDiffs, models.ConfigDiffEntry{
 			AddonName:     addonName,
@@ -1244,4 +1244,24 @@ func argocdUnavailableReason(err error) string {
 		return models.ArgocdUnavailableAuthRefused
 	}
 	return models.ArgocdUnavailableUnreachable
+}
+
+// valuesHaveSettings reports whether a values file sets anything. A file with
+// only comments, only blank lines, "null" or "{}" sets nothing, so it is not an
+// override of the global defaults (LO-12). A file that cannot be parsed counts as
+// having settings: it is a real file someone wrote, so the screen shows it.
+func valuesHaveSettings(raw string) bool {
+	var v interface{}
+	if err := yaml.Unmarshal([]byte(raw), &v); err != nil {
+		return strings.TrimSpace(raw) != ""
+	}
+	switch t := v.(type) {
+	case nil:
+		return false
+	case map[string]interface{}:
+		return len(t) > 0
+	case map[interface{}]interface{}:
+		return len(t) > 0
+	}
+	return true
 }

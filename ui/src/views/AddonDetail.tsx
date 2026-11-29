@@ -1452,14 +1452,19 @@ export function AddonDetail() {
 
   // Look up the matching catalog entry so we can show source attribution
   // in the Overview. Failure is non-fatal — older test fixtures may not
-  // mock getCuratedCatalogEntry / listCatalogSources.
+  // mock listCuratedCatalog / listCatalogSources.
+  //
+  // LO-11: read the marketplace LIST and pick the entry by name. Asking for
+  // /marketplace/addons/<name> answered 404 (and a red line in the browser
+  // console) for every add-on that did not come from the marketplace.
   useEffect(() => {
     if (!name) return
-    if (typeof api.getCuratedCatalogEntry !== 'function') return
+    if (typeof api.listCuratedCatalog !== 'function') return
     let cancelled = false
-    api.getCuratedCatalogEntry(name)
-      .then((e) => {
-        if (!cancelled) setCatalogEntry(e)
+    api.listCuratedCatalog()
+      .then((resp) => {
+        if (cancelled) return
+        setCatalogEntry(resp?.addons?.find((e) => e.name === name) ?? null)
       })
       .catch(() => {
         if (!cancelled) setCatalogEntry(null)

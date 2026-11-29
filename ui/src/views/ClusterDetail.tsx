@@ -308,8 +308,27 @@ export const AWS_LOGIN_DOCS_URL =
   'https://sharko.readthedocs.io/en/latest/operator/configuration/#aws-login';
 export const AWS_LOGIN_DOCS_LINK_TEXT = 'Give Sharko an AWS login';
 export const NOT_MANAGED_TITLE = "Sharko doesn't manage this cluster yet";
+/** LO-12: says where a person changes the per-cluster values. */
+export const CONFIG_OVERRIDES_EDIT_SENTENCE =
+  'To change these values, edit the cluster files in your Git repo.';
 export function notManagedDescription(name: string): string {
   return `ArgoCD already knows "${name}". Adopt it to bring it under Sharko, or take ownership of its connection.`;
+}
+
+/**
+ * LO-11: true when the cluster list says this cluster is in ArgoCD and not
+ * managed by Sharko. False for anything else, including a list that cannot be
+ * read: the caller then asks for the comparison like before.
+ */
+async function listedAsNotManaged(name: string): Promise<boolean> {
+  if (typeof api.getClusters !== 'function') return false;
+  try {
+    const resp = await api.getClusters();
+    const hit = resp?.clusters?.find((c) => c.name === name);
+    return hit !== undefined && hit.managed === false;
+  } catch {
+    return false;
+  }
 }
 
 export function ClusterDetail() {
@@ -346,6 +365,8 @@ export function ClusterDetail() {
   // page then offers Adopt and Take ownership instead of "not found". Decided
   // by the code in the body, never by the sentence.
   const [notManaged, setNotManaged] = useState(false);
+  // The same fact for the loader, which must not depend on a render.
+  const notManagedRef = useRef(false);
   const [notManagedAdoptOpen, setNotManagedAdoptOpen] = useState(false);
   // The address ArgoCD has for a cluster Sharko does not manage, from
   // /clusters/available. Shown in the Adopt dialog. Empty when unknown.
@@ -653,6 +674,22 @@ export function ClusterDetail() {
         setNotManaged(false);
         togglesSeededRef.current = false;
       }
+      // LO-11: ask the cluster list first when the page is opened (and on
+      // reloads of the not-managed page). A cluster the list says Sharko does
+      // not manage has no comparison, so asking for it only fills the browser
+      // console with a 404. The list is the answer; the comparison 404 stays
+      // as the fallback when the list cannot say.
+      if (!background || notManagedRef.current) {
+        const listed = await listedAsNotManaged(name);
+        if (listed) {
+          setData(null);
+          setError(notManagedDescription(name));
+          setErrorStatus(404);
+          setNotManaged(true);
+          notManagedRef.current = true;
+          return undefined;
+        }
+      }
       // Fetch cluster-scoped open PRs alongside the comparison so the
       // addons table can render per-row pending-PR badges. The .catch
       // keeps the page rendering when the PR-tracker is disabled.
@@ -668,6 +705,7 @@ export function ClusterDetail() {
       setError(null);
       setErrorStatus(null);
       setNotManaged(false);
+      notManagedRef.current = false;
 
       // Bucket pending PRs by addon so ComparisonRow can look up its own
       // row in O(1). PRs without an `addon` field (cluster register/
@@ -739,12 +777,13 @@ export function ClusterDetail() {
             : `Failed to load comparison for cluster: ${name}`,
         );
         setErrorStatus(e instanceof ApiError ? e.status : null);
-        setNotManaged(
+        const isNotManaged =
           e instanceof ApiError &&
-            e.status === 404 &&
-            e.body?.code === 'not_managed' &&
-            e.body?.argocd_known === true,
-        );
+          e.status === 404 &&
+          e.body?.code === 'not_managed' &&
+          e.body?.argocd_known === true;
+        setNotManaged(isNotManaged);
+        notManagedRef.current = isNotManaged;
       }
       return undefined;
     } finally {
@@ -3282,7 +3321,7 @@ interface ConfigOverridesPanelProps {
   onRetry: () => void;
 }
 
-function ConfigOverridesPanel({ data, loading, error, onRetry }: ConfigOverridesPanelProps) {
+export function ConfigOverridesPanel({ data, loading, error, onRetry }: ConfigOverridesPanelProps) {
   if (loading) {
     return <LoadingState message="Loading config overrides..." />;
   }
@@ -3301,12 +3340,18 @@ function ConfigOverridesPanel({ data, loading, error, onRetry }: ConfigOverrides
         <p className="text-[#2a5a7a] dark:text-gray-400">
           This cluster uses all global defaults — no per-cluster overrides found.
         </p>
+        <p className="mt-2 text-sm text-[#3a6a8a] dark:text-gray-500" data-testid="config-overrides-edit-hint">
+          {CONFIG_OVERRIDES_EDIT_SENTENCE}
+        </p>
       </div>
     );
   }
 
   return (
     <div className="space-y-6">
+      <p className="text-sm text-[#3a6a8a] dark:text-gray-500" data-testid="config-overrides-edit-hint">
+        {CONFIG_OVERRIDES_EDIT_SENTENCE}
+      </p>
       {/* Per-addon diffs — tree view only */}
       {overriddenAddons.map((entry) => (
         <div
