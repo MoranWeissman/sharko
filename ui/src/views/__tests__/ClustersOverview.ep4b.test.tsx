@@ -112,4 +112,25 @@ describe('ClustersOverview - ArgoCD did not answer (episode 4, finding 2)', () =
     expect(screen.queryByTestId('argocd-status-unknown-note')).not.toBeInTheDocument();
     expect(screen.getByTestId('argocd-known-hint')).toBeInTheDocument();
   });
+
+  // LO-61: the unknown pill used to hide the one thing Sharko still knew.
+  it("LO-61: shows Sharko's own test result beside the unknown pill, and the pill is amber", async () => {
+    mockGetClusters.mockResolvedValue(response({
+      argocd_unavailable_reason: 'auth_refused',
+      clusters: [
+        { ...inGit, name: 'prod-eu', sharko_status: 'connected', test_failing: false, last_test_at: '2026-11-30T10:00:00Z' },
+        { ...inGit, name: 'prod-us', sharko_status: 'failed', test_failing: true, last_test_at: '2026-11-30T10:00:00Z' },
+        { ...inGit, name: 'prod-ap' },
+      ],
+    }));
+    renderView();
+    await screen.findByText('prod-eu');
+    const chips = screen.getAllByTestId('argocd-unknown-sharko-test').map((c) => c.textContent);
+    expect(chips).toContain('Sharko test: reachable');
+    expect(chips).toContain('Sharko test: failing');
+    expect(chips).toContain('Sharko test: not run');
+    const pill = screen.getAllByTestId('argocd-status-unknown')[0];
+    expect(pill.className).toContain('amber');
+    expect(pill.className).not.toContain('bg-[#e0f0ff]');
+  });
 });

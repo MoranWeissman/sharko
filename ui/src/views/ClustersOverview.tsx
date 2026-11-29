@@ -188,15 +188,50 @@ export const ARGOCD_STATUS_UNKNOWN_UNREACHABLE =
 export const EMPTY_CLUSTERS_ARGOCD_DOWN_MESSAGE =
   'There are no clusters in Git yet. Separately, ArgoCD is not answering Sharko, so Sharko cannot tell what ArgoCD knows. Fix the ArgoCD connection, then refresh.';
 
+/**
+ * LO-61: what Sharko's own test says, said next to the ArgoCD pill. While
+ * ArgoCD cannot answer, this is the one thing the row still knows, so it must
+ * not be hidden.
+ */
+export const SHARKO_TEST_REACHABLE_CHIP = 'Sharko test: reachable';
+export const SHARKO_TEST_FAILING_CHIP = 'Sharko test: failing';
+export const SHARKO_TEST_NOT_RUN_CHIP = 'Sharko test: not run';
+export function sharkoTestChipText(
+  cluster: { sharko_status?: string; test_failing?: boolean },
+  latest?: ClusterLatestTest,
+): string {
+  if (latest) {
+    if (latest.notVerified) return SHARKO_TEST_NOT_RUN_CHIP;
+    return latest.success ? SHARKO_TEST_REACHABLE_CHIP : SHARKO_TEST_FAILING_CHIP;
+  }
+  if (!cluster.sharko_status) return SHARKO_TEST_NOT_RUN_CHIP;
+  return cluster.test_failing ? SHARKO_TEST_FAILING_CHIP : SHARKO_TEST_REACHABLE_CHIP;
+}
+
 /** The status word on a cluster row while ArgoCD cannot say anything about it. */
-function ArgoCDStatusUnknownPill() {
+function ArgoCDStatusUnknownPill({ sharkoTest }: { sharkoTest: string }) {
+  const failing = sharkoTest === SHARKO_TEST_FAILING_CHIP;
   return (
-    <span
-      data-testid="argocd-status-unknown"
-      className="inline-flex items-center gap-1.5 rounded-full bg-[#e0f0ff] px-2.5 py-1 text-xs font-medium text-[#3a6a8a] dark:bg-gray-700 dark:text-gray-300"
-    >
-      <span className="h-2 w-2 rounded-full bg-[#5a8aaa] dark:bg-gray-400" aria-hidden="true" />
-      {ARGOCD_STATUS_UNKNOWN_LABEL}
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      {/* Amber, not grey: Sharko cannot see ArgoCD's side, and that is
+          something to look at, not a blank. */}
+      <span
+        data-testid="argocd-status-unknown"
+        className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
+      >
+        <span className="h-2 w-2 rounded-full bg-amber-500 dark:bg-amber-400" aria-hidden="true" />
+        {ARGOCD_STATUS_UNKNOWN_LABEL}
+      </span>
+      <span
+        data-testid="argocd-unknown-sharko-test"
+        className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${
+          failing
+            ? 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300'
+            : 'bg-[#e0f0ff] text-[#3a6a8a] dark:bg-gray-700 dark:text-gray-300'
+        }`}
+      >
+        {sharkoTest}
+      </span>
     </span>
   );
 }
@@ -2905,7 +2940,7 @@ export function ClustersOverview() {
                             popover breaks down ArgoCD connection, deploy
                             check, Sharko test, and connection ownership. */}
                         {argocdUnavailableReason ? (
-                          <ArgoCDStatusUnknownPill />
+                          <ArgoCDStatusUnknownPill sharkoTest={sharkoTestChipText(cluster, latestTestOf(testResults[cluster.name], pageRunRef.current[cluster.name]?.own))} />
                         ) : (
                         <ClusterStatusSummary
                           connectionStatus={cluster.connection_status}
@@ -3035,7 +3070,7 @@ export function ClustersOverview() {
                     {/* ONE composite status pill per card (V2-cleanup-61.2,
                         D4) — details live in the accessible popover. */}
                     {argocdUnavailableReason ? (
-                      <ArgoCDStatusUnknownPill />
+                      <ArgoCDStatusUnknownPill sharkoTest={sharkoTestChipText(cluster, latestTestOf(testResults[cluster.name], pageRunRef.current[cluster.name]?.own))} />
                     ) : (
                     <ClusterStatusSummary
                       connectionStatus={cluster.connection_status}
