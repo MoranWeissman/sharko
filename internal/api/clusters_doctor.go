@@ -691,6 +691,10 @@ func (s *Server) getDoctorK8sClientFn() func(kubeconfig []byte) (kubernetes.Inte
 // assume-role check, the fix message names the L6/L12 distinction: AWS
 // accepted the role, but the cluster's own access control does not yet
 // trust it.
+// eksAccessEntryFix is the doctor's next step for a 401 on an EKS cluster
+// when the role check did not already pass (LO-100).
+const eksAccessEntryFix = "Add an EKS access entry (or an aws-auth mapping) on this cluster for the AWS role Sharko uses, then run the check again."
+
 func (s *Server) doctorCheckClusterAccess(ctx context.Context, clusterName string, creds *providers.Kubeconfig, roleAssumeSucceeded bool) doctorCheck {
 	if creds == nil {
 		return doctorCheck{
@@ -732,6 +736,13 @@ func (s *Server) doctorCheckClusterAccess(ctx context.Context, clusterName strin
 	}
 
 	fix := "Check Sharko's RBAC permissions on this cluster (the Diagnose tool gives a namespace-level permission breakdown)."
+	// A 401 on an EKS cluster is the cluster not letting the AWS role in,
+	// which is almost always a missing access entry, not a permission
+	// (RBAC is a 403) and not a stale token (LO-100).
+	if result.ErrorCode == verify.ERR_AUTH && s.clusterIsEKS(ctx, clusterName, creds.Server) {
+		result = result.ForEKS()
+		fix = eksAccessEntryFix
+	}
 	if roleAssumeSucceeded {
 		fix = "The role works in AWS, but the cluster doesn't trust it yet — add an EKS access entry (or aws-auth mapping) for this role."
 	}

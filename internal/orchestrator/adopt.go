@@ -225,6 +225,12 @@ func (o *Orchestrator) AdoptClusters(ctx context.Context, req AdoptClustersReque
 					stage1 = verify.Stage1Preview
 				}
 				verifyResult := stage1(ctx, remoteClient, verify.TestNamespace())
+				// A 401 on an EKS cluster is told as a missing access
+				// entry, not a stale token (LO-100).
+				eks := verify.IsEKSServer(creds.Server)
+				if eks {
+					verifyResult = verifyResult.ForEKS()
+				}
 				cr.Verification = &verifyResult
 				if !verifyResult.Success {
 					// The response carries the catalog sentence for the
@@ -236,7 +242,7 @@ func (o *Orchestrator) AdoptClusters(ctx context.Context, req AdoptClustersReque
 						"diagnostic", verifyResult.Diagnostic())
 					cr.Status = "failed"
 					cr.Error = fmt.Sprintf("connectivity verification failed: %s",
-						verify.FriendlyMessage(verifyResult.ErrorCode))
+						verify.FriendlyMessageFor(verifyResult.ErrorCode, eks))
 					result.Results = append(result.Results, cr)
 					continue
 				}

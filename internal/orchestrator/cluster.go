@@ -389,6 +389,12 @@ func (o *Orchestrator) RegisterCluster(ctx context.Context, req RegisterClusterR
 			stage1 = verify.Stage1Preview
 		}
 		verifyResult := stage1(ctx, remoteClient, verify.TestNamespace())
+		// A 401 on an EKS cluster is told as a missing access entry, not a
+		// stale token (LO-100).
+		eks := verify.IsEKSServer(creds.Server) || credsSource == CredsSourceEKSToken
+		if eks {
+			verifyResult = verifyResult.ForEKS()
+		}
 		result.Verification = &verifyResult
 		if verifyResult.ServerVersion != "" {
 			result.Cluster.ServerVersion = verifyResult.ServerVersion
@@ -403,7 +409,7 @@ func (o *Orchestrator) RegisterCluster(ctx context.Context, req RegisterClusterR
 				"code", verifyResult.ErrorCode,
 				"diagnostic", verifyResult.Diagnostic())
 			return nil, fmt.Errorf("cluster %q connectivity verification failed: %s",
-				req.Name, verify.FriendlyMessage(verifyResult.ErrorCode))
+				req.Name, verify.FriendlyMessageFor(verifyResult.ErrorCode, eks))
 		}
 		steps = append(steps, "verify_stage1")
 		log.Info("Stage 1 verification passed", "cluster", req.Name, "version", verifyResult.ServerVersion)

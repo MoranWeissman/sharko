@@ -467,7 +467,8 @@ func (s *Server) handleTestCluster(w http.ResponseWriter, r *http.Request) {
 		// in the fixed sentence when the error came from the credentials
 		// backend.
 		code := verify.ClassifyError(err)
-		safeMsg := verify.FriendlyMessage(code).String()
+		eks := code == verify.ERR_AUTH && s.clusterIsEKS(r.Context(), name, creds.Server)
+		safeMsg := verify.FriendlyMessageFor(code, eks).String()
 		slog.Error("[cluster-test] failed", "name", name, "step", "build-client",
 			"code", code, "diagnostic", credsafe.Sentence(err))
 		result := verify.Result{
@@ -492,6 +493,11 @@ func (s *Server) handleTestCluster(w http.ResponseWriter, r *http.Request) {
 	// Stage 1: secret CRUD cycle.
 	slog.Info("[cluster-test] running Stage 1 verification", "name", name)
 	result := verify.Stage1(r.Context(), client, verify.TestNamespace())
+	// An EKS cluster that answers 401 almost always has no access entry for
+	// the AWS role Sharko uses; say that, not "make a new token" (LO-100).
+	if result.ErrorCode == verify.ERR_AUTH && s.clusterIsEKS(r.Context(), name, creds.Server) {
+		result = result.ForEKS()
+	}
 
 	// Prepend the "Fetch credentials" step to the result steps.
 	credStep := verify.Step{Name: "Fetch credentials", Status: "pass"}
