@@ -273,6 +273,7 @@ func (s *Server) handleRegisterCluster(w http.ResponseWriter, r *http.Request) {
 		if result.Status == "partial" {
 			dryStatus = http.StatusMultiStatus
 		}
+		enrichClusterDryRun(ctx, clusterRegisterCheckedEvent, req.Name, "checked registering this cluster without changing anything")
 		writeJSON(w, dryStatus, result)
 		return
 	}
@@ -407,6 +408,7 @@ func (s *Server) handleDeregisterCluster(w http.ResponseWriter, r *http.Request)
 
 	// Dry-run: return preview without side effects.
 	if req.DryRun {
+		enrichClusterDryRun(ctx, clusterRemoveCheckedEvent, name, "checked removing this cluster without changing anything")
 		writeJSON(w, http.StatusOK, result)
 		return
 	}
@@ -549,6 +551,7 @@ func (s *Server) handleUpdateClusterAddons(w http.ResponseWriter, r *http.Reques
 
 		// Dry-run: return preview without side effects.
 		if req.DryRun {
+			enrichClusterDryRun(ctx, clusterUpdateCheckedEvent, name, "checked changing this cluster's secret path without changing anything")
 			filePreviews := []orchestrator.FilePreview{
 				{Path: managedPath, Action: "update"},
 			}
@@ -618,6 +621,7 @@ func (s *Server) handleUpdateClusterAddons(w http.ResponseWriter, r *http.Reques
 
 	// Dry-run: return preview without side effects.
 	if req.DryRun {
+		enrichClusterDryRun(ctx, clusterUpdateCheckedEvent, name, "checked changing this cluster's add-ons without changing anything")
 		writeJSON(w, http.StatusOK, result)
 		return
 	}
@@ -721,4 +725,26 @@ func resolveClusterServer(ctx context.Context, name string, ac *argocd.Client) (
 		}
 	}
 	return "", nil
+}
+
+// Audit events for a preview (dry run) of a cluster change. A preview changes
+// nothing, so it must not be written as the real thing (LO-34): without an
+// event of its own the audit middleware names the line after the route, which
+// reads "clusters_created success" for a register preview. The names are not
+// lifecycle events, so they stay out of the cluster activity feed.
+const (
+	clusterRegisterCheckedEvent = batchDryRunAuditEvent
+	clusterRemoveCheckedEvent   = "cluster_remove_checked"
+	clusterUpdateCheckedEvent   = "cluster_update_checked"
+)
+
+// enrichClusterDryRun stamps the audit line of a dry run: its own event name,
+// the cluster, and "no change".
+func enrichClusterDryRun(ctx context.Context, event, cluster, detail string) {
+	audit.Enrich(ctx, audit.Fields{
+		Event:    event,
+		Resource: fmt.Sprintf("cluster:%s", cluster),
+		Detail:   detail,
+		Changes:  audit.ChangesNone,
+	})
 }
