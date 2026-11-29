@@ -57,6 +57,7 @@ package orchestrator
 import (
 	"fmt"
 	"path"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -576,12 +577,10 @@ func framePathWith(stack []smartFrame, leaf string) string {
 // shape is the one-file-per-addon adaptation documented on
 // SmartValuesInput.UnwrappedTemplate.
 //
-// The block intentionally renders ONLY the cluster-specific paths (one
-// leaf per line) as a flat-keyed YAML block that the user copies into a
-// per-cluster overrides file. We do not try to nest the template — flat
-// dotted keys are easier to spot-check during PR review and survive
-// copy-paste in cases where only one or two cluster-specific keys
-// actually need a per-cluster value.
+// The block renders ONLY the cluster-specific paths, as nested YAML the
+// user copies into a per-cluster overrides file. It is nested, not flat
+// dotted keys: Helm reads a quoted "a.b" as one key with a dot in its name,
+// so a flat hint did nothing once uncommented (LO-14).
 func perClusterTemplate(addonName string, clusterPaths []string, unwrapped bool) string {
 	var b strings.Builder
 	b.WriteString("# --- per-cluster overrides template ---\n")
@@ -599,28 +598,91 @@ func perClusterTemplate(addonName string, clusterPaths []string, unwrapped bool)
 		b.WriteString(addonName)
 		b.WriteString(":\n")
 	}
-	for _, p := range clusterPaths {
+	for _, line := range renderPlaceholderLines(clusterPaths) {
 		b.WriteString("#   ")
-		b.WriteString(renderTemplateLine(p))
+		b.WriteString(line)
 		b.WriteString("\n")
 	}
 	return b.String()
 }
 
-// renderTemplateLine turns a dotted path into a flat-keyed YAML line. We
-// preserve the original ordering (sorted lexicographically by the
-// classifier) and use a placeholder value the user can spot. Nested paths
-// use a single quoted string key so the YAML round-trips when the user
-// uncomments it.
-func renderTemplateLine(dottedPath string) string {
-	if !strings.Contains(dottedPath, ".") {
-		return fmt.Sprintf("%s: <set per cluster>", dottedPath)
+// hintPlaceholder is the value every override hint carries until a person
+// sets a real one.
+const hintPlaceholder = "<set per cluster>"
+
+// hintKeyPlain matches a values key that needs no quotes in YAML.
+var hintKeyPlain = regexp.MustCompile(`^[A-Za-z0-9_\-]+$`)
+
+// hintNode is one key in the nested hint tree.
+type hintNode struct {
+	key      string
+	path     string // the dotted path of this node
+	leaf     bool
+	children []*hintNode
+}
+
+// renderTemplateLines turns dotted paths into NESTED YAML lines, two spaces
+// per level, with no comment prefix:
+//
+//	ingress:
+//	  host: <set per cluster>
+//	replicaCount: <set per cluster>
+//
+// A dotted key in quotes ("ingress.host": x) is NOT the same thing to Helm: it
+// is one key whose name contains a dot, so a hint written that way did
+// nothing once uncommented (LO-14). valueFor gives the text after the colon for
+// a leaf, given its full dotted path.
+func renderTemplateLines(dottedPaths []string, valueFor func(dottedPath string) string) []string {
+	root := &hintNode{}
+	for _, p := range dottedPaths {
+		if p == "" {
+			continue
+		}
+		node := root
+		var path []string
+		for _, seg := range strings.Split(p, ".") {
+			path = append(path, seg)
+			var next *hintNode
+			for _, c := range node.children {
+				if c.key == seg {
+					next = c
+					break
+				}
+			}
+			if next == nil {
+				next = &hintNode{key: seg, path: strings.Join(path, ".")}
+				node.children = append(node.children, next)
+			}
+			node = next
+		}
+		node.leaf = true
 	}
-	// For nested paths, preserve the dotted form as a comment hint and
-	// emit a quoted-key YAML stanza. The user typically rewrites this
-	// into nested form when they paste it into the cluster file; the
-	// quoted-key form is valid YAML either way.
-	return fmt.Sprintf("%q: <set per cluster>", dottedPath)
+	var lines []string
+	var walk func(n *hintNode, depth int)
+	walk = func(n *hintNode, depth int) {
+		for _, c := range n.children {
+			key := c.key
+			if !hintKeyPlain.MatchString(key) {
+				key = fmt.Sprintf("%q", key)
+			}
+			indent := strings.Repeat("  ", depth)
+			if len(c.children) == 0 {
+				lines = append(lines, fmt.Sprintf("%s%s: %s", indent, key, valueFor(c.path)))
+				continue
+			}
+			// A key that is both a value and a parent shows as the parent:
+			// a setting cannot be a scalar and a block at the same time.
+			lines = append(lines, fmt.Sprintf("%s%s:", indent, key))
+			walk(c, depth+1)
+		}
+	}
+	walk(root, 0)
+	return lines
+}
+
+// renderPlaceholderLines renders paths with the standard placeholder on every leaf.
+func renderPlaceholderLines(dottedPaths []string) []string {
+	return renderTemplateLines(dottedPaths, func(string) string { return hintPlaceholder })
 }
 
 // ─── Helpers used by the orchestrator add-flow ──────────────────────────────

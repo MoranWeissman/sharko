@@ -77,6 +77,7 @@ func TestDocsWalksFPins(t *testing.T) {
 		{"docs/site/user-guide/values-editing.md", "ArgoCD still shows the addon as Synced and Healthy, and nothing changes on the cluster."},
 		{"docs/site/user-guide/values-editing.md", "(`sharko validate` does not check a v4 repo.)"},
 		{"docs/site/user-guide/values-editing.md", "Helm reads a dotted name in quotes as one key with dots in it, not as a path."},
+		{"docs/site/user-guide/values-editing.md", "The block at the bottom is written as nested YAML, with `<set per cluster>` where a value goes."},
 		// addons.md
 		{"docs/site/user-guide/addons.md", "On a v4 repo, use `sharko add-to-catalog`."},
 		{"docs/site/user-guide/addons.md", "`sharko add-addon` is the command for the older (v3) layout. On a v4 repo it is refused with a `409`. There is no `--values` flag on either command."},

@@ -31,16 +31,19 @@ func TestSeedV4ClusterValuesStubFromGlobal_FlatClusterNameFact(t *testing.T) {
 }
 
 // TestSeedV4ClusterValuesStubFromGlobal_NestedClusterNameFact covers the
-// nested-leaf acceptance criterion: `config.clusterName` gets a
-// quoted-key hint carrying the real value.
+// nested-leaf acceptance criterion: `config.clusterName` gets a nested
+// hint (config, then clusterName under it) carrying the real value.
 func TestSeedV4ClusterValuesStubFromGlobal_NestedClusterNameFact(t *testing.T) {
 	upstream := []byte("config:\n  clusterName: unset\n  otherField: x\n")
 	global := GenerateGlobalValuesFileV4("velero", "velero", "5.2.0", "https://vmware-tanzu.github.io/helm-charts", upstream, false, false)
 
 	got := string(seedV4ClusterValuesStubFromGlobal("velero", "staging-us", global))
 
-	if !strings.Contains(got, `# "config.clusterName": staging-us`+"\n") {
-		t.Errorf("expected the quoted-key known-fact hint for config.clusterName, got:\n%s", got)
+	if !strings.Contains(got, "# config:\n#   clusterName: staging-us\n") {
+		t.Errorf("expected the nested known-fact hint for config.clusterName, got:\n%s", got)
+	}
+	if strings.Contains(got, `"config.clusterName"`) {
+		t.Errorf("a quoted dotted key is one key with a dot to Helm; the hint must be nested, got:\n%s", got)
 	}
 }
 
@@ -80,8 +83,8 @@ region: us-east-1
 	got := string(seedV4ClusterValuesStubFromGlobal("cert-manager", "prod-eu", global))
 
 	for _, want := range []string{
-		`# "ingress.host": <set per cluster>` + "\n",
-		`# "resources.requests.cpu": <set per cluster>` + "\n",
+		"# ingress:\n#   host: <set per cluster>\n",
+		"# resources:\n#   requests:\n#     cpu: <set per cluster>\n",
 		"# region: <set per cluster>\n",
 	} {
 		if !strings.Contains(got, want) {
@@ -123,25 +126,22 @@ func TestSeedV4ClusterValuesStubFromGlobal_NoTemplateBlockPlainStub(t *testing.T
 	}
 }
 
-// TestRenderV4TemplateLine_QuotesAmbiguousClusterName: a cluster literally
-// named all-digits (a valid name under models.ResourceNamePattern) must be
-// quoted in the substituted value so the hint stays a string once
-// uncommented, instead of YAML parsing it as a number.
-func TestRenderV4TemplateLine_QuotesAmbiguousClusterName(t *testing.T) {
-	got := renderV4TemplateLine("clusterName", "12345")
-	want := `clusterName: "12345"`
-	if got != want {
-		t.Errorf("got %q, want %q", got, want)
+// TestV4HintValue_QuotesAmbiguousClusterName: a cluster literally named
+// all-digits (a valid name under models.ResourceNamePattern) must be quoted in
+// the substituted value so the hint stays a string once uncommented, instead
+// of YAML parsing it as a number.
+func TestV4HintValue_QuotesAmbiguousClusterName(t *testing.T) {
+	got := renderV4ClusterOverrideHints([]string{"clusterName"}, "12345")
+	want := `# clusterName: "12345"` + "\n"
+	if !strings.Contains(got, want) {
+		t.Errorf("got %q, want it to contain %q", got, want)
 	}
 }
 
-// TestRenderV4TemplateLine_OrdinaryNameUnquoted: an ordinary cluster name
-// is not quoted — matches the plain style renderTemplateLine already
-// uses for the placeholder value.
-func TestRenderV4TemplateLine_OrdinaryNameUnquoted(t *testing.T) {
-	got := renderV4TemplateLine("clusterName", "prod-eu")
-	want := "clusterName: prod-eu"
-	if got != want {
-		t.Errorf("got %q, want %q", got, want)
+// TestV4HintValue_OrdinaryNameUnquoted: an ordinary cluster name is not quoted.
+func TestV4HintValue_OrdinaryNameUnquoted(t *testing.T) {
+	got := renderV4ClusterOverrideHints([]string{"clusterName"}, "prod-eu")
+	if !strings.Contains(got, "# clusterName: prod-eu\n") {
+		t.Errorf("got %q", got)
 	}
 }

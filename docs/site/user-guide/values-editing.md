@@ -84,15 +84,16 @@ and ends like this:
 ```yaml
 # --- per-cluster overrides template ---
 # Copy these into values/clusters/<cluster>/reloader.yaml for any cluster that needs an override.
-#   "reloader.deployment.replicas": <set per cluster>
-#   "reloader.deployment.resources": <set per cluster>
+#   deployment:
+#     replicas: <set per cluster>
+#     resources: <set per cluster>
 ```
 
 Three things to notice:
 
 1. **The file holds every chart default.** That is a lot of lines, and it is on purpose: the pull request shows the reviewer everything that will run. Because it holds every default, a value you do not edit is still set in this file. An upgrade for all clusters moves the settings nobody changed to the new chart's values (see [Values on upgrade](upgrades.md#values-on-upgrade)). A setting you changed stays as you set it.
 2. **Cluster-specific fields are marked in place.** Sharko's heuristic finds fields like `host`, `replicaCount`, `resources.*`, `nodeSelector`, `tolerations`, `region`, `clusterName` (see the [smart values reference](smart-values.md) for the full list) and leaves a comment such as `# replicas: <cluster-specific>` where each one sits.
-3. **The block at the bottom is a list of names, not a file you can paste.** It writes each field as a dotted name in quotes, such as `"reloader.deployment.replicas"`. In a values file, write each value as normal nested YAML instead (`reloader:` then `deployment:` then `replicas: 2`), because Helm reads a dotted name in quotes as one key with dots in it, not as a path.
+3. **The block at the bottom is written as nested YAML, with `<set per cluster>` where a value goes.** Copy the lines into a per-cluster file, take off the `#`, and put a real value in place of each `<set per cluster>`. Files that Sharko wrote in an earlier version have each field as a dotted name in quotes, such as `"reloader.deployment.replicas"`. In those files, write each value as normal nested YAML instead (`reloader:` then `deployment:` then `replicas: 2`), because Helm reads a dotted name in quotes as one key with dots in it, not as a path.
 
 The first time you turn the addon on for a new cluster, Sharko also writes `values/clusters/<cluster>/<addon>.yaml` with the same names as comments. It holds no real values until you add them.
 

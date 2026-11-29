@@ -451,7 +451,7 @@ func TestEnableAddonV4_NoValues_SeedsFromGlobalTemplate(t *testing.T) {
 	if !ok {
 		t.Fatal("expected the cluster values file to be written")
 	}
-	if !strings.Contains(string(valuesBytes), `"ingress.host": <set per cluster>`) {
+	if !strings.Contains(string(valuesBytes), "# ingress:\n#   host: <set per cluster>\n") {
 		t.Errorf("expected the seeded hint for the cluster-specific field, got:\n%s", valuesBytes)
 	}
 	// Never a live value — same V2-cleanup-19 rule v3 seeding follows.
