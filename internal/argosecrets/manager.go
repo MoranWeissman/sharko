@@ -1688,7 +1688,8 @@ func (m *Manager) ReplaceAnnotationIfValue(ctx context.Context, name, key, old, 
 
 // ReleaseKeptConnection is the end of a removal or un-adopt that keeps the
 // connection: in one write it takes Sharko's ownership label off the
-// Secret and takes the remove-keep mark off. Nothing else changes. A
+// Secret, with the adopt and take-over marks (LO-97), and takes the
+// remove-keep mark off. Nothing else changes. A
 // missing Secret is (false, nil). A Secret with neither is (false, nil)
 // and writes nothing.
 //
@@ -1716,6 +1717,9 @@ func (m *Manager) ReleaseKeptConnection(ctx context.Context, name string, prID i
 	updated := existing.DeepCopy()
 	if labelled {
 		delete(updated.Labels, LabelManagedBy)
+		// LO-97: the connection goes back to its owner, so the adopt and
+		// take-over marks go with the label, as on un-adopt.
+		dropAdoptAndTakeOverMarks(updated.Annotations)
 	}
 	if ownMark {
 		delete(updated.Annotations, AnnotationRemoveKeepPendingPR)
@@ -1769,10 +1773,27 @@ func (m *Manager) GetManagedByLabel(ctx context.Context, name string) (string, e
 	return existing.Labels[LabelManagedBy], nil
 }
 
+// dropAdoptAndTakeOverMarks takes Sharko's adopt and take-over marks off
+// an annotation map: the adopted mark in all three spellings, the
+// taken-over-at time and the record of preserved labels. Every hand-back
+// of a connection (un-adopt, a removal that keeps the connection) calls it:
+// left behind, the marks would still say Sharko adopted or took over a
+// Secret it let go of (EP3-DRYRUN-FIXES call 9, LO-97). A cluster adopted
+// before either rename carries an older key spelling, so all spellings go,
+// or the Secret would stay orphan-sweep-immune forever.
+func dropAdoptAndTakeOverMarks(annotations map[string]string) {
+	delete(annotations, AnnotationAdopted)
+	delete(annotations, AnnotationAdoptedDoubledPrefixLegacy)
+	delete(annotations, AnnotationAdoptedLegacy)
+	delete(annotations, AnnotationTakenOverAt)
+	delete(annotations, AnnotationTakeoverPreservedLabels)
+}
+
 // StripOwnershipLabel removes Sharko's ownership label
 // (app.kubernetes.io/managed-by: sharko) from the named cluster secret
-// WITHOUT deleting the secret and without touching anything else — no
-// annotations, no other labels, no connection data. It is the handover
+// WITHOUT deleting the secret and without touching anything else of the
+// user's — no other labels, no connection data, no annotations other than
+// Sharko's own adopt and take-over marks (LO-97). It is the handover
 // primitive for self-managed connections at removal time (V2-cleanup-60.1):
 // once the cluster's git entry is gone, the reconciler tick that would
 // normally strip the label on a mode switch never sees the entry again, so
@@ -1799,6 +1820,7 @@ func (m *Manager) StripOwnershipLabel(ctx context.Context, name string) (bool, e
 
 	updated := existing.DeepCopy()
 	delete(updated.Labels, LabelManagedBy)
+	dropAdoptAndTakeOverMarks(updated.Annotations)
 	if _, updateErr := m.client.CoreV1().Secrets(m.namespace).Update(ctx, updated, metav1.UpdateOptions{}); updateErr != nil {
 		return false, fmt.Errorf("stripping ownership label from secret %q in namespace %q: %w", name, m.namespace, updateErr)
 	}
@@ -1819,16 +1841,7 @@ func (m *Manager) Unadopt(ctx context.Context, name string) error {
 
 	updated := existing.DeepCopy()
 	delete(updated.Labels, LabelManagedBy)
-	delete(updated.Annotations, AnnotationAdopted)
-	// A cluster adopted before either rename carries an older key spelling —
-	// remove both, or the Secret would stay orphan-sweep-immune forever.
-	delete(updated.Annotations, AnnotationAdoptedDoubledPrefixLegacy)
-	delete(updated.Annotations, AnnotationAdoptedLegacy)
-	// A taken-over connection also carries the take-over marks. Un-adopt
-	// hands the connection back, so they go too (EP3-DRYRUN-FIXES call 9):
-	// left behind, they would still say Sharko took this Secret over.
-	delete(updated.Annotations, AnnotationTakenOverAt)
-	delete(updated.Annotations, AnnotationTakeoverPreservedLabels)
+	dropAdoptAndTakeOverMarks(updated.Annotations)
 	if _, updateErr := m.client.CoreV1().Secrets(m.namespace).Update(ctx, updated, metav1.UpdateOptions{}); updateErr != nil {
 		return fmt.Errorf("unadopting secret %q in namespace %q: %w", name, m.namespace, updateErr)
 	}
