@@ -81,6 +81,17 @@ describe('ClustersOverview - ArgoCD did not answer (episode 4, finding 2)', () =
     );
   });
 
+  it('ArgoCD answered with an error (404 or 500): says so, never "could not reach" (LO-80)', async () => {
+    mockGetClusters.mockResolvedValue(response({ argocd_unavailable_reason: 'answered_with_error' }));
+    renderView();
+    await screen.findByText('prod-eu');
+    const note = screen.getByTestId('argocd-status-unknown-note').textContent;
+    expect(note).toBe(
+      "ArgoCD answered Sharko with an error, so ArgoCD's status for these clusters is not known right now.",
+    );
+    expect(note).not.toContain('could not reach');
+  });
+
   it('hides the "N clusters ArgoCD already knows" line while ArgoCD fails', async () => {
     mockGetClusters.mockResolvedValue(
       response({ clusters: [inGit, argoOnly], argocd_unavailable_reason: 'auth_refused' }),

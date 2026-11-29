@@ -722,7 +722,7 @@ export interface ClustersResponse {
   argocd_unavailable_reason?: ArgocdUnavailableReason
 }
 
-export type ArgocdUnavailableReason = 'auth_refused' | 'unreachable'
+export type ArgocdUnavailableReason = 'auth_refused' | 'unreachable' | 'answered_with_error'
 
 export interface ClusterAddonInfo {
   addon_name: string

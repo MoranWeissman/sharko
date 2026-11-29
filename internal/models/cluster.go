@@ -638,13 +638,16 @@ type ClustersResponse struct {
 	// read worked. While it is set, every cluster from Git is still
 	// managed: true with connection_status "unknown", and no cluster is
 	// counted as ArgoCD-only.
-	ArgocdUnavailableReason string `json:"argocd_unavailable_reason,omitempty" enums:"auth_refused,unreachable"`
+	ArgocdUnavailableReason string `json:"argocd_unavailable_reason,omitempty" enums:"auth_refused,unreachable,answered_with_error"`
 }
 
 // Values of ClustersResponse.ArgocdUnavailableReason.
 const (
 	ArgocdUnavailableAuthRefused = "auth_refused"
 	ArgocdUnavailableUnreachable = "unreachable"
+	// ArgocdUnavailableAnsweredWithError: ArgoCD answered, but with an
+	// error (404, 500, ...). It was reached, so it is not "unreachable".
+	ArgocdUnavailableAnsweredWithError = "answered_with_error"
 )
 
 // ClusterAddonInfo holds combined information about an addon in a specific cluster.
