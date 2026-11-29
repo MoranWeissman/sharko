@@ -297,6 +297,10 @@ export const SECRETS_PROVIDER_SETTINGS_ROUTE = '/settings?section=secrets-provid
 export const DIAGNOSTICS_NOT_CHECKED_HEADING = "Sharko could not check its connections just now";
 /** Label of the status-row field that says when Sharko last looked. Pinned by exact text. */
 export const DRIFT_LAST_CHECK_LABEL = 'Last checked';
+// LO-59: this pill is about the add-on choices (labels) Git and the cluster
+// agree on. The connection page has its own "Out of sync" about the login, so
+// a bare "Sync status" read like the two pages disagreed.
+export const ADDON_CHOICE_LABEL = 'Add-on choice';
 /** Note beside the Synced / Out of sync pill: the pill is the last check's answer, not a live one. */
 export function syncAsOfNote(when: string): string {
   return `as of the last check, ${when}`;
@@ -2101,10 +2105,10 @@ CLUSTER_NOT_FOUND_DESCRIPTION
               </button>
             </div>
 
-            {/* Status row — Sync status, Last sync, Connection (ArgoCD's own report). */}
+            {/* Status row — Add-on choice, Last sync, Connection (ArgoCD's own report). */}
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-[#3a6a8a] dark:text-gray-400">
               <div className="flex items-center gap-1.5">
-                <span className="text-[10px] uppercase tracking-wide text-[#5a8aaa] dark:text-gray-500">Sync status</span>
+                <span className="text-[10px] uppercase tracking-wide text-[#5a8aaa] dark:text-gray-500" data-testid="addon-choice-label">{ADDON_CHOICE_LABEL}</span>
                 <span className={`inline-flex items-center rounded-full px-2 py-0.5 font-medium ${bgClass} ${textClass}`}>
                   {syncStatusLabel}
                 </span>

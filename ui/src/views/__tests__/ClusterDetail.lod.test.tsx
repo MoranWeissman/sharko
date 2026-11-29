@@ -148,3 +148,17 @@ describe('ClusterDetail — LO-41 a green Synced needs a fresh check', () => {
     expect(screen.getByTestId('diff-no-differences-text').className).toContain('text-green-700');
   });
 });
+
+describe('ClusterDetail - LO-59 the label says what the pill is about', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('the pill is named "Add-on choice", not "Sync status", so it cannot read as a clash with the connection page', async () => {
+    mockGetClusterComparison.mockResolvedValue(baseComparisonResponse());
+    renderAs('viewer');
+    await screen.findByText('prod-eu');
+    expect(screen.getByTestId('addon-choice-label').textContent).toBe('Add-on choice');
+    expect(screen.queryByText(/^Sync status$/i)).toBeNull();
+  });
+});
