@@ -1629,6 +1629,18 @@ func registerRoutes(srv *Server, mux *routeMux, staticFS fs.FS) {
 	// API path returns a structured 404 JSON. Real API routes are
 	// registered above with method+path patterns that win by specificity.
 	mux.HandleFunc("/api/v1/", func(w http.ResponseWriter, r *http.Request) {
+		// A path that exists, asked with a method it does not take, is a 405
+		// that says which methods it does take, not a 404 (LO-86).
+		if allowed := methodsAllowedFor(mux.ServeMux, r); len(allowed) > 0 {
+			w.Header().Set("Allow", strings.Join(allowed, ", "))
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{
+				"error":  "this endpoint does not accept " + r.Method + "; it accepts " + strings.Join(allowed, ", "),
+				"code":   "method_not_allowed",
+				"path":   r.URL.Path,
+				"method": r.Method,
+			})
+			return
+		}
 		writeJSON(w, http.StatusNotFound, map[string]string{
 			"error":  "API endpoint not found",
 			"code":   "endpoint_not_found",
@@ -1691,6 +1703,20 @@ func registerRoutes(srv *Server, mux *routeMux, staticFS fs.FS) {
 			fileServer.ServeHTTP(w, r)
 		})
 	}
+}
+
+// methodsAllowedFor lists the methods that have a real route for the request's
+// path, or nothing when the path has none (a truly unknown path).
+func methodsAllowedFor(mux *http.ServeMux, r *http.Request) []string {
+	var out []string
+	for _, m := range []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
+		probe := r.Clone(r.Context())
+		probe.Method = m
+		if _, pattern := mux.Handler(probe); pattern != "" && pattern != "/api/v1/" {
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 // wrapWithMiddleware puts the middleware chain around the registered routes.
