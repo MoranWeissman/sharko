@@ -63,6 +63,7 @@ import (
 	"sort"
 
 	"github.com/MoranWeissman/sharko/internal/argocd"
+	"github.com/MoranWeissman/sharko/internal/gitprovider"
 	"github.com/MoranWeissman/sharko/internal/providers"
 	"github.com/MoranWeissman/sharko/internal/verify"
 )
@@ -207,6 +208,7 @@ var connectionFailureExtraCodeTokens = map[verify.ErrorCode]string{
 	connectionFailureCodeAWSLoginRefused: "AWSLoginRefused",
 	connectionFailureCodeAWSUnreachable:  "AWSUnreachable",
 	connectionFailureCodeAWSNoLogin:      "AWSNoLogin",
+	connectionFailureCodeRateLimited:     "RateLimited",
 }
 
 // connectionFailureCodeAWSLoginRefused is the extra code for a secrets store
@@ -235,6 +237,23 @@ const connectionFailureCodeAWSUnreachable verify.ErrorCode = "ERR_AWS_UNREACHABL
 // Sharko does not run on EC2. AWS itself was never asked.
 const connectionFailureCodeAWSNoLogin verify.ErrorCode = "ERR_AWS_NO_LOGIN"
 
+// connectionFailureCodeRateLimited is the extra code for a Git or ArgoCD test
+// the host turned away because Sharko has asked too often (LO-88). It is
+// picked by gitprovider.IsRateLimited, which reads the error TYPE, never the
+// words. Before, the test said "Sharko can't reach your Git host", which is
+// false: the host was reached, and it said "slow down".
+const connectionFailureCodeRateLimited verify.ErrorCode = "ERR_UPSTREAM_RATE_LIMIT"
+
+// gitRateLimited and argocdRateLimited are the whole sentences for that code.
+// The ArgoCD test also reads the Git repository, so the limit can come from
+// either side and the sentence says both.
+//
+// Pinned by exact text in connection_rate_limited_sentence_test.go.
+const (
+	gitRateLimited    = "The Git host says Sharko has asked too often, so the test could not finish. Wait a minute or two, then test again."
+	argocdRateLimited = "ArgoCD, or the Git host used in this test, says Sharko has asked too often, so the test could not finish. Wait a minute or two, then test again."
+)
+
 // connectionFailureExtraPairs is every (kind, extra code) pair the catalog
 // holds. An extra code is only ever valid together with its kind.
 var connectionFailureExtraPairs = []connectionFailureKey{
@@ -242,6 +261,8 @@ var connectionFailureExtraPairs = []connectionFailureKey{
 	{kind: connectionKindArgoCD, code: connectionFailureCodeRedirectToHTTP},
 	// The secrets store goes by two kinds (vault and secrets are the same
 	// backend), so each AWS code is valid with both.
+	{kind: connectionKindGit, code: connectionFailureCodeRateLimited},
+	{kind: connectionKindArgoCD, code: connectionFailureCodeRateLimited},
 	{kind: connectionKindVault, code: connectionFailureCodeAWSLoginRefused},
 	{kind: connectionKindVault, code: connectionFailureCodeAWSUnreachable},
 	{kind: connectionKindVault, code: connectionFailureCodeAWSNoLogin},
@@ -486,6 +507,8 @@ const argocdNotTestedBadGitAddress = "ArgoCD was not tested, because Sharko coul
 // the contract changes — only where the words come from.
 var connectionFailureWholeSentences = map[connectionFailureKey]string{
 	{kind: connectionKindGit, code: verify.ERR_RBAC}:                          gitPermissionRefusal + " " + gitPermissionNextStep,
+	{kind: connectionKindGit, code: connectionFailureCodeRateLimited}:         gitRateLimited,
+	{kind: connectionKindArgoCD, code: connectionFailureCodeRateLimited}:      argocdRateLimited,
 	{kind: connectionKindArgoCD, code: verify.ERR_TLS}:                        argocdCertificateNotTrusted,
 	{kind: connectionKindArgoCD, code: connectionFailureCodeNeedsHTTPS}:       argocdNeedsHTTPS,
 	{kind: connectionKindArgoCD, code: connectionFailureCodeRedirectToHTTP}:   argocdRedirectToHTTP,
@@ -600,8 +623,14 @@ func connectionFailureIDFor(kind connectionKind, code verify.ErrorCode) string {
 // Everything else goes through verify.ClassifyError as before.
 func connectionFailureCodeFor(kind connectionKind, err error) verify.ErrorCode {
 	switch normalizeConnectionKind(kind) {
+	case connectionKindGit:
+		if gitprovider.IsRateLimited(err) {
+			return connectionFailureCodeRateLimited
+		}
 	case connectionKindArgoCD:
 		switch {
+		case gitprovider.IsRateLimited(err):
+			return connectionFailureCodeRateLimited
 		case errors.Is(err, argocd.ErrArgocdNeedsHTTPS):
 			return connectionFailureCodeNeedsHTTPS
 		case errors.Is(err, argocd.ErrArgocdRedirectToHTTP):

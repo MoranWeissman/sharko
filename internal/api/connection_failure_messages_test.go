@@ -107,6 +107,9 @@ func TestConnectionFailure_EveryVariantRendersItsSentence(t *testing.T) {
 		{connectionKindSecrets, connectionFailureCodeAWSLoginRefused, "AWS answered, but it turned down Sharko's login, so Sharko could not read your secrets store. The login may be wrong or switched off, or it may not be allowed to read these secrets. Check the AWS login Sharko runs with. If it is an access key, the key is in the Kubernetes Secret given to Sharko: update that Secret, then restart Sharko. The docs page \"Give Sharko an AWS login\" shows how."},
 		{connectionKindSecrets, connectionFailureCodeAWSNoLogin, "Sharko has no AWS login, so it could not read your secrets store. On EKS, give Sharko's service account an AWS role (the IRSA annotation), or use EKS Pod Identity. Anywhere else, give Sharko an AWS access key. Then restart Sharko. The docs page \"Give Sharko an AWS login\" shows how."},
 		{connectionKindSecrets, connectionFailureCodeAWSUnreachable, "Sharko could not get an answer from AWS, so it could not read your secrets store. Check that this server can reach AWS over the network, and check the region in Settings → Secrets Provider. The docs page \"Give Sharko an AWS login\" shows how to set up Sharko's AWS login."},
+		// LO-88: the Git host (or ArgoCD's Git check) said "slow down".
+		{connectionKindGit, connectionFailureCodeRateLimited, "The Git host says Sharko has asked too often, so the test could not finish. Wait a minute or two, then test again."},
+		{connectionKindArgoCD, connectionFailureCodeRateLimited, "ArgoCD, or the Git host used in this test, says Sharko has asked too often, so the test could not finish. Wait a minute or two, then test again."},
 
 		// ── other (the bucket every unrecognised kind renders as) ─────────
 		{connectionKindOther, verify.ERR_NETWORK, "Sharko can't reach this connection — the host could not be reached. Check the URL and network access."},
@@ -223,6 +226,8 @@ func TestConnectionFailure_JoinPunctuation(t *testing.T) {
 		// epic asked for one true sentence for each, pointing at the AWS
 		// login docs page. ep4 round R, R2 added the third: Sharko has no
 		// AWS login at all.
+		{kind: connectionKindGit, code: connectionFailureCodeRateLimited},
+		{kind: connectionKindArgoCD, code: connectionFailureCodeRateLimited},
 		{kind: connectionKindVault, code: connectionFailureCodeAWSLoginRefused},
 		{kind: connectionKindVault, code: connectionFailureCodeAWSUnreachable},
 		{kind: connectionKindVault, code: connectionFailureCodeAWSNoLogin},
@@ -478,10 +483,10 @@ func TestConnectionFailure_OtherKindsKeepTheirPermissionWording(t *testing.T) {
 		names = append(names, string(key.kind)+"/"+string(key.code))
 	}
 	sort.Strings(names)
-	if strings.Join(names, ",") != "argocd/ERR_NEEDS_HTTPS,argocd/ERR_REDIRECT_TO_HTTP,argocd/ERR_TLS,git/ERR_RBAC,"+
+	if strings.Join(names, ",") != "argocd/ERR_NEEDS_HTTPS,argocd/ERR_REDIRECT_TO_HTTP,argocd/ERR_TLS,argocd/ERR_UPSTREAM_RATE_LIMIT,git/ERR_RBAC,git/ERR_UPSTREAM_RATE_LIMIT,"+
 		"secrets/ERR_AWS_LOGIN_REFUSED,secrets/ERR_AWS_NO_LOGIN,secrets/ERR_AWS_UNREACHABLE,"+
 		"vault/ERR_AWS_LOGIN_REFUSED,vault/ERR_AWS_NO_LOGIN,vault/ERR_AWS_UNREACHABLE" {
-		t.Errorf("whole-sentence variants: %v — only argocd/ERR_NEEDS_HTTPS, argocd/ERR_REDIRECT_TO_HTTP, argocd/ERR_TLS, git/ERR_RBAC "+
+		t.Errorf("whole-sentence variants: %v — only argocd/ERR_NEEDS_HTTPS, argocd/ERR_REDIRECT_TO_HTTP, argocd/ERR_TLS, git/ERR_RBAC, git and argocd ERR_UPSTREAM_RATE_LIMIT (LO-88) "+
 			"and the six secrets/vault ERR_AWS_* pairs were ruled on. "+
 			"A new one is a product decision, not a refactor: name it in TestConnectionFailure_JoinPunctuation "+
 			"and write its literal out in TestConnectionFailure_EveryVariantRendersItsSentence.",
@@ -726,13 +731,14 @@ func TestConnectionFailure_CatalogCoversEveryPair(t *testing.T) {
 		"connectionFailureVaultAWSLoginRefused", "connectionFailureVaultAWSUnreachable",
 		"connectionFailureSecretsAWSLoginRefused", "connectionFailureSecretsAWSUnreachable",
 		"connectionFailureVaultAWSNoLogin", "connectionFailureSecretsAWSNoLogin",
+		"connectionFailureGitRateLimited", "connectionFailureArgoCDRateLimited",
 	} {
 		expected[id] = true
 		if !inCatalog[id] {
 			t.Errorf("%q is not in the catalog", id)
 		}
 	}
-	if len(connectionFailureExtraPairs) != 8 {
+	if len(connectionFailureExtraPairs) != 10 {
 		t.Errorf("connectionFailureExtraPairs has %d pairs; add the new one's identifier above", len(connectionFailureExtraPairs))
 	}
 	for id := range inCatalog {
