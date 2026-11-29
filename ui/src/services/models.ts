@@ -1104,6 +1104,10 @@ export interface DashboardStats {
     untested: number
     missing: number
     failed: number
+    /** ArgoCD could not be asked, so the state of these Git clusters is not known. */
+    unknown?: number
+    /** Clusters ArgoCD knows that Git does not list (not managed by Sharko yet). */
+    argocd_only?: number
   }
   applications: {
     total: number

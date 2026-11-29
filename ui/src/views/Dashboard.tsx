@@ -22,7 +22,7 @@ import {
   summarizeBehindCatalog,
   type BehindCatalogSummary,
 } from '@/components/FleetStatusStrip';
-import { splitAddonStates } from '@/components/AttentionSection';
+import { splitAddonStates, countVersionNotLoaded } from '@/components/AttentionSection';
 import { prettyOperation } from '@/lib/utils';
 import type { TrackedPR } from '@/services/models';
 import { useAddonStates } from '@/hooks/useAddonStates';
@@ -329,6 +329,7 @@ export function Dashboard() {
   // navigates to /dashboard), so this neutral state doubles as the
   // post-wizard next-step guidance the wizard itself doesn't provide.
   const noClustersYet = stats.clusters.total === 0;
+  const argocdOnlyCount = stats.clusters.argocd_only ?? 0;
 
   const heroSection = (
     <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-teal-700 to-blue-800 px-8 py-8 text-white shadow-lg dark:from-teal-900 dark:to-blue-950">
@@ -364,12 +365,13 @@ export function Dashboard() {
         <div className="flex flex-col items-center gap-4 rounded-2xl border border-border bg-card px-6 py-14 text-center shadow-sm">
           <Server className="h-10 w-10 text-muted-foreground" />
           <div>
-            <h2 className="text-lg font-semibold text-card-foreground">
-              Nothing connected yet
+            <h2 className="text-lg font-semibold text-card-foreground" data-testid="dashboard-empty-title">
+              {argocdOnlyCount > 0 ? 'Sharko does not manage any cluster yet' : 'Nothing connected yet'}
             </h2>
-            <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
-              Register a cluster to start deploying addons, or browse the Marketplace to see
-              what&rsquo;s available first.
+            <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground" data-testid="dashboard-empty-body">
+              {argocdOnlyCount > 0
+                ? `ArgoCD already knows ${argocdOnlyCount} cluster${argocdOnlyCount === 1 ? '' : 's'}. Adopt ${argocdOnlyCount === 1 ? 'it' : 'them'} to manage add-ons from here, or browse the Marketplace to see what\u2019s available first.`
+                : 'Register a cluster to start deploying addons, or browse the Marketplace to see what\u2019s available first.'}
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-3">
@@ -435,6 +437,7 @@ export function Dashboard() {
         appsTotal={appTotal}
         appsHealthy={healthyCount}
         behindCatalog={behindCatalog}
+        versionNotLoadedCount={countVersionNotLoaded(addonStateMap)}
       />
 
       {/* Pull Requests — second content surface (dashboard-purpose

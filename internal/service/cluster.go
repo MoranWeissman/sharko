@@ -904,6 +904,12 @@ var infrastructureAppPrefixes = []string{
 }
 
 func isInfrastructureApp(appName string) bool {
+	// Sharko's own apps (the engine root and the per-cluster connection
+	// checks) are not add-ons: left out of every add-on app count, so the
+	// Dashboard and Observability give the same number (LO-126).
+	if orchestrator.IsSharkoSystemApp(appName) {
+		return true
+	}
 	lower := strings.ToLower(appName)
 	for _, prefix := range infrastructureAppPrefixes {
 		if strings.HasPrefix(lower, prefix) {

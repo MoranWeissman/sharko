@@ -397,7 +397,23 @@ func (s *DashboardService) getStatsUncached(ctx context.Context, gp gitprovider.
 				clusterStats.Failed++
 			}
 		}
+		// Clusters ArgoCD knows that Git does not list: Sharko does not
+		// manage them yet. ArgoCD's own in-cluster entry is not one.
+		inGit := make(map[string]bool, len(gitStats.clusterNames))
+		for _, name := range gitStats.clusterNames {
+			inGit[name] = true
+		}
+		for _, c := range argocdClusters {
+			if inGit[c.Name] || isInClusterEntry(c) {
+				continue
+			}
+			clusterStats.ArgocdOnly++
+		}
 	} else {
+		// ArgoCD could not be asked, so no state is known. Count every Git
+		// cluster as "unknown" so the pie and its total do not read 0
+		// while clusters are in Git (LO-40).
+		clusterStats.Unknown = len(gitStats.clusterNames)
 		log.Warn("could not fetch argocd clusters for dashboard", "error", clustersErr)
 	}
 
