@@ -2108,7 +2108,7 @@ export function ClustersOverview() {
                       * (V2-cleanup-89.6) — the server rejects it anyway, so don't
                       * offer an option that will only 403. */}
                     {allowInlineCredentials && (
-                      <option value="inline-kubeconfig">Paste kubeconfig (stored)</option>
+                      <option value="inline-kubeconfig">Paste a kubeconfig</option>
                     )}
                     <option value="secret-kubeconfig">Kubeconfig from a secrets backend</option>
                     <option value="eks-token">Amazon EKS — Use a short-lived token from AWS</option>
