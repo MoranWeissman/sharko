@@ -461,7 +461,7 @@ describe('page-state matrix v3 — headline, qualifier, offered action per row',
         },
         plan: {
           action: 'repair_connection',
-          action_scopes: ['metadata.labels', 'data.name', 'data.server', 'data.config'],
+          action_scopes: ['data.server'],
           reviewed_commit: FULL_SHA,
           requires_approval: S.planApproval,
         },
@@ -488,7 +488,9 @@ describe('page-state matrix v3 — headline, qualifier, offered action per row',
     // The confirm shows the desired revision (short form) and the exact
     // non-sensitive scopes the action changes (ruling 3).
     expect(screen.getByText(new RegExp(`Desired revision: ${FULL_SHA.slice(0, 7)}`))).toBeTruthy()
-    expect(screen.getByText(/It changes: metadata\.labels, data\.name, data\.server, data\.config\./)).toBeTruthy()
+    // LO-57: only the field that differs is named, never all four.
+    expect(screen.getByText(/It changes: data\.server\./)).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/It changes:[^.]*data\.name/)
     const confirmButton = screen.getAllByRole('button').find((b) => b.textContent === 'Repair connection' && b !== repair)
     expect(confirmButton).toBeTruthy()
     fireEvent.click(confirmButton!)
@@ -581,7 +583,7 @@ describe('page-state matrix v3 — headline, qualifier, offered action per row',
         },
         plan: {
           action: 'repair_connection',
-          action_scopes: ['metadata.labels', 'data.name', 'data.server', 'data.config'],
+          action_scopes: ['data.server'],
           reviewed_commit: FULL_SHA,
           requires_approval: S.planApproval,
         },
@@ -619,7 +621,7 @@ describe('page-state matrix v3 — headline, qualifier, offered action per row',
         },
         plan: {
           action: 'repair_connection',
-          action_scopes: ['metadata.labels', 'data.name', 'data.server', 'data.config'],
+          action_scopes: ['data.server'],
           reviewed_commit: FULL_SHA,
           requires_approval: S.planApproval,
           automatic: S.planAutoLabels,
