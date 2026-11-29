@@ -422,7 +422,7 @@ func (s *Server) runInitOperation(
 		// Clean up branch after merge (best-effort). DeleteBranch
 		// failures (e.g. AzureDevOps "not yet implemented", branch
 		// already deleted) are logged but never fail the operation.
-		if delErr := gp.DeleteBranch(ctx, branch); delErr != nil {
+		if delErr := gp.DeleteBranch(ctx, branch); delErr != nil && !gitprovider.BranchAlreadyGone(delErr) {
 			slog.Warn("failed to delete branch after merge", "branch", branch, "error", delErr)
 		}
 	} else {

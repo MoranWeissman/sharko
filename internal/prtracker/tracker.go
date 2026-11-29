@@ -530,8 +530,14 @@ func (t *Tracker) runHooks(ctx context.Context, pr PRInfo, status string) {
 		// error is logged but never blocks the tracker loop.
 		if gp := t.gitProvider(); pr.PRBranch != "" && gp != nil {
 			if delErr := gp.DeleteBranch(ctx, pr.PRBranch); delErr != nil {
-				log.Warn("[prtracker] failed to delete branch after observed merge",
-					"branch", pr.PRBranch, "pr_id", pr.PRID, "error", delErr)
+				if gitprovider.BranchAlreadyGone(delErr) {
+					// The branch is already gone: that is the end we wanted.
+					log.Info("[prtracker] branch was already deleted after observed merge",
+						"branch", pr.PRBranch, "pr_id", pr.PRID)
+				} else {
+					log.Warn("[prtracker] failed to delete branch after observed merge",
+						"branch", pr.PRBranch, "pr_id", pr.PRID, "error", delErr)
+				}
 			}
 		}
 		if t.onMergeFn != nil {
