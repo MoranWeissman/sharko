@@ -296,6 +296,10 @@ func (s *Server) handleSetActiveConnection(w http.ResponseWriter, r *http.Reques
 // @Router /connections/test-credentials [post]
 func (s *Server) handleTestCredentials(w http.ResponseWriter, r *http.Request) {
 	if !authz.RequireWithResponse(w, r, "connection.test") {
+		// A refused test is still a test. With no name set here the audit
+		// row took its name from the route and read "connections_created",
+		// as if the caller had tried to create a connection (LO-35).
+		audit.Enrich(r.Context(), audit.Fields{Event: "credentials_tested"})
 		return
 	}
 	var req models.CreateConnectionRequest
@@ -593,6 +597,8 @@ func (s *Server) handleGitDefaults(w http.ResponseWriter, r *http.Request) {
 // @Router /connections/test [post]
 func (s *Server) handleTestConnection(w http.ResponseWriter, r *http.Request) {
 	if !authz.RequireWithResponse(w, r, "connection.test") {
+		// Same as handleTestCredentials: a refused test keeps its own name.
+		audit.Enrich(r.Context(), audit.Fields{Event: "connection_tested"})
 		return
 	}
 	gitErr, argocdErr := s.connSvc.TestConnection(r.Context())
