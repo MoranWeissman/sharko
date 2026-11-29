@@ -206,7 +206,9 @@ password, and when the role changes. When a user changes their own password,
 every other login of theirs ends; the one that made the change stays. A
 disabled user is refused on every call, and so is every API key that user
 created. The keys work again when the user is enabled again. Deleting a user
-logs them out and revokes the API keys they created. An open audit live
+logs them out and revokes the API keys they created. The keys are revoked
+first: if they cannot be revoked, the user is not deleted and nothing is
+changed. An open audit live
 stream is closed as soon as its login or key is no longer good. An API key never has more
 than the role its creator has now: when a user's role is lowered, every key
 they created works with the lower role from the next call on, and a key gets

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sort"
 
 	"github.com/MoranWeissman/sharko/internal/audit"
 	"github.com/MoranWeissman/sharko/internal/auth"
@@ -194,27 +195,47 @@ func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if s.authStore.GetUser(username) == nil {
+		writeError(w, http.StatusNotFound, fmt.Sprintf("user %q not found", username))
+		return
+	}
+
+	// The keys go first. A delete that stopped half way (the user list was
+	// written, the Secret was not) used to leave every key the user made
+	// still working, because the keys were only revoked after a delete that
+	// worked. Now, if the keys cannot be revoked, nothing is deleted.
+	revoked, revokeErr := s.authStore.RevokeTokensCreatedBy(username)
+	if revokeErr != nil {
+		writeError(w, http.StatusInternalServerError, fmt.Sprintf(UserNotDeletedKeysNotRevokedSentence, username))
+		return
+	}
+
 	if err := s.authStore.DeleteUser(username); err != nil {
 		// The user may already be out of the user list (see DeleteUser), so
 		// their logins end even on this path.
 		if s.authStore.GetUser(username) == nil {
 			endSessionsForUser(username, "")
 		}
-		writeError(w, userErrorStatus(err), err.Error())
+		writeJSON(w, userErrorStatus(err), map[string]interface{}{
+			"error":            err.Error(),
+			"revoked_api_keys": revoked,
+		})
 		return
 	}
 
-	// A deleted user is cut off at once: every login ends, and every API
-	// key they created is revoked.
+	// A deleted user is cut off at once: every login ends. A key the user
+	// made between the first revoke and the delete is revoked now.
 	ended := endSessionsForUser(username, "")
-	revoked, revokeErr := s.authStore.RevokeTokensCreatedBy(username)
+	late, lateErr := s.authStore.RevokeTokensCreatedBy(username)
+	revoked = append(revoked, late...)
+	sort.Strings(revoked)
 
 	audit.Enrich(r.Context(), audit.Fields{
 		Event:    "user_deleted",
 		Resource: fmt.Sprintf("user:%s", username),
 		Detail:   fmt.Sprintf("logins ended: %d, API keys revoked: %d", ended, len(revoked)),
 	})
-	if revokeErr != nil {
+	if lateErr != nil {
 		writeError(w, http.StatusInternalServerError, fmt.Sprintf(UserDeletedKeysNotRevokedSentence, username))
 		return
 	}
@@ -272,8 +293,14 @@ func (s *Server) handleResetPassword(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// UserNotDeletedKeysNotRevokedSentence is the answer when the API keys a user
+// created could not be revoked, so the user was not deleted either. The %q is
+// the user name.
+const UserNotDeletedKeysNotRevokedSentence = "User %q was not deleted, because the API keys they created could not be revoked. Nothing was changed. Try again."
+
 // UserDeletedKeysNotRevokedSentence is the answer when a user was deleted but
-// the API keys they created could not be revoked. The %q is the user name.
+// a key they made during the delete could not be revoked. The %q is the user
+// name.
 const UserDeletedKeysNotRevokedSentence = "User %q was deleted, but the API keys they created could not be revoked. Revoke them in Settings, API Keys."
 
 // CreateUserMessage is the sentence the create-user answer carries. It used
