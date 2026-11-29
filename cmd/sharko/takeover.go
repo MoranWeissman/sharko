@@ -165,6 +165,7 @@ type takeoverResponse struct {
 	DroppedLabels      map[string]string  `json:"dropped_labels,omitempty"`
 	SecretSwapped      bool               `json:"secret_swapped"`
 	WaitingForMerge    bool               `json:"waiting_for_merge,omitempty"`
+	AlreadyWaiting     bool               `json:"already_waiting,omitempty"`
 	AlreadyOwned       bool               `json:"already_owned,omitempty"`
 	ProtectionRepaired bool               `json:"protection_repaired,omitempty"`
 	Git                *takeoverGitResult `json:"git,omitempty"`
@@ -317,7 +318,11 @@ run with --dry-run first to see the exact ids to pass.`,
 			printDryRun(result.DryRun)
 		} else {
 			if waiting {
-				fmt.Println(waitingForMergeLine(result.Git.PRUrl))
+				if result.AlreadyWaiting {
+					fmt.Println(alreadyWaitingLine(result.Git.PRUrl))
+				} else {
+					fmt.Println(waitingForMergeLine(result.Git.PRUrl))
+				}
 			} else if outcome.Completed() {
 				fmt.Printf("Sharko now owns %s.\n", name)
 			} else {
