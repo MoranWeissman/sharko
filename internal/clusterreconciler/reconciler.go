@@ -1113,10 +1113,23 @@ func (r *Reconciler) reconcileDiff(ctx context.Context, gp gitprovider.GitProvid
 				// v4 assignments at all (v4 == nil), and even on v4 a drift
 				// that does not involve an addons.sharko.dev/ key falls
 				// through to the opt-in setting below exactly as before.
-				if v4 != nil && driftTouchesV4AddonKeys(drift) {
+				//
+				// LO-95: the same holds for a plain label the cluster's own
+				// labels block in managed-clusters.yaml names (env: prod,
+				// team: payments). Git is where the person put it, so it is
+				// put on the Secret on this tick too — before, it only got
+				// there when the Secret was first made or with self-heal on,
+				// and a label added later left the cluster OutOfSync for good.
+				touchesAddons := v4 != nil && driftTouchesV4AddonKeys(drift)
+				touchesGitLabels := v4 != nil && driftTouchesGitLabels(drift, desired[name].Labels)
+				if touchesAddons || touchesGitLabels {
 					if v4.desiredKnown(name) {
-						r.applyV4AddonLabels(ctx, name, desiredLabels, drift, stats)
-						// applyV4AddonLabels records the outcome itself.
+						if touchesAddons {
+							r.applyV4AddonLabels(ctx, name, desiredLabels, drift, stats)
+						} else {
+							r.applyGitLabels(ctx, name, desiredLabels, drift, stats)
+						}
+						// Both record the outcome themselves.
 						continue
 					}
 					// Sharko could not read this cluster's assignment file
@@ -2005,6 +2018,24 @@ func (r *Reconciler) applyV4AddonLabels(ctx context.Context, name string, desire
 		"cluster", name, "namespace", r.namespace,
 		"path", v4ClusterFilePath(name), "branch", r.branch,
 		"adding", added, "removing", removed, "changing", changed,
+	)
+	r.selfHealManagedCluster(ctx, name, desiredLabels, stats)
+}
+
+// applyGitLabels puts the labels a cluster's own labels block in
+// managed-clusters.yaml names onto its Sharko-owned ArgoCD cluster Secret
+// (LO-95). It is the same write as applyV4AddonLabels — through
+// selfHealManagedCluster, with every protection that carries — and only the
+// log line differs, so the log says which file the change came from.
+func (r *Reconciler) applyGitLabels(ctx context.Context, name string, desiredLabels map[string]string, drift *LabelDrift, stats *reconcileStats) {
+	var added, changed []string
+	if drift != nil {
+		added, changed = drift.Added, drift.Changed
+	}
+	logging.LoggerFromContext(ctx).Info(
+		"[clusterreconciler] putting the labels from managed-clusters.yaml on the cluster Secret",
+		"cluster", name, "namespace", r.namespace, "branch", r.branch,
+		"adding", added, "changing", changed,
 	)
 	r.selfHealManagedCluster(ctx, name, desiredLabels, stats)
 }

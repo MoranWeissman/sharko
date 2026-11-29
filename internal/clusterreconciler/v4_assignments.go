@@ -6,6 +6,7 @@ import (
 	"path"
 	"strings"
 
+	"github.com/MoranWeissman/sharko/internal/argosecrets"
 	"github.com/MoranWeissman/sharko/internal/gitprovider"
 	"github.com/MoranWeissman/sharko/internal/logging"
 	"github.com/MoranWeissman/sharko/internal/models"
@@ -243,6 +244,30 @@ func driftTouchesV4AddonKeys(drift *LabelDrift) bool {
 	for _, keys := range [][]string{drift.Added, drift.Removed, drift.Changed} {
 		for _, k := range keys {
 			if models.IsV4AddonLabelKey(k) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// driftTouchesGitLabels reports whether a detected label drift is a label
+// that the cluster's own labels block in managed-clusters.yaml names — one
+// that is missing from the Secret, or there with another value (LO-95).
+//
+// Only plain keys count (argosecrets.IsAddonLabelKey — no "/"), the same
+// boundary the one converge write (SyncManagedClusterLabels) keeps: a
+// "/"-qualified key from Git is never written there, so asking for a write
+// would only fail every tick. A key that is on the Secret but not in Git
+// ("Removed") does not count either: keeping Git's labels must not turn into
+// taking away labels somebody else put on the Secret.
+func driftTouchesGitLabels(drift *LabelDrift, gitLabels models.ClusterLabels) bool {
+	if drift == nil || len(gitLabels) == 0 {
+		return false
+	}
+	for _, keys := range [][]string{drift.Added, drift.Changed} {
+		for _, k := range keys {
+			if _, declared := gitLabels[k]; declared && argosecrets.IsAddonLabelKey(k) && !models.IsV4AddonLabelKey(k) {
 				return true
 			}
 		}
