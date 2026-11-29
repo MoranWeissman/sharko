@@ -356,7 +356,7 @@ func (s *AddonService) getCatalogUncached(ctx context.Context, gp gitprovider.Gi
 					dep.HealthStatus = credsafe.SafeHealthStatus(app.HealthStatus)
 					dep.DeployedVersion = app.SyncedRevision
 					dep.ApplicationName = app.Name
-				dep.Reason = argocdReasonFor(app)
+					dep.Reason = argocdReasonFor(app)
 
 					dep.Status, _ = classifyAddonApp(app)
 					switch dep.Status {

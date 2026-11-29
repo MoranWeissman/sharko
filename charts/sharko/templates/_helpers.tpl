@@ -469,6 +469,7 @@ of this file, so an address added here and not there — or there and not here
 {{- $ollama := $ai.ollama | default dict -}}
 {{- include "sharko.requireCredentialFreeAddress" (list "connection.git.repoURL" ($git.repoURL | default "")) -}}
 {{- include "sharko.requireCredentialFreeAddress" (list "connection.argocd.serverURL" ($argocd.serverURL | default "")) -}}
+{{- include "sharko.requireCredentialFreeAddress" (list "connection.argocd.publicURL" ($argocd.publicURL | default "")) -}}
 {{- include "sharko.requireCredentialFreeAddress" (list "ai.baseURL" ($ai.baseURL | default "")) -}}
 {{- include "sharko.requireCredentialFreeAddress" (list "ai.ollama.url" ($ollama.url | default "")) -}}
 {{- end }}

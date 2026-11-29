@@ -275,6 +275,7 @@ func (s *ConnectionService) List() (*models.ConnectionsListResponse, error) {
 	return &models.ConnectionsListResponse{
 		Connections:      responses,
 		ActiveConnection: activeName,
+		ArgocdPublicURL:  config.ArgocdPublicURL(),
 	}, nil
 }
 

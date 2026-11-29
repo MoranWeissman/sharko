@@ -269,6 +269,10 @@ spec:
             - name: SHARKO_CONN_ARGOCD_SERVER_URL
               value: {{ .serverURL | quote }}
             {{- end }}
+            {{- if .publicURL }}
+            - name: SHARKO_CONN_ARGOCD_PUBLIC_URL
+              value: {{ .publicURL | quote }}
+            {{- end }}
             {{- if .namespace }}
             - name: SHARKO_CONN_ARGOCD_NAMESPACE
               value: {{ .namespace | quote }}

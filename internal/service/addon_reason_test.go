@@ -12,7 +12,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/credsafe"
 )
 
-const reasonSecret = "ghp_SUPERSECRETTOKEN123"
+const reasonSecret = "sentinel-token-4471-not-real"
 
 // An add-on with broken YAML sits at Unknown with ArgoCD's ComparisonError on
 // it. ArgoCD's message quotes the repository (token inside) and the YAML

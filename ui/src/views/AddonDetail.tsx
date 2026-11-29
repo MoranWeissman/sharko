@@ -1582,8 +1582,11 @@ export function AddonDetail() {
       .getConnections()
       .then((res: ConnectionsListResponse) => {
         const active = res.connections.find(c => c.name === res.active_connection || c.is_active)
-        if (active?.argocd_server_url) {
-          setArgocdBaseURL(active.argocd_server_url.replace(/\/$/, ''))
+        // Links use only the public address from the Helm chart. The saved
+        // server address is the one Sharko calls (often inside the cluster)
+        // and does not open from a browser, so it is never used for a link.
+        if (res.argocd_public_url) {
+          setArgocdBaseURL(res.argocd_public_url.replace(/\/$/, ''))
         }
         // Build the GitHub deep-link base for "Edit in GitHub". Only GitHub is
         // supported for the deep link today — Azure DevOps URLs use a

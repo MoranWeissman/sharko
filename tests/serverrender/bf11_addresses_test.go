@@ -94,6 +94,7 @@ type addressField struct {
 var bf11AddressRenderRecipes = map[string]addressField{
 	"connection.git.repoURL":      {envName: "SHARKO_CONN_GIT_REPO_URL"},
 	"connection.argocd.serverURL": {envName: "SHARKO_CONN_ARGOCD_SERVER_URL"},
+	"connection.argocd.publicURL": {envName: "SHARKO_CONN_ARGOCD_PUBLIC_URL"},
 	"ai.baseURL": {envName: "AI_BASE_URL", extraSet: []string{
 		"--set", "ai.enabled=true", "--set-string", "ai.provider=custom-openai",
 	}},

@@ -10,6 +10,7 @@ import { AuthContext } from '@/hooks/useAuth'
  * under the health badge, and show nothing for a healthy app.
  */
 
+const connectionsMock = vi.hoisted(() => vi.fn())
 const REASON = vi.hoisted(() =>
   "ArgoCD could not build this add-on from the files in your Git repo. The usual causes are a values file with broken YAML, a chart version that does not exist, or a chart repository ArgoCD cannot reach. Check the add-on's files in your Git repo.",
 )
@@ -20,7 +21,7 @@ vi.mock('@/services/api', () => ({
   removeAddon: vi.fn(),
   configureAddon: vi.fn(),
   api: {
-    getConnections: vi.fn().mockResolvedValue({ connections: [], active_connection: '' }),
+    getConnections: (...a: unknown[]) => connectionsMock(...a),
     listCuratedCatalog: vi.fn().mockResolvedValue({ addons: [], total: 0 }),
     getAddonValues: vi.fn().mockRejectedValue(new Error('not found')),
     getMe: vi.fn().mockResolvedValue({ username: 'tester', role: 'admin', has_github_token: true }),
@@ -58,20 +59,56 @@ const adminCtx = {
   isAuthenticated: true, isAdmin: true, loading: false, error: null,
 }
 
+function renderClusters() {
+  return render(
+    <AuthContext.Provider value={adminCtx}>
+      <MemoryRouter initialEntries={['/addons/reloader?section=clusters']}>
+        <Routes>
+          <Route path="/addons/:name" element={<AddonDetail />} />
+        </Routes>
+      </MemoryRouter>
+    </AuthContext.Provider>,
+  )
+}
+
+const inClusterConn = {
+  name: 'main',
+  is_active: true,
+  argocd_server_url: 'http://argocd-server.argocd.svc.cluster.local',
+}
+
 describe('AddonDetail — why an app is in Error (LO-15)', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    connectionsMock.mockResolvedValue({ connections: [inClusterConn], active_connection: 'main' })
+  })
 
   it('shows the reason once, for the broken app only', async () => {
-    render(
-      <AuthContext.Provider value={adminCtx}>
-        <MemoryRouter initialEntries={['/addons/reloader?section=clusters']}>
-          <Routes>
-            <Route path="/addons/:name" element={<AddonDetail />} />
-          </Routes>
-        </MemoryRouter>
-      </AuthContext.Provider>,
-    )
+    renderClusters()
     await waitFor(() => expect(screen.getAllByTestId('addon-app-reason')).toHaveLength(1))
     expect(screen.getByTestId('addon-app-reason').textContent).toBe(REASON)
+  })
+})
+
+describe('AddonDetail — View in ArgoCD uses the public address (LO-125)', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('builds the link from the public address, never the in-cluster one', async () => {
+    connectionsMock.mockResolvedValue({
+      connections: [inClusterConn],
+      active_connection: 'main',
+      argocd_public_url: 'https://argocd.example.com/',
+    })
+    const { container } = renderClusters()
+    await waitFor(() => expect(container.querySelector('a[href="https://argocd.example.com/applications/reloader-broken-one"]')).not.toBeNull())
+    expect(container.innerHTML).not.toContain('svc.cluster.local')
+  })
+
+  it('shows no link at all when no public address is set', async () => {
+    connectionsMock.mockResolvedValue({ connections: [inClusterConn], active_connection: 'main' })
+    const { container } = renderClusters()
+    await waitFor(() => expect(screen.getAllByTestId('addon-app-reason')).toHaveLength(1))
+    expect(container.querySelector('a[href*="/applications/"]')).toBeNull()
+    expect(container.innerHTML).not.toContain('svc.cluster.local')
   })
 })

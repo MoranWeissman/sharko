@@ -754,8 +754,11 @@ export function ClusterDetail() {
         const active = (connections as ConnectionsListResponse).connections.find(
           (c) => c.name === (connections as ConnectionsListResponse).active_connection || c.is_active
         );
-        if (active?.argocd_server_url) {
-          setArgocdBaseURL(active.argocd_server_url.replace(/\/$/, ''));
+        // Links use only the public address from the Helm chart, never the
+        // address Sharko itself calls (often inside the cluster).
+        const publicURL = (connections as ConnectionsListResponse).argocd_public_url;
+        if (publicURL) {
+          setArgocdBaseURL(publicURL.replace(/\/$/, ''));
         }
         if (active?.git_provider === 'github' && active.git_repo_identifier) {
           setGitRepoBase(`https://github.com/${active.git_repo_identifier}`);

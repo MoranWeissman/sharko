@@ -1089,6 +1089,9 @@ export interface ConnectionResponse {
 export interface ConnectionsListResponse {
   connections: ConnectionResponse[]
   active_connection?: string
+  /** The address a browser can open to reach ArgoCD (Helm value
+   *  connection.argocd.publicURL). Empty or missing means: show no link. */
+  argocd_public_url?: string
 }
 
 export interface DashboardStats {
