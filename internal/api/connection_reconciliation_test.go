@@ -1961,15 +1961,50 @@ func TestConnectionHealthWord_NeverOverridesARealProbeResult(t *testing.T) {
 			t.Errorf("connectionHealthWordFor(%q) = %q, want it left alone", word, got)
 		}
 	}
-	// And the correction does NOT fire for a Sharko-managed missing Secret,
-	// where the reconciler really will create one and ArgoCD really will
-	// probe it afterwards.
+	// LO-52: the correction fires for a Sharko-managed missing Secret too.
+	// A deleted connection Secret leaves ArgoCD with nothing to probe, so
+	// "not checked" would invite a wait for a check that cannot come.
 	durable := connectionCanonicalStateFor(reconView(func(v *connectionComparisonView) {
 		v.Status = string(connectioncompare.StatusMissing)
 	}))
-	if got := connectionHealthWordFor(healthStateNotChecked, durable); got != healthStateNotChecked {
+	if got := connectionHealthWordFor(healthStateNotChecked, durable); got != healthStateUnknown {
 		t.Errorf("connectionHealthWordFor on a Sharko-managed missing Secret = %q, want %q",
-			got, healthStateNotChecked)
+			got, healthStateUnknown)
+	}
+}
+
+// TestConnectionReconciliation_DeletedSecretOfSharkoManagedConnectionIsCalledMissing
+// pins LO-52 by exact text: a Sharko-managed connection whose Secret was
+// deleted says "Connection Secret missing" (never plain "Out of sync"), and
+// when ArgoCD could not be asked because the cluster is gone, the page says
+// there is no connection Secret for ArgoCD to use, never "Sharko could not
+// ask ArgoCD".
+func TestConnectionReconciliation_DeletedSecretOfSharkoManagedConnectionIsCalledMissing(t *testing.T) {
+	view := reconView(func(v *connectionComparisonView) {
+		v.Status = string(connectioncompare.StatusMissing)
+	})
+	out := buildConnectionReconciliationView(connectionReconciliationFacts{
+		view:            view,
+		healthState:     healthStateNotChecked,
+		argoUnreachable: true, // ArgoCD errors because it no longer knows the cluster
+	})
+	if out.Sync.Headline != "Connection Secret missing" {
+		t.Errorf("headline = %q, want %q", out.Sync.Headline, "Connection Secret missing")
+	}
+	if out.Sync.Headline == "Out of sync" {
+		t.Error("the old bare headline came back")
+	}
+	var detail string
+	for _, c := range out.Conditions {
+		if c.ID == conditionArgoCDConnection {
+			detail = c.Detail
+		}
+	}
+	if want := "There is no connection Secret for ArgoCD to use, so there is no health to report."; detail != want {
+		t.Errorf("argocd condition = %q, want %q", detail, want)
+	}
+	if strings.Contains(detail, "could not ask ArgoCD") {
+		t.Errorf("the wrong reason came back: %q", detail)
 	}
 }
 
