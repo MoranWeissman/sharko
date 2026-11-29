@@ -207,7 +207,14 @@ import (
 // decides whether a per-cluster values file is wrapped under the add-on's
 // name, by asking the global values file what the chart's top settings are.
 // Neither makes a log call, and neither searches for credential characters.
-const wantSweptGoFiles = 457
+//
+// 461 after story E (no-leftovers) added four small helpers, none of which
+// makes a log call or searches for credential characters:
+// cmd/sharko/plural.go and internal/orchestrator/plural_count.go (one or many
+// wording), internal/audit/actor.go (who an audit line is credited to), and
+// internal/gitprovider/branch_gone.go (tells a branch that is already gone
+// from a real failure).
+const wantSweptGoFiles = 461
 
 // logGuardSites is THE LIST. Every slog call in the swept directories that
 // touches an error or an opaque payload appears here exactly once, keyed by
