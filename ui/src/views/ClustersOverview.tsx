@@ -1900,7 +1900,10 @@ export function ClustersOverview() {
                 className="w-full rounded-md border border-[#5a9dd0] bg-[#f0f7ff] px-3 py-2 text-sm focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
               >
                 <option value="sharko">Sharko (default)</option>
-                <option value="user">Manage a cluster ArgoCD already connects to</option>
+                {/* LO-98: the option answers "Connection managed by". Adopt
+                  * and Take ownership, in the picker under it, hand the
+                  * connection to Sharko; their windows say so. */}
+                <option value="user">Me, or ArgoCD already has it</option>
               </select>
               <p className="mt-1 text-sm text-[#2a5a7a] dark:text-gray-400">
                 {CONN_OWNERSHIP_HINTS[connManagedBy]}

@@ -251,7 +251,7 @@ describe('ClustersOverview — two-layer registration dialog (V2-cleanup-88.5)',
     expect(screen.getByText(/Running on EKS\?/)).toBeInTheDocument();
   });
 
-  it('S37: switching to "Manage a cluster ArgoCD already connects to" drops the Amazon EKS fields and the identity line', async () => {
+  it('S37: switching to "Me, or ArgoCD already has it" drops the Amazon EKS fields and the identity line', async () => {
     mockGetSystemCapabilities.mockResolvedValue({ aws: { detected: false, method: 'none' }, hub_platform: 'unknown' });
     renderView();
     await openAddDialog();
