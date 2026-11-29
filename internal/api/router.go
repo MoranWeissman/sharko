@@ -1817,6 +1817,28 @@ func (rl *rateLimiter) Allow(key string) bool {
 	return true
 }
 
+// Blocked says whether the key is already at the limit, without counting a
+// new attempt. The login limiter uses it so only failed logins count.
+func (rl *rateLimiter) Blocked(key string) bool {
+	rl.mu.Lock()
+	defer rl.mu.Unlock()
+	cutoff := time.Now().Add(-rl.window)
+	n := 0
+	for _, t := range rl.attempts[key] {
+		if t.After(cutoff) {
+			n++
+		}
+	}
+	return n >= rl.limit
+}
+
+// Record counts one attempt for the key.
+func (rl *rateLimiter) Record(key string) {
+	rl.mu.Lock()
+	defer rl.mu.Unlock()
+	rl.attempts[key] = append(rl.attempts[key], time.Now())
+}
+
 // loginRateLimiter is an alias kept for readability at the call site.
 type loginRateLimiter = rateLimiter
 
