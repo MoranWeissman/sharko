@@ -282,8 +282,17 @@ func ParseInlineKubeconfig(raw string) (*Kubeconfig, error) {
 		return nil, fmt.Errorf("kubeconfig resolved to empty server URL")
 	}
 
+	// Keep only the chosen context, its cluster and its user (LO-90). A
+	// pasted file can carry every cluster and login a person has; none of
+	// the others are Sharko's business, and Raw goes on to the cluster
+	// client and the addon-secret writers.
+	onlyCurrent, err := keepOnlyContext(apiCfg)
+	if err != nil {
+		return nil, fmt.Errorf("resolving kubeconfig: %w", err)
+	}
+
 	kc := &Kubeconfig{
-		Raw:    rawBytes,
+		Raw:    onlyCurrent,
 		Server: restCfg.Host,
 		CAData: restCfg.TLSClientConfig.CAData,
 		Token:  restCfg.BearerToken,
@@ -300,4 +309,51 @@ func ParseInlineKubeconfig(raw string) (*Kubeconfig, error) {
 	}
 
 	return kc, nil
+}
+
+// KeepOnlyCurrentContext returns the kubeconfig with only its
+// current-context, that context's cluster and that context's user left in
+// it. Every other context, cluster and login is dropped, so a file that
+// holds a person's whole kubeconfig hands Sharko only the one cluster they
+// chose (LO-90). It reads nothing from disk and runs nothing.
+//
+// The errors are plain sentences and never echo the file's content.
+func KeepOnlyCurrentContext(raw []byte) ([]byte, error) {
+	apiCfg, err := clientcmd.Load(raw)
+	if err != nil {
+		return nil, ErrNotAKubeconfig
+	}
+	if apiCfg.CurrentContext == "" {
+		return nil, ErrNoCurrentContext
+	}
+	if c, ok := apiCfg.Contexts[apiCfg.CurrentContext]; !ok || c == nil {
+		return nil, &MissingContextError{Name: apiCfg.CurrentContext}
+	}
+	return keepOnlyContext(apiCfg)
+}
+
+// keepOnlyContext minifies a parsed kubeconfig to its current-context and
+// writes it back out. apiCfg is not changed.
+func keepOnlyContext(apiCfg *clientcmdapi.Config) ([]byte, error) {
+	cfg := apiCfg.DeepCopy()
+	if err := clientcmdapi.MinifyConfig(cfg); err != nil {
+		return nil, err
+	}
+	return clientcmd.Write(*cfg)
+}
+
+// ErrNotAKubeconfig is returned by KeepOnlyCurrentContext for input that
+// does not read as a kubeconfig.
+var ErrNotAKubeconfig = errors.New("it is not a kubeconfig Sharko can read")
+
+// ErrNoCurrentContext is returned by KeepOnlyCurrentContext for a
+// kubeconfig that does not say which context to use.
+var ErrNoCurrentContext = errors.New("it has no current-context, so Sharko cannot tell which cluster you mean")
+
+// MissingContextError is returned by KeepOnlyCurrentContext when the
+// current-context names a context the file does not have.
+type MissingContextError struct{ Name string }
+
+func (e *MissingContextError) Error() string {
+	return fmt.Sprintf("its current-context is %q, but it has no context with that name", e.Name)
 }

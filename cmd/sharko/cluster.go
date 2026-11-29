@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -10,13 +11,14 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/MoranWeissman/sharko/internal/fanout"
+	"github.com/MoranWeissman/sharko/internal/providers"
 )
 
 func init() {
 	addClusterCmd.Flags().String("addons", "", "Comma-separated list of addons to enable")
 	addClusterCmd.Flags().String("region", "", "Cloud region of the cluster (EKS and stored-kubeconfig sources only)")
 	addClusterCmd.Flags().String("creds-source", "", `How Sharko gets the cluster's credentials: "eks-token", "secret-kubeconfig" or "inline-kubeconfig"`)
-	addClusterCmd.Flags().String("kubeconfig-file", "", "Path to a kubeconfig file to hand to Sharko (inline-kubeconfig source only)")
+	addClusterCmd.Flags().String("kubeconfig-file", "", "Path to a kubeconfig file. Only its current context is sent (inline-kubeconfig source only)")
 	addClusterCmd.Flags().String("secret-path", "", "Name or path of the secret that holds the credentials (eks-token and secret-kubeconfig sources)")
 	addClusterCmd.Flags().String("role-arn", "", "AWS role Sharko takes on to reach this cluster (not with inline-kubeconfig)")
 	addClusterCmd.Flags().String("connection-managed-by", "", `Who looks after the ArgoCD cluster secret: "sharko" (default) or "user" (you make it yourself)`)
@@ -53,6 +55,16 @@ const (
 // POST /api/v1/clusters. It does the cheap checks the server also does, so a
 // wrong mix of flags is explained before anything is sent. readFile is passed
 // in so tests do not need real files.
+// kubeconfigFileError is the answer when --kubeconfig-file cannot be cut
+// down to its current context. Exported through its text only.
+func kubeconfigFileError(file string, err error) error {
+	msg := fmt.Sprintf("the kubeconfig file %s cannot be used: %s.", file, err.Error())
+	if errors.Is(err, providers.ErrNoCurrentContext) || errors.As(err, new(*providers.MissingContextError)) {
+		msg += " Pick the cluster with: kubectl config use-context <context> --kubeconfig " + file
+	}
+	return errors.New(msg)
+}
+
 func buildAddClusterBody(name string, addons map[string]bool, region, credsSource, kubeconfigFile, secretPath, roleARN, managedBy string, readFile func(string) ([]byte, error)) (map[string]interface{}, error) {
 	body := map[string]interface{}{
 		"name":   name,
@@ -106,7 +118,13 @@ func buildAddClusterBody(name string, addons map[string]bool, region, credsSourc
 				if strings.TrimSpace(string(data)) == "" {
 					return nil, fmt.Errorf("the kubeconfig file %s is empty", kubeconfigFile)
 				}
-				body["kubeconfig"] = string(data)
+				// Only the current context goes to Sharko (LO-90). The file
+				// may hold every cluster and login on this machine.
+				onlyCurrent, err := providers.KeepOnlyCurrentContext(data)
+				if err != nil {
+					return nil, kubeconfigFileError(kubeconfigFile, err)
+				}
+				body["kubeconfig"] = string(onlyCurrent)
 			}
 		} else {
 			if kubeconfigFile != "" {
@@ -145,7 +163,9 @@ the same choices as the register dialog in the UI.
                      backend. Give its name with --secret-path. --role-arn is
                      optional: it is the AWS role Sharko takes on to read it.
   inline-kubeconfig  You hand Sharko a kubeconfig file once and it stores it.
-                     Give the file with --kubeconfig-file. The token inside can
+                     Give the file with --kubeconfig-file. Only its current
+                     context goes to Sharko; every other cluster and login in
+                     the file stays on your machine. The token inside can
                      run out, so you will need to hand over a new one then.
                      This source is off by default. An admin has to turn on
                      "Allow legacy inline credentials" in Settings first.
