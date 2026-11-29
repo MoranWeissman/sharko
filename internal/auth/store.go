@@ -426,9 +426,10 @@ func (s *Store) CreateUser(username, role string) (string, error) {
 	// A user and an API key must never share a name: everything Sharko
 	// writes down about a call (the audit log, who made a pull request)
 	// names the caller, and two callers with one name cannot be told apart.
-	if _, taken := s.tokens[username]; taken {
+	// Capitals do not count (leftover LO-26).
+	if key, taken := s.tokenNamedLikeLocked(username); taken {
 		s.mu.RUnlock()
-		return "", inputErrorf(UserNameTakenByKeySentence, username)
+		return "", inputErrorf(UserNameTakenByKeySentence, key)
 	}
 	s.mu.RUnlock()
 

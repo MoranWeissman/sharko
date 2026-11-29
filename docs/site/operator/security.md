@@ -216,7 +216,9 @@ turns a disabled account back on. A restart of Sharko also ends every browser
 login, because logins are kept in memory.
 
 **A key and a user never share a name.** A key cannot take the name of a
-user, and a user cannot take the name of a key. The audit log and
+user, and a user cannot take the name of a key. Capital letters do not make
+a different name: while a user `admin` exists, a key named `Admin` is
+refused. The audit log and
 `GET /users/me` say when a call came from an API key (`auth_type` is
 `api_key`), and the audit page shows such a row as `NAME (API key)`. An API
 key cannot change a password.
