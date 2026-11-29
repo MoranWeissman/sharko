@@ -141,4 +141,11 @@ describe('ConnectionErrorBanner', () => {
     expect(container.querySelector('.lucide-external-link')).not.toBeInTheDocument()
     expect(link.querySelector('svg')).toBeInTheDocument()
   })
+
+  it('LO-55: the settings link says "Settings → Connection" (singular), never "Connections"', () => {
+    renderBanner('no_connection')
+    const link = screen.getByRole('link', { name: /settings/i })
+    expect(link.textContent).toBe('Open Settings → Connection')
+    expect(link.textContent).not.toMatch(/Connections/)
+  })
 })

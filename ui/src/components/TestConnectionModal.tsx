@@ -37,7 +37,7 @@ function TestUnavailableBanner({ result }: { result: TestClusterUnavailable }) {
       title = 'Cluster test unavailable';
       body = result.error;
       actionTo = '/settings?section=connections';
-      actionLabel = 'Open Settings → Connections';
+      actionLabel = 'Open Settings → Connection';
       break;
     case 'argocd_provider_iam_required':
       title = 'AWS IAM authentication required';

@@ -1003,7 +1003,7 @@ describe('ClusterDetail', () => {
       expect(banner).toHaveTextContent('Cluster test unavailable');
       expect(banner).toHaveTextContent(/secrets backend/i);
 
-      const link = screen.getByRole('link', { name: /Open Settings → Connections/i });
+      const link = screen.getByRole('link', { name: /^Open Settings → Connection$/i });
       expect(link).toHaveAttribute('href', '/settings?section=connections');
     });
 

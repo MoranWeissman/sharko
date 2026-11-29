@@ -3,10 +3,12 @@ import { useNavigate } from 'react-router-dom'
 import { Bell } from 'lucide-react'
 import { api } from '@/services/api'
 import { useAuth } from '@/hooks/useAuth'
+import { NOTIFICATION_CODES } from '@/generated/notification-codes'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 
 interface Notification {
   id: string
+  code?: string
   type: 'upgrade' | 'security' | 'drift' | 'connection'
   title: string
   description: string
@@ -19,6 +21,25 @@ interface Notification {
 // Connection, where the Git + ArgoCD connections are edited/tested. The
 // section param is verified against Settings.tsx (default + valid key).
 const CONNECTION_SETTINGS_ROUTE = '/settings?section=connections'
+
+// LO-56: the note about a cluster's login belongs on the Cluster connections
+// list, not in Settings: Settings has nothing about a cluster's login.
+const CLUSTER_CONNECTIONS_ROUTE = '/secrets/connections'
+export const SETTINGS_CONNECTION_ACTION_LABEL = 'Open Settings → Connection'
+export const CLUSTER_CONNECTIONS_ACTION_LABEL = 'Open Cluster connections'
+
+export function routeForNotification(n: { code?: string }): { to: string; label: string } {
+  if (n.code === NOTIFICATION_CODES.clusterCredentialCheckFailed) {
+    return { to: CLUSTER_CONNECTIONS_ROUTE, label: CLUSTER_CONNECTIONS_ACTION_LABEL }
+  }
+  return { to: CONNECTION_SETTINGS_ROUTE, label: SETTINGS_CONNECTION_ACTION_LABEL }
+}
+
+// LO-55: how often the bell asks the server. It used to be once a minute, so
+// the bell could be a minute behind in both directions. While a connection
+// problem is open it asks faster, so the note goes away soon after the fix.
+export const BELL_POLL_MS = 30_000
+export const BELL_POLL_PROBLEM_OPEN_MS = 10_000
 
 export function NotificationBell() {
   // V2-cleanup-61.4 (G2): this used to be a hand-rolled `absolute` div with
@@ -53,11 +74,16 @@ export function NotificationBell() {
       })
   }, [])
 
+  const problemOpen = notifications.some(n => n.type === 'connection')
+
   useEffect(() => {
     fetchNotifications()
-    const interval = setInterval(fetchNotifications, 60000) // poll every 60s
+    const interval = setInterval(
+      fetchNotifications,
+      problemOpen ? BELL_POLL_PROBLEM_OPEN_MS : BELL_POLL_MS,
+    )
     return () => clearInterval(interval)
-  }, [fetchNotifications])
+  }, [fetchNotifications, problemOpen])
 
   useEffect(() => {
     const interval = setInterval(() => setNow(Date.now()), 60000) // keep timeAgo() fresh
@@ -115,7 +141,7 @@ export function NotificationBell() {
       })
     }
     setOpen(false)
-    navigate(CONNECTION_SETTINGS_ROUTE)
+    navigate(routeForNotification(n).to)
   }
 
   return (
@@ -189,7 +215,7 @@ export function NotificationBell() {
                     <p className="mt-1 text-sm text-[#5a8aaa] dark:text-gray-500">{timeAgo(n.timestamp)}</p>
                     {actionable && (
                       <p className="mt-1 text-xs font-medium text-teal-600 dark:text-teal-400">
-                        Open Settings → Connection
+                        {routeForNotification(n).label}
                       </p>
                     )}
                   </div>
