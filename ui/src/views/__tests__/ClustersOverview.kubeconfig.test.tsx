@@ -178,7 +178,7 @@ describe('ClustersOverview — creds-reframe-2 credential source', () => {
     expect(screen.queryByText(/Secret name \/ path/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Secret Path/)).not.toBeInTheDocument();
     expect(
-      screen.getByPlaceholderText(/k8s-my-cluster or secret\/data\/clusters/i),
+      screen.getByPlaceholderText('e.g. k8s-my-cluster'),
     ).toBeInTheDocument();
     expect(screen.getByText(/holds this cluster's kubeconfig/i)).toBeInTheDocument();
     // No inline kubeconfig textarea on this path.
