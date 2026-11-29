@@ -177,6 +177,8 @@ export interface ApiErrorBody {
   cause?: string
   hint?: string
   code?: string
+  /** The id the server log carries for this call. Sent on server-side failures. */
+  request_id?: string
   problems?: unknown
   [key: string]: unknown
 }
@@ -199,6 +201,7 @@ export class ApiError extends Error {
   code?: string
   cause?: string
   hint?: string
+  requestId?: string
   problems?: unknown
   body: ApiErrorBody
 
@@ -216,6 +219,7 @@ export class ApiError extends Error {
     this.code = typeof body.code === 'string' ? body.code : undefined
     this.cause = typeof body.cause === 'string' ? body.cause : undefined
     this.hint = typeof body.hint === 'string' ? body.hint : undefined
+    this.requestId = typeof body.request_id === 'string' && body.request_id ? body.request_id : undefined
     this.problems = body.problems
     this.body = body
   }

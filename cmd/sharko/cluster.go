@@ -650,6 +650,9 @@ func printAPIError(body []byte, status int) error {
 	if code, ok := errResp["code"].(string); ok && code != "" {
 		out += fmt.Sprintf("\n  code: %s", code)
 	}
+	if id, ok := errResp["request_id"].(string); ok && id != "" {
+		out += fmt.Sprintf("\n  request id: %s (the server log for this request id has the detail)", id)
+	}
 	if problems, ok := errResp["problems"]; ok && problems != nil {
 		if b, err := json.Marshal(problems); err == nil && string(b) != "null" && string(b) != "[]" {
 			out += fmt.Sprintf("\n  problems: %s", string(b))

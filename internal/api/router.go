@@ -2632,13 +2632,27 @@ type errorResponse struct {
 	Cause string `json:"cause,omitempty"`
 	Hint  string `json:"hint,omitempty"`
 	Code  string `json:"code,omitempty"`
+	// RequestID is the id the server log carries for this call. Several
+	// sentences tell the person the server log "for this request id" has the
+	// detail, so a failed call (5xx) hands the id over (LO-73).
+	RequestID string `json:"request_id,omitempty"`
+}
+
+// requestIDFor is the id of the call being answered, read from the header
+// requestIDMiddleware set. It is only handed out for server-side failures,
+// where the log has what the person needs.
+func requestIDFor(w http.ResponseWriter, status int) string {
+	if status < 500 {
+		return ""
+	}
+	return w.Header().Get("X-Request-ID")
 }
 
 // writeError writes a JSON error response with just a headline — the ~271
 // existing call sites that only have a message string (no error value to
 // classify) keep this exact call and keep getting exactly {"error": "..."}.
 func writeError(w http.ResponseWriter, status int, message string) {
-	writeJSON(w, status, errorResponse{Error: message})
+	writeJSON(w, status, errorResponse{Error: message, RequestID: requestIDFor(w, status)})
 }
 
 // writeErrorWithCause writes the full shaped envelope for a call site that
@@ -2650,7 +2664,7 @@ func writeError(w http.ResponseWriter, status int, message string) {
 // writeError(w, status, msg) sites having to change.
 func writeErrorWithCause(w http.ResponseWriter, status int, headline string, err error) {
 	h, cause, hint, code := shapeError(err, headline)
-	writeJSON(w, status, errorResponse{Error: h, Cause: cause, Hint: hint, Code: code})
+	writeJSON(w, status, errorResponse{Error: h, Cause: cause, Hint: hint, Code: code, RequestID: requestIDFor(w, status)})
 }
 
 // shapeError builds the additive fields of the error envelope from err: a
@@ -2819,6 +2833,9 @@ func writeServerError(w http.ResponseWriter, status int, op string, err error) {
 	}
 	if code != "" {
 		body["code"] = code
+	}
+	if id := requestIDFor(w, status); id != "" {
+		body["request_id"] = id
 	}
 	writeJSON(w, status, body)
 }
