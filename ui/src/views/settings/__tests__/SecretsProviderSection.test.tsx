@@ -1064,7 +1064,7 @@ describe('SecretsProviderSection', () => {
       })
       testProviderMock.mockResolvedValue({
         status: 'connected',
-        message: 'Connected to aws-sm, found 3 cluster secrets',
+        message: 'Connected to aws-sm. It holds credentials for 3 clusters.',
       })
       setupHook([{ ...sampleConnection, provider: { type: 'aws-sm', region: 'eu-west-1' } }])
       render(<SecretsProviderSection />)
@@ -1072,7 +1072,7 @@ describe('SecretsProviderSection', () => {
       const button = await screen.findByRole('button', { name: /Test Secrets Store/i })
       await user.click(button)
 
-      expect(await screen.findByText('Connected to aws-sm, found 3 cluster secrets')).toBeInTheDocument()
+      expect(await screen.findByText('Connected to aws-sm. It holds credentials for 3 clusters.')).toBeInTheDocument()
       expect(testProviderMock).toHaveBeenCalledTimes(1)
     })
 

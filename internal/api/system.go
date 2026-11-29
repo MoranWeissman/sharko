@@ -163,7 +163,7 @@ func (s *Server) handleTestProvider(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"status":         "connected",
 		"clusters_found": len(clusters),
-		"message":        fmt.Sprintf("Connected to %s, found %d cluster secrets", provType, len(clusters)),
+		"message":        providerTestMessage(provType, len(clusters)),
 	})
 }
 
@@ -323,4 +323,14 @@ func (s *Server) addonSecretBackendStatus() (status, message string) {
 	default:
 		return "ok", ""
 	}
+}
+
+// providerTestMessage is the sentence the Test button shows. A store that
+// holds no cluster secrets yet is normal on a fresh install, so "found 0"
+// would read as a failure; say what it means instead.
+func providerTestMessage(provType string, n int) string {
+	if n == 0 {
+		return fmt.Sprintf("Connected to %s. It holds no cluster credentials yet. They are saved here when you register a cluster.", provType)
+	}
+	return fmt.Sprintf("Connected to %s. It holds credentials for %s.", provType, plural(n, "cluster", "clusters"))
 }
