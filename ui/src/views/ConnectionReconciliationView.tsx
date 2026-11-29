@@ -434,6 +434,9 @@ function DriftTable({
 // The view
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** LO-53: how often the open connection page reads itself again. */
+export const RECON_AUTO_REFRESH_MS = 60_000
+
 export function ConnectionReconciliationView({
   cluster,
   onRequestSync,
@@ -514,6 +517,18 @@ export function ConnectionReconciliationView({
   }, [cluster, attempt, canRead])
 
   const recheck = () => setAttempt((a) => a + 1)
+
+  // LO-53: the page used to read once and never again, so a login that
+  // stopped working changed nothing on screen until someone pressed Check.
+  // Read again every minute while the page is open and in view.
+  useEffect(() => {
+    if (!canRead) return
+    const id = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+      setAttempt((a) => a + 1)
+    }, RECON_AUTO_REFRESH_MS)
+    return () => clearInterval(id)
+  }, [canRead])
 
   const handleRepairConfirm = async () => {
     if (!isAdmin || !view || !view.plan.reviewed_commit) return

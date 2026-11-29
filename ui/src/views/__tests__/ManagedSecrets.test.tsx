@@ -1678,13 +1678,16 @@ describe('ManagedSecrets', () => {
     await waitFor(() => expect(screen.getByTestId('refresh-all')).toBeInTheDocument())
     fireEvent.click(screen.getByLabelText('What does Check all now do?'))
 
+    // LO-54: the old text said it checks "every secret against its source",
+    // but the cluster logins are read by their own schedule, not by this button.
     await waitFor(() =>
       expect(
         screen.getByText(
-          "Asks Sharko to check every secret against its source — connection secrets against Git, addon values against your secrets store. Checking only: nothing is written. The engines' own loops do the repairs.",
+          "Asks Sharko to check every connection secret's labels against Git and every addon value against your secrets store. Checking only: nothing is written. Sharko reads the cluster logins on its own schedule, about every 15 minutes. Each connection page shows when it last did.",
         ),
       ).toBeInTheDocument(),
     )
+    expect(screen.queryByText(/check every secret against its source/)).not.toBeInTheDocument()
   })
 
   // G4: dark-mode "selected" stopped borrowing StatusMark's teal (which

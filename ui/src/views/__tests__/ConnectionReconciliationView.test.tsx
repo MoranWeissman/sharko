@@ -22,7 +22,7 @@
 //    own request is in flight, and nothing persists it.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor, fireEvent, within } from '@testing-library/react'
+import { render, screen, waitFor, fireEvent, within, act } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { AuthContext } from '@/hooks/useAuth'
 import type { AuditEntry, ConnectionReconciliation } from '@/services/models'
@@ -2108,3 +2108,35 @@ describe('both surfaces read ONE health-word table', () => {
     expect(CONNECTION_HEALTH_WORDS.unknown).toBe('Unknown')
   })
 })
+
+// LO-53: the open connection page reads itself again, so a login that stops
+// working shows up without anyone pressing Check.
+describe('LO-53: the page reads itself again', () => {
+  it('asks for the connection again on its own timer, once a minute', async () => {
+    const spy = vi.spyOn(globalThis, 'setInterval')
+    try {
+      renderView(makeView())
+      await waitForView()
+      expect(mockGetConnectionReconciliation).toHaveBeenCalledTimes(1)
+      const timer = spy.mock.calls.find((c) => c[1] === 60_000)
+      expect(timer, 'a 60 second timer was set').toBeTruthy()
+      await act(async () => {
+        ;(timer![0] as () => void)()
+      })
+      await waitFor(() => expect(mockGetConnectionReconciliation).toHaveBeenCalledTimes(2))
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('a viewer, who cannot read the page, sets no timer', async () => {
+    const spy = vi.spyOn(globalThis, 'setInterval')
+    try {
+      renderView(makeView(), 'viewer')
+      expect(spy.mock.calls.find((c) => c[1] === 60_000)).toBeUndefined()
+    } finally {
+      spy.mockRestore()
+    }
+  })
+})
+
