@@ -92,6 +92,12 @@ describe('ClustersOverview - episode 3 dry run (story D)', () => {
     await screen.findByText('Register New Cluster');
     fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: 'user' } });
     fireEvent.click(await screen.findByRole('button', { name: 'Adopt argo-known' }));
+    // Confirm opens after a preview of the changes (LO-94).
+    mockAdopt.mockResolvedValueOnce({
+      results: [{ name: 'argo-known', status: 'success', dry_run: { effective_addons: [], files_to_write: [], pr_title: 't', secrets_to_create: [] } }],
+    });
+    fireEvent.click(await screen.findByRole('button', { name: /Preview changes/i }));
+    await screen.findByText('Review the changes that will be made.');
     const confirm = await screen.findByRole('button', { name: /Confirm Adoption/i });
     let release: (v: unknown) => void = () => {};
     mockGetClusters.mockReturnValue(new Promise((r) => { release = r; }));

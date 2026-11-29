@@ -53,6 +53,9 @@ export const ADOPT_NEW_WARNINGS =
 // what happened. The server's own detail goes in the tooltip.
 export const ADOPT_NOT_TESTED_LINE =
   'Not tested. Sharko could not test the connection to this cluster, so it did not check it. You can still adopt it.'
+// Shown under the buttons until the user has looked at the changes. Confirm
+// stays grey until then (LO-94).
+export const ADOPT_PREVIEW_FIRST = 'Click Preview changes first to see what will change. Then you can confirm.'
 export const ADOPT_NO_RESULTS = 'Nothing was adopted. Sharko sent back no answer for any cluster. Try again.'
 // Used when a 409 other_pr_open answer carries no sentence of its own.
 export const ADOPT_OTHER_PR_OPEN_FALLBACK = 'A pull request for this cluster is already open. Merge or close it first.'
@@ -177,6 +180,9 @@ export function AdoptClustersDialog({
   // silently never fires. An incrementing id always changes, so it's a
   // reliable trigger regardless of what `phase` happened to be before.
   const [verifyRunId, setVerifyRunId] = useState(0)
+  // The clusters the user last saw a preview for. Confirm opens only for that
+  // same set, so nobody adopts a cluster without seeing what will change.
+  const [previewedKey, setPreviewedKey] = useState<string | null>(null)
 
   // Start over only when the dialog opens or the set of clusters changes.
   // Keyed by the names, not by the array: a parent that builds a new array
@@ -208,6 +214,7 @@ export function AdoptClustersDialog({
     setTicked(new Set())
     setAnsweredClusters(new Set())
     setAdoptErrorPR(null)
+    setPreviewedKey(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, clustersKey])
 
@@ -377,13 +384,16 @@ export function AdoptClustersDialog({
   }, [])
 
   const allTicked = activeWarnings.every((w) => ticked.has(warningKey(w)))
-  const canConfirm = selectedClusters.length > 0 && allTicked && activeBlockers.length === 0
+  const selectedKey = selectedClusters.map((v) => v.cluster.name).join('\u0000')
+  const previewed = previewedKey !== null && previewedKey === selectedKey
+  const canConfirm = previewed && selectedClusters.length > 0 && allTicked && activeBlockers.length === 0
 
   const handlePreview = useCallback(async () => {
     const names = selectedClusters.map((v) => v.cluster.name)
     if (names.length === 0) return
     setPhase('previewing')
     setPreviewError(null)
+    setPreviewedKey(null)
     let answered = false
     try {
       const response = await adoptClusters({
@@ -407,6 +417,7 @@ export function AdoptClustersDialog({
         )
       }
       setPreviewResult(preview)
+      setPreviewedKey(names.join('\u0000'))
       setPhase('preview-ready')
     } catch (err) {
       setPreviewError(err instanceof Error ? err.message : 'Preview failed')
@@ -764,6 +775,12 @@ export function AdoptClustersDialog({
                 {selectedClusters.length} selected for adoption
               </span>
             </div>
+          )}
+
+          {phase === 'review' && !previewed && selectedClusters.length > 0 && (
+            <p className="text-sm text-[#2a5a7a] dark:text-gray-400" data-testid="adopt-preview-first">
+              {ADOPT_PREVIEW_FIRST}
+            </p>
           )}
 
           {/* Auto-merge is a global setting — no per-flow checkbox. The note says what it is set to (story G2). */}
