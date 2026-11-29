@@ -66,7 +66,7 @@ func (o *Orchestrator) UnadoptCluster(ctx context.Context, name string, req Unad
 					return nil, fmt.Errorf("checking adopted annotation for cluster %q: %w", name, legacyErr)
 				}
 				if legacy != "true" {
-					return nil, fmt.Errorf("cluster %q was not adopted (missing %s annotation) — use remove-cluster instead", name, AnnotationAdopted)
+					return nil, fmt.Errorf("cluster %q was not adopted by Sharko, so there is nothing to give back. Use remove-cluster instead", name)
 				}
 			}
 		}

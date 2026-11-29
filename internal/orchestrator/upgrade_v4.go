@@ -151,7 +151,7 @@ func (o *Orchestrator) UpgradeAddonClustersV4(ctx context.Context, req UpgradeAd
 	if allClustersGoDown(currentVersions, req.Version) {
 		verb = "Downgrade"
 	}
-	title := fmt.Sprintf("%s %s to %s on %d cluster(s)", verb, req.Addon, req.Version, len(clusters))
+	title := fmt.Sprintf("%s %s to %s on %s", verb, req.Addon, req.Version, pluralCount(len(clusters), "cluster", "clusters"))
 	// One text for the preview title, the commit message and the real pull
 	// request title, so the preview never promises a different title.
 	operation := fmt.Sprintf("%s addon %s to %s on clusters %s", strings.ToLower(verb), req.Addon, req.Version, strings.Join(clusters, ", "))

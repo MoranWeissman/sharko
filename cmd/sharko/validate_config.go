@@ -166,7 +166,7 @@ func runValidateConfig(out interface{ Write([]byte) (int, error) }, target strin
 		// `out` for test capture parity). Using `fmt.Fprintf` keeps the
 		// output stream consistent so test fixtures can scan one
 		// writer for both pass lines and the summary footer.
-		fmt.Fprintf(out, "\n%d file(s) failed validation\n", failCount)
+		fmt.Fprintf(out, "\n%s failed validation\n", plural(failCount, "file", "files"))
 		return errValidationFailed
 	}
 	return nil

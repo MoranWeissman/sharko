@@ -171,9 +171,9 @@ const (
 	// The four OUTCOME sentences. Two carry a %d for the number of parts
 	// changed, which is a COUNT OF FIELDS — never a length, never anything
 	// derived from a value.
-	repairDoneConnectionChanged   = "Sharko rewrote %d part(s) of this cluster's connection to match the connection Git defines, with credential values resolved from this cluster's configured credentials source. Foreign labels, other data keys and annotations were left alone. The self-heal setting was not changed."
+	repairDoneConnectionChanged   = "Sharko rewrote this cluster's connection to match the connection Git defines (parts changed: %d), with credential values resolved from this cluster's configured credentials source. Foreign labels, other data keys and annotations were left alone. The self-heal setting was not changed."
 	repairDoneConnectionUnchanged = "This cluster's connection already matched the Git-defined connection, so nothing was changed. The self-heal setting was not changed."
-	repairDoneLabelsChanged       = "Sharko re-applied this cluster's addon labels to match Git — %d label(s) changed. Sharko never read or changed this connection's sign-in details. The self-heal setting was not changed."
+	repairDoneLabelsChanged       = "Sharko re-applied this cluster's addon labels to match Git (labels changed: %d). Sharko never read or changed this connection's sign-in details. The self-heal setting was not changed."
 	repairDoneLabelsUnchanged     = "This cluster's addon labels already matched Git, so nothing was changed. Sharko never read or changed this connection's sign-in details. The self-heal setting was not changed."
 )
 

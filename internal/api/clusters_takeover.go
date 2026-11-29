@@ -839,8 +839,8 @@ func (s *Server) handleClusterDropLegacyLabels(w http.ResponseWriter, r *http.Re
 	if req.DryRun {
 		resp.Status = "planned"
 		resp.Removed = targets
-		resp.Message = fmt.Sprintf("Plan: remove %d label(s) from %s's connection — %s. Nothing has been changed.",
-			len(targets), name, joinList(targets))
+		resp.Message = fmt.Sprintf("Plan: remove %s from %s's connection — %s. Nothing has been changed.",
+			plural(len(targets), "label", "labels"), name, joinList(targets))
 		writeJSON(w, http.StatusOK, resp)
 		return
 	}
@@ -884,8 +884,8 @@ func (s *Server) handleClusterDropLegacyLabels(w http.ResponseWriter, r *http.Re
 	if len(removed) == 0 {
 		resp.Message = fmt.Sprintf("Nothing changed — none of those labels were on %s's connection any more.", name)
 	} else {
-		resp.Message = fmt.Sprintf("Removed %d label(s) from %s's connection: %s. The connection itself, its address and its credentials were not touched.",
-			len(removed), name, joinList(removed))
+		resp.Message = fmt.Sprintf("Removed %s from %s's connection: %s. The connection itself, its address and its credentials were not touched.",
+			plural(len(removed), "label", "labels"), name, joinList(removed))
 	}
 	audit.Enrich(ctx, audit.Fields{Event: "cluster_legacy_labels_dropped", Resource: "cluster:" + name})
 	writeJSON(w, http.StatusOK, resp)

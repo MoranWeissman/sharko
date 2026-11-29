@@ -319,7 +319,7 @@ func (s *Server) addonSecretBackendStatus() (status, message string) {
 	case "":
 		return "missing", "No addon-secret backend configured"
 	case "argocd":
-		return "invalid_argocd", "ArgoCD provider is cluster-credentials-only; configure a separate backend (aws-sm, k8s-secrets, gcp-sm, azure-kv) for addon secrets"
+		return "invalid_argocd", "ArgoCD provider is cluster-credentials-only; configure a separate backend (aws-sm or k8s-secrets) for addon secrets"
 	default:
 		return "ok", ""
 	}

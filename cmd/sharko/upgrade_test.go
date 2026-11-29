@@ -187,7 +187,7 @@ func TestUpgradeClusters_SameClusterTwice_IsCountedOnce(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v (output: %s)", err, out)
 	}
-	if !strings.Contains(out, "on 1 cluster(s)") {
+	if !strings.Contains(out, "on 1 cluster") {
 		t.Errorf("one cluster named twice is one cluster: %q", out)
 	}
 	if clusters, _ := gotBody["clusters"].([]interface{}); len(clusters) != 1 {

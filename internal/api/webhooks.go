@@ -159,7 +159,7 @@ func (s *Server) handleGitWebhook(w http.ResponseWriter, r *http.Request) {
 			Resource: "branch:" + baseBranch,
 			Source:   audit.SourceWebhook,
 			Result:   "success",
-			Detail:   fmt.Sprintf("%d commit(s)", len(event.Commits)),
+			Detail:   fmt.Sprintf("%s", plural(len(event.Commits), "commit", "commits")),
 		})
 	}
 

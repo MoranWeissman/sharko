@@ -208,7 +208,7 @@ func (s *Server) handleRefreshClusterSecrets(w http.ResponseWriter, r *http.Requ
 	audit.Enrich(r.Context(), audit.Fields{
 		Event:    "cluster_secret_synced",
 		Resource: fmt.Sprintf("cluster:%s", name),
-		Detail:   fmt.Sprintf("refreshed %d secret(s) from the Git catalog, %d failed", len(refreshed), len(failed)),
+		Detail:   fmt.Sprintf("refreshed %s from the Git catalog, %d failed", plural(len(refreshed), "secret", "secrets"), len(failed)),
 	})
 
 	if refreshed == nil {

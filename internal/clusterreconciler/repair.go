@@ -302,7 +302,7 @@ func (r *Reconciler) EmitConnectionRepairEvent(cluster string, fieldsWritten int
 	}
 	r.eventRecorder.Eventf(
 		events.ReasonConnectionRepaired,
-		"Cluster %s: Sharko rewrote this connection's sign-in details — the values Git references, resolved from its configured credentials source — and re-applied the labels Git declares (%d owned field(s) rewritten).",
+		"Cluster %s: Sharko rewrote this connection's sign-in details — the values Git references, resolved from its configured credentials source — and re-applied the labels Git declares (owned fields rewritten: %d).",
 		events.EventTypeNormal,
 		cluster, fieldsWritten,
 	)
@@ -325,7 +325,7 @@ func (r *Reconciler) EmitAddonLabelsRepairEvent(cluster string, labelsWritten in
 	}
 	r.eventRecorder.Eventf(
 		events.ReasonAddonLabelsRepaired,
-		"Cluster %s: Sharko re-applied the addon labels Git declares for this connection (%d label(s) rewritten). The connection's sign-in details were not read or changed.",
+		"Cluster %s: Sharko re-applied the addon labels Git declares for this connection (labels rewritten: %d). The connection's sign-in details were not read or changed.",
 		events.EventTypeNormal,
 		cluster, labelsWritten,
 	)

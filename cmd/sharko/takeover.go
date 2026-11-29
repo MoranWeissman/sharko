@@ -141,7 +141,7 @@ the result.`,
 		if !report.Ready {
 			// A blocked report exits non-zero so scripts don't have to parse
 			// the text. The findings above already say what to fix.
-			return fmt.Errorf("%s is not ready to take over — fix the blocked check(s) above and run this again", name)
+			return fmt.Errorf("%s is not ready to take over — fix the blocked checks above and run this again", name)
 		}
 		return nil
 	},
