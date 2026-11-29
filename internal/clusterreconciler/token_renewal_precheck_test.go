@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/MoranWeissman/sharko/internal/audit"
+	"github.com/MoranWeissman/sharko/internal/credsafe"
 	"github.com/MoranWeissman/sharko/internal/providers"
 )
 
@@ -37,6 +38,7 @@ type factsVault struct {
 	fmu         sync.Mutex
 	factsServer string
 	factsFail   bool
+	factsGone   bool
 	factsReads  int
 }
 
@@ -46,6 +48,9 @@ func (v *factsVault) StoredConnectionFacts(string) (*providers.StoredConnectionF
 	v.fmu.Lock()
 	defer v.fmu.Unlock()
 	v.factsReads++
+	if v.factsGone {
+		return nil, credsafe.MarkNotFound(errors.New("backend says: SECRET-BACKEND-WORDS not found"))
+	}
 	if v.factsFail {
 		return nil, errors.New("backend refused: SECRET-BACKEND-WORDS")
 	}
@@ -211,5 +216,48 @@ func TestTokenRenewal_FixedConnectionClearsTheMark(t *testing.T) {
 	}
 	if got := g.vault.count(); got != 2 {
 		t.Fatalf("mints = %d, want 2 (create + the one renewal after the fix)", got)
+	}
+}
+
+// wantRenewalGoneSentence is pinned word for word. LO-60: when the cluster's
+// details are gone from the store, the old sentence told people to click a
+// button that cannot bring them back.
+const wantRenewalGoneSentence = "Sharko cannot find this cluster's sign-in details in your secrets store any more, so it cannot make a new token, and ArgoCD will lose its connection to it soon. " +
+	"If the cluster still exists, put its details back in the store. If it is gone, remove it from Sharko."
+
+func TestTokenRenewal_DetailsGoneFromStoreDoesNotSendYouToRefresh(t *testing.T) {
+	if TokenRenewalCredentialsGoneSentence != wantRenewalGoneSentence {
+		t.Fatalf("TokenRenewalCredentialsGoneSentence:\n got: %q\nwant: %q", TokenRenewalCredentialsGoneSentence, wantRenewalGoneSentence)
+	}
+	if strings.Contains(TokenRenewalCredentialsGoneSentence, "Refresh EKS connection") {
+		t.Error("the details-gone sentence still sends people to a button that cannot help")
+	}
+	g, fv := newFactsRenewalRig(t)
+	fv.factsGone = true
+
+	g.advance(11 * time.Minute)
+	g.r.pollOnce(context.Background())
+
+	if got := g.vault.count(); got != 1 {
+		t.Fatalf("details gone from the store led to %d mints in total, want 1 (only the create)", got)
+	}
+	sentence, failing := g.r.TokenRenewalTrouble(renewalCluster)
+	if !failing || sentence != wantRenewalGoneSentence {
+		t.Fatalf("TokenRenewalTrouble = (%q, %v), want the details-gone sentence", sentence, failing)
+	}
+	auditJSON, _ := json.Marshal(g.audits.Snapshot())
+	if strings.Contains(string(auditJSON), "SECRET-BACKEND-WORDS") {
+		t.Error("the backend's own error text reached the audit trail")
+	}
+}
+
+func TestTokenRenewal_UnreadableStillSaysCouldNotGetAToken(t *testing.T) {
+	g, fv := newFactsRenewalRig(t)
+	fv.factsFail = true
+	g.advance(11 * time.Minute)
+	g.r.pollOnce(context.Background())
+	sentence, _ := g.r.TokenRenewalTrouble(renewalCluster)
+	if sentence != wantRenewalFailedSentence {
+		t.Errorf("a store that failed for another reason got %q", sentence)
 	}
 }
