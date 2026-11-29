@@ -695,7 +695,7 @@ export async function getAddonValuesSecretResource(cluster: string, addon: strin
 
 /**
  * doctorCluster — POST /api/v1/clusters/{name}/doctor (V2-cleanup-88.4).
- * Runs the connection doctor's four real-attempt checks against the named
+ * Runs the connection doctor's six real-attempt checks against the named
  * cluster and returns a structured pass/fail/not-applicable verdict per
  * check, each with a plain-English fix on failure.
  */
