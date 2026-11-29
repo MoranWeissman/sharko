@@ -143,7 +143,7 @@ const (
 	// all, and that is what the sentence says now (product owner's wording,
 	// 2026-08-13). It is pinned by TestClassify_EKSTokenLimitReasonIsExact so
 	// nobody paraphrases it later.
-	LimitReasonEKSNoStoredCredential = "Sharko checked the Secret identity, type, server, and owned labels. The backend stores EKS cluster details, not a reusable sign-in credential. Sharko therefore has no stored credential to compare with `data.config`."
+	LimitReasonEKSNoStoredCredential = "Sharko checked the Secret identity, type, server, and owned labels. The backend stores EKS cluster details, not a reusable sign-in credential. Sharko therefore has no stored credential to compare with the credential kept in the Secret."
 )
 
 // The five sentences for "there is no connection Secret", one per situation.
