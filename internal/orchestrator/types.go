@@ -457,7 +457,16 @@ type UnadoptClusterResult struct {
 	Error   string        `json:"error,omitempty"`
 	Message string        `json:"message,omitempty"`
 	DryRun  *DryRunResult `json:"dry_run,omitempty"`
+	// Code is set only on a "failed" result whose cause the caller can act
+	// on: UnadoptCodeOtherRemovalWaiting when another removal or un-adopt of
+	// the same cluster still waits in its pull request.
+	Code string `json:"code,omitempty"`
 }
+
+// UnadoptCodeOtherRemovalWaiting marks a failed un-adopt that stopped
+// because another removal or un-adopt of the same cluster still waits in
+// its pull request. The API answers it with 409.
+const UnadoptCodeOtherRemovalWaiting = "other_removal_waiting"
 
 // RemoveClusterRequest is the input for cluster removal with configurable cleanup.
 type RemoveClusterRequest struct {

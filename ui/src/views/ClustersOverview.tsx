@@ -1280,8 +1280,9 @@ export function ClustersOverview() {
     try {
       const result = await unadoptCluster(unadoptTarget);
       const { prUrl } = extractPR(result);
-      // v4.0.4 review fix: the server answers 200 with status "failed" when
-      // the Git step did not happen — that is not a success.
+      // An un-adopt that did not happen now answers 502 or 409 and lands in
+      // the catch below (LO-91). An older server answered 200 with status
+      // "failed"; that is still read here as a failure, never a success.
       const failure = writeFailureMessage(result, UNADOPT_FAILED_FALLBACK);
       if (failure) {
         setUnadoptResult({ error: failure });

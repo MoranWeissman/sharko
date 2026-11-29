@@ -274,8 +274,9 @@ func adoptHTTPStatus(result *orchestrator.AdoptClustersResult) int {
 // @Failure 400 {object} map[string]interface{} "Bad request"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 403 {object} map[string]interface{} "Forbidden"
-// @Failure 409 {object} map[string]interface{} "Cluster was not adopted, or the repo carries both the old and the new layout (code repo_layout)"
-// @Failure 502 {object} map[string]interface{} "Gateway error"
+// @Failure 404 {object} map[string]interface{} "Sharko cannot find a cluster with this name in ArgoCD"
+// @Failure 409 {object} unadoptFailedResponse "Cluster was not adopted, the repo carries both the old and the new layout (code repo_layout), or another removal of this cluster still waits in its pull request (code other_removal_waiting, nothing was changed)"
+// @Failure 502 {object} unadoptFailedResponse "The un-adopt did not happen: Git or the mark on the ArgoCD connection failed. Nothing was changed. Read error and detail"
 // @Router /clusters/{name}/unadopt [post]
 func (s *Server) handleUnadoptCluster(w http.ResponseWriter, r *http.Request) {
 	if !authz.RequireWithResponse(w, r, "cluster.unadopt") {
@@ -365,11 +366,55 @@ func (s *Server) handleUnadoptCluster(w http.ResponseWriter, r *http.Request) {
 		Resource: fmt.Sprintf("cluster:%s", name),
 	})
 
+	// An un-adopt that did not happen is not a 200 (LO-91): a script that
+	// reads only the status code took it as done.
+	if result.Status == "failed" {
+		writeUnadoptFailed(w, result)
+		return
+	}
+
 	status := http.StatusOK
 	if result.Status == "partial" {
 		status = http.StatusMultiStatus
 	}
 	writeJSON(w, status, result)
+}
+
+// unadoptFailedResponse is the body of an un-adopt that did not happen. It
+// keeps every result field; "error" is the plain sentence the CLI and the
+// UI show, and "detail" is the technical reason behind it.
+type unadoptFailedResponse struct {
+	Error   string `json:"error"`
+	Code    string `json:"code,omitempty"`
+	Detail  string `json:"detail,omitempty"`
+	Name    string `json:"name"`
+	Status  string `json:"status"`
+	Message string `json:"message,omitempty"`
+}
+
+// unadoptFailedHTTPStatus is 409 when another removal or un-adopt of the
+// same cluster still waits in its pull request, and 502 when Git or the
+// mark on the ArgoCD connection failed.
+func unadoptFailedHTTPStatus(result *orchestrator.UnadoptClusterResult) int {
+	if result.Code == orchestrator.UnadoptCodeOtherRemovalWaiting {
+		return http.StatusConflict
+	}
+	return http.StatusBadGateway
+}
+
+func writeUnadoptFailed(w http.ResponseWriter, result *orchestrator.UnadoptClusterResult) {
+	msg := result.Message
+	if msg == "" {
+		msg = result.Error
+	}
+	writeJSON(w, unadoptFailedHTTPStatus(result), unadoptFailedResponse{
+		Error:   msg,
+		Code:    result.Code,
+		Detail:  result.Error,
+		Name:    result.Name,
+		Status:  result.Status,
+		Message: result.Message,
+	})
 }
 
 // UnadoptUnknownClusterMessage is the answer for an un-adopt of a cluster

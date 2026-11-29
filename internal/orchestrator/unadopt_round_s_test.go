@@ -149,6 +149,9 @@ func TestUnadoptCluster_KeepMark_RoundS(t *testing.T) {
 		if res.Status != "failed" || res.Message != want || UnadoptKeepMarkFailedMessage("cluster-a") != want {
 			t.Fatalf("got %q %q\nwant %q", res.Status, res.Message, want)
 		}
+		if res.Code != "" {
+			t.Fatalf("a mark that failed is not another removal waiting: code %q", res.Code)
+		}
 		if len(git.prs) != 0 {
 			t.Fatalf("a pull request was opened: %d", len(git.prs))
 		}
@@ -166,6 +169,10 @@ func TestUnadoptCluster_KeepMark_RoundS(t *testing.T) {
 		}
 		if res.Status != "failed" || res.Message != OtherRemovalWaitingMessage("cluster-a", 7) || strings.Contains(res.Message, "#0") {
 			t.Fatalf("got %q %q", res.Status, res.Message)
+		}
+		// LO-91: the API answers this one with 409, read from this code.
+		if res.Code != UnadoptCodeOtherRemovalWaiting {
+			t.Fatalf("code = %q, want %q", res.Code, UnadoptCodeOtherRemovalWaiting)
 		}
 		if len(git.prs) != 0 || mgr.annotations["cluster-a"][AnnotationRemoveKeepPendingPR] != other {
 			t.Fatalf("prs %d, mark %q", len(git.prs), mgr.annotations["cluster-a"][AnnotationRemoveKeepPendingPR])

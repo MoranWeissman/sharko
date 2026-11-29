@@ -223,6 +223,7 @@ func (o *Orchestrator) UnadoptCluster(ctx context.Context, name string, req Unad
 		var other *OtherRemovalWaitingError
 		if errors.As(markErr, &other) {
 			result.Message = other.Error()
+			result.Code = UnadoptCodeOtherRemovalWaiting
 		}
 		return result, nil
 	}
