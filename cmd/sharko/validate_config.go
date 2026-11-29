@@ -35,7 +35,7 @@ var validateConfigQuiet bool
 
 func init() {
 	validateConfigCmd.Flags().BoolVarP(&validateConfigQuiet, "quiet", "q", false,
-		"suppress per-file pass lines (only show failures + summary)")
+		"suppress per-file pass and skip lines (only show failures + summary)")
 	rootCmd.AddCommand(validateConfigCmd)
 }
 
@@ -549,7 +549,7 @@ func schemaURLForSchemaKey(key string) string {
 // Format:
 //
 //	✓ path/to/valid.yaml                       (pass; suppressed when quiet)
-//	skip: path/to/non-sharko.yaml (reason)     (always shown; cheap signal)
+//	skip: path/to/non-sharko.yaml (reason)     (suppressed when quiet)
 //	✘ path/to/invalid.yaml: <reason>           (always shown)
 //	   ✘ /spec/cluster-addons/0: missing "name"      (per-violation indent)
 //	   → for details: https://raw.githubusercontent.com/...    (schema URL pointer)
@@ -565,12 +565,11 @@ func printVerdicts(out interface{ Write([]byte) (int, error) }, verdicts []fileV
 				fmt.Fprintf(out, "✓ %s\n", v.path)
 			}
 		case "skip":
-			// Always show skip lines — they're the operator's signal
-			// that "yes, the tool saw the file and decided it's not
-			// Sharko-managed", which is different from "the tool
-			// never looked at it". Quiet mode suppresses passes
-			// (noise) but not skips (information).
-			fmt.Fprintf(out, "skip: %s (%s)\n", v.path, v.reason)
+			// -q means only failures and the summary (LO-86): a skipped
+			// file is neither, so quiet mode hides it like a pass.
+			if !quiet {
+				fmt.Fprintf(out, "skip: %s (%s)\n", v.path, v.reason)
+			}
 		case "fail":
 			fmt.Fprintf(out, "✘ %s: %s\n", v.path, v.reason)
 			for _, d := range v.details {

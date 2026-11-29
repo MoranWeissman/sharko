@@ -99,13 +99,13 @@ sharko validate-config managed-clusters.yaml
 # Validate every YAML in a directory (recursive)
 sharko validate-config templates/bootstrap/configuration/
 
-# Quiet mode — only show failures + summary, no per-file pass lines
+# Quiet mode — only show failures + summary, no per-file pass or skip lines
 sharko validate-config --quiet .
 ```
 
 | Flag | Description |
 |------|-------------|
-| `-q`, `--quiet` | Suppress per-file pass lines; only show failures + summary. |
+| `-q`, `--quiet` | Suppress per-file pass and skip lines; only show failures + summary. |
 
 **File selection in directory mode.** The walker descends recursively and picks up every
 `*.yaml` / `*.yml` file. For each file it peeks at the top-level `apiVersion`:

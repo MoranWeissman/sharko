@@ -281,8 +281,7 @@ func TestValidateConfig_Directory_MixedFiles_AggregatesExit(t *testing.T) {
 }
 
 // TestValidateConfig_QuietFlag_SuppressesPassLines — --quiet should
-// suppress ✓ lines for valid files but still show ✘ failures (none
-// in this test) and skip lines.
+// suppress ✓ and skip lines but still show ✘ failures.
 func TestValidateConfig_QuietFlag_SuppressesPassLines(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -299,11 +298,16 @@ func TestValidateConfig_QuietFlag_SuppressesPassLines(t *testing.T) {
 	if strings.Contains(out, "✓ "+validPath) {
 		t.Errorf("--quiet should suppress ✓ pass lines, but got:\n%s", out)
 	}
-	// Skip lines are signal, not noise — they should still appear so
-	// the operator (and CI log scraper) knows the tool actually saw
-	// the file and made a routing decision.
-	if !strings.Contains(out, "skip: "+skipPath) {
-		t.Errorf("--quiet should still show skip lines, but missing %q in:\n%s", skipPath, out)
+	// LO-86: -q means only failures and the summary, so skip lines go too.
+	if strings.Contains(out, "skip: ") {
+		t.Errorf("--quiet should hide skip lines, got:\n%s", out)
+	}
+	var loud bytes.Buffer
+	if err := runValidateConfig(&loud, dir, false); err != nil {
+		t.Fatalf("runValidateConfig: %v", err)
+	}
+	if !strings.Contains(loud.String(), "skip: "+skipPath) {
+		t.Errorf("without -q the skip line must show, missing %q in:\n%s", skipPath, loud.String())
 	}
 }
 
