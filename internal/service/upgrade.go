@@ -292,6 +292,9 @@ func (s *UpgradeService) CheckUpgrade(ctx context.Context, addonName, targetVers
 	currentVersion := addon.Version
 	var baselineNote string
 	baselineUnavailable := false
+	// baselineVersion is the version oldValues really came from: the
+	// current version, or the nearest one when the current one is gone.
+	baselineVersion := currentVersion
 
 	// Fetch values.yaml for current and target versions from Helm repo.
 	// If the current version is missing from the repo, fall back to the nearest
@@ -307,6 +310,7 @@ func (s *UpgradeService) CheckUpgrade(ctx context.Context, addonName, targetVers
 			log.Info("using fallback version for upgrade baseline",
 				"addon", addonName, "original", currentVersion, "fallback", nearestVersion)
 			oldValues, err = s.fetcher.FetchValues(ctx, addon.RepoURL, addon.Chart, nearestVersion)
+			baselineVersion = nearestVersion
 			if err != nil {
 				log.Warn("fallback version fetch also failed", "version", nearestVersion, "error", err)
 				oldValues = ""
@@ -372,34 +376,39 @@ func (s *UpgradeService) CheckUpgrade(ctx context.Context, addonName, targetVers
 	var allConflicts []models.ConflictCheckEntry
 	var followsDefault []models.ValueDiffEntry
 
-	if !baselineUnavailable {
-		globalValuesPath := fmt.Sprintf("configuration/addons-global-values/%s.yaml", addonName)
-		if addon.IsV4 {
-			// v4 Wave 2 Epic 7 Story 7.3: values live at
-			// values/global/<addon>.yaml (design doc §2.2), not the v3
-			// configuration/addons-global-values/ path.
-			globalValuesPath = fmt.Sprintf("%s/%s.yaml", orchestrator.V4GlobalValuesDir, addonName)
-		}
-		globalData, globalErr := gp.GetFileContent(ctx, globalValuesPath, s.branch())
+	globalValuesPath := fmt.Sprintf("configuration/addons-global-values/%s.yaml", addonName)
+	if addon.IsV4 {
+		// v4 Wave 2 Epic 7 Story 7.3: values live at
+		// values/global/<addon>.yaml (design doc §2.2), not the v3
+		// configuration/addons-global-values/ path.
+		globalValuesPath = fmt.Sprintf("%s/%s.yaml", orchestrator.V4GlobalValuesDir, addonName)
+	}
+	var globalData []byte
+	globalRead := false
+	if addon.IsV4 || !baselineUnavailable {
+		data, globalErr := gp.GetFileContent(ctx, globalValuesPath, s.branch())
 		if globalErr != nil {
 			log.Warn("could not fetch global values", "addon", addonName, "error", globalErr)
 		} else {
-			// A file Sharko generated holds a copy of the old chart's
-			// defaults. The settings nobody changed move to the new
-			// chart's defaults with an all-clusters upgrade
-			// (orchestrator/values_follow_defaults.go), so they are not
-			// conflicts and are listed apart. Before this the screen showed
-			// a red "Conflicts Found" for the chart's own image tag.
-			followPaths := map[string]bool{}
-			if addon.IsV4 && orchestrator.ParseSmartValuesHeader(globalData).Managed {
-				moved, _ := orchestrator.PreviewFollowDefaults(globalData, []byte(oldValues), []byte(newValues))
-				for _, m := range moved {
-					followPaths[m.Path] = true
-					followsDefault = append(followsDefault, models.ValueDiffEntry{
-						Path: m.Path, Type: string(helm.DiffChanged), OldValue: m.Old, NewValue: m.New,
-					})
-				}
-			}
+			globalData, globalRead = data, true
+		}
+	}
+
+	// A file Sharko generated holds a copy of the old chart's defaults. The
+	// settings nobody changed move to the new chart's defaults with an
+	// all-clusters upgrade (orchestrator/values_follow_defaults.go), so they
+	// are not conflicts and are listed apart. Before this the screen showed
+	// a red "Conflicts Found" for the chart's own image tag.
+	followPaths := map[string]bool{}
+	if addon.IsV4 && globalRead && orchestrator.ParseSmartValuesHeader(globalData).Managed {
+		followsDefault = s.previewFollowDefaultsV4(ctx, addon, addonName, globalData, currentVersion, baselineVersion, oldValues, baselineUnavailable, newValues)
+		for _, f := range followsDefault {
+			followPaths[f.Path] = true
+		}
+	}
+
+	if !baselineUnavailable {
+		if globalRead {
 			conflicts, conflictErr := helm.FindConflicts(string(globalData), oldValues, newValues)
 			if conflictErr != nil {
 				log.Warn("conflict check failed for global values", "error", conflictErr)
@@ -446,6 +455,46 @@ func (s *UpgradeService) CheckUpgrade(ctx context.Context, addonName, targetVers
 		BaselineUnavailable: baselineUnavailable,
 		BaselineNote:        baselineNote,
 	}, nil
+}
+
+// previewFollowDefaultsV4 lists the settings of a Sharko-generated global
+// values file that an all-clusters upgrade moves to the new chart's
+// defaults. It compares with the same chart version the real upgrade
+// compares with (orchestrator.FollowDefaultsBaseVersion: the version in the
+// file's header), not simply the catalog version, so Analyze and the pull
+// request agree (epic NO-LEFTOVERS LO-04). When that version's defaults
+// cannot be downloaded the real upgrade leaves the file alone, so nothing is
+// listed here either.
+func (s *UpgradeService) previewFollowDefaultsV4(ctx context.Context, addon resolvedAddon, addonName string, globalData []byte, currentVersion, baselineVersion, baselineValues string, baselineUnavailable bool, newValues string) []models.ValueDiffEntry {
+	log := logging.LoggerFromContext(ctx)
+	baseVersion := orchestrator.FollowDefaultsBaseVersion(globalData, currentVersion)
+	var baseDefaults string
+	switch {
+	case !baselineUnavailable && baseVersion == baselineVersion:
+		baseDefaults = baselineValues
+	case baseVersion == currentVersion:
+		// The current version's chart could not be downloaded above (a
+		// nearest version stood in, or nothing did). The real upgrade
+		// downloads exactly this version, fails the same way and moves
+		// nothing.
+		return nil
+	default:
+		v, err := s.fetcher.FetchValues(ctx, addon.RepoURL, addon.Chart, baseVersion)
+		if err != nil {
+			log.Warn("could not download the chart defaults the global values file was generated from",
+				"addon", addonName, "version", baseVersion, "error", err)
+			return nil
+		}
+		baseDefaults = v
+	}
+	moved, _ := orchestrator.PreviewFollowDefaults(globalData, []byte(baseDefaults), []byte(newValues))
+	var out []models.ValueDiffEntry
+	for _, m := range moved {
+		out = append(out, models.ValueDiffEntry{
+			Path: m.Path, Type: string(helm.DiffChanged), OldValue: m.Old, NewValue: m.New,
+		})
+	}
+	return out
 }
 
 // checkClusterConflictsV3 is CheckUpgrade's v3 per-cluster conflict pass:

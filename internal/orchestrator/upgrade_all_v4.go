@@ -425,11 +425,7 @@ func (o *Orchestrator) followDefaultsInGlobalValues(ctx context.Context, state *
 	}
 
 	header := ParseSmartValuesHeader(current)
-	baseVersion := oldVersion
-	if header.Managed && header.Version != "" {
-		// The version the file was really generated from.
-		baseVersion = header.Version
-	}
+	baseVersion := FollowDefaultsBaseVersion(current, oldVersion)
 	oldDefaults, oldErr := o.chartDefaultsFn(ctx, entry.RepoURL, entry.Chart, baseVersion)
 	newDefaults, newErr := o.chartDefaultsFn(ctx, entry.RepoURL, entry.Chart, newVersion)
 	if oldErr != nil || newErr != nil {
@@ -456,6 +452,28 @@ func (o *Orchestrator) followDefaultsInGlobalValues(ctx context.Context, state *
 	if len(res.Kept) > 0 {
 		state.warnings = append(state.warnings, ValuesKeptOldDefaultsWarning(gPath, res.Kept))
 	}
+}
+
+// FollowDefaultsBaseVersion is the chart version whose defaults a global
+// values file is compared with when an all-clusters upgrade moves the
+// settings nobody changed to the new chart's defaults. A file Sharko
+// generated says in its header which chart version it was made from, and
+// holds a copy of THAT version's defaults, so that version is the one to
+// compare with, even when catalog.yaml was moved since (by hand in Git, or
+// by an upgrade that could not download the charts to compare). Any other
+// file is compared with the catalog version.
+//
+// The real upgrade (followDefaultsInGlobalValues) and the Analyze screen
+// (service.UpgradeService.CheckUpgrade) both call this, so the list Analyze
+// shows is the list the pull request really moves (epic NO-LEFTOVERS
+// LO-04: Analyze used the catalog version, the upgrade the header version,
+// and Analyze showed a red conflict for a setting the pull request moved).
+func FollowDefaultsBaseVersion(file []byte, catalogVersion string) string {
+	header := ParseSmartValuesHeader(file)
+	if header.Managed && header.Version != "" {
+		return header.Version
+	}
+	return catalogVersion
 }
 
 // ClustersKeptAheadWarning names the clusters an all-clusters upgrade did not

@@ -412,3 +412,38 @@ func TestUpgradeNothingToDoClustersAheadMessage_Plural(t *testing.T) {
 		t.Errorf("sentence =\n  %q\nwant\n  %q", got, want)
 	}
 }
+
+// ─── LO-04: one base version for Analyze and the real upgrade ────────────
+
+func TestFollowDefaultsBaseVersion(t *testing.T) {
+	managed := GenerateGlobalValuesFileV4("podinfo", "podinfo", "6.7.1", podinfoRepo, podinfoChartValues("6.7.1"), false, false)
+	if got := FollowDefaultsBaseVersion(managed, "6.8.0"); got != "6.7.1" {
+		t.Errorf("a Sharko-generated file is compared with the version it was made from: got %q, want 6.7.1", got)
+	}
+	if got := FollowDefaultsBaseVersion([]byte("image:\n  tag: 6.7.1\n"), "6.8.0"); got != "6.8.0" {
+		t.Errorf("a hand-written file is compared with the catalog version: got %q, want 6.8.0", got)
+	}
+}
+
+// The service test TestCheckUpgrade_V4_FileFromAnOlderVersion_ListsWhatTheUpgradeMoves
+// uses the same fixture and asserts Analyze lists image.tag 6.7.1 > 6.9.0.
+// This is the other half of the pair: the pull request really moves it.
+func TestUpgradeAddon_V4_AllClusters_FileFromAnOlderVersion_MovesFromTheHeaderVersion(t *testing.T) {
+	git := newMockGitProvider()
+	orch := seedPodinfoV4Repo(t, git, "6.7.1")
+	seedClusterAddonsEntry(t, git, "spoke-1", "podinfo", models.ClusterAddonsAddon{Enabled: true})
+	// catalog.yaml moved to 6.8.0 without the values file following.
+	git.files[config.AddonCatalogPath] = mustSaveCatalog(t, config.AddonCatalogSpec{
+		Addons: map[string]config.AddonCatalogEntry{
+			"podinfo": {RepoURL: podinfoRepo, Chart: "podinfo", Version: "6.8.0", Namespace: "podinfo"},
+		},
+	})
+	if _, err := orch.UpgradeAddon(context.Background(), UpgradeAddonRequest{Addon: "podinfo", Version: "6.9.0"}); err != nil {
+		t.Fatalf("UpgradeAddon: %v", err)
+	}
+	gPath, _ := v4GlobalValuesPath("podinfo")
+	body := string(git.files[gPath])
+	if !strings.Contains(body, "tag: 6.9.0") || strings.Contains(body, "tag: 6.7.1") {
+		t.Errorf("image.tag must move from 6.7.1 to 6.9.0:\n%s", body)
+	}
+}
