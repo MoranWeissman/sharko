@@ -157,10 +157,9 @@ Run with --check-only to look without changing anything.`,
 
 		if check.Status == "check_failed" {
 			fmt.Println()
-			fmt.Println("The check did not finish, so Sharko will not change anything.")
-			if check.FailureReason != "" {
-				fmt.Printf("  %s\n", check.FailureReason)
-			}
+			// The line above already says the check could not finish and why
+			// (printConnectionCheck), so it is not said a second time (LO-74).
+			fmt.Println("Sharko did not change anything.")
 			// Exit non-zero: a script must be able to tell "could not look" from
 			// "looked and it was fine".
 			return fmt.Errorf("the connection check for %q did not finish", name)
