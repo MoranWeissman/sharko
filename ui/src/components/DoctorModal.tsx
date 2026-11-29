@@ -34,6 +34,7 @@ const CHECK_LABELS: Record<DoctorCheck['id'], string> = {
   'assume-role': 'Cross-account role',
   'cluster-access': 'Cluster access',
   'secret-ownership': 'Secret ownership',
+  'connectivity-app-drift': 'Connection check app',
 };
 
 function CheckIcon({ status }: { status: DoctorCheck['status'] }) {

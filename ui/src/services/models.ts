@@ -489,7 +489,7 @@ export interface SecretResource {
 // signal (e.g. a plain Helm release label) that isn't certain enough to
 // fail the connection outright.
 export interface DoctorCheck {
-  id: 'connection-credentials' | 'addon-secret-paths' | 'assume-role' | 'cluster-access' | 'secret-ownership'
+  id: 'connection-credentials' | 'addon-secret-paths' | 'assume-role' | 'cluster-access' | 'secret-ownership' | 'connectivity-app-drift'
   status: 'pass' | 'fail' | 'not-applicable' | 'warn'
   detail: string
   fix?: string
