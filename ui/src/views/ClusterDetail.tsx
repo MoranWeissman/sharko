@@ -319,6 +319,10 @@ export const AWS_LOGIN_DOCS_URL =
   'https://sharko.readthedocs.io/en/latest/operator/configuration/#aws-login';
 export const AWS_LOGIN_DOCS_LINK_TEXT = 'Give Sharko an AWS login';
 /** The docs page that moves a pasted kubeconfig into a secrets store. */
+export const KEEP_ARGO_CONNECTION_LABEL = "Keep this cluster's connection in ArgoCD"
+export const KEEP_ARGO_CONNECTION_HELP =
+  'Sharko stops managing the cluster, but ArgoCD keeps its login and anything it already runs there. Only the Sharko label comes off.'
+
 export const INLINE_MIGRATE_DOCS_URL =
   'https://sharko.readthedocs.io/en/latest/operator/migrate-inline-credentials/';
 export const INLINE_MIGRATE_LINK_TEXT = 'Move it to a secrets store';
@@ -451,6 +455,8 @@ export function ClusterDetail() {
   // button unlocks. Defaults to false so a freshly-opened modal always
   // starts locked, never briefly enabled before the panel reports in.
   const [consequencesReady, setConsequencesReady] = useState(false);
+  // LO-51: keep the cluster's ArgoCD connection when taking it out of Sharko.
+  const [keepArgoConnection, setKeepArgoConnection] = useState(false);
 
   // Brownfield takeover (v4 Wave 2, Epic 6). Both dialogs start on a
   // read — the preflight for the takeover, a dry run for the label drop —
@@ -800,14 +806,16 @@ export function ClusterDetail() {
     setRemovePreviewLoading(true);
     setRemovePreviewError(null);
     try {
-      const result = await deregisterCluster(name, undefined, true);
+      const result = await (keepArgoConnection
+        ? deregisterCluster(name, undefined, true, 'git')
+        : deregisterCluster(name, undefined, true));
       setRemovePreview(result);
     } catch (e: unknown) {
       setRemovePreviewError(e instanceof Error ? e.message : 'Failed to generate preview');
     } finally {
       setRemovePreviewLoading(false);
     }
-  }, [name]);
+  }, [name, keepArgoConnection]);
 
   const handleRemoveCluster = useCallback(async () => {
     if (!name) return;
@@ -815,7 +823,9 @@ export function ClusterDetail() {
     setRemoveError(null);
     try {
       // Let the global GitOps auto-merge setting decide — don't pass an override.
-      const result = await deregisterCluster(name);
+      const result = await (keepArgoConnection
+        ? deregisterCluster(name, undefined, false, 'git')
+        : deregisterCluster(name));
       // deregisterCluster wraps its PR fields under `git` — hand THAT to the
       // banner (extractPR reads pr_url/pr_id/merged off the object it's given).
       const git = result?.git ?? null;
@@ -850,7 +860,7 @@ export function ClusterDetail() {
       setRemoveError(e instanceof Error ? e.message : 'Failed to remove cluster');
       setRemoving(false);
     }
-  }, [name, navigate]);
+  }, [name, navigate, keepArgoConnection]);
 
   const hasToggleChanges = useMemo(() => {
     return Object.keys(addonToggles).some((k) => addonToggles[k] !== originalToggles[k]);
@@ -1695,6 +1705,7 @@ CLUSTER_NOT_FOUND_DESCRIPTION
           setRemoveModalOpen(false);
           setRemovePreview(null);
           setRemovePreviewError(null);
+          setKeepArgoConnection(false);
         }}
         onConfirm={handleRemoveCluster}
         title={`Remove cluster "${name}"?`}
@@ -1718,6 +1729,22 @@ CLUSTER_NOT_FOUND_DESCRIPTION
                 onReadyChange={setConsequencesReady}
               />
             )}
+            <label className="flex items-start gap-2 text-sm text-[#0a3a5a] dark:text-gray-300">
+              <input
+                type="checkbox"
+                data-testid="keep-argo-connection"
+                className="mt-0.5"
+                checked={keepArgoConnection}
+                onChange={(e) => {
+                  setKeepArgoConnection(e.target.checked)
+                  setRemovePreview(null)
+                }}
+              />
+              <span>
+                <span className="font-medium">{KEEP_ARGO_CONNECTION_LABEL}</span>
+                <span className="block text-xs text-[#3a6a8a] dark:text-gray-400">{KEEP_ARGO_CONNECTION_HELP}</span>
+              </span>
+            </label>
             {!removePreview && !removePreviewLoading && (
               <button
                 type="button"
