@@ -97,7 +97,7 @@ build-go: ## Build Go binary
 	@# tag says the plain number. scripts/build-version.sh holds the rule, and
 	@# the Dockerfile uses the same script.
 	CGO_ENABLED=0 go build \
-		-ldflags "-X main.version=$$(sh scripts/build-version.sh "$$(cat version.txt)" "$$(git rev-parse --short HEAD 2>/dev/null || echo dev)" "$$(if git describe --exact-match --tags HEAD >/dev/null 2>&1; then echo true; else echo false; fi)") -X main.commit=$$(git rev-parse --short HEAD 2>/dev/null || echo dev)" \
+		-ldflags "-X main.version=$$(sh scripts/build-version.sh "$$(cat version.txt)" "$$(git rev-parse --short HEAD 2>/dev/null || echo dev)" "$$(if [ -n "$$(git tag --points-at HEAD 2>/dev/null)" ]; then echo true; else echo false; fi)") -X main.commit=$$(git rev-parse --short HEAD 2>/dev/null || echo dev)" \
 		-o bin/sharko ./cmd/sharko
 	@echo "Built: bin/sharko"
 

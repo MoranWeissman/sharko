@@ -85,7 +85,7 @@ func TestBothBuildsAndTheReleaseJobUseTheScript(t *testing.T) {
 	if strings.Contains(mk, "-X main.version=$$(cat version.txt) ") {
 		t.Error("the Makefile still puts version.txt straight into the binary")
 	}
-	if !strings.Contains(mk, "git describe --exact-match --tags HEAD") {
+	if !strings.Contains(mk, "git tag --points-at HEAD") {
 		t.Error("the Makefile does not tell a tagged build from a build from main")
 	}
 
