@@ -2033,7 +2033,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		Password string `json:"password"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request")
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 
@@ -2323,7 +2323,7 @@ func (s *Server) handleUpdatePassword(w http.ResponseWriter, r *http.Request) {
 		NewPassword     string `json:"new_password"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request")
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 	if req.NewPassword == "" || len(req.NewPassword) < 12 {
@@ -2403,7 +2403,7 @@ func (s *Server) handleHashPassword(w http.ResponseWriter, r *http.Request) {
 		Password string `json:"password"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 	if req.Password == "" {

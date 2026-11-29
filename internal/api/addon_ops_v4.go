@@ -11,7 +11,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"reflect"
+	"strings"
 
 	"github.com/MoranWeissman/sharko/internal/audit"
 	"github.com/MoranWeissman/sharko/internal/authz"
@@ -63,10 +66,47 @@ func validateV4PathNames(w http.ResponseWriter, clusterName, addonName string) e
 // "not valid JSON" message — never the raw encoding/json string.
 func friendlyBodyDecodeError(err error) string {
 	var terr *json.UnmarshalTypeError
-	if errors.As(err, &terr) && terr.Field == "values" {
-		return `values must be a set of key: value pairs, e.g. {"installCRDs": true}`
+	if errors.As(err, &terr) {
+		if terr.Field == "values" {
+			return `values must be a set of key: value pairs, e.g. {"installCRDs": true}`
+		}
+		if terr.Field != "" {
+			return fmt.Sprintf("the %q field in the request body has the wrong kind of value: it must be %s", terr.Field, jsonKindInWords(terr.Type))
+		}
+	}
+	var maxErr *http.MaxBytesError
+	if errors.As(err, &maxErr) {
+		return "request body is too large"
+	}
+	if errors.Is(err, io.EOF) {
+		return "request body is empty: send a JSON body"
+	}
+	if msg := err.Error(); strings.HasPrefix(msg, "json: unknown field ") {
+		return "request body has a field Sharko does not know: " + strings.TrimPrefix(msg, "json: unknown field ")
 	}
 	return "request body is not valid JSON"
+}
+
+// jsonKindInWords names a Go type the way a person who writes JSON would.
+func jsonKindInWords(t reflect.Type) string {
+	if t == nil {
+		return "a different kind of value"
+	}
+	switch t.Kind() {
+	case reflect.String:
+		return "text"
+	case reflect.Bool:
+		return "true or false"
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64,
+		reflect.Float32, reflect.Float64:
+		return "a number"
+	case reflect.Slice, reflect.Array:
+		return "a list"
+	case reflect.Map, reflect.Struct:
+		return "a set of key: value pairs"
+	}
+	return "a different kind of value"
 }
 
 // writeV4OrchestratorError maps an error returned by EnableAddonV4 /

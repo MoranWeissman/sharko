@@ -55,7 +55,7 @@ func (s *Server) handleCreateConnection(w http.ResponseWriter, r *http.Request) 
 	}
 	var req models.CreateConnectionRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 
@@ -106,7 +106,7 @@ func (s *Server) handleUpdateConnection(w http.ResponseWriter, r *http.Request) 
 
 	var req models.CreateConnectionRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 	req.Name = name // ensure name matches URL
@@ -256,7 +256,7 @@ func (s *Server) handleSetActiveConnection(w http.ResponseWriter, r *http.Reques
 	}
 	var req models.SetActiveConnectionRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 	// An empty body would set ConnectionName="" and surface as a
@@ -304,7 +304,7 @@ func (s *Server) handleTestCredentials(w http.ResponseWriter, r *http.Request) {
 	}
 	var req models.CreateConnectionRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 

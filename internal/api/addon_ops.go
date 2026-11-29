@@ -94,7 +94,7 @@ func (s *Server) handleEnableAddon(w http.ResponseWriter, r *http.Request) {
 	var req orchestrator.EnableAddonRequest
 	if r.Body != nil && r.ContentLength > 0 {
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+			writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 			return
 		}
 	}
@@ -239,7 +239,7 @@ func (s *Server) handleDisableAddon(w http.ResponseWriter, r *http.Request) {
 	var req orchestrator.DisableAddonRequest
 	if r.Body != nil && r.ContentLength > 0 {
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+			writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 			return
 		}
 	}

@@ -298,7 +298,7 @@ func TestHandleGitWebhook_AuditCarriesNoSenderText(t *testing.T) {
 		t.Errorf("Source must be %q so a reader can tell this apart from a person's action, got %q",
 			audit.SourceWebhook, e.Source)
 	}
-	if e.Detail != "2 commit(s)" {
+	if e.Detail != "2 commits" {
 		t.Errorf("Detail must be the count Sharko computed, got %q", e.Detail)
 	}
 

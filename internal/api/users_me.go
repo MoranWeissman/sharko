@@ -112,7 +112,7 @@ func (s *Server) handleSetMyGitHubToken(w http.ResponseWriter, r *http.Request) 
 
 	var req setMyGitHubTokenRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 	req.Token = strings.TrimSpace(req.Token)

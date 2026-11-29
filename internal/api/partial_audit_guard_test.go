@@ -340,7 +340,7 @@ var auditResultWriters = map[string]auditResultSite{
 		how: "SINGLE DEFINITE OUTCOME. One cluster's adopt finishing (or being released) after " +
 			"its pull request merged or closed. No item list, so no partial to fold.",
 	},
-	"record": {
+	"recordBy": {
 		file: "connection_credential_check.go",
 		how: "SINGLE DEFINITE OUTCOME, read-only. One connection's credential check: it ran " +
 			"or it did not, and it writes nothing either way. No item list, so no partial to fold.",

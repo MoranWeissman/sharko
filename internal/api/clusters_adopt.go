@@ -50,7 +50,7 @@ func (s *Server) handleAdoptClusters(w http.ResponseWriter, r *http.Request) {
 	// Validate body BEFORE any upstream call.
 	var req orchestrator.AdoptClustersRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 	if len(req.Clusters) == 0 {
@@ -295,7 +295,7 @@ func (s *Server) handleUnadoptCluster(w http.ResponseWriter, r *http.Request) {
 	// Decode + validate body BEFORE upstream call.
 	var req orchestrator.UnadoptClusterRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 

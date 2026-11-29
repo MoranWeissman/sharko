@@ -116,7 +116,7 @@ func (s *Server) handleSetAddonValues(w http.ResponseWriter, r *http.Request) {
 
 	var req setAddonValuesRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 	// Validate YAML only on the manual-edit path. The refresh path
@@ -309,7 +309,7 @@ func (s *Server) handleSetClusterAddonValues(w http.ResponseWriter, r *http.Requ
 
 	var req setClusterAddonValuesRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 	if strings.TrimSpace(req.Values) != "" {
