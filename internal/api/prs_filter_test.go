@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -207,5 +208,43 @@ func TestHandleListPRs_SaysWhenTheFinishWasGivenUp_LO67(t *testing.T) {
 	}
 	if byID[4].FinishGaveUp {
 		t.Errorf("PR 4 is still finishing, but finish_gave_up is true")
+	}
+}
+
+// LO-86: a status nobody knows is refused with the allowed values, and the
+// finished ones only show when asked for.
+func TestHandleListPRs_StatusValidationAndFinished(t *testing.T) {
+	now := time.Now()
+	srv := newPrsFilterTestServer(t, []prtracker.PRInfo{
+		{PRID: 1, Operation: "addon-add", LastStatus: "open", CreatedAt: now},
+		{PRID: 2, Operation: "addon-add", LastStatus: "closed", GaveUp: true, CreatedAt: now.Add(-time.Minute)},
+		{PRID: 3, Operation: "addon-add", LastStatus: "merged", GaveUp: true, CreatedAt: now.Add(-2 * time.Minute)},
+	})
+	get := func(q string) (int, string, PRListResponse) {
+		rr := httptest.NewRecorder()
+		srv.handleListPRs(rr, httptest.NewRequest(http.MethodGet, "/api/v1/prs"+q, nil))
+		var resp PRListResponse
+		_ = json.Unmarshal(rr.Body.Bytes(), &resp)
+		return rr.Code, rr.Body.String(), resp
+	}
+
+	code, body, _ := get("?status=bogus")
+	if code != http.StatusBadRequest {
+		t.Fatalf("bogus status: got %d want 400", code)
+	}
+	want := `status must be one of open, merged, closed or finishing, got \"bogus\"`
+	if !strings.Contains(body, want) {
+		t.Fatalf("body %q lacks %q", body, want)
+	}
+
+	for q, id := range map[string]int{"?status=closed": 2, "?status=merged": 3} {
+		code, _, resp := get(q)
+		if code != http.StatusOK || len(resp.PRs) != 1 || resp.PRs[0].PRID != id {
+			t.Fatalf("%s: code %d prs %+v want only PR %d", q, code, resp.PRs, id)
+		}
+	}
+	_, _, def := get("")
+	if len(def.PRs) != 1 || def.PRs[0].PRID != 1 {
+		t.Fatalf("default list should hold only the open PR, got %+v", def.PRs)
 	}
 }

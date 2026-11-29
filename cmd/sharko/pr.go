@@ -15,7 +15,7 @@ import (
 )
 
 func init() {
-	prListCmd.Flags().String("status", "", "Filter by status (open, merged, closed)")
+	prListCmd.Flags().String("status", "", "Filter by status (open, merged, closed, finishing). Without it you see open pull requests and ones Sharko is still finishing; use --status merged or --status closed to see finished ones")
 	prListCmd.Flags().String("cluster", "", "Filter by cluster name")
 	prListCmd.Flags().String("user", "", "Filter by user")
 	prListCmd.Flags().StringP("output", "o", "table", "Output format (table, json)")

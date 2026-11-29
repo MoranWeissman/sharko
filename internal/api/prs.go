@@ -78,6 +78,7 @@ const (
 // @Param operation query string false "Comma-separated list of operation codes to include (e.g. addon-add,values-edit). Empty = all."
 // @Param limit query int false "Maximum entries to return (default 100, hard cap 500)"
 // @Success 200 {object} PRListResponse "List of tracked PRs (sorted newest-first)"
+// @Failure 400 {object} map[string]interface{} "status is not one of open, merged, closed or finishing"
 // @Failure 500 {object} map[string]interface{} "Internal error"
 // @Router /prs [get]
 func (s *Server) handleListPRs(w http.ResponseWriter, r *http.Request) {
@@ -91,6 +92,12 @@ func (s *Server) handleListPRs(w http.ResponseWriter, r *http.Request) {
 	}
 
 	status := r.URL.Query().Get("status")
+	switch status {
+	case "", "open", "merged", "closed", "finishing":
+	default:
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("status must be one of open, merged, closed or finishing, got %q", status))
+		return
+	}
 	cluster := r.URL.Query().Get("cluster")
 	addon := r.URL.Query().Get("addon")
 	user := r.URL.Query().Get("user")
