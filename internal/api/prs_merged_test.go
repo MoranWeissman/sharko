@@ -47,6 +47,14 @@ func TestInferCluster(t *testing.T) {
 			want:   "prod",
 		},
 		{
+			// A pull request someone else opened is not Sharko's, so Sharko
+			// does not guess a cluster for it from a word in its title.
+			name:   "a pull request Sharko did not open has no cluster",
+			title:  "Update cluster configs for the quarterly review",
+			branch: "feature/quarterly-review",
+			want:   "",
+		},
+		{
 			name:   "returns empty when nothing matches",
 			title:  "Bump dependency",
 			branch: "feature/bump-deps",
