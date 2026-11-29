@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes/fake"
 
 	"github.com/MoranWeissman/sharko/internal/ai"
@@ -525,5 +527,45 @@ func TestHandleGetCluster_ManagedSecretFields_ProjectedOntoReadModel(t *testing.
 	}
 	if !resp.Cluster.AlreadyManagedBySharko {
 		t.Error("expected already_managed_by_sharko to be true once the reconciler has created and labelled the Secret")
+	}
+}
+
+// LO-50: a cluster whose ArgoCD Secret carries ArgoCD's own Kubernetes name
+// (for example one made with `argocd cluster add`) must be shown under that
+// real name, not under "argocd/<cluster name>".
+func TestApplyManagedSecretFields_NamesTheSecretActuallyFound(t *testing.T) {
+	realName := "cluster-legacy-1-3141592653"
+	client := fake.NewSimpleClientset(&corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      realName,
+			Namespace: "argocd",
+			Labels:    map[string]string{"argocd.argoproj.io/secret-type": "cluster"},
+		},
+		Data: map[string][]byte{"name": []byte("legacy-1")},
+	})
+	recon := clusterreconciler.New(clusterreconciler.Deps{
+		GitProvider:  func() gitprovider.GitProvider { return &reconcileFakeGP{} },
+		ArgoClient:   client,
+		Vault:        staticVault(reconcileFakeVault{}),
+		AuditFn:      func(audit.Entry) {},
+		TickInterval: time.Hour,
+	})
+	srv, _ := reconcileTestServer(t, &reconcileFakeGP{}, "http://127.0.0.1:1")
+	srv.SetClusterReconciler(recon)
+
+	c := &models.Cluster{Name: "legacy-1"}
+	srv.applyManagedSecretFields(context.Background(), c)
+	if want := "argocd/" + realName; c.ManagedSecretName != want {
+		t.Errorf("managed_secret_name = %q, want %q", c.ManagedSecretName, want)
+	}
+	if c.ManagedSecretName == "argocd/legacy-1" {
+		t.Error("the page still names a Secret that does not exist")
+	}
+
+	// A cluster with no Secret yet keeps the guess, as before.
+	none := &models.Cluster{Name: "not-there"}
+	srv.applyManagedSecretFields(context.Background(), none)
+	if none.ManagedSecretName != "argocd/not-there" {
+		t.Errorf("no Secret yet: managed_secret_name = %q, want argocd/not-there", none.ManagedSecretName)
 	}
 }
