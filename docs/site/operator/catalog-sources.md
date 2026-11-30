@@ -138,11 +138,19 @@ requests for you.) Sharko refuses addresses in these ranges:
 
 - the machine itself: `localhost`, `127.0.0.0/8`, `::1`;
 - private networks: `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`,
-  `fc00::/7`;
+  `100.64.0.0/10`, `fc00::/7`;
 - link-local addresses: `169.254.0.0/16`, `fe80::/10`. This includes
   `169.254.169.254`, the address where cloud machines get their own
   passwords and keys (on AWS it is called IMDS);
-- empty addresses: `0.0.0.0`, `::`.
+- the fixed addresses where some clouds serve a machine's own settings:
+  `168.63.129.16`, `100.100.100.200`, `fd00:ec2::254` and `fd00:ec2::23`;
+- empty addresses (`0.0.0.0`, `::`) and multicast addresses.
+
+An IPv6 address that carries one of these IPv4 addresses inside it gets the
+same answer as the IPv4 address: NAT64 addresses (`64:ff9b::/96`), 6to4
+addresses (`2002::/16`) and the old `::a.b.c.d` form. For example
+`64:ff9b::7f00:1` is the machine itself. The check runs again before every
+download, on the addresses the host name gives then and on every redirect.
 
 If the address uses a host name, Sharko looks up the name and checks
 every address it gets back. If the lookup fails, Sharko still starts and

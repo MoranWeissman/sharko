@@ -200,9 +200,7 @@ func (o *Orchestrator) UnadoptCluster(ctx context.Context, name string, req Unad
 	// R13).
 	if len(files) == 0 && len(deletePaths) == 0 {
 		if err := o.finishUnadopt(ctx, name, followUp); err != nil {
-			result.Status = "partial"
-			result.Error = err.Error()
-			result.Message = fmt.Sprintf("The pull request was merged, but Sharko could not take its marks off the ArgoCD cluster Secret for %s: %s", name, err.Error())
+			unadoptMarksNotRemoved(ctx, result, name, err)
 			return result, nil
 		}
 		result.Status = "success"
@@ -279,13 +277,34 @@ func (o *Orchestrator) UnadoptCluster(ctx context.Context, name string, req Unad
 
 	followUp.PRID = gitResult.PRID
 	if err := o.finishUnadopt(ctx, name, followUp); err != nil {
-		result.Status = "partial"
-		result.Error = err.Error()
-		result.Message = fmt.Sprintf("The pull request was merged, but Sharko could not take its marks off the ArgoCD cluster Secret for %s: %s", name, err.Error())
+		unadoptMarksNotRemoved(ctx, result, name, err)
 		return result, nil
 	}
 	result.Status = "success"
 	return result, nil
+}
+
+// unadoptMarksNotRemoved fills in the answer when the Git side of an
+// un-adopt is done but the marks could not come off the cluster's ArgoCD
+// connection (MF-LAST 3). Before, the message and the error field carried
+// Kubernetes' own words, which quote the Secret, the namespace and whatever
+// the API server said. Now both say which kind of failure it was, read from
+// the error's type (connectionWriteError, the PRE-CL-4 rule), and the error
+// itself goes to the server log, on a line that carries the request id.
+func unadoptMarksNotRemoved(ctx context.Context, result *UnadoptClusterResult, name string, err error) {
+	logging.LoggerFromContext(ctx).Warn("un-adopt: Git is done, but Sharko could not take its marks off the cluster's ArgoCD connection",
+		"cluster", name, "error", err)
+	result.Status = "partial"
+	result.Error = connectionWriteError(err)
+	result.Message = UnadoptMarksNotRemovedMessage(name, err)
+}
+
+// UnadoptMarksNotRemovedMessage is the answer when the pull request side of
+// an un-adopt is done but Sharko could not take its marks off the cluster's
+// ArgoCD connection. The second sentence is picked from the error's type,
+// never from its words. Exported so tests pin it by exact text.
+func UnadoptMarksNotRemovedMessage(name string, err error) string {
+	return fmt.Sprintf("The pull request was merged, but Sharko could not take its marks off the ArgoCD cluster Secret for %s. %s", name, connectionWriteError(err))
 }
 
 // UnadoptKeepMarkFailedMessage is the answer when Sharko could not put the

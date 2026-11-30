@@ -34,6 +34,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"strings"
@@ -249,6 +250,35 @@ func embeddedIPv4(ip net.IP) net.IP {
 		return net.IPv4(ip16[12], ip16[13], ip16[14], ip16[15])
 	}
 	return nil
+}
+
+// BlockedAddress reports whether Sharko refuses to read from addr when
+// private networks are not let through. It is the rule ValidateExternalURL
+// uses, shared so that every place that checks an address before Sharko
+// reads from it gives the same answer (MF-LAST 2): the extra catalog
+// sources (SHARKO_CATALOG_URLS) check their addresses at startup and again
+// on every fetch with it. Refused: loopback, link-local, private networks
+// (RFC 1918, 100.64.0.0/10, fc00::/7, local-use NAT64), the cloud machine
+// addresses, unspecified and multicast. An IPv4 address written inside an
+// IPv6 address (NAT64 64:ff9b::/96, 6to4 2002::/16, or ::a.b.c.d) gets the
+// same answer as the IPv4 address itself. An address that is not valid is
+// refused.
+func BlockedAddress(addr netip.Addr) bool {
+	if !addr.IsValid() {
+		return true
+	}
+	return classifyBlocked(net.IP(addr.Unmap().AsSlice())) != ""
+}
+
+// EmbeddedIPv4 returns the IPv4 address an IPv6 address carries inside it
+// (NAT64 well-known prefix 64:ff9b::/96, 6to4 2002::/16, or the old
+// IPv4-compatible form ::a.b.c.d), or nil. A check with its own rule uses
+// it to judge that IPv4 address by that rule: the AI address check lets
+// private networks and the local machine through, and refuses the
+// link-local range, so 64:ff9b::a9fe:a9fe must get the answer
+// 169.254.169.254 gets.
+func EmbeddedIPv4(ip net.IP) net.IP {
+	return embeddedIPv4(ip)
 }
 
 // classifyBlocked returns a non-empty reason if the IP belongs to a blocked

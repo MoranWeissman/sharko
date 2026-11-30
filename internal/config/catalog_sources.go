@@ -42,6 +42,7 @@ import (
 
 	"github.com/MoranWeissman/sharko/internal/credsafe"
 	"github.com/MoranWeissman/sharko/internal/schema"
+	"github.com/MoranWeissman/sharko/internal/security"
 	"gopkg.in/yaml.v3"
 )
 
@@ -393,21 +394,16 @@ func checkSSRF(host string, lookupHost func(string) ([]string, error)) error {
 }
 
 // isPrivateAddr returns true for any address the SSRF guard should block.
-// Covers (per stdlib netip classification):
-//   - RFC1918 IPv4 private ranges (10/8, 172.16/12, 192.168/16) and
-//     IPv6 ULA fc00::/7            — via Addr.IsPrivate
-//   - Loopback (127/8, ::1)         — via Addr.IsLoopback
-//   - Link-local (169.254/16, fe80::/10) — via Addr.IsLinkLocalUnicast
-//   - Unspecified (0.0.0.0, ::)     — via Addr.IsUnspecified (defense in depth)
-//   - IPv4-in-IPv6 forms are unwrapped so IPv6-mapped private ranges also match.
+// It is security.BlockedAddress, the rule every address check before a read
+// uses (MF-LAST 2): loopback, link-local, private networks (with
+// 100.64.0.0/10), the cloud machine addresses, unspecified and multicast,
+// and an IPv4 address written inside an IPv6 address (NAT64, 6to4,
+// ::a.b.c.d) gets the same answer as that IPv4 address. It used to be its
+// own copy that did not read NAT64 or 6to4, so 64:ff9b::7f00:1 (127.0.0.1)
+// got through. SHARKO_CATALOG_URLS_ALLOW_PRIVATE=true still skips the whole
+// check, as before.
 func isPrivateAddr(addr netip.Addr) bool {
-	if addr.Is4In6() {
-		addr = addr.Unmap()
-	}
-	return addr.IsPrivate() ||
-		addr.IsLoopback() ||
-		addr.IsLinkLocalUnicast() ||
-		addr.IsUnspecified()
+	return security.BlockedAddress(addr)
 }
 
 // canonicalize returns a deduplicatable form of the URL:

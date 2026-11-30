@@ -569,10 +569,13 @@ func (s *Server) handleClusterTakeover(w http.ResponseWriter, r *http.Request) {
 	swap, swapErr := s.argoSecretManager.TakeOverClusterSecret(
 		ctx, name, preserve, time.Now().UTC().Format(time.RFC3339), takeover.IsLegacyLabelKey)
 	if swapErr != nil {
+		// Kubernetes' own words go to the server log only, on a line that
+		// carries the request id. The answer names the kind of failure,
+		// read from the error's type (MF-LAST 3).
+		logging.LoggerFromContext(r.Context()).Warn("take over: Git is done, but Sharko could not take ownership of the cluster's ArgoCD connection",
+			"cluster", name, "error", swapErr)
 		resp.Status = "partial"
-		resp.Message = fmt.Sprintf(
-			"The Git side of taking over %s is done, but Sharko could not take ownership of its ArgoCD connection: %v. Nothing was deleted. Fix the problem and run the takeover again — it is safe to repeat.",
-			name, swapErr)
+		resp.Message = TakeoverSwapFailedMessage(name, swapErr)
 		audit.Enrich(ctx, audit.Fields{Event: "cluster_takeover_partial", Resource: "cluster:" + name})
 		writeJSON(w, http.StatusMultiStatus, resp)
 		return
@@ -609,6 +612,17 @@ func (s *Server) handleClusterTakeover(w http.ResponseWriter, r *http.Request) {
 // takeoverMergeFailedSentence is merge_error on a take over whose auto-merge
 // did not go through. The provider's own error goes to the log, not here.
 const takeoverMergeFailedSentence = "Sharko could not merge the pull request on its own. Nothing on the connection has changed. Merge the pull request yourself to finish the take over, or close it to leave things as they are."
+
+// TakeoverSwapFailedMessage is the answer when the Git side of a take over
+// is done but the swap on the cluster's ArgoCD connection failed. The middle
+// sentence is picked from the error's type, never from its words: before,
+// the answer carried the error text, which quotes the Secret, the namespace
+// and whatever the API server said (MF-LAST 3). Exported so tests pin it by
+// exact text.
+func TakeoverSwapFailedMessage(name string, err error) string {
+	return fmt.Sprintf("The Git side of taking over %s is done, but Sharko could not take ownership of its ArgoCD connection. %s Nothing was deleted. Fix the problem and run the takeover again — it is safe to repeat.",
+		name, orchestrator.ConnectionWriteErrorSentence(err))
+}
 
 // takeoverWaitingMessage is what a take over says while its pull request
 // waits to be merged. Nothing on the connection has changed yet, so it must

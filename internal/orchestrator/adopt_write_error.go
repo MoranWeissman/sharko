@@ -38,6 +38,13 @@ func connectionWriteError(err error) string {
 	}
 }
 
+// ConnectionWriteErrorSentence is connectionWriteError for the API layer:
+// the take over answers with it when the swap on the cluster's ArgoCD
+// connection fails (MF-LAST 3). It never reads err.Error().
+func ConnectionWriteErrorSentence(err error) string {
+	return connectionWriteError(err)
+}
+
 // joinBookkeepingError is the error field for a pull request Sharko opened
 // but could not record, or could not mark the connection for. Both come
 // back wrapped around Kubernetes' own words; only Sharko's own sentence
