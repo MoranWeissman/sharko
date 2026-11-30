@@ -196,7 +196,7 @@ kubectl create secret generic sharko-catalog-urls \
 
 ## Helm values are checked when you install {#values-schema}
 
-The chart ships a `values.schema.json`. Helm checks your values against it on `helm install`, `helm upgrade`, `helm lint` and `helm template`, and stops with a message when a value is wrong. It only checks the settings that used to install without a word when they were wrong, for example an AI provider that is not one of the supported names, or AI turned on with no provider. Everything else is left open.
+The chart ships a `values.schema.json`. Helm checks your values against it on `helm install`, `helm upgrade`, `helm lint` and `helm template`, and stops with a message when a value is wrong. It only checks the settings that used to install without a word when they were wrong, for example an AI provider that is not one of the supported names, AI turned on with no provider, or `chartRepos.allowPrivateNetworks` set to anything other than `true` or `false`. Everything else is left open.
 
 ## Connection Config
 

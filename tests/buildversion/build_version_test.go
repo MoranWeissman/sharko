@@ -85,8 +85,11 @@ func TestBothBuildsAndTheReleaseJobUseTheScript(t *testing.T) {
 	if strings.Contains(mk, "-X main.version=$$(cat version.txt) ") {
 		t.Error("the Makefile still puts version.txt straight into the binary")
 	}
-	if !strings.Contains(mk, "git tag --points-at HEAD") {
-		t.Error("the Makefile does not tell a tagged build from a build from main")
+	if !strings.Contains(mk, `sh scripts/is-release-build.sh "$$(cat version.txt)"`) {
+		t.Error("the Makefile does not tell the build of the release tag from a build from main")
+	}
+	if strings.Contains(mk, "git tag --points-at HEAD") {
+		t.Error("the Makefile again treats any tag on the commit as a release build")
 	}
 
 	df := read(t, "Dockerfile")
@@ -128,5 +131,49 @@ func TestBothBuildsAndTheReleaseJobUseTheScript(t *testing.T) {
 		if strings.Contains(read(t, filepath.Join(".github", "workflows", e.Name())), "RELEASE_BUILD=true") {
 			t.Errorf("%s passes RELEASE_BUILD=true; only release.yml builds a release", e.Name())
 		}
+	}
+}
+
+// PRE-DOC-2: a stray tag on a dev commit must not make a release build. Only
+// the tag v<version> counts.
+func TestOnlyTheReleaseTagMakesAReleaseBuild(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	dir := t.TempDir()
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false"}, args...)...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	git("init", "-q")
+	git("commit", "-q", "--allow-empty", "-m", "dev commit")
+	run := func() string {
+		t.Helper()
+		cmd := exec.Command("sh", filepath.Join(root(t), "scripts", "is-release-build.sh"), "4.1.0")
+		cmd.Dir = dir
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	if got := run(); got != "false" {
+		t.Errorf("no tag: got %q, want false", got)
+	}
+	git("tag", "test-build")
+	if got := run(); got != "false" {
+		t.Errorf("a stray tag: got %q, want false", got)
+	}
+	git("tag", "v4.0.8")
+	if got := run(); got != "false" {
+		t.Errorf("the tag of another version: got %q, want false", got)
+	}
+	git("tag", "v4.1.0")
+	if got := run(); got != "true" {
+		t.Errorf("the release tag: got %q, want true", got)
 	}
 }

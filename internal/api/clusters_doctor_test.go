@@ -454,12 +454,10 @@ func TestDoctorCheckClusterAccess_L6L12Fix_Unchanged(t *testing.T) {
 	if check.Status != doctorStatusFail {
 		t.Fatalf("Status = %q, want fail", check.Status)
 	}
-	// The exact L6/L12 message from line ~578 must be unchanged.
-	if !strings.Contains(check.Fix, "The role works in AWS, but the cluster doesn't trust it yet") {
-		t.Errorf("Fix = %q, want the unchanged check-3-pass + check-4-fail message", check.Fix)
-	}
-	if !strings.Contains(check.Fix, "add an EKS access entry") {
-		t.Errorf("Fix = %q, want it to mention EKS access entry", check.Fix)
+	// The exact L6/L12 message must be unchanged.
+	const wantFix = "The role works in AWS, but the cluster doesn't trust it yet — add an EKS access entry (or aws-auth mapping) for this role."
+	if check.Fix != wantFix {
+		t.Errorf("Fix drifted:\n got: %q\nwant: %q", check.Fix, wantFix)
 	}
 }
 
@@ -578,8 +576,9 @@ func TestDoctorCheckClusterAccess_Fail_GenericFix(t *testing.T) {
 	if check.Status != doctorStatusFail {
 		t.Fatalf("Status = %q, want fail", check.Status)
 	}
-	if strings.Contains(check.Fix, "access entry") {
-		t.Errorf("Fix = %q, must NOT use the L6/L12 role-trust message when the role was never assumed", check.Fix)
+	const wantFix = "Check Sharko's RBAC permissions on this cluster (the Diagnose tool gives a namespace-level permission breakdown)."
+	if check.Fix != wantFix {
+		t.Errorf("Fix drifted (the role-trust message must NOT be used when the role was never assumed):\n got: %q\nwant: %q", check.Fix, wantFix)
 	}
 }
 
@@ -596,8 +595,9 @@ func TestDoctorCheckClusterAccess_Fail_L6L12Fix_WhenRoleAssumedButClusterFails(t
 	if check.Status != doctorStatusFail {
 		t.Fatalf("Status = %q, want fail", check.Status)
 	}
-	if !strings.Contains(check.Fix, "access entry") || !strings.Contains(check.Fix, "doesn't trust it yet") {
-		t.Errorf("Fix = %q, want the L6/L12 role-works-but-cluster-doesn't-trust-it message", check.Fix)
+	const wantFix = "The role works in AWS, but the cluster doesn't trust it yet — add an EKS access entry (or aws-auth mapping) for this role."
+	if check.Fix != wantFix {
+		t.Errorf("Fix drifted:\n got: %q\nwant: %q", check.Fix, wantFix)
 	}
 }
 
@@ -739,8 +739,9 @@ func TestDoctorCheckSecretOwnership_Fail_ForeignMarkerFound(t *testing.T) {
 	if check.Fix == "" {
 		t.Fatal("expected a non-empty Fix on failure")
 	}
-	if !strings.Contains(check.Fix, "Replace") {
-		t.Errorf("Fix = %q, want it to mention the Replace sync-option risk", check.Fix)
+	const wantFix = "In application \"cluster-secrets-app\"'s manifest, make sure it doesn't define Sharko's addon labels and doesn't use the Replace sync option, or they will fight over this secret. See https://sharko.readthedocs.io/en/latest/operator/self-managed-connections/."
+	if check.Fix != wantFix {
+		t.Errorf("Fix drifted:\n got: %q\nwant: %q", check.Fix, wantFix)
 	}
 }
 
@@ -770,8 +771,13 @@ func TestDoctorCheckSecretOwnership_Warn_LabelOnlyMatch(t *testing.T) {
 	if check.Fix == "" {
 		t.Fatal("expected a non-empty Fix on warn")
 	}
-	if !strings.Contains(check.Fix, "Helm") && !strings.Contains(check.Detail, "Helm") {
-		t.Errorf("Detail/Fix must mention the Helm possibility somewhere; Detail=%q Fix=%q", check.Detail, check.Fix)
+	const wantDetail = "Cluster \"byo-conn\"'s connection secret may be managed by ArgoCD application or Helm release \"my-helm-release\" — the signal isn't strong enough to be sure it's ArgoCD."
+	if check.Detail != wantDetail {
+		t.Errorf("Detail drifted:\n got: %q\nwant: %q", check.Detail, wantDetail)
+	}
+	const wantFix = "If an ArgoCD application named \"my-helm-release\" renders this secret from Git, make sure its manifest doesn't define Sharko's addon labels and doesn't use the Replace sync option. See https://sharko.readthedocs.io/en/latest/operator/self-managed-connections/."
+	if check.Fix != wantFix {
+		t.Errorf("Fix drifted:\n got: %q\nwant: %q", check.Fix, wantFix)
 	}
 }
 
@@ -849,8 +855,9 @@ func TestDoctorCheckSecretOwnership_Fail_RBACError(t *testing.T) {
 	if check.Status != doctorStatusFail {
 		t.Fatalf("Status = %q, want fail (detail=%s)", check.Status, check.Detail)
 	}
-	if !strings.Contains(check.Fix, "RBAC") {
-		t.Errorf("Fix = %q, want it to name the real problem via the RBAC fix text", check.Fix)
+	const wantFix = "Check that Sharko can reach the Kubernetes API and has RBAC permission to read secrets in the argocd namespace, then run the doctor again."
+	if check.Fix != wantFix {
+		t.Errorf("Fix drifted:\n got: %q\nwant: %q", check.Fix, wantFix)
 	}
 	if strings.Contains(check.Fix, "still exists") {
 		t.Errorf("Fix = %q, must NOT use the misleading missing-secret advice for a real read failure", check.Fix)
@@ -897,11 +904,13 @@ func TestDoctorCheckSecretOwnership_TypedForbidden_SaysSoWithoutQuoting(t *testi
 	if check.Status != doctorStatusFail {
 		t.Fatalf("Status = %q, want fail (detail=%s)", check.Status, check.Detail)
 	}
-	if !strings.Contains(check.Detail, "not allowed") {
-		t.Errorf("Detail = %q, want the permission-specific sentence chosen by the typed status", check.Detail)
+	const wantDetail = "Sharko is not allowed to read cluster \"byo-conn\"'s ArgoCD connection secret."
+	if check.Detail != wantDetail {
+		t.Errorf("Detail drifted:\n got: %q\nwant: %q", check.Detail, wantDetail)
 	}
-	if !strings.Contains(check.Fix, "RBAC") {
-		t.Errorf("Fix = %q, want the RBAC next step", check.Fix)
+	const wantFix = "Give Sharko's service account RBAC permission to read secrets in the argocd namespace, then run the doctor again."
+	if check.Fix != wantFix {
+		t.Errorf("Fix drifted:\n got: %q\nwant: %q", check.Fix, wantFix)
 	}
 	// The identity out of a 403 is the whole reason this check exists.
 	for _, leaked := range []string{"system:serviceaccount", "sharko-sa", "cannot get resource"} {
@@ -1014,8 +1023,9 @@ func TestDoctorCheckConnectivityApp_NotApplicable_ClusterNotInArgoCD(t *testing.
 	if check.Status != doctorStatusNotApplicable {
 		t.Fatalf("Status = %q, want not-applicable (detail=%s)", check.Status, check.Detail)
 	}
-	if !strings.Contains(check.Detail, "not registered in ArgoCD's cluster list") {
-		t.Errorf("Detail = %q, want it to say the cluster isn't registered in ArgoCD", check.Detail)
+	const wantDetail = "Cluster \"prod-eu\" is labeled for connectivity-check but is not registered in ArgoCD's cluster list yet — there is nothing to check for a stale selector until ArgoCD has a cluster secret for it."
+	if check.Detail != wantDetail {
+		t.Errorf("Detail drifted:\n got: %q\nwant: %q", check.Detail, wantDetail)
 	}
 	if check.Fix != "" {
 		t.Errorf("Fix = %q, want empty — not-applicable checks carry no fix", check.Fix)
@@ -1042,8 +1052,9 @@ func TestDoctorCheckConnectivityApp_NotApplicable_ConnectionNotConfirmed(t *test
 	if check.Status != doctorStatusNotApplicable {
 		t.Fatalf("Status = %q, want not-applicable (detail=%s)", check.Status, check.Detail)
 	}
-	if !strings.Contains(check.Detail, "not a confirmed Successful/Connected") {
-		t.Errorf("Detail = %q, want it to explain the connection isn't confirmed yet", check.Detail)
+	const wantDetail = "Cluster \"prod-eu\" is labeled for connectivity-check, but ArgoCD's connection state for it is \"Unknown\", not a confirmed Successful/Connected — it's too early to say a missing check application is a stale selector. If the connection itself is failing, see the credentials and cluster-access checks above."
+	if check.Detail != wantDetail {
+		t.Errorf("Detail drifted:\n got: %q\nwant: %q", check.Detail, wantDetail)
 	}
 	if check.Fix != "" {
 		t.Errorf("Fix = %q, want empty — not-applicable checks carry no fix", check.Fix)
@@ -1072,8 +1083,9 @@ func TestDoctorCheckConnectivityApp_NotApplicable_RealAddonDeployed(t *testing.T
 	if check.Status != doctorStatusNotApplicable {
 		t.Fatalf("Status = %q, want not-applicable (detail=%s)", check.Status, check.Detail)
 	}
-	if !strings.Contains(check.Detail, "correctly yielded") {
-		t.Errorf("Detail = %q, want it to explain the check app correctly yielded to a real addon", check.Detail)
+	const wantDetail = "Cluster \"prod-eu\" is labeled for connectivity-check, but a real addon application is deployed so the check app correctly yielded."
+	if check.Detail != wantDetail {
+		t.Errorf("Detail drifted:\n got: %q\nwant: %q", check.Detail, wantDetail)
 	}
 }
 
@@ -1120,14 +1132,13 @@ func TestDoctorCheckConnectivityApp_Warn_V3Layout(t *testing.T) {
 	if check.Status != doctorStatusWarn {
 		t.Fatalf("Status = %q, want warn (detail=%s)", check.Status, check.Detail)
 	}
-	if !strings.Contains(check.Detail, "one possible cause") {
-		t.Errorf("Detail = %q, want the hedged wording ('one possible cause'), not a flat declaration", check.Detail)
+	const wantDetail = "Cluster \"prod-eu\" is connected, labeled sharko.dev/connectivity-check: enabled, and has no addons deployed, but the expected connectivity-check application is not present in ArgoCD — one possible cause is a stale ApplicationSet selector."
+	if check.Detail != wantDetail {
+		t.Errorf("Detail drifted (it must stay hedged, not a flat declaration):\n got: %q\nwant: %q", check.Detail, wantDetail)
 	}
-	if !strings.Contains(check.Fix, "templates/bootstrap/") {
-		t.Errorf("Fix = %q, want the v3 bootstrap-templates wording for a repo with no engine pin", check.Fix)
-	}
-	if strings.Contains(check.Fix, "sharko-engine chart") {
-		t.Errorf("Fix = %q, must not use v4 engine-chart wording on a v3 repo", check.Fix)
+	const wantFix = "Re-apply the current bootstrap templates to this hub cluster to refresh the connectivity-check ApplicationSet selector from sharko.io/connectivity-check (legacy) to sharko.dev/connectivity-check (current). The bootstrapped templates live in templates/bootstrap/."
+	if check.Fix != wantFix {
+		t.Errorf("Fix drifted:\n got: %q\nwant: %q", check.Fix, wantFix)
 	}
 }
 
@@ -1152,14 +1163,9 @@ func TestDoctorCheckConnectivityApp_Warn_V4Layout(t *testing.T) {
 	if check.Status != doctorStatusWarn {
 		t.Fatalf("Status = %q, want warn (detail=%s)", check.Status, check.Detail)
 	}
-	if !strings.Contains(check.Fix, "sharko-engine chart") {
-		t.Errorf("Fix = %q, want the v4 engine-chart wording", check.Fix)
-	}
-	if !strings.Contains(check.Fix, "0.3.0") {
-		t.Errorf("Fix = %q, want it to name the minimum chart version (0.3.0)", check.Fix)
-	}
-	if strings.Contains(check.Fix, "templates/bootstrap/") {
-		t.Errorf("Fix = %q, must not use v3 template wording on a v4 repo (v4 has no scaffolded templates)", check.Fix)
+	const wantFix = "The connectivity check ships inside the sharko-engine chart (since chart 0.3.0), not a scaffolded template — check that the engine Application (sharko-engine.yaml) is healthy and pinned to chart version 0.3.0 or newer. If it's older, open the engine upgrade PR and let it merge, then run the doctor again."
+	if check.Fix != wantFix {
+		t.Errorf("Fix drifted:\n got: %q\nwant: %q", check.Fix, wantFix)
 	}
 }
 
@@ -1190,8 +1196,9 @@ func TestDoctorCheckConnectivityApp_Fail_ManagedZeroAddonsMissingLabel(t *testin
 	if check.Status != doctorStatusFail {
 		t.Fatalf("Status = %q, want fail (detail=%s)", check.Status, check.Detail)
 	}
-	if !strings.Contains(check.Detail, "zero enabled addons") {
-		t.Errorf("Detail = %q, want it to name zero enabled addons as the reason", check.Detail)
+	const wantDetail = "Cluster \"spoke-us\" has zero enabled addons — this cluster should carry the connectivity-check label so ArgoCD can prove the connection, but it doesn't."
+	if check.Detail != wantDetail {
+		t.Errorf("Detail drifted:\n got: %q\nwant: %q", check.Detail, wantDetail)
 	}
 	// The Fix is written out as a literal. It used to be asserted as
 	// `strings.Contains(check.Fix, "reconciler")` — which pinned the DEFECT:
@@ -1224,8 +1231,9 @@ func TestDoctorCheckConnectivityApp_NotApplicable_ManagedWithAddonMissingLabel(t
 	if check.Status != doctorStatusNotApplicable {
 		t.Fatalf("Status = %q, want not-applicable (detail=%s)", check.Status, check.Detail)
 	}
-	if !strings.Contains(check.Detail, "not labeled for connectivity-check") {
-		t.Errorf("Detail = %q, want the standard not-labeled wording", check.Detail)
+	const wantDetail = "Cluster \"spoke-us\" is not labeled for connectivity-check, so no check application is expected."
+	if check.Detail != wantDetail {
+		t.Errorf("Detail drifted:\n got: %q\nwant: %q", check.Detail, wantDetail)
 	}
 }
 

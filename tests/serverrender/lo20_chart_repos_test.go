@@ -29,7 +29,6 @@ func TestLO20_ChartReposAllowPrivateNetworks(t *testing.T) {
 	if v, found := chartReposAllowPrivateValue(t, "--set", "chartRepos.allowPrivateNetworks=true"); !found || v != "true" {
 		t.Errorf("chartRepos.allowPrivateNetworks=true rendered %q (found=%v), want \"true\"", v, found)
 	}
-	if v, found := chartReposAllowPrivateValue(t, "--set-string", "chartRepos.allowPrivateNetworks=false"); found {
-		t.Errorf("a quoted \"false\" turned the setting on (%q)", v)
-	}
+	// A quoted "false" is no longer rendered as off: the values schema refuses
+	// it (see TestChartRefusesAChartReposSettingThatIsNotTrueOrFalse).
 }

@@ -208,6 +208,10 @@ sharko token revoke <name>  # Revoke a key
 
 Or use **Settings → API Keys** in the UI.
 
+### Renewing a key
+
+In the UI, go to **Settings → API Keys** and click **Renew** on the key. A box asks how long the key should run, counted from today: **30 days**, **90 days (default)**, **180 days** or **365 days**. The key itself does not change, so everything that uses it keeps working. From the command line, use `sharko token renew <name> --expires-in-days 180`.
+
 ## AI
 
 Configure the AI assistant provider.

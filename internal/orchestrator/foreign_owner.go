@@ -49,6 +49,11 @@ type foreignOwnerDetector interface {
 	GetTrackingOwner(ctx context.Context, name string) (string, string, bool, error)
 }
 
+// ForeignOwnerLabelAdvice is the one phrase every place that warns about a
+// foreign owner of a connection secret uses, so the doctor and the adopt /
+// register warnings can never give different advice.
+const ForeignOwnerLabelAdvice = "doesn't define Sharko's addon labels and doesn't use the Replace sync option"
+
 // foreignOwnerWarningHard is surfaced when the tracking-id annotation's own
 // "<namespace>/<name>" suffix matches the Secret being inspected — ArgoCD
 // really does render this exact Secret from Git under the named
@@ -57,7 +62,7 @@ type foreignOwnerDetector interface {
 // this string to the result's Warnings.
 func foreignOwnerWarningHard(appName string) string {
 	return fmt.Sprintf(
-		"this cluster's connection secret is managed by ArgoCD application %q — make sure that app's manifest doesn't define Sharko's addon labels and doesn't use the Replace sync option, or they will fight over this secret. See %s.",
+		"this cluster's connection secret is managed by ArgoCD application %q — make sure that app's manifest "+ForeignOwnerLabelAdvice+", or they will fight over this secret. See %s.",
 		appName, selfManagedConnectionsDocURL,
 	)
 }

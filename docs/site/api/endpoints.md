@@ -99,6 +99,7 @@ Write endpoints need the `operator` role or higher. The ones that reach past the
 | `POST` | `/api/v1/clusters/{name}/refresh` | Refresh cluster credentials |
 | `POST` | `/api/v1/clusters/{name}/secrets/refresh` | Deliver the Git-defined addon secrets to a cluster now (optionally `?addon=` for one addon; the addon must be defined in the Git catalog) |
 | `POST` | `/api/v1/clusters/{name}/test` | Test cluster connectivity (returns `{"reachable": bool, "version": "..."}`) |
+| `POST` | `/api/v1/clusters/{name}/unadopt` | Stop Sharko managing an adopted cluster. Opens a pull request that removes it from Git and keeps the ArgoCD connection (body: `{"yes": true}`). Answers `502` when the un-adopt did not happen, or `409` when another removal of the same cluster still waits in its pull request |
 | `POST` | `/api/v1/clusters/adopt` | Adopt one or more discovered ArgoCD clusters into Sharko management (body: `{"clusters": [...]}`) |
 | `POST` | `/api/v1/clusters/{name}/doctor` | Run the [connection doctor](../operator/connection-doctor.md) — six real-attempt checks with plain-English fixes |
 | `POST` | `/api/v1/clusters/{name}/reconcile` | Trigger a manual cluster-secret reconcile ("Sync now") — returns `202`, read the result from `last_reconcile` on the next `GET`. This is a fleet-wide reconcile pass, not scoped to just the named cluster. |

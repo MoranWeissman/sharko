@@ -177,3 +177,49 @@ func around(text, needle string) string {
 	end := min(len(text), i+260)
 	return text[start:end]
 }
+
+// DOCS-12: chartRepos.allowPrivateNetworks is a true/false value. A word or a
+// number used to install with no error while the setting stayed off.
+func TestChartRefusesAChartReposSettingThatIsNotTrueOrFalse(t *testing.T) {
+	const env = "SHARKO_CHART_REPOS_ALLOW_PRIVATE"
+	refused := []struct{ name, setJSON string }{
+		{"the word yes", `chartRepos.allowPrivateNetworks="yes"`},
+		{"the number 1", `chartRepos.allowPrivateNetworks=1`},
+		{"the word True", `chartRepos.allowPrivateNetworks="True"`},
+		{"a quoted false", `chartRepos.allowPrivateNetworks="false"`},
+	}
+	for _, c := range refused {
+		t.Run("refuses "+c.name, func(t *testing.T) {
+			_, errText, err := runHelmTemplate(t, "--set-json", c.setJSON)
+			if err == nil {
+				t.Fatalf("the chart installed with %s and said nothing", c.setJSON)
+			}
+			if !strings.Contains(errText, "values don't meet the specifications of the schema") {
+				t.Errorf("the refusal does not come from the values schema:\n%s", errText)
+			}
+			if !strings.Contains(errText, "chartRepos.allowPrivateNetworks: Invalid type. Expected: boolean") {
+				t.Errorf("the refusal does not name the setting and say it must be true or false:\n%s", errText)
+			}
+		})
+	}
+	t.Run("true turns it on", func(t *testing.T) {
+		out, errText, err := runHelmTemplate(t, "--set", "chartRepos.allowPrivateNetworks=true")
+		if err != nil {
+			t.Fatalf("the chart refused true: %v\n%s", err, errText)
+		}
+		if !strings.Contains(out, env) {
+			t.Errorf("true did not turn %s on", env)
+		}
+	})
+	t.Run("false and the default leave it off", func(t *testing.T) {
+		for _, args := range [][]string{nil, {"--set", "chartRepos.allowPrivateNetworks=false"}} {
+			out, errText, err := runHelmTemplate(t, args...)
+			if err != nil {
+				t.Fatalf("the chart refused %v: %v\n%s", args, err, errText)
+			}
+			if strings.Contains(out, env) {
+				t.Errorf("%v turned %s on", args, env)
+			}
+		}
+	})
+}
