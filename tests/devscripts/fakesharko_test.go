@@ -234,9 +234,10 @@ func realTool(t *testing.T, name string) string {
 	return p
 }
 
-// kubectlStub answers the two reads the scripts make: the first-password
-// Secret ($STUB_SECRET_PW, base64 the way kubectl prints .data.password) and
-// the pod log ($STUB_POD_LOG). Everything else succeeds and does nothing.
+// kubectlStub answers the reads the scripts make: the first-password
+// Secret ($STUB_SECRET_PW, base64 the way kubectl prints .data.password), the
+// pod log ($STUB_POD_LOG) and `sharko reset-admin` run in the pod
+// ($STUB_RESET_PW). Everything else succeeds and does nothing.
 // Every call is written to $STUB_LOG.
 const kubectlStub = `#!/bin/sh
 echo "kubectl $*" >> "$STUB_LOG"
@@ -247,6 +248,9 @@ case "$*" in
     ;;
   *logs*)
     [ -n "$STUB_POD_LOG" ] && printf '%s\n' "$STUB_POD_LOG"
+    ;;
+  *exec*"sharko reset-admin"*)
+    [ -n "$STUB_RESET_PW" ] && printf 'New password: %s\n' "$STUB_RESET_PW"
     ;;
 esac
 exit 0

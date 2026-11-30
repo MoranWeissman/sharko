@@ -983,7 +983,7 @@ EOF
 
     case "$mode" in
         export)
-            printf 'export ADMIN_PW=%s\n' "$pw"
+            printf 'export ADMIN_PW=%q\n' "$pw"
             ;;
         quiet)
             printf '%s\n' "$pw"
@@ -1105,8 +1105,8 @@ EOF
 
     case "$mode" in
         export)
-            printf 'export ADMIN_PW=%s\n' "$pw"
-            printf 'export TOKEN=%s\n' "$token"
+            printf 'export ADMIN_PW=%q\n' "$pw"
+            printf 'export TOKEN=%q\n' "$token"
             ;;
         quiet)
             printf '%s\n' "$token"
@@ -1141,8 +1141,9 @@ behavior — secret rotates, not just deletes), then re-logs in.
 
 After reset-admin Sharko asks for a new password at the next login, so
 the re-login picks a new random password and saves it in the cache file
-(LO-24). The password this command prints is that one: the one that
-works now, not the one reset-admin printed.
+(LO-24). The cache file holds that one: the one that works now, not the
+one reset-admin printed. The default output does not print it; 'creds'
+shows it, and --export prints it for eval.
 
 If the secret/password mismatch is detected after rotation, the
 command exits non-zero (V124-7 regression alarm).
@@ -1238,15 +1239,20 @@ EOF
 
     case "$mode" in
         export)
-            printf 'export ADMIN_PW=%s\n' "$new_pw"
-            printf 'export TOKEN=%s\n' "$token"
+            printf 'export ADMIN_PW=%q\n' "$new_pw"
+            printf 'export TOKEN=%q\n' "$token"
             ;;
         quiet)
             printf '%s\n' "$token"
             ;;
         *)
             log_ok "rotation complete"
-            printf '       New password: %s\n' "$new_pw"
+            # The password is not printed here (leftover PRE-AUTH-6).
+            if [ "$(cat "${SHARKO_DEV_PW_CACHE}" 2>/dev/null)" = "$new_pw" ]; then
+                printf '       New password saved in %s (show it: ./scripts/sharko-dev.sh creds)\n' "${SHARKO_DEV_PW_CACHE}"
+            else
+                log_warn "the new password could not be saved in ${SHARKO_DEV_PW_CACHE}, so 'creds' cannot show it; next time run: eval \"\$(./scripts/sharko-dev.sh rotate --export)\""
+            fi
             printf '       Token: %s...\n' "${token:0:20}"
             echo "       Capture into your shell:  eval \"\$(./scripts/sharko-dev.sh rotate --export)\""
             ;;
@@ -1953,8 +1959,8 @@ print(json.dumps({"data": {"policy.csv": os.environ["NEW_POLICY"]}}))
     # returns. No explicit kill at end is intentional.
     case "$mode" in
         export)
-            printf 'export ARGOCD_TOKEN=%s\n' "$token"
-            printf 'export ARGOCD_URL=%s\n' "$argocd_url"
+            printf 'export ARGOCD_TOKEN=%q\n' "$token"
+            printf 'export ARGOCD_URL=%q\n' "$argocd_url"
             ;;
         quiet)
             printf '%s\n' "$token"
@@ -2258,13 +2264,13 @@ EOF
     # ---- 4. Output ----
     case "$mode" in
         export)
-            printf 'export SHARKO_URL=%s\n' "$sharko_local_url"
-            printf 'export ADMIN_PW=%s\n' "$sharko_pw"
-            printf 'export TOKEN=%s\n' "$sharko_token"
-            printf 'export ARGOCD_LOCAL_URL=%s\n' "$argocd_local_url"
-            printf 'export ARGOCD_URL=%s\n' "$argocd_incluster_url"
-            printf 'export ARGOCD_ADMIN_PW=%s\n' "$argocd_pw"
-            printf 'export ARGOCD_TOKEN=%s\n' "$argocd_token"
+            printf 'export SHARKO_URL=%q\n' "$sharko_local_url"
+            printf 'export ADMIN_PW=%q\n' "$sharko_pw"
+            printf 'export TOKEN=%q\n' "$sharko_token"
+            printf 'export ARGOCD_LOCAL_URL=%q\n' "$argocd_local_url"
+            printf 'export ARGOCD_URL=%q\n' "$argocd_incluster_url"
+            printf 'export ARGOCD_ADMIN_PW=%q\n' "$argocd_pw"
+            printf 'export ARGOCD_TOKEN=%q\n' "$argocd_token"
             return 0
             ;;
         quiet)

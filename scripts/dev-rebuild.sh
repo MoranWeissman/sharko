@@ -15,7 +15,10 @@
 #
 # USAGE
 #   source scripts/dev-rebuild.sh    # exports $ADMIN_PW and $TOKEN into your shell
-#   ./scripts/dev-rebuild.sh         # prints the export commands for you to copy
+#                                    # (bash or zsh)
+#   ./scripts/dev-rebuild.sh         # prints the export commands for you to copy;
+#                                    # the password is read from the cache file,
+#                                    # never printed
 #   ./scripts/dev-rebuild.sh -h      # show this help
 #
 # ENV VARS (override defaults)
@@ -72,9 +75,25 @@
 # Error handling is done explicitly per-command via `_exit_or_return $?` (see
 # below) so we don't need errexit at all.
 
-# ---- detect sourced vs direct invocation ----
-# When sourced, BASH_SOURCE[0] != $0. When run as ./script, they're equal.
-if [[ "${BASH_SOURCE[0]}" != "${0}" ]]; then
+# ---- this file's own path, and sourced vs direct invocation ----
+# bash keeps the path of a sourced file in BASH_SOURCE; zsh has no
+# BASH_SOURCE and gives it as ${(%):-%x}, which bash cannot even parse, so
+# it is behind eval (leftover PRE-AUTH-7).
+if [ -n "${BASH_SOURCE[0]:-}" ]; then
+    _DEV_REBUILD_SELF="${BASH_SOURCE[0]}"
+elif [ -n "${ZSH_VERSION:-}" ]; then
+    eval '_DEV_REBUILD_SELF="${(%):-%x}"'
+else
+    _DEV_REBUILD_SELF="$0"
+fi
+# bash: when sourced, BASH_SOURCE[0] != $0. zsh: ZSH_EVAL_CONTEXT ends in
+# ":file" while a sourced file runs.
+if [ -n "${ZSH_VERSION:-}" ]; then
+    case "${ZSH_EVAL_CONTEXT:-}" in
+        *:file*) SOURCED=1 ;;
+        *) SOURCED=0 ;;
+    esac
+elif [[ "${BASH_SOURCE[0]}" != "${0}" ]]; then
     SOURCED=1
 else
     SOURCED=0
@@ -105,7 +124,9 @@ AUTO_INSTALL=0
 for arg in "$@"; do
     case "$arg" in
         -h|--help)
-            sed -n '2,52p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+            # The whole header: line 2 up to the first line that is not a
+            # comment.
+            awk 'NR == 1 { next } !/^#/ { exit } { sub(/^# ?/, ""); print }' "$_DEV_REBUILD_SELF"
             _exit_or_return 0
             return 0 2>/dev/null || true
             ;;
@@ -126,7 +147,7 @@ SHARKO_REMOTE_PORT="${SHARKO_REMOTE_PORT:-80}"
 # Source relative to this script's own dir so cwd doesn't matter. This is the
 # ONE source of truth that makes every dev-loop script talk to kind via its own
 # kubeconfig instead of the user's current kubectl context.
-_DEV_REBUILD_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+_DEV_REBUILD_SCRIPT_DIR="$(cd "$(dirname "$_DEV_REBUILD_SELF")" && pwd)"
 # shellcheck source=scripts/lib/sharko-kube.sh disable=SC1091
 . "${_DEV_REBUILD_SCRIPT_DIR}/lib/sharko-kube.sh"
 # The admin login, including the new password Sharko asks for at the first
@@ -184,7 +205,7 @@ if ! kctl get deployment -n "${SHARKO_NAMESPACE}" sharko >/dev/null 2>&1; then
         # the port-forward. This makes `dev-rebuild.sh --auto-install` a
         # one-shot "get me back to a running env" recovery command.
         echo "[INFO] deployment/sharko missing — --auto-install requested" >&2
-        script_dir_local="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+        script_dir_local="$_DEV_REBUILD_SCRIPT_DIR"
         if [ ! -x "${script_dir_local}/sharko-dev.sh" ]; then
             echo "[FAIL] --auto-install needs ${script_dir_local}/sharko-dev.sh (not found/executable)" >&2
             _exit_or_return 1
@@ -397,10 +418,19 @@ if [ "$SOURCED" = "1" ]; then
     echo "[done] \$ADMIN_PW and \$TOKEN exported into your shell."
     echo "       Next: ./scripts/smoke.sh"
 else
+    # The password is never printed: the export line reads it from the cache
+    # file (leftover PRE-AUTH-6). %q quotes every value so the lines are safe
+    # to paste (leftover PRE-BL-1).
     echo "[done] Run these in your shell to export the credentials:"
     echo
-    echo "  export ADMIN_PW=$admin_pw"
-    echo "  export TOKEN=$token"
+    if [ "$(cat "$PW_CACHE" 2>/dev/null)" = "$admin_pw" ]; then
+        # shellcheck disable=SC2016 # $(cat ...) is for the shell the line is pasted into
+        printf '  export ADMIN_PW="$(cat %q)"\n' "$PW_CACHE"
+    else
+        echo "  The admin password could not be saved in ${PW_CACHE}, so there is no line for it."
+        echo "  Run 'source scripts/dev-rebuild.sh' to get \$ADMIN_PW in your shell."
+    fi
+    printf '  export TOKEN=%q\n' "$token"
     echo
     echo "Then: ./scripts/smoke.sh"
 fi
