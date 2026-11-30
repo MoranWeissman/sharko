@@ -29,12 +29,27 @@ const (
 	secretNotFoundManyFmt = "Sharko could not find this cluster's secret in your secrets store. " +
 		"It looked for %s, and none of them is there. " +
 		"Check the secret's name, or set this cluster's secret path to the exact name."
-	// secretNotFoundNotAllowedFmt: one name was not there, and Sharko was not
-	// allowed to read the other one.
+	// secretNotFoundNotAllowedFmt: the name under the prefix was not there,
+	// and Sharko was not allowed to read the plain name. A secret path set to
+	// a name outside the prefix cannot help then, because Sharko is not
+	// allowed to read that name either, so the advice is to keep the secret
+	// under the prefix (LO-105). The verbs, in order: the names looked for,
+	// the names not allowed, the prefix, the names looked for again, the
+	// prefix, the prefix.
 	secretNotFoundNotAllowedFmt = "Sharko could not find this cluster's secret in your secrets store. " +
 		"It looked for %s, and it is not there. " +
 		"Sharko is not allowed to read %s, so it could not look there. " +
-		"Check the secret's name, or set this cluster's secret path to the exact name."
+		"Check the secret's name. Keep the secret under %s, and if its name is not %s, " +
+		"set this cluster's secret path to the part after %s. " +
+		"A secret path outside %s does not help until Sharko's AWS role is allowed to read that name."
+	// secretNotFoundNotAllowedNoPrefixFmt is the same case when the prefix is
+	// not known. It should not happen (the not-allowed name is only noted
+	// after a try under the prefix), but it must still not send the person to
+	// a secret path Sharko cannot read.
+	secretNotFoundNotAllowedNoPrefixFmt = "Sharko could not find this cluster's secret in your secrets store. " +
+		"It looked for %s, and it is not there. " +
+		"Sharko is not allowed to read %s, so it could not look there. " +
+		"Check the secret's name, and that Sharko's AWS role is allowed to read it."
 )
 
 // secretNotFoundSentence is the finished sentence for err when err says the
@@ -47,7 +62,12 @@ func secretNotFoundSentence(err error) (string, bool) {
 	}
 	switch {
 	case len(notAllowed) > 0:
-		return fmt.Sprintf(secretNotFoundNotAllowedFmt, quotedNames(tried), quotedNames(notAllowed)), true
+		prefix := providers.SecretNotFoundPrefix(err)
+		if prefix == "" {
+			return fmt.Sprintf(secretNotFoundNotAllowedNoPrefixFmt, quotedNames(tried), quotedNames(notAllowed)), true
+		}
+		p := strconv.Quote(prefix)
+		return fmt.Sprintf(secretNotFoundNotAllowedFmt, quotedNames(tried), quotedNames(notAllowed), p, quotedNames(tried), p, p), true
 	case len(tried) == 1:
 		return fmt.Sprintf(secretNotFoundOneFmt, quotedNames(tried)), true
 	default:
