@@ -213,7 +213,9 @@ admin.
 **Logins and keys follow the user.** Log out ends the login on the server. A
 login also ends when the user is disabled or deleted, when an admin resets the
 password, and when the role changes. When a user changes their own password,
-every other login of theirs ends; the one that made the change stays. A
+every other login of theirs ends; the one that made the change stays. When
+the password is changed outside Sharko, for example by `sharko reset-admin`,
+every login of that user ends within 30 seconds. A
 disabled user is refused on every call, and so is every API key that user
 created. The keys work again when the user is enabled again. Deleting a user
 logs them out and revokes the API keys they created. The keys are revoked

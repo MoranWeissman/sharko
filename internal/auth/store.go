@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"golang.org/x/crypto/bcrypt"
 	"gopkg.in/yaml.v3"
@@ -249,6 +250,16 @@ type Store struct {
 	// here. reload reads the Secret back and would drop such a mark at the
 	// next login; with this it holds until the password really changes.
 	heldMarks map[string]string
+	// ownHashes is the last password hash this server wrote for each user.
+	// reload uses it to tell a change made here from a change made outside
+	// the server, such as `sharko reset-admin` (PRE-AUTH-1). It is set
+	// before the write, so a reload that runs between the write and the
+	// update of passHash does not take the server's own change for an
+	// outside one.
+	ownHashes map[string]string
+	// onOutsidePasswordChange is called for each user whose password hash
+	// changed outside this server. reload calls it after it lets go of mu.
+	onOutsidePasswordChange func(username string)
 
 	// Per-user GitHub PATs, encrypted at rest. See user_tokens.go.
 	// In K8s mode this mirrors the `<username>.github_token` keys in the auth Secret;
@@ -379,6 +390,49 @@ func (s *Store) holdMarkLocked(username, hash string) {
 	s.heldMarks[username] = hash
 }
 
+// noteOwnHash records hash as the password hash this server is about to
+// write for username (see ownHashes).
+func (s *Store) noteOwnHash(username, hash string) {
+	s.mu.Lock()
+	if s.ownHashes == nil {
+		s.ownHashes = make(map[string]string)
+	}
+	s.ownHashes[username] = hash
+	s.mu.Unlock()
+}
+
+// SetOutsidePasswordChangeHook sets what happens when reload finds that a
+// user's password was changed outside this server, for example by
+// `sharko reset-admin`. The server uses it to log that user out everywhere,
+// because whoever changed the password did not want the old logins to go on.
+func (s *Store) SetOutsidePasswordChangeHook(fn func(username string)) {
+	s.mu.Lock()
+	s.onOutsidePasswordChange = fn
+	s.mu.Unlock()
+}
+
+// WatchOutsideChanges reads the auth Secret again every `every` until ctx
+// ends, so a password changed outside the server is seen soon even when
+// nobody logs in. Kubernetes mode only; elsewhere it does nothing. A read
+// that fails is tried again at the next tick, the same as at a login.
+func (s *Store) WatchOutsideChanges(ctx context.Context, every time.Duration) {
+	if s.mode != ModeK8s || every <= 0 {
+		return
+	}
+	go func() {
+		ticker := time.NewTicker(every)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				_ = s.reload()
+			}
+		}
+	}()
+}
+
 // setMustChangeLocked puts the "must pick a new password" mark on username,
 // or takes it off. The caller holds s.mu.
 func (s *Store) setMustChangeLocked(username string, on bool) {
@@ -431,6 +485,7 @@ func (s *Store) UpdatePassword(username, currentPassword, newPassword string) er
 	hashStr := string(hash)
 
 	if s.mode == ModeK8s {
+		s.noteOwnHash(username, hashStr)
 		ctx := context.Background()
 		secrets := s.clientset.CoreV1().Secrets(s.namespace)
 		err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
@@ -546,6 +601,7 @@ func (s *Store) CreateUser(username, role string) (string, error) {
 	}
 
 	if s.mode == ModeK8s {
+		s.noteOwnHash(username, string(hash))
 		if err := s.createUserK8s(username, role, hash); err != nil {
 			return "", err
 		}
@@ -1057,6 +1113,7 @@ func (s *Store) ResetPassword(username string) (string, error) {
 	}
 
 	if s.mode == ModeK8s {
+		s.noteOwnHash(username, string(hash))
 		ctx := context.Background()
 		secrets := s.clientset.CoreV1().Secrets(s.namespace)
 		err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
@@ -1168,12 +1225,29 @@ func (s *Store) reload() error {
 			delete(s.heldMarks, user)
 		}
 	}
+	// A password that changed since the last read, to a hash this server
+	// did not write, was changed outside it (PRE-AUTH-1). A new user, or a
+	// user whose password was taken out, does not count.
+	var changedOutside []string
+	for user, newHash := range passHash {
+		oldHash := s.passHash[user]
+		if oldHash == "" || newHash == "" || newHash == oldHash || newHash == s.ownHashes[user] {
+			continue
+		}
+		changedOutside = append(changedOutside, user)
+	}
+	hook := s.onOutsidePasswordChange
 	s.users = users
 	s.passHash = passHash
 	s.mustChange = mustChange
 	s.hydrateTokensFromSecretData(secret.Data)
 	s.mu.Unlock()
 
+	if hook != nil {
+		for _, user := range changedOutside {
+			hook(user)
+		}
+	}
 	return nil
 }
 
@@ -1590,6 +1664,7 @@ func (s *Store) SeedBootstrapAdminFromEnv() error {
 	if secret.Data == nil {
 		secret.Data = make(map[string][]byte)
 	}
+	s.noteOwnHash("admin", string(hash))
 	secret.Data["admin.password"] = hash
 	// Clear any stale initial-password marker so MaybeLogBootstrapCredential
 	// does not log a value that has been superseded by the operator.

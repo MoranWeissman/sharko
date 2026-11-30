@@ -89,7 +89,8 @@ All three are bugs in Sharko except the bootstrap block. You can't fix them with
    | A webhook `secret` | The webhook secret | Set a new `secrets.webhookSecret` and put the same value on your Git host's webhook |
 
 3. **To change a user's password:** for the admin user, run this from your own machine. It writes a
-   new random password and prints it. Sharko does not need a restart.
+   new random password and prints it. Sharko does not need a restart: within 30 seconds it logs
+   `admin` out everywhere, so a login made with the old password stops working.
 
    ```sh
    sharko reset-admin --namespace "$SHARKO_NS" --secret sharko

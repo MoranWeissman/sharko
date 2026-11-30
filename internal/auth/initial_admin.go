@@ -138,6 +138,7 @@ func (s *Store) ensureInitialAdminK8s(ctx context.Context) (bool, error) {
 	if err := s.ensureAdminAccountInConfigMap(ctx); err != nil {
 		return false, err
 	}
+	s.noteOwnHash(initialAdminUsername, string(hash))
 	if err := s.ensureAdminPasswordInSecret(ctx, hash); err != nil {
 		return false, err
 	}

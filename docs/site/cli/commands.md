@@ -912,7 +912,7 @@ sharko reset-admin
 | `--namespace <ns>` | Kubernetes namespace where Sharko is installed |
 | `--secret <name>` | Name of the Sharko credentials Secret |
 
-Use this when you have lost access to the admin account and need to recover it. The command generates a new random password and prints it. The next time you log in as `admin`, Sharko asks you to pick a new password.
+Use this when you have lost access to the admin account and need to recover it. The command generates a new random password and prints it. Sharko then logs `admin` out everywhere, so a login made with the old password stops working. The next time you log in as `admin`, Sharko asks you to pick a new password.
 
 ---
 
