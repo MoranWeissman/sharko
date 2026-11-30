@@ -22,7 +22,11 @@
 # WHAT IT PROVIDES
 #   sharko_admin_login <base-url> <password> [<password-file>]
 #       Logs in as admin. When Sharko asks for a new password, picks one,
-#       changes it, and saves it in <password-file> (when given).
+#       changes it, and saves it in <password-file> (when given). The new
+#       password is written to <password-file>.new before the change. When
+#       the change gets no answer, or an error answer that is not a refusal,
+#       that file stays, and the next login tries it when the password it
+#       was given is refused (leftover BLIND-4).
 #       On success: returns 0 and sets
 #         SHARKO_LOGIN_TOKEN     the bearer token
 #         SHARKO_LOGIN_PASSWORD  the password that works now
@@ -38,9 +42,14 @@
 #   sharko_password_from_log
 #       Reads Sharko's pod log on stdin and prints the first admin password
 #       from the start-up block, or nothing when the log does not have it.
+#   sharko_curl <token> <curl arguments...>
+#       Runs curl with "Authorization: Bearer <token>", read by curl from a
+#       pipe, so the token is not on curl's command line.
 #
-# Passwords never go on a command line here: they travel in environment
-# variables to python3 and on stdin to curl, so `ps` does not show them.
+# Passwords and tokens never go on a command line here: passwords travel in
+# environment variables to python3 and on stdin to curl, and the token goes
+# to curl through a pipe (-H @/dev/fd/N), so `ps` does not show them
+# (leftover PRE-BL-2).
 #
 # SOURCING MODEL
 #   . "${SCRIPT_DIR}/lib/sharko-login.sh"
@@ -96,6 +105,21 @@ sharko_password_from_log() {
     '
 }
 
+# sharko_curl <token> <curl arguments...>: run curl with the bearer token in
+# the Authorization header. curl reads the header from a pipe
+# (-H @/dev/fd/N), so the token is never on curl's command line, where `ps`
+# shows it. printf is built into the shell, so it does not show either.
+# With no token, curl runs without the header.
+sharko_curl() {
+    local token="$1"
+    shift
+    if [ -z "$token" ]; then
+        curl "$@"
+        return
+    fi
+    curl -H @<(printf 'Authorization: Bearer %s\n' "$token") "$@"
+}
+
 # _sharko_login_post <url> <body> [<token>]: POST a JSON body read from stdin
 # by curl. Prints the answer, then a last line holding only the HTTP status.
 _sharko_login_post() {
@@ -104,11 +128,8 @@ _sharko_login_post() {
     local token="${3:-}"
     local -a args=(-sS --max-time 10 -X POST -H "Content-Type: application/json"
         --data-binary @- -w '\n%{http_code}')
-    if [ -n "$token" ]; then
-        args+=(-H "Authorization: Bearer ${token}")
-    fi
     local out
-    out=$(printf '%s' "$body" | curl "${args[@]}" "$url" 2>/dev/null || true)
+    out=$(printf '%s' "$body" | sharko_curl "$token" "${args[@]}" "$url" 2>/dev/null || true)
     # curl that could not connect still writes "000"; curl that is missing
     # writes nothing.
     case "$out" in
@@ -117,10 +138,38 @@ _sharko_login_post() {
     esac
 }
 
+# _sharko_login_try <base-url> <password>: one login call. Sets _sl_code,
+# _sl_answer, _sl_token and _sl_must, which sharko_admin_login keeps local.
+# Returns 1 only when the request could not be built.
+_sharko_login_try() {
+    local body parsed
+    _sl_code=""
+    _sl_answer=""
+    _sl_token=""
+    _sl_must=""
+    body=$(SHARKO_LOGIN_PW="$2" python3 -c 'import json, os
+print(json.dumps({"username": "admin", "password": os.environ["SHARKO_LOGIN_PW"]}))') || return 1
+    _sl_answer=$(_sharko_login_post "$1/api/v1/auth/login" "$body")
+    _sl_code="${_sl_answer##*$'\n'}"
+    _sl_answer="${_sl_answer%$'\n'*}"
+    parsed=$(printf '%s' "$_sl_answer" | python3 -c 'import json, sys
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    sys.exit(0)
+if isinstance(d, dict):
+    print(d.get("token") or "")
+    print("true" if d.get("must_change_password") is True else "false")' 2>/dev/null || true)
+    _sl_token=$(printf '%s\n' "$parsed" | sed -n 1p)
+    _sl_must=$(printf '%s\n' "$parsed" | sed -n 2p)
+    return 0
+}
+
 sharko_admin_login() {
     local base="${1%/}"
     local pw="$2"
     local pw_file="${3:-}"
+    local _sl_code _sl_answer _sl_token _sl_must
 
     SHARKO_LOGIN_TOKEN=""
     SHARKO_LOGIN_PASSWORD=""
@@ -134,28 +183,37 @@ sharko_admin_login() {
     fi
 
     # ---- 1. log in ----
-    local body answer code
-    body=$(SHARKO_LOGIN_PW="$pw" python3 -c 'import json, os
-print(json.dumps({"username": "admin", "password": os.environ["SHARKO_LOGIN_PW"]}))') || {
+    if ! _sharko_login_try "$base" "$pw"; then
         echo "could not build the login request (is python3 installed?)" >&2
         return 1
-    }
-    answer=$(_sharko_login_post "${base}/api/v1/auth/login" "$body")
-    code="${answer##*$'\n'}"
-    answer="${answer%$'\n'*}"
-    SHARKO_LOGIN_STATUS="$code"
+    fi
 
-    local parsed token must
-    parsed=$(printf '%s' "$answer" | python3 -c 'import json, sys
-try:
-    d = json.load(sys.stdin)
-except Exception:
-    sys.exit(0)
-if isinstance(d, dict):
-    print(d.get("token") or "")
-    print("true" if d.get("must_change_password") is True else "false")' 2>/dev/null || true)
-    token=$(printf '%s\n' "$parsed" | sed -n 1p)
-    must=$(printf '%s\n' "$parsed" | sed -n 2p)
+    # A change in an earlier run that got no answer may have gone through
+    # (see step 2). Then the password that works is the one kept in
+    # <file>.new: try it once.
+    if [ "$_sl_code" = "401" ] && [ -n "$pw_file" ] && [ -s "${pw_file}.new" ]; then
+        local kept first_code="$_sl_code" first_answer="$_sl_answer"
+        kept=$(cat "${pw_file}.new" 2>/dev/null || true)
+        if [ -n "$kept" ] && [ "$kept" != "$pw" ] && _sharko_login_try "$base" "$kept"; then
+            if [ "$_sl_code" = "200" ] && [ -n "$_sl_token" ]; then
+                pw="$kept"
+                if mv -f "${pw_file}.new" "$pw_file" 2>/dev/null; then
+                    echo "the new admin password kept in ${pw_file}.new works, so it is now in ${pw_file}" >&2
+                else
+                    echo "the new admin password kept in ${pw_file}.new works, but it could not be moved into ${pw_file}" >&2
+                fi
+            else
+                # Refused too: it is not the password, so it is not kept.
+                [ "$_sl_code" = "401" ] && rm -f "${pw_file}.new"
+                _sl_code="$first_code"
+                _sl_answer="$first_answer"
+                _sl_token=""
+            fi
+        fi
+    fi
+
+    local answer="$_sl_answer" code="$_sl_code" token="$_sl_token" must="$_sl_must" body
+    SHARKO_LOGIN_STATUS="$code"
 
     if [ "$code" != "200" ] || [ -z "$token" ]; then
         SHARKO_LOGIN_RESPONSE=$(printf '%s' "$answer" | head -c 200)
@@ -196,12 +254,28 @@ print(json.dumps({"current_password": os.environ["SHARKO_LOGIN_PW"], "new_passwo
     answer=$(_sharko_login_post "${base}/api/v1/auth/update-password" "$body" "$token")
     code="${answer##*$'\n'}"
     answer="${answer%$'\n'*}"
-    if [ "$code" != "200" ]; then
-        [ -n "$pending" ] && rm -f "$pending"
-        SHARKO_LOGIN_RESPONSE=$(printf '%s' "$answer" | head -c 200)
-        echo "Sharko asks for a new admin password, and the change was refused (HTTP ${code})" >&2
-        return 1
-    fi
+    case "$code" in
+        200) ;;
+        4??)
+            # Sharko said no, so the new password is not in use.
+            [ -n "$pending" ] && rm -f "$pending"
+            SHARKO_LOGIN_RESPONSE=$(printf '%s' "$answer" | head -c 200)
+            echo "Sharko asks for a new admin password, and the change was refused (HTTP ${code})" >&2
+            return 1
+            ;;
+        *)
+            # No answer (000), or an error on the way back: Sharko may have
+            # taken the new password. It stays in <file>.new, and the next
+            # login tries it when the old one is refused (leftover BLIND-4).
+            SHARKO_LOGIN_RESPONSE=$(printf '%s' "$answer" | head -c 200)
+            if [ -n "$pending" ]; then
+                echo "Sharko asks for a new admin password, but it is not known whether the change worked (HTTP ${code}). The new password is kept in ${pending}, and the next login tries it." >&2
+            else
+                echo "Sharko asks for a new admin password, but it is not known whether the change worked (HTTP ${code})" >&2
+            fi
+            return 1
+            ;;
+    esac
 
     if [ -n "$pending" ]; then
         if ! mv -f "$pending" "$pw_file" 2>/dev/null; then

@@ -45,6 +45,10 @@ type fakeSharko struct {
 	token      string
 	// refuseChange, when not 0, is the status update-password answers.
 	refuseChange int
+	// dropChangeAnswer makes update-password take the new password and then
+	// close the connection with no answer, the way a timeout or a dropped
+	// port-forward looks to curl (leftover BLIND-4).
+	dropChangeAnswer bool
 
 	logins  []string // the password each login used
 	changes []changeCall
@@ -128,6 +132,14 @@ func (f *fakeSharko) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		f.password = body.Next
 		f.mustChange = false
+		if f.dropChangeAnswer {
+			if hj, ok := w.(http.Hijacker); ok {
+				if conn, _, err := hj.Hijack(); err == nil {
+					_ = conn.Close()
+					return
+				}
+			}
+		}
 		writeJSON(w, http.StatusOK, map[string]string{"status": "password updated"})
 		return
 	}
@@ -165,6 +177,21 @@ func (f *fakeSharko) setRefuseChange(code int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.refuseChange = code
+}
+
+func (f *fakeSharko) setDropChangeAnswer() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.dropChangeAnswer = true
+}
+
+// setPassword changes the password the fake takes, the way an earlier run
+// whose answer was lost left it.
+func (f *fakeSharko) setPassword(pw string, mustChange bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.password = pw
+	f.mustChange = mustChange
 }
 
 // port is the TCP port the fake listens on.
@@ -348,6 +375,23 @@ func assertNoPasswordOnCurlArgv(t *testing.T, s *sandbox, passwords ...string) {
 		if pw != "" && strings.Contains(argv, pw) {
 			t.Errorf("a password is on curl's command line, where ps shows it:\n%s", argv)
 		}
+	}
+}
+
+// assertNoTokenOnCurlArgv fails when the fake's login token is on curl's
+// command line, where `ps` shows it (leftover PRE-BL-2). It also proves the
+// token went through a pipe that curl read (-H @/dev/fd/N).
+func assertNoTokenOnCurlArgv(t *testing.T, s *sandbox) {
+	t.Helper()
+	argv := fileText(s.curlArgv)
+	if argv == "" {
+		t.Fatalf("curl was never run (no %s)", s.curlArgv)
+	}
+	if strings.Contains(argv, "synthetic-token-lo24") {
+		t.Errorf("the login token is on curl's command line, where ps shows it:\n%s", argv)
+	}
+	if !regexp.MustCompile(`(?m)^@/dev/fd/[0-9]+$`).MatchString(argv) {
+		t.Errorf("no curl call read its header from a pipe (-H @/dev/fd/N):\n%s", argv)
 	}
 }
 
