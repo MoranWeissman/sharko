@@ -24,7 +24,7 @@ recent release is the first thing readers see.
 - **Resetting a user's password now turns off that user's API keys.** If a pipeline uses a key that belongs to the user, it stops working after the reset. Add `--keep-api-keys` to `sharko user reset-password` to keep the keys working.
 - **`sharko add-clusters` now always asks before it registers, and a script must say `--yes`.** Before, the command registered at once and asked nothing. Now it asks "yes or no" first. If there is no terminal to ask on (a script, a pipeline, or `echo y | sharko add-clusters ...`), it cannot ask, so it stops with an error and changes nothing. Feeding it a `y` through a pipe does not count as an answer. Add `--yes` to go ahead without asking, or `--dry-run` to only check. A script that used to call the command with no flag must add `--yes`.
 - **A user who must pick a new password gets `403` with the code `must_change_password` on every call** until the new password is set. A script that logs in as such a user must change the password first (`sharko user passwd`). An API key is not affected.
-- **If you upgrade from 4.0.x and `admin` still uses the password Sharko made, Sharko asks for a new one at the next admin login.** Until the new password is set, a script that logs in as `admin` gets the `403` above.
+- **If you upgrade from 4.0.x and `admin` still uses the password Sharko made, Sharko asks for a new one at the next admin login.** Until the new password is set, a script that logs in as `admin` gets the `403` above. Sharko finds this out from the Secret `sharko-initial-admin-secret`. If that Secret is gone (you deleted it, or set `bootstrapAdmin.writeInitialSecret: false`), Sharko cannot tell, so change the password yourself with `sharko user passwd`.
 - **A plain label that you put by hand on a cluster's ArgoCD Secret is taken off.** This is about a cluster Secret that Sharko manages: Git is the truth for its plain labels. The next time Sharko writes this cluster's labels, it takes off a plain label that Git does not name, also with self-heal off. If you want the label to stay, put it in Git.
 - **`connection.argocd.publicURL` must start with `https://` or `http://`.** `helm install` and `helm upgrade` now stop with an error when the value is set without one. Add `https://` in front.
 - **A field was renamed.** In the managed secrets answer (`GET /api/v1/system/managed-secrets`), `self_heals` is now `puts_back_on_its_own`. The old name is still sent next to it, with the same value, for this version. It will be removed later. Read the new one.
@@ -106,7 +106,7 @@ recent release is the first thing readers see.
 
 - The Dashboard no longer says **No open issues** or **all on version** when Sharko could not check. It says `Sharko cannot check for issues right now.`, `checking...` or `could not check` instead.
 - An add-on that ArgoCD reports with an error, for example because it cannot load the version, counts as an issue at once, whatever its health. The **Issues** box and the **could not load** tile always agree.
-- Apps that are still settling, or that report no status, are named in the **Issues** box instead of hiding behind **No open issues**. Apps whose health is fine but whose version could not load say **need a look**, not **unhealthy**.
+- Apps that went bad in the last few minutes, or since you opened the page, are named in the **Issues** box as **may have a problem, Sharko checks again in a few minutes**. Apps that report no status are named there too. Neither hides behind **No open issues**. Apps whose health is fine but whose version could not load say **need a look**, not **unhealthy**.
 - An app with two ArgoCD conditions is counted by its error condition, not by whichever condition ArgoCD listed first.
 - The ArgoCD banner on the Dashboard now shows when Sharko could not read from ArgoCD. When ArgoCD refused the token, the note about the token shows instead.
 - The note that Sharko's own connection checks are not counted in the add-on apps tile now opens with touch or the keyboard too.
@@ -133,7 +133,7 @@ recent release is the first thing readers see.
 - A preview is written in the activity list as a preview (for example `addon_upgrade_checked`), not as the real change. An un-adopt preview says nothing changed, and so does a failed un-adopt.
 - A wrong method or an unknown `/api/v1/` path no longer writes a row in the activity list.
 - A credentials test that was turned away early keeps its own name in the activity list.
-- Removing a cluster or an add-on, and the catalog writes, finish even when the browser tab closes.
+- These finish even when the browser tab closes: removing a cluster or an add-on, the catalog writes, the values edits, writing the AI notes or turning them off, the engine pin upgrade and the repo migration.
 - When registering or removing a cluster fails with `502`, the answer no longer passes on the raw error text. It is cleaned the same way as the other answers.
 - The pull request list, the read of one pull request and its delete no longer put the error's own words in their answer.
 - The AI web search refuses inside addresses and reads at most 1 MB of an answer.

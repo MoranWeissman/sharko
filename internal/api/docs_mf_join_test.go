@@ -29,7 +29,7 @@ func v410ReleaseNotesSection(t *testing.T) string {
 func TestReleaseNotesV410JoinPins(t *testing.T) {
 	section := v410ReleaseNotesSection(t)
 	must := []string{
-		"- **If you upgrade from 4.0.x and `admin` still uses the password Sharko made, Sharko asks for a new one at the next admin login.** Until the new password is set, a script that logs in as `admin` gets the `403` above.",
+		"- **If you upgrade from 4.0.x and `admin` still uses the password Sharko made, Sharko asks for a new one at the next admin login.** Until the new password is set, a script that logs in as `admin` gets the `403` above. Sharko finds this out from the Secret `sharko-initial-admin-secret`. If that Secret is gone (you deleted it, or set `bootstrapAdmin.writeInitialSecret: false`), Sharko cannot tell, so change the password yourself with `sharko user passwd`.",
 		"- **A plain label that you put by hand on a cluster's ArgoCD Secret is taken off.** This is about a cluster Secret that Sharko manages: Git is the truth for its plain labels. The next time Sharko writes this cluster's labels, it takes off a plain label that Git does not name, also with self-heal off. If you want the label to stay, put it in Git.",
 		"- **`connection.argocd.publicURL` must start with `https://` or `http://`.** `helm install` and `helm upgrade` now stop with an error when the value is set without one. Add `https://` in front.",
 		"- **The first password must be changed.** The first time you log in with the generated admin password, Sharko asks you to pick a new one before anything else. When you have, the first password stops working and Sharko deletes the Secret that held it. Until then, the password is also kept in the Secret `sharko-initial-admin-secret`, and it stays in the log of the first pod that printed it. A new or reset user picks their own password at the first login too.",
@@ -70,7 +70,7 @@ func TestReleaseNotesV410JoinPins(t *testing.T) {
 		"- The upgrades guide shows the version of a cluster that is ahead, the way Sharko writes it.",
 		"- The Dashboard no longer says **No open issues** or **all on version** when Sharko could not check. It says `Sharko cannot check for issues right now.`, `checking...` or `could not check` instead.",
 		"- An add-on that ArgoCD reports with an error, for example because it cannot load the version, counts as an issue at once, whatever its health. The **Issues** box and the **could not load** tile always agree.",
-		"- Apps that are still settling, or that report no status, are named in the **Issues** box instead of hiding behind **No open issues**. Apps whose health is fine but whose version could not load say **need a look**, not **unhealthy**.",
+		"- Apps that went bad in the last few minutes, or since you opened the page, are named in the **Issues** box as **may have a problem, Sharko checks again in a few minutes**. Apps that report no status are named there too. Neither hides behind **No open issues**. Apps whose health is fine but whose version could not load say **need a look**, not **unhealthy**.",
 		"- An app with two ArgoCD conditions is counted by its error condition, not by whichever condition ArgoCD listed first.",
 		"- The ArgoCD banner on the Dashboard now shows when Sharko could not read from ArgoCD. When ArgoCD refused the token, the note about the token shows instead.",
 		"- The note that Sharko's own connection checks are not counted in the add-on apps tile now opens with touch or the keyboard too.",
@@ -85,7 +85,7 @@ func TestReleaseNotesV410JoinPins(t *testing.T) {
 		"- A preview is written in the activity list as a preview (for example `addon_upgrade_checked`), not as the real change. An un-adopt preview says nothing changed, and so does a failed un-adopt.",
 		"- A wrong method or an unknown `/api/v1/` path no longer writes a row in the activity list.",
 		"- A credentials test that was turned away early keeps its own name in the activity list.",
-		"- Removing a cluster or an add-on, and the catalog writes, finish even when the browser tab closes.",
+		"- These finish even when the browser tab closes: removing a cluster or an add-on, the catalog writes, the values edits, writing the AI notes or turning them off, the engine pin upgrade and the repo migration.",
 		"- When registering or removing a cluster fails with `502`, the answer no longer passes on the raw error text. It is cleaned the same way as the other answers.",
 		"- The pull request list, the read of one pull request and its delete no longer put the error's own words in their answer.",
 		"- The AI web search refuses inside addresses and reads at most 1 MB of an answer.",
@@ -121,6 +121,14 @@ func TestReleaseNotesV410JoinPins(t *testing.T) {
 		"Read-only checks that use POST are limited to 60 a minute.",
 		// The server group's line named a preview event that does not exist.
 		"addons_upgrade_checked",
+		// The upgrade password ask: the line used to leave out that Sharko
+		// cannot tell when sharko-initial-admin-secret is gone.
+		"Until the new password is set, a script that logs in as `admin` gets the `403` above.\n- **A plain label",
+		// "settling" is locked out of the screens, and the Dashboard no
+		// longer says it.
+		"still settling",
+		// SERVER-7 covers more than the catalog writes now.
+		"Removing a cluster or an add-on, and the catalog writes, finish even when the browser tab closes.",
 	}
 	for _, b := range banned {
 		if strings.Contains(section, flatDoc(b)) {
