@@ -443,6 +443,16 @@ type Reconciler struct {
 	tokenRenewalMu sync.Mutex
 	tokenRenewal   map[string]tokenRenewalState
 
+	// lastDesiredMu guards lastDesired and noListWarned. lastDesired is the
+	// cluster list the last pass that read Git found there (nil until a
+	// pass has read Git since the start). A pass that cannot read Git, list
+	// the Secrets or write a label still renews EKS tokens from it (LO-104).
+	// noListWarned stops the "no list yet" log line from repeating on every
+	// pass while Git stays down. In memory only, same as tokenRenewal.
+	lastDesiredMu sync.Mutex
+	lastDesired   map[string]models.ManagedClusterEntry
+	noListWarned  bool
+
 	// appliedRevMu guards appliedRevision — the commit the last SUCCESSFUL
 	// WRITE to each cluster's secret was built from (P2-C1's
 	// generation/observedGeneration pair). In memory only, keyed by
@@ -749,6 +759,9 @@ func (r *Reconciler) pollOnce(ctx context.Context) {
 			// tick.
 			r.stampAbortedTick("git read failed: " + rdErr.Err.Error())
 		}
+		// LO-104: an EKS token lasts 15 minutes, so a Git outage must not
+		// also stop the renewals. Renew from the last list read from Git.
+		r.renewTokensFromLastList(ctx, renewGitUnread)
 		r.recordRunMetrics(engineClusterConnection, start, "failure", 0)
 		r.recordStateGauges()
 		r.recordFightGauge()
@@ -984,6 +997,8 @@ func (r *Reconciler) reconcileDiff(ctx context.Context, gp gitprovider.GitProvid
 			desired[c.Name] = c
 		}
 	}
+	// LO-104: kept for a later pass that cannot read Git.
+	r.rememberDesired(desired)
 
 	// List the actual set (in-argocd, sharko-labeled only).
 	existing, duplicateNames, err := r.listManagedSecretsWithDuplicates(ctx)
@@ -1011,6 +1026,9 @@ func (r *Reconciler) reconcileDiff(ctx context.Context, gp gitprovider.GitProvid
 		// M5a — this pass never reaches the per-cluster work either; see
 		// the pollOnce git-read-failure branch for the full rationale.
 		r.stampAbortedTick("listing ArgoCD cluster secrets failed: " + err.Error())
+		// LO-104: the renewals do not need the list; read each eks-token
+		// cluster's Secret on its own instead.
+		r.renewTokensFromLastList(ctx, renewSecretListFailed)
 		return
 	}
 
@@ -1061,6 +1079,11 @@ func (r *Reconciler) reconcileDiff(ctx context.Context, gp gitprovider.GitProvid
 		// managed_cluster_self_heal setting the block below is gated by.
 		// See syncConnectivityCheckLabel's doc comment.
 		if !r.syncConnectivityCheckLabel(ctx, name, desiredLabels, stats) {
+			// LO-104: the token renewal does not depend on that label, so
+			// a failed label write must not also let the token run out.
+			if secret := existing[name]; secret != nil {
+				r.renewEKSTokenIfOld(ctx, desired[name], secret)
+			}
 			continue
 		}
 		if secret := existing[name]; secret != nil {
