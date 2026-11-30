@@ -1360,10 +1360,11 @@ func writeInitialAdminSecretEnabled() bool {
 //	  username: <base64('admin')>
 //	  password: <base64(plaintext)>
 //
-// The annotation value "rotated-on-reset-admin" reflects the actual
-// lifecycle: the secret persists across `sharko reset-admin`
-// invocations, each rotation rewriting `data.password` to the new
-// plaintext (operators can `kubectl delete` it manually).
+// The annotation value "rotated-on-reset-admin" says that each `sharko
+// reset-admin` writes this Secret again with the new password. The Secret
+// lasts only until the admin picks their own password: then Sharko deletes
+// it (DeleteGeneratedInitialAdminSecretFor), because the password in it no
+// longer works (LO-24). Nobody has to delete it by hand.
 func (s *Store) writeInitialAdminSecret(ctx context.Context, password string) error {
 	secret := &corev1Secret{
 		ObjectMeta: metav1.ObjectMeta{
@@ -1424,9 +1425,9 @@ func (s *Store) writeInitialAdminSecret(ctx context.Context, password string) er
 }
 
 // DeleteInitialAdminSecret removes the `sharko-initial-admin-secret` if it
-// exists. Called from password-rotation flows (`sharko reset-admin`, future
-// UI password-change handlers) so the operator-friendly bootstrap secret is
-// cleaned up after the admin has rotated their password.
+// exists, whatever it holds. The server does not call it: after a password
+// change it calls DeleteGeneratedInitialAdminSecretFor, which deletes only a
+// Secret Sharko made. `sharko reset-admin` has its own copy in cmd/sharko.
 //
 // Idempotent: returns nil if the secret does not exist (no error to log,
 // no error to return). If the secret exists but deletion fails for an

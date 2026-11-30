@@ -19,15 +19,15 @@ import (
 	"github.com/MoranWeissman/sharko/internal/auth"
 )
 
-// initialAdminSecretName is the canonical name of the dedicated bootstrap
-// admin secret. Mirrors `internal/auth.InitialAdminSecretName`. We duplicate
-// the literal here (rather than importing internal/auth) to keep the
-// reset-admin CLI free of the auth package's transitive dependencies.
-const initialAdminSecretName = "sharko-initial-admin-secret"
+// initialAdminSecretName is the Secret that holds the admin's first or
+// reset password until the admin picks their own. It is the same name the
+// server uses (auth.InitialAdminSecretName).
+const initialAdminSecretName = auth.InitialAdminSecretName
 
-// envWriteInitialAdminSecret mirrors auth.EnvWriteInitialAdminSecret. We
-// duplicate the literal for the same reason as initialAdminSecretName.
-const envWriteInitialAdminSecret = "SHARKO_WRITE_INITIAL_ADMIN_SECRET"
+// envWriteInitialAdminSecret turns that Secret off when it is "false"
+// (Helm value bootstrapAdmin.writeInitialSecret). Same setting the server
+// reads (auth.EnvWriteInitialAdminSecret).
+const envWriteInitialAdminSecret = auth.EnvWriteInitialAdminSecret
 
 // resetAdminPickNewLine is printed under the new admin password.
 const resetAdminPickNewLine = "Sharko asks for a new password the next time you log in as admin."
@@ -96,9 +96,12 @@ type resetAdminResult struct {
 }
 
 // runResetAdmin is the testable core of `sharko reset-admin`. It updates the
-// admin password in the Sharko Secret (bcrypt hash) and rotates (or deletes,
-// per opt-out) the dedicated `sharko-initial-admin-secret` so kubectl-based
-// retrieval of the bootstrap password persists across rotations.
+// admin password in the Sharko Secret (bcrypt hash) and rewrites (or, with
+// the opt-out, only deletes) the dedicated `sharko-initial-admin-secret`, so
+// the new password can be read with kubectl. That Secret lasts until the
+// admin picks their own password: the server then deletes it, because the
+// password in it no longer works (LO-24). The next reset-admin writes it
+// again with the next password.
 //
 // Replace, not patch: we explicitly delete the old secret before writing a
 // new one (rather than patching `data.password`) so no stale fields, labels,
@@ -182,14 +185,15 @@ func deleteInitialAdminSecret(ctx context.Context, clientset kubernetes.Interfac
 }
 
 // writeInitialAdminSecretCLI creates `sharko-initial-admin-secret` with the
-// given plaintext password. Mirrors `internal/auth.Store.writeInitialAdminSecret`
-// (kept in sync deliberately — see initialAdminSecretName comment for why we
-// duplicate rather than import).
+// given plaintext password. It writes the same labels, annotation and keys as
+// `internal/auth.Store.writeInitialAdminSecret`; keep the two in step. The
+// labels are how the server knows the Secret is Sharko's own, so it can
+// delete it once the admin picks their own password (LO-24).
 //
-// The annotation `sharko.dev/initial-secret: "rotated-on-reset-admin"` marks
-// that the secret persists across `sharko reset-admin` rotations, each
-// rotation rewriting `data.password` to the new plaintext. Operators who no
-// longer need it can `kubectl delete` it manually at any time.
+// The annotation `sharko.dev/initial-secret: "rotated-on-reset-admin"` says
+// that each `sharko reset-admin` writes this Secret again with the new
+// password. It does not stay after that: the server deletes it as soon as
+// the admin changes the password, because the one in it no longer works.
 //
 // This helper assumes the previous version (if any) has already been deleted
 // — callers do delete-then-write to enforce replace-not-patch semantics. If
@@ -275,7 +279,7 @@ func buildK8sClient(kubeconfigPath string) (kubernetes.Interface, error) {
 }
 
 // resetGeneratePassword generates a random password of the given length.
-// This is a standalone copy to avoid importing internal/auth from cmd/.
+// internal/auth keeps its own generator unexported, so the CLI has this copy.
 func resetGeneratePassword(length int) string {
 	const chars = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 	b := make([]byte, length)
