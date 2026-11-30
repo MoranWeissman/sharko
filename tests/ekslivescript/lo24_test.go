@@ -24,7 +24,9 @@ const hubFirstPW = "synthetic-hub-first-pw-01"
 // hubCurlStub answers like the hub Sharko: the login checks the password in
 // $STATE/pw and says whether a new one is needed ($STATE/must); the change
 // stores the new password and clears the mark. Bodies arrive on stdin, the
-// way lib/sharko-login.sh sends them.
+// way lib/sharko-login.sh sends them. Headers read from a pipe
+// (-H @/dev/fd/N, how sharko_curl sends the token) are written to
+// $STATE/update_headers.
 const hubCurlStub = `#!/bin/sh
 printf 'curl' >> "$SHIM_LOG"; for a in "$@"; do printf ' %s' "$a" >> "$SHIM_LOG"; done; printf '\n' >> "$SHIM_LOG"
 url=""; for a in "$@"; do url="$a"; done
@@ -41,6 +43,7 @@ case "$url" in
     fi ;;
   */api/v1/auth/update-password)
     printf '%s\n' "$*" > "$STATE/update_args"
+    for a in "$@"; do case "$a" in @/dev/fd/*) cat "${a#@}" >> "$STATE/update_headers" ;; esac; done
     printf '%s' "$body" > "$STATE/update_body"
     printf '%s' "$body" | python3 -c 'import json,sys; open(sys.argv[1],"w").write(json.load(sys.stdin)["new_password"])' "$STATE/pw"
     rm -f "$STATE/must"
@@ -135,8 +138,13 @@ func TestHubFirstLoginPicksANewPasswordAndKeepsIt(t *testing.T) {
 	if newPW == hubFirstPW || !hexPassword.MatchString(newPW) {
 		t.Fatalf("the hub password was not changed to a new random one (holds %q)", newPW)
 	}
-	if !strings.Contains(r.stateFile("update_args"), "Authorization: Bearer hub-synthetic-token") {
-		t.Errorf("update-password was not sent with the login token: %s", r.stateFile("update_args"))
+	if !strings.Contains(r.stateFile("update_headers"), "Authorization: Bearer hub-synthetic-token") {
+		t.Errorf("update-password was not sent with the login token: headers %q, args %s", r.stateFile("update_headers"), r.stateFile("update_args"))
+	}
+	// PRE-BL-2: the token is read by curl from a pipe, not given on its
+	// command line, where ps shows it.
+	if strings.Contains(r.stateFile("update_args"), "hub-synthetic-token") || strings.Contains(r.log, "hub-synthetic-token") {
+		t.Errorf("the login token is on curl's command line:\n%s", r.log)
 	}
 	if !strings.Contains(r.stateFile("update_body"), `"current_password": "`+hubFirstPW+`"`) {
 		t.Errorf("update-password did not send the first password as current_password: %s", r.stateFile("update_body"))

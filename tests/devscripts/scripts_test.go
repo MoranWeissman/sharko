@@ -232,6 +232,8 @@ func TestThirdPartyCatalogSmokeWorksAtTheFirstLogin(t *testing.T) {
 	if want := "first login: Sharko asked for a new admin password, so this script picked one and saved it in " + s.pwFile; !strings.Contains(res.stderr, want) {
 		t.Errorf("the script did not say where the new password is; want %q in:\n%s", want, res.stderr)
 	}
+	assertNoPasswordOnCurlArgv(t, s, firstPW, pw)
+	assertNoTokenOnCurlArgv(t, s)
 }
 
 func TestThirdPartyCatalogHelpShowsTheWholeHeader(t *testing.T) {

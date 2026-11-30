@@ -309,8 +309,7 @@ for entry in "${API_ENDPOINTS[@]}"; do
     path="${entry%|*}"
     expected_key="${entry#*|}"
     body_file=$(mktemp)
-    code=$(curl -sS -o "$body_file" -w '%{http_code}' --max-time 10 \
-        -H "Authorization: Bearer ${TOKEN}" \
+    code=$(sharko_curl "${TOKEN}" -sS -o "$body_file" -w '%{http_code}' --max-time 10 \
         "${HOST}${path}" 2>/dev/null || echo "000")
 
     if [ "$code" != "200" ]; then
@@ -375,9 +374,8 @@ post_check() {
     local body_file
     body_file=$(mktemp)
     local code
-    code=$(curl -sS -o "$body_file" -w '%{http_code}' --max-time 10 \
+    code=$(sharko_curl "${TOKEN}" -sS -o "$body_file" -w '%{http_code}' --max-time 10 \
         -X POST -H "Content-Type: application/json" \
-        -H "Authorization: Bearer ${TOKEN}" \
         -d "$body" \
         "${HOST}${path}" 2>/dev/null || echo "000")
 
@@ -421,9 +419,8 @@ post_check "BUG-017 POST /connections/ {}" \
 # or hit a different validation error (400). Only fail loudly on the regression
 # (501 Not Implemented).
 body_file=$(mktemp)
-code=$(curl -sS -o "$body_file" -w '%{http_code}' --max-time 10 \
+code=$(sharko_curl "${TOKEN}" -sS -o "$body_file" -w '%{http_code}' --max-time 10 \
     -X POST -H "Content-Type: application/json" \
-    -H "Authorization: Bearer ${TOKEN}" \
     -d '{"name":"smoke-pin","server":"https://example.invalid"}' \
     "${HOST}/api/v1/clusters" 2>/dev/null || echo "000")
 case "$code" in

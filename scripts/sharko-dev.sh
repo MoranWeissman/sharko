@@ -1437,8 +1437,7 @@ EOF
     # Current TOKEN validity
     if [ -n "${TOKEN:-}" ]; then
         local me_code
-        me_code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 5 \
-            -H "Authorization: Bearer ${TOKEN}" \
+        me_code=$(sharko_curl "${TOKEN}" -sS -o /dev/null -w '%{http_code}' --max-time 5 \
             "${HOST}/api/v1/users/me" 2>/dev/null)
         [ -z "$me_code" ] && me_code="000"
         if [ "$me_code" = "200" ]; then
@@ -2215,8 +2214,7 @@ EOF
     # reused only when the answer does not say must_change_password.
     if [ -n "${TOKEN:-}" ]; then
         local me_answer me_code
-        me_answer=$(curl -sS -w '\n%{http_code}' --max-time 3 \
-            -H "Authorization: Bearer ${TOKEN}" \
+        me_answer=$(sharko_curl "${TOKEN}" -sS -w '\n%{http_code}' --max-time 3 \
             "${HOST}/api/v1/users/me" 2>/dev/null || true)
         me_code="${me_answer##*$'\n'}"
         if [ "$me_code" = "200" ] \

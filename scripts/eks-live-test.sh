@@ -455,14 +455,15 @@ hub_api() {
     if [ -z "$HUB_API_BODY" ]; then
         HUB_API_BODY="$(mktemp "${TMPDIR:-/tmp}/sharko-hub-api.XXXXXX")"
     fi
+    # The token goes to curl through a pipe (sharko_curl), not on the
+    # command line, where ps shows it (leftover PRE-BL-2).
     local -a args=(-sS --max-time 60 -X "$method"
-        -H "Authorization: Bearer ${HUB_TOKEN:-}"
         -H "Content-Type: application/json"
         -o "$HUB_API_BODY" -w '%{http_code}')
     if [ -n "$body" ]; then
         args+=(-d "$body")
     fi
-    curl "${args[@]}" "${HUB_HOST}${path}" 2>/dev/null || echo "000"
+    sharko_curl "${HUB_TOKEN:-}" "${args[@]}" "${HUB_HOST}${path}" 2>/dev/null || echo "000"
 }
 
 # hub_admin_password: read the hub Sharko bootstrap admin password from the
@@ -608,8 +609,7 @@ ghcr_image_pullable() {
 try: print(json.load(sys.stdin).get("token",""))
 except Exception: pass' 2>/dev/null || true)
     [ -n "$tok" ] || return 1
-    curl -fsSL --max-time 15 -o /dev/null \
-        -H "Authorization: Bearer ${tok}" \
+    sharko_curl "${tok}" -fsSL --max-time 15 -o /dev/null \
         -H "Accept: application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.docker.distribution.manifest.v2+json" \
         "https://ghcr.io/v2/${repo_path}/manifests/${SHARKO_IMAGE_TAG}" 2>/dev/null
 }
@@ -1964,8 +1964,7 @@ print("/".join(parts[:2]))')
         fi
         local root_app_file
         root_app_file="$(mktemp "${TMPDIR:-/tmp}/sharko-root-app.XXXXXX.yaml")"
-        if ! curl -fsSL --max-time 30 \
-            -H "Authorization: Bearer ${SHARKO_GITHUB_TOKEN}" \
+        if ! sharko_curl "${SHARKO_GITHUB_TOKEN}" -fsSL --max-time 30 \
             -H "Accept: application/vnd.github.raw+json" \
             "https://api.github.com/repos/${owner_repo}/contents/root-app.yaml?ref=${EKS_TEST_GITOPS_BRANCH:-main}" \
             -o "$root_app_file"; then
