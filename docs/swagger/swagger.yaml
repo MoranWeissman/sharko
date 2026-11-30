@@ -5698,9 +5698,15 @@ paths:
           schema:
             additionalProperties: true
             type: object
+        "422":
+          description: catalog.yaml is blank (code empty_catalog_file), or a cluster
+            file is not valid (code cluster_file_invalid)
+          schema:
+            additionalProperties: true
+            type: object
         "502":
           description: Sharko could not reach the Git host or the chart repository
-            (code chart_repo_unreadable)
+            (code chart_repo_unreadable), or could not read catalog.yaml (code catalog_unreadable)
           schema:
             additionalProperties: true
             type: object
@@ -5764,9 +5770,15 @@ paths:
           schema:
             additionalProperties: true
             type: object
+        "422":
+          description: catalog.yaml is blank (code empty_catalog_file), or a cluster
+            file is not valid (code cluster_file_invalid)
+          schema:
+            additionalProperties: true
+            type: object
         "502":
           description: Sharko could not reach the Git host or the chart repository
-            (code chart_repo_unreadable)
+            (code chart_repo_unreadable), or could not read catalog.yaml (code catalog_unreadable)
           schema:
             additionalProperties: true
             type: object
@@ -5788,7 +5800,8 @@ paths:
       - application/json
       responses:
         "200":
-          description: Addon values
+          description: Addon values (values_yaml is empty when the add-on is in the
+            catalog but has no global values file)
           schema:
             additionalProperties: true
             type: object
@@ -5799,6 +5812,11 @@ paths:
             type: object
         "404":
           description: No add-on with that name
+          schema:
+            additionalProperties: true
+            type: object
+        "422":
+          description: catalog.yaml is in the repo but blank (code empty_catalog_file)
           schema:
             additionalProperties: true
             type: object
@@ -6243,8 +6261,15 @@ paths:
           schema:
             additionalProperties: true
             type: object
+        "422":
+          description: catalog.yaml is blank (code empty_catalog_file), or a cluster
+            file is not valid (code cluster_file_invalid)
+          schema:
+            additionalProperties: true
+            type: object
         "502":
           description: Sharko could not reach the Git host or the chart repository
+            (code chart_repo_unreadable), or could not read catalog.yaml (code catalog_unreadable)
           schema:
             additionalProperties: true
             type: object
@@ -6994,7 +7019,9 @@ paths:
         each replace the existing value whole when sent. Supports dry_run (returns
         a preview with the real diff, no side effects) and the same auto_merge override
         every other catalog write accepts. The real write is one pull request touching
-        only catalog.yaml.'
+        only catalog.yaml. An edit that asks for what the entry already has opens
+        no pull request and answers 400 with code nothing_to_change, for a dry run
+        too.'
       parameters:
       - description: Addon name
         in: path
@@ -7015,7 +7042,9 @@ paths:
           schema:
             $ref: '#/definitions/github_com_MoranWeissman_sharko_internal_orchestrator.GitResult'
         "400":
-          description: Bad request, invalid addon name, or an empty edit (code invalid_request)
+          description: Bad request, invalid addon name, or an empty edit (code invalid_request);
+            the entry already has what was asked, so no pull request was opened (code
+            nothing_to_change)
           schema:
             additionalProperties: true
             type: object
@@ -12046,7 +12075,8 @@ paths:
             additionalProperties: true
             type: object
         "400":
-          description: Bad request
+          description: Bad request, or the chart repository does not list target_version
+            (code version_not_found)
           schema:
             additionalProperties: true
             type: object
@@ -12092,7 +12122,8 @@ paths:
             additionalProperties: true
             type: object
         "400":
-          description: Bad request
+          description: Bad request, or the chart repository does not list target_version
+            (code version_not_found)
           schema:
             additionalProperties: true
             type: object

@@ -291,8 +291,15 @@ const docTemplate = `{
                             "additionalProperties": true
                         }
                     },
+                    "422": {
+                        "description": "catalog.yaml is blank (code empty_catalog_file), or a cluster file is not valid (code cluster_file_invalid)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
                     "502": {
-                        "description": "Sharko could not reach the Git host or the chart repository",
+                        "description": "Sharko could not reach the Git host or the chart repository (code chart_repo_unreadable), or could not read catalog.yaml (code catalog_unreadable)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -718,8 +725,15 @@ const docTemplate = `{
                             "additionalProperties": true
                         }
                     },
+                    "422": {
+                        "description": "catalog.yaml is blank (code empty_catalog_file), or a cluster file is not valid (code cluster_file_invalid)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
                     "502": {
-                        "description": "Sharko could not reach the Git host or the chart repository (code chart_repo_unreadable)",
+                        "description": "Sharko could not reach the Git host or the chart repository (code chart_repo_unreadable), or could not read catalog.yaml (code catalog_unreadable)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -799,8 +813,15 @@ const docTemplate = `{
                             "additionalProperties": true
                         }
                     },
+                    "422": {
+                        "description": "catalog.yaml is blank (code empty_catalog_file), or a cluster file is not valid (code cluster_file_invalid)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
                     "502": {
-                        "description": "Sharko could not reach the Git host or the chart repository (code chart_repo_unreadable)",
+                        "description": "Sharko could not reach the Git host or the chart repository (code chart_repo_unreadable), or could not read catalog.yaml (code catalog_unreadable)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -835,7 +856,7 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "Addon values",
+                        "description": "Addon values (values_yaml is empty when the add-on is in the catalog but has no global values file)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -850,6 +871,13 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "No add-on with that name",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "422": {
+                        "description": "catalog.yaml is in the repo but blank (code empty_catalog_file)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -2250,7 +2278,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Changes one or more fields of an addon ALREADY in catalog.yaml and opens a pull request with exactly that edit — merge semantics: only the fields present in the request body change, everything else on the existing entry is left exactly as it was. This is an edit, not a rebuild — POST /api/v1/catalog/addons is the door for a brand-new entry. ` + "`" + `settings` + "`" + ` merges field-by-field onto whatever settings block is already there; ` + "`" + `secrets` + "`" + `, ` + "`" + `additional_sources` + "`" + ` and ` + "`" + `extra_helm_values` + "`" + ` each replace the existing value whole when sent. Supports dry_run (returns a preview with the real diff, no side effects) and the same auto_merge override every other catalog write accepts. The real write is one pull request touching only catalog.yaml.",
+                "description": "Changes one or more fields of an addon ALREADY in catalog.yaml and opens a pull request with exactly that edit — merge semantics: only the fields present in the request body change, everything else on the existing entry is left exactly as it was. This is an edit, not a rebuild — POST /api/v1/catalog/addons is the door for a brand-new entry. ` + "`" + `settings` + "`" + ` merges field-by-field onto whatever settings block is already there; ` + "`" + `secrets` + "`" + `, ` + "`" + `additional_sources` + "`" + ` and ` + "`" + `extra_helm_values` + "`" + ` each replace the existing value whole when sent. Supports dry_run (returns a preview with the real diff, no side effects) and the same auto_merge override every other catalog write accepts. The real write is one pull request touching only catalog.yaml. An edit that asks for what the entry already has opens no pull request and answers 400 with code nothing_to_change, for a dry run too.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2287,7 +2315,7 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Bad request, invalid addon name, or an empty edit (code invalid_request)",
+                        "description": "Bad request, invalid addon name, or an empty edit (code invalid_request); the entry already has what was asked, so no pull request was opened (code nothing_to_change)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -8986,7 +9014,7 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Bad request",
+                        "description": "Bad request, or the chart repository does not list target_version (code version_not_found)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -9054,7 +9082,7 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Bad request",
+                        "description": "Bad request, or the chart repository does not list target_version (code version_not_found)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
