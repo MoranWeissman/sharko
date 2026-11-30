@@ -81,6 +81,7 @@ Sharko holds this activity history in memory only. It starts empty again after a
 - A Git or ArgoCD test that the host turned away because Sharko asked too often says `ERR_UPSTREAM_RATE_LIMIT`. Wait a minute or two, then test again.
 - `POST /api/v1/clusters/{name}/test` for a name Sharko does not know says `ERR_UNKNOWN_CLUSTER`.
 - `DELETE` of a connection that does not exist answers `404`.
+- `GET /api/v1/prs/merged` says `pr_provider_unreachable` (`502`) when Sharko could not read the merged pull requests from your Git provider, and `upstream_rate_limit` (`429`) when the Git provider says Sharko asked too often. It used to answer `500` with the Git provider's own error text, which could carry the repository token.
 - The cluster and fleet answers report why ArgoCD could not be read as `argocd_unavailable_reason` or `argo_unavailable_reason`: `auth_refused`, `unreachable` or `answered_with_error`.
 
 ## Write Endpoints

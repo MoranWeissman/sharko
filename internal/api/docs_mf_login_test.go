@@ -16,9 +16,10 @@ func TestDocsMustFixLoginPins(t *testing.T) {
 		network  = "docs/site/operator/security-network-and-addresses.md"
 		devGuide = "docs/developer-guide.md"
 		values   = "charts/sharko/values.yaml"
+		apiPage  = "docs/site/api/endpoints.md"
 	)
 	docs := map[string]string{}
-	for _, rel := range []string{overview, security, network, devGuide, values} {
+	for _, rel := range []string{overview, security, network, devGuide, values, apiPage} {
 		docs[rel] = flatDoc(readDocForKindPins(t, rel))
 	}
 	must := []struct{ doc, text string }{
@@ -40,6 +41,9 @@ func TestDocsMustFixLoginPins(t *testing.T) {
 		{network, "The list is only for addresses someone types: the chart repository addresses in the catalog get the range check without it."},
 		{values, "# Every chart repository address is checked before Sharko fetches anything # from it: one someone types (adding an add-on to the catalog, changing an # add-on's repository, checking a chart) and every one in the catalog (an # upgrade, the changelog, the values editor, the list of versions, the daily # check for new versions)."},
 		{values, "# Set allowPrivateNetworks to true when your chart repositories live inside # your network or inside the cluster. For an address someone types, it # applies to operators and admins only: a viewer's chart check still refuses # those addresses."},
+		// PRE-SV-1: the merged pull request list never quotes the Git
+		// provider's error.
+		{apiPage, "- `GET /api/v1/prs/merged` says `pr_provider_unreachable` (`502`) when Sharko could not read the merged pull requests from your Git provider, and `upstream_rate_limit` (`429`) when the Git provider says Sharko asked too often. It used to answer `500` with the Git provider's own error text, which could carry the repository token."},
 		{devGuide, "A chart repository address from the catalog in Git goes through `UntypedAddressClient()`, the same address ranges on every redirect and at connect time but without `SHARKO_URL_ALLOWLIST`: `helm.NewFetcher()` and the advisories use it through `helm.ChartRepoHTTPClient()` (`internal/helm/chart_repo_client.go`), with private networks let through only when `chartRepos.allowPrivateNetworks` is set."},
 	}
 	banned := []struct{ doc, text string }{
