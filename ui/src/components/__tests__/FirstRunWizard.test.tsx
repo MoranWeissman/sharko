@@ -2467,7 +2467,7 @@ describe('FirstRunWizard - Git provider for Gitea and self-hosted servers', () =
   })
 
   it('sends no provider for an unknown address when none is picked, and the server sentence shows as is', async () => {
-    const sentence = 'Sharko does not recognise the Git host "git.example.test". Choose the Git provider (GitHub or Gitea) next to the address, then test again.'
+    const sentence = 'Sharko cannot tell which Git provider runs at "git.example.test". Set the Git provider to one of the three Sharko works with: github, azuredevops or gitea. Then try again.'
     api.testCredentials.mockResolvedValue({ git: { status: 'error', message: sentence }, argocd: { status: 'not_tested' } })
     renderWizard()
     fireEvent.click(screen.getByRole('button', { name: /Get Started/i }))

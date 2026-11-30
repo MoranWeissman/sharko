@@ -396,6 +396,13 @@ func (s *Server) handleTestCredentials(w http.ResponseWriter, r *http.Request) {
 			"message":    unrecognised.Error(),
 			"message_id": "gitHostNotRecognised",
 		}
+	} else if errors.Is(gitErr, service.ErrGitProviderMissing) {
+		// Not a connection failure either: nothing was sent to a Git host.
+		result["git"] = map[string]interface{}{
+			"status":     "error",
+			"message":    service.GitProviderMissingSentence,
+			"message_id": "gitProviderMissing",
+		}
 	} else if gitErr != nil {
 		result["git"] = connectionErrorFields(connectionKindGit, gitErr)
 	} else if authInfo.GitSource != "" {
@@ -446,7 +453,15 @@ func (s *Server) handleTestCredentials(w http.ResponseWriter, r *http.Request) {
 // there is nothing to leak in either case.
 func backfillSavedCredentials(w http.ResponseWriter, conn, saved *models.Connection) bool {
 	// --- Git ---
-	if conn.Git.Token == "" && conn.Git.PAT == "" &&
+	// No provider and an address Sharko cannot tell the provider from: the
+	// test stops before it reaches any Git host and answers the
+	// missing-provider sentence, so there is nothing to lend the saved token
+	// to. Comparing the address here would guess GitHub for the host and
+	// refuse with "a different Git repository address", which is not the
+	// reason (LO-128).
+	providerUnknown := conn.Git.Provider == "" && conn.Git.RepoURL != "" &&
+		!service.CanWorkOutGitProvider(conn.Git.RepoURL)
+	if !providerUnknown && conn.Git.Token == "" && conn.Git.PAT == "" &&
 		(saved.Git.Token != "" || saved.Git.PAT != "") &&
 		submittedGitAddress(conn.Git) {
 

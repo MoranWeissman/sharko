@@ -62,7 +62,39 @@ func (e *UnrecognisedGitHostError) Error() string {
 	if e.Host == "" {
 		return UnreadableGitHostSentence
 	}
-	return fmt.Sprintf("Sharko does not recognise the Git host %q. Choose the Git provider (GitHub or Gitea) next to the address, then test again.", e.Host)
+	return GitProviderUnknownForHostSentence(e.Host)
+}
+
+// GitProviderUnknownForHostSentence is the answer when a connection save or a
+// connection test gives no Git provider and the address is not one Sharko
+// knows by its host name. It names the three providers Sharko works with by
+// the values the API takes, so an API caller knows what to send and a UI
+// user knows the field to set (LO-128: a direct API call with a Gitea
+// address and no provider got "unsupported git host", which is not true for
+// Gitea, and named only two providers). Pinned word for word in the tests.
+func GitProviderUnknownForHostSentence(host string) string {
+	return fmt.Sprintf("Sharko cannot tell which Git provider runs at %q. Set the Git provider to one of the three Sharko works with: github, azuredevops or gitea. Then try again.", host)
+}
+
+// GitProviderMissingSentence is the answer when a connection save gives no
+// Git provider and no address to work one out from (LO-128). Pinned word for
+// word in the tests.
+const GitProviderMissingSentence = "The Git provider is missing. Set it to one of the three Sharko works with: github, azuredevops or gitea."
+
+// ErrGitProviderMissing is the Git result of TestCredentials when the request
+// gave neither a Git provider nor an address to work one out from. Its text
+// is GitProviderMissingSentence. It used to come back as "unsupported git
+// provider: " with nothing after the colon (LO-128).
+var ErrGitProviderMissing = errors.New(GitProviderMissingSentence)
+
+// CanWorkOutGitProvider reports whether Sharko can tell the Git provider from
+// repoURL alone (github.com, dev.azure.com and their hosted forms). The
+// test-credentials handler asks this before it lends a saved token, so a
+// request with no provider is answered with the missing-provider sentence
+// instead of a refusal about a different address (LO-128).
+func CanWorkOutGitProvider(repoURL string) bool {
+	_, err := deriveProviderFromURL(repoURL)
+	return err == nil
 }
 
 // validationError is a message-only error that errors.Is-matches
@@ -406,7 +438,7 @@ func deriveProviderFromURL(repoURL string) (string, error) {
 		}
 	}
 
-	return "", newValidationError("unsupported git host %q: Sharko cannot tell which Git product runs there. Set the Git provider (github or gitea), or use a github.com or dev.azure.com address", host)
+	return "", newValidationError("%s", GitProviderUnknownForHostSentence(host))
 }
 
 // awsRoleARNPattern is an IAM role ARN in any AWS partition, with an optional
@@ -480,7 +512,7 @@ func validateConnectionRequest(req models.CreateConnectionRequest) error {
 		// operator-facing wording stable for the TestRejects… cases.
 		switch missing[0] {
 		case "git.provider":
-			return newValidationError("git.provider is required (one of: github, azuredevops, gitea)")
+			return newValidationError("%s", GitProviderMissingSentence)
 		case "git.owner_repo_or_repo_url":
 			return newValidationError("git.repo_url or (git.owner + git.repo) is required for github provider")
 		case "git.azure_repo_or_repo_url":
@@ -801,8 +833,11 @@ func (s *ConnectionService) TestCredentials(ctx context.Context, conn *models.Co
 		auth.GitSource = "env:GITHUB_TOKEN"
 	}
 
-	gp, err := s.buildGitProvider(conn)
-	if err != nil {
+	if conn.Git.Provider == "" {
+		// No provider and no address to work one out from. ArgoCD is still
+		// tested: its settings do not depend on the Git ones.
+		gitErr = ErrGitProviderMissing
+	} else if gp, err := s.buildGitProvider(conn); err != nil {
 		gitErr = err
 	} else {
 		gitErr = gp.TestConnection(ctx)
