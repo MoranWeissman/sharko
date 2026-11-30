@@ -699,12 +699,17 @@ Run each step individually so you can see exactly where it breaks. Substitute `s
 
   **Observed:**
 
-  ```json
-  {"time":"2026-05-05T22:47:24.522777546Z","level":"INFO","msg":"=== BOOTSTRAP ADMIN CREDENTIAL ==="}
-  {"time":"2026-05-05T22:47:24.522786171Z","level":"INFO","msg":"bootstrap admin generated","username":"admin","password":"Tm02xfabCP8MM1p9"}
-  {"time":"2026-05-05T22:47:24.522788796Z","level":"INFO","msg":"This is the only time this credential will be shown. Store it securely."}
-  {"time":"2026-05-05T22:47:24.522790171Z","level":"INFO","msg":"=== END BOOTSTRAP ADMIN CREDENTIAL ==="}
+  ```text
+  === BOOTSTRAP ADMIN CREDENTIAL ===
+  username: admin
+  password: Tm02xfabCP8MM1p9
+  This is the only time this credential will be shown. Store it securely.
+  Sharko asks for a new password at the first login.
+  Until then, the password is also in the Secret sharko-initial-admin-secret: kubectl -n sharko get secret sharko-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d
+  === END BOOTSTRAP ADMIN CREDENTIAL ===
   ```
+
+  Sharko prints this block on its own lines, outside the structured (JSON) log. The Secret line is there only when Sharko keeps the Secret (the default).
 
   **Flag if:** the block isn't there. Most likely you've already restarted the pod (the marker is removed after first log) or the install was made with an operator-supplied password (in which case use that). Run `helm uninstall sharko -n sharko && helm install ...` to start fresh.
 
@@ -712,12 +717,13 @@ Run each step individually so you can see exactly where it breaks. Substitute `s
 
   ```bash
   ADMIN_PW=$(kubectl logs -n sharko deployment/sharko \
-    | grep '"bootstrap admin generated"' | head -1 \
-    | sed -E 's/.*"password":"([^"]+)".*/\1/')
+    | grep -m1 '^password: ' | sed 's/^password: //')
   echo "$ADMIN_PW"
   ```
 
-  **Expected:** prints the 16-char password (e.g. `Tm02xfabCP8MM1p9`). **Flag if:** empty — the grep / sed broke. Inspect with `kubectl logs -n sharko deployment/sharko | grep -c "bootstrap admin generated"` (should be exactly `1`).
+  **Expected:** prints the 16-char password (e.g. `Tm02xfabCP8MM1p9`). **Flag if:** empty — the grep / sed broke. Inspect with `kubectl logs -n sharko deployment/sharko | grep -c "BOOTSTRAP ADMIN CREDENTIAL"` (should be `2`: the first and the last line of the block).
+
+  **Then:** the first time you log in with this password, Sharko asks for a new one. `./scripts/sharko-dev.sh login` picks one for you and saves it in `~/.sharko-dev-pw`. By hand, change it on the **Pick a new password** screen, or with `sharko user passwd`, and use the new password from then on.
 
 ## B.5 API smoke against real K8s
 
@@ -1057,7 +1063,7 @@ The primary entry point for local development. Subcommand dispatch (like `git` /
 ./scripts/sharko-dev.sh down --yes        # full teardown
 ```
 
-The `creds` subcommand has a five-path fallback chain (secret → cache → current pod logs → previous pod logs → error with recovery hints) so the password is retrievable in every state a contributor hits while working through local setup. The `rotate` subcommand also asserts the secret-rotation behavior — the new password must land in `sharko-initial-admin-secret` or the command exits non-zero.
+The `creds` subcommand has a five-step fallback chain so the password is retrievable in every state a contributor hits while working through local setup. It reads, in this order: the cache file `~/.sharko-dev-pw` (the password that works now), the `sharko-initial-admin-secret` Secret (the first password; Sharko deletes it once that password is changed), the current pod log, the previous pod log, and then it stops with recovery hints. The `rotate` subcommand also asserts the secret-rotation behavior — the new password must land in `sharko-initial-admin-secret` or the command exits non-zero. Sharko asks for a new password at the first login and after a rotate, so `login` picks one and saves it in the cache file.
 
 The `argocd-token` subcommand codifies the 8-command apiKey gauntlet for Sharko's wizard step 3: it reuses any live port-forward to `argocd-server`, patches `argocd-cm` to enable the `apiKey` capability if missing, restarts `argocd-server` and re-establishes the port-forward, runs `argocd login` against `localhost:18080` with the bootstrap admin password, then `argocd account generate-token` for either `admin` (default) or a dedicated `sharko` service account (`--service-account`). Idempotent — second run skips the patch+restart and finishes in ~1–2 s.
 
@@ -1078,16 +1084,17 @@ source scripts/dev-rebuild.sh    # exports $ADMIN_PW and $TOKEN into your shell 
 ./scripts/dev-rebuild.sh -h      # show built-in help
 ```
 
-Pipeline (six steps): pre-flight → `docker build` → `kind load` → `kubectl rollout restart` → bootstrap-password extraction → port-forward + login.
+Pipeline (six steps): pre-flight → `docker build` → `kind load` → `kubectl rollout restart` → admin password lookup → port-forward + login. The login picks the new password that Sharko asks for at the first login and saves it in `~/.sharko-dev-pw`.
 
-**Important note:** the bootstrap admin password is logged to the pod's stdout exactly ONCE, on first install. Subsequent `rollout restart` cycles do NOT re-emit it. The script handles this by:
+**Important note:** the first admin password is logged to the pod's stdout exactly ONCE, on first install. Subsequent `rollout restart` cycles do NOT re-emit it. Sharko also asks for a new password at the first login, so the password that works after that is a different one. The script handles this by looking in this order:
 
-1. Polling the new pod's logs (first install case).
-2. Falling back to the previous pod's logs (`kubectl logs --previous`).
-3. Falling back to a cache file (`~/.sharko-dev-pw`, override with `SHARKO_DEV_PW_CACHE`).
-4. If all three fail, printing recovery instructions (`helm uninstall + tests/e2e/setup.sh`).
+1. The cache file (`~/.sharko-dev-pw`, override with `SHARKO_DEV_PW_CACHE`). It holds the password that works now.
+2. The `sharko-initial-admin-secret` Secret (the first password; Sharko deletes it once that password is changed).
+3. The new pod's logs (first install case).
+4. The previous pod's logs (`kubectl logs --previous`).
+5. If all of them fail, printing recovery instructions (`helm uninstall + tests/e2e/setup.sh`).
 
-The cache file is written 0600 on first successful extraction.
+At the first login the script picks the new password that Sharko asks for. The cache file is written 0600 and holds that new password.
 
 Configurable via env: `KIND_CLUSTER_NAME` (default `sharko-e2e`), `SHARKO_NAMESPACE` (`sharko`), `SHARKO_LOCAL_PORT` (`8080`), `IMAGE_TAG` (`e2e`).
 

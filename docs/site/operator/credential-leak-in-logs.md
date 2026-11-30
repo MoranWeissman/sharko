@@ -16,12 +16,15 @@ password for you, it prints it once to the log in a block like this:
 username: admin
 password: <the password>
 ...
+Sharko asks for a new password at the first login.
+...
 === END BOOTSTRAP ADMIN CREDENTIAL ===
 ```
 
 (or `=== INITIAL ADMIN CREDENTIAL (GENERATED) ===`). This is on purpose, so you can sign in the
-first time. If your logs are sent to a log store, that password is now stored there too. Change it
-after your first sign-in with `sharko reset-admin` (see step 3). This is not a bug, and you do not
+first time. If your logs are sent to a log store, that password is now stored there too. Sharko
+asks you to pick a new password at the first sign-in, and the password in the log stops working then. If
+you still need a new one, run `sharko reset-admin` (see step 3). This is not a bug, and you do not
 need to report it.
 
 ## What you see

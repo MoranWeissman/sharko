@@ -45,7 +45,7 @@ Sharko distinguishes between two types of clusters:
 | **Managed** | Listed in `managed-clusters.yaml` in your Git repo. Full lifecycle management: addons, upgrades, secrets reconciliation. |
 | **Discovered** | Found in ArgoCD but not listed in `managed-clusters.yaml`. Sharko shows these as read-only and offers **Adopt** and **Take ownership**. |
 
-In the API, every cluster entry includes a `"managed": true/false` field. In the UI, the Clusters page shows managed clusters as the main list; Discovered clusters are collapsed into a single line under the page title, for example "3 clusters ArgoCD already knows that Sharko doesn't manage yet." If you are an admin, the count is a link. Click it to open **Add Cluster** with **Connection managed by** set to **Manage a cluster ArgoCD already connects to**. Other users see the same line, but as plain text. When you open a discovered cluster, its page says **Sharko doesn't manage this cluster yet**, with an **Adopt** button and a **Take ownership** button.
+In the API, every cluster entry includes a `"managed": true/false` field. In the UI, the Clusters page shows managed clusters as the main list; Discovered clusters are collapsed into a single line under the page title, for example "3 clusters ArgoCD already knows that Sharko doesn't manage yet." If you are an admin, the count is a link. Click it to open **Add Cluster** with **Connection managed by** set to **Me, or ArgoCD already has it**. Other users see the same line, but as plain text. When you open a discovered cluster, its page says **Sharko doesn't manage this cluster yet**, with an **Adopt** button and a **Take ownership** button.
 
 ## Preview Changes Before a PR Opens
 
@@ -105,6 +105,8 @@ When you register a cluster, one of the things to settle is **how should Sharko 
 | **Amazon EKS token** | The EKS details are kept in your secrets backend. Sharko makes a short-lived token from them and renews it before it runs out, so you never paste a cluster token. On EKS, with an AWS role for Sharko's pod (IRSA or EKS Pod Identity), no long-lived AWS key is stored. When Sharko does not run on EKS, you give it an AWS access key, and that key is stored in a Kubernetes Secret. See [Give Sharko an AWS login](../operator/configuration.md#aws-login). EKS clusters only. | The AWS region |
 | **Paste a kubeconfig** (legacy, off by default) | You hand Sharko the kubeconfig directly. It signs in with a bearer token or an inline client certificate. A pasted credential exists **only in the live ArgoCD cluster Secret** — it is never stored in Git and cannot be recovered from Git if that Secret is lost. New pasted registrations are refused unless an admin turns on **Allow legacy inline credentials** (see [Connections & Settings](connections.md#allow-legacy-inline-credentials)). | The kubeconfig YAML |
 
+When you register with a pasted kubeconfig, the title of the registration pull request ends with "(pasted kubeconfig)", for example "sharko: register cluster prod-eu (pasted kubeconfig)". The title for the other two sources has no such ending.
+
 The credentials source is the *only* thing that changes between these three. Everything else — which addons to enable, the environment label, the cluster name — works the same way no matter how Sharko reaches the cluster.
 
 The cluster address in the credentials (the `server:` line of a kubeconfig) must be a plain address, such as `https://my-cluster.example.com:6443`. If it has a user name, a password, a query (`?...`) or a fragment (`#...`) in it, Sharko does not register the cluster and answers `400`, because a password or token can hide in those parts. The answer shows the address without them, so you can fix the kubeconfig and try again.
@@ -135,7 +137,7 @@ Flags:
 | `--region` | AWS region — use this for the **Amazon EKS token** source |
 | `--role-arn` | AWS role Sharko takes on to reach the cluster — with the **Amazon EKS token** source, or to read the kubeconfig with the **stored kubeconfig** source. Not allowed with a pasted kubeconfig |
 | `--secret-path` | The path/name of a stored kubeconfig — use this for the **stored kubeconfig** source (see [Secret Path](#secret-path)) |
-| `--kubeconfig-file` | A kubeconfig file to hand to Sharko once — **pasted kubeconfig** source only. This source is off by default; an admin has to turn on "Allow legacy inline credentials" in Settings first |
+| `--kubeconfig-file` | A kubeconfig file to hand to Sharko once — **pasted kubeconfig** source only. Only its current context is sent; every other cluster and login in the file stays on your machine. This source is off by default; an admin has to turn on "Allow legacy inline credentials" in Settings first |
 | `--connection-managed-by` | `sharko` (default) or `user`. With `user` you create the ArgoCD cluster secret yourself |
 
 See the [CLI reference](../cli/commands.md#sharko-add-cluster) for one example per source.
@@ -217,6 +219,8 @@ sharko remove-cluster my-cluster -y
 
 This opens a pull request that removes the cluster from the addons repo. **Nothing changes until that pull request is merged.** While it is open, the command says "PR opened, waiting for merge" and gives the link, and the cluster stays exactly as it was. After the merge, Sharko finishes the removal, and then ArgoCD removes the cluster's ApplicationSet entries. The command says "Cluster my-cluster removed." only when that has really happened. If you close the pull request without merging, nothing changes.
 
+In the UI, the remove window has a choice named **Keep this cluster's connection in ArgoCD**. Its help text says: "Sharko stops managing the cluster, but ArgoCD keeps its login and anything it already runs there. Only the Sharko label comes off." It does the same as `--cleanup git` on the command line.
+
 The command exits with code 0 while the pull request is waiting. Waiting is not an error. A script that runs `sharko remove-cluster x && next-step` will go on to the next step even though the cluster is not removed yet. Wait for the merge first with `sharko pr wait <PR number>`. The command prints the pull request link, not its number. The number is the last part of the link: for a link that ends in `/pull/12`, run `sharko pr wait 12`. If the pull request already merged, `sharko pr wait` says so at once and exits 0.
 
 ### Un-adopting a cluster
@@ -274,7 +278,7 @@ The cluster does **not** need to be in your secrets provider. It is already in A
 
 ### Adopting in the UI
 
-1. Go to **Clusters**. Click the line that says how many clusters ArgoCD already knows that Sharko doesn't manage yet. This opens **Add Cluster**, with **Connection managed by** set to **Manage a cluster ArgoCD already connects to**.
+1. Go to **Clusters**. Click the line that says how many clusters ArgoCD already knows that Sharko doesn't manage yet. This opens **Add Cluster**, with **Connection managed by** set to **Me, or ArgoCD already has it**.
 2. Under **Discovered clusters**, pick your cluster with its round button. The list can be filtered, and it says "Showing X of Y". If there is nothing to pick, it says "Sharko checked ArgoCD — no other clusters there to adopt."
 3. Click **Adopt <name>** (it sits under the list, not next to each cluster). The **Adopt Clusters** window opens.
 4. Click **Preview changes**. Sharko shows the files the pull request would add.
@@ -313,12 +317,14 @@ Or if unreachable:
 {"reachable": false, "error": "connection refused"}
 ```
 
-In the UI, a **Test connection** button on the cluster detail page shows the result as an inline badge.
+In the UI, a **Test connection** button on the cluster detail page shows the result. A pass shows as a small green pill. A failure shows as a block of text that wraps, with the whole sentence in it, so a long sentence is not cut off.
 
 !!! tip
     Use connectivity tests after rotating cluster credentials or after ArgoCD reports a cluster as `Unknown`. It is a lightweight check (calls `ServerVersion()` only — no cluster-wide list operations).
 
 When Test connection fails and you need to know *which* link broke — credentials, addon-secret paths, an IAM role, the cluster's own trust, or (for a self-managed connection) another ArgoCD Application fighting Sharko over the connection secret — click **Run connection doctor** on the same page, or `POST /api/v1/clusters/{name}/doctor`. It runs six real-attempt checks in one call and returns a plain-English fix per failure. See [Connection Doctor](../operator/connection-doctor.md) for what each check means.
+
+On EKS, a `401` most often means the cluster has no access entry or `aws-auth` mapping for Sharko's AWS role. The next step the check gives is: "Add an EKS access entry (or an aws-auth mapping) on this cluster for the AWS role Sharko uses, then run the check again."
 
 ## Checking the Last Reconcile / Manual Sync
 
@@ -335,6 +341,19 @@ This returns `202` right away — the reconcile itself runs in the background. P
 
 !!! note "Self-managed connections: a 'succeeded' sync with a warning"
     On a self-managed connection, if another ArgoCD Application is also rendering the same connection secret from Git, Sharko can end up in a tug-of-war over the addon-label values. `last_reconcile.outcome` stays `succeeded` in that case — Sharko is still successfully re-applying its labels every tick — but the message names the pattern after two reverts in a row. See [Managing Cluster Connections Yourself](../operator/self-managed-connections.md#when-another-argocd-application-also-renders-this-secret).
+
+## Labels on the Cluster Page
+
+- **Add-on choice** shows which add-ons are turned on for this cluster in Git. It used to be called "Sync status".
+- **Deploy check failed** (an amber badge) means Sharko's own deploy check for this cluster did not pass. The reason is shown next to it. It used to be called "Connectivity check failed".
+- When ArgoCD refuses Sharko's token, the page says so, and the bell shows "ArgoCD refused Sharko's token".
+- When Sharko cannot read the login for more than one cluster from your secrets store, a bar at the top of every page says "Sharko cannot read the login for N clusters." (N is the number). The bar goes away by itself once Sharko can read them again.
+
+## When an Adopt or Take Over Did Not Finish
+
+If an adopt did not finish, the cluster page says "The adopt of this cluster did not finish" and has a **Finish adopt** button. For a take over it says "The take over of this cluster did not finish" and has **Finish take over**. On the command line, `sharko list-clusters` prints "The adopt of <name> did not finish. To finish it, run: sharko adopt <name>", or the same for `sharko takeover <name>`. The cluster API carries `adopt_unfinished` and `takeover_unfinished` for these. A cluster joined by an older version, whose connection Sharko does not own, carries `connection_not_owned`. The page shows a banner with a button to remove it, and `sharko remove-cluster <name> --cleanup git` is the way out. In the pull request list, a take over shows as "Take over cluster", and a finish that gave up shows a **Not finished** mark.
+
+An adopt writes `sharko.dev/adopted-at` on the connection, and only a take over writes `sharko.dev/taken-over-at`. The entry in `managed-clusters.yaml` gets `addedBy: adopt` or `addedBy: takeover`. On the adopt screen, **Confirm Adoption** stays grey until you click **Preview changes**.
 
 ## Refreshing Cluster Credentials
 

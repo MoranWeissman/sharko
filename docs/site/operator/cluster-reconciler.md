@@ -183,6 +183,8 @@ secret** panel on the cluster page.
 
 If the addon labels on a Secret Sharko manages no longer match Git, Sharko
 puts them back on its next check. On a repo still on the older layout,
+On a v4 repo, a plain label that the cluster names in `managed-clusters.yaml` goes onto the ArgoCD cluster Secret on the next check. A label that Git does not name is not taken off. When Sharko hands a connection back, it takes off `sharko.dev/adopted`, `sharko.dev/adopted-at`, `sharko.dev/taken-over-at`, `sharko.dev/takeover-preserved-labels` and the keep annotation together. Each row of `GET /api/v1/system/managed-secrets` shows `puts_back_on_its_own`, which already counts the setting, so a v4 row can say `true` while the setting is off. A deleted connection Sharko manages always comes back.
+
 Sharko only does this when the self-heal setting is on. That setting is
 off by default, and you change it with
 `PUT /api/v1/settings/managed-cluster-self-heal` (admin only). With the

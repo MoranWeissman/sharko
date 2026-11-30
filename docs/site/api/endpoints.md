@@ -11,9 +11,9 @@ Key endpoints reference. For full request/response schemas, use the interactive 
 | `GET` | `/api/v1/clusters` | List all registered clusters with health stats |
 | `GET` | `/api/v1/clusters/{name}` | Cluster detail with addon status |
 | `GET` | `/api/v1/clusters/available` | Clusters ArgoCD already connects to that Sharko does not manage yet |
-| `GET` | `/api/v1/providers/clusters` | Clusters in the credentials backend, and which ones ArgoCD already has |
+| `GET` | `/api/v1/providers/clusters` | Clusters in the credentials backend, and which ones Sharko already has. A cluster counts as already had when its name is in Git or ArgoCD, when its secret path is used, when a register pull request for it is open, or when ArgoCD has the same address. `registered_as` gives the other name. Answers `502` when Git cannot be read |
 
-List endpoints support pagination via `?page=<n>&limit=<n>` query params (default: `limit=50`).
+List endpoints support pagination via `?page=<n>&per_page=<n>` query params. A value that is not a whole number of 1 or more answers `400`.
 
 #### Filtering and Sorting
 
@@ -34,6 +34,8 @@ Supported filter predicates for clusters: `env:<value>`, `health:<value>`, `addo
 | `GET` | `/api/v1/addons/catalog` | Addon catalog with deployment stats |
 | `GET` | `/api/v1/addons/catalog?ai_summary=true` | Catalog with AI-generated summaries included inline (requires `ai.enabled: true`) |
 | `GET` | `/api/v1/addons/version-matrix` | Version matrix: addon × cluster grid |
+
+Each add-on deployment in an answer has a `reason` field when the add-on is in `error` or failing. It is Sharko's own sentence about the kind of problem, for example a values file with broken YAML or a chart version that does not exist. It never repeats ArgoCD's own text, because that text can quote the repository address.
 
 ### Fleet
 
@@ -56,6 +58,8 @@ Supported filter predicates for clusters: `env:<value>`, `health:<value>`, `addo
 | `GET` | `/api/v1/tokens` | List API keys (any signed-in user; never shows the key values) |
 | `GET` | `/api/v1/clusters/{name}/secrets` | List managed secrets on a cluster |
 
+The managed secrets answer (`GET /api/v1/system/managed-secrets`) lists each engine with `puts_back_on_its_own`. It says whether Sharko puts a changed or deleted connection back without anyone clicking Sync. The old name, `self_heals`, is still sent next to it for now, with the same value, and will be removed in a later version. Read `puts_back_on_its_own`. Each engine also reports `last_error`, `last_error_cluster` and `last_error_at` for its latest failure.
+
 ### Audit Log
 
 | Method | Path | Description |
@@ -70,6 +74,14 @@ Audit log entries include: `id`, `timestamp`, `actor` (username or API key name)
 Sharko holds this activity history in memory only. It starts empty again after a restart, so it is not a durable record — the durable record of what changed is the Git/PR history in your repo. See [Activity history](../operator/audit-log.md) for what it keeps and for how long.
 
 ---
+
+### Errors you can match on
+
+- A secrets store test that AWS turned down answers with `ERR_AWS_LOGIN_REFUSED`. One that never got an answer from AWS says `ERR_AWS_UNREACHABLE`. One where Sharko has no AWS login at all says `ERR_AWS_NO_LOGIN`.
+- A Git or ArgoCD test that the host turned away because Sharko asked too often says `ERR_UPSTREAM_RATE_LIMIT`. Wait a minute or two, then test again.
+- `POST /api/v1/clusters/{name}/test` for a name Sharko does not know says `ERR_UNKNOWN_CLUSTER`.
+- `DELETE` of a connection that does not exist answers `404`.
+- The cluster and fleet answers report why ArgoCD could not be read as `argocd_unavailable_reason` or `argo_unavailable_reason`: `auth_refused`, `unreachable` or `answered_with_error`.
 
 ## Write Endpoints
 
@@ -197,10 +209,13 @@ The answer can carry `warnings`, a list of plain sentences (for example a cluste
 |------|--------|---------|
 | `version_not_found` | 400 | The version is not in the addon's chart repository. Nothing was changed. |
 | `nothing_to_change` | 400 | The addon is already on that version. |
-| `chart_repo_unreadable` | 502 | Sharko could not reach the chart repository, so it could not check the version. Nothing was changed. |
+| `chart_repo_unreadable` | 502 | Sharko could not check the version, because the chart repository could not be reached, asks for a sign-in, or has a list of versions bigger than 10 MB (the most Sharko reads). Nothing was changed. For the last two, trying again will not help. |
+| `catalog_unreadable` | 502 | Sharko could not read `catalog.yaml`, so it could not check the version (upgrade of one cluster). Nothing was changed. |
 | (none) | 404 | The addon is not in the catalog. |
 
 `POST /api/v1/addons/upgrade-batch` and `POST /api/v1/addons/{name}/upgrade-clusters` use the same codes.
+
+`GET /api/v1/upgrade/{addonName}/versions`, `GET /api/v1/upgrade/{addonName}/recommendations`, `POST /api/v1/upgrade/check` and `POST /api/v1/upgrade/ai-summary` answer `404` with code `not_in_catalog` for an addon that is not in the catalog: "<addon> is not in your catalog. Check the name, or add it to the catalog first." `POST /api/v1/upgrade/ai-summary` answers `409` with code `ai_not_configured` while AI is off: "AI is off, so Sharko cannot write a summary of this upgrade. An admin can set it up in Settings, AI Provider." Both used to answer `500`.
 
 The `POST /api/v1/upgrade/check` answer has a list `follows_default`: settings in the global values file that move with the chart on an all-clusters upgrade. They are not conflicts. Version matrix cells have a field `ahead_of_catalog`, and ArgoCD application data has `synced_revision` (the version ArgoCD really deployed last).
 

@@ -66,7 +66,8 @@ here. Sharko keeps the whole connection encrypted in the
 only the fields you set and leaves the stored tokens as they are.
 
 !!! warning "The two addresses must carry no credential"
-    `connection.git.repoURL` and `connection.argocd.serverURL` are written
+    `connection.git.repoURL`, `connection.argocd.serverURL` and
+    `connection.argocd.publicURL` are written
     into the pod as ordinary environment values, so anyone who can read the
     Deployment can read them. The chart refuses to install unless it can
     read the address and finds no user information in the host part, no
@@ -150,7 +151,7 @@ connection without its tokens.
 
 Set `connection.argocd.publicURL` to the address you type in your browser to reach ArgoCD, for example `https://argocd.example.com`. Every **View in ArgoCD** link in the Sharko pages is built from this value, and from nothing else.
 
-If you leave it empty, those links are not shown. Sharko never falls back to the address inside the cluster, because that link would not open. The chart refuses an address with a password or token written into it, in the same way it does for `serverURL`. The value is also available as the environment value `SHARKO_CONN_ARGOCD_PUBLIC_URL`.
+If you leave it empty, those links are not shown. Sharko never falls back to the address inside the cluster, because that link would not open. The chart refuses an address with a password or token written into it, in the same way it does for `serverURL`. The value is also available as the environment value `SHARKO_CONN_ARGOCD_PUBLIC_URL`. `GET /api/v1/connections` shows it as `argocd_public_url`, and leaves the field out when the value is empty.
 
 ### `connection.argocd.insecure` — checking ArgoCD's TLS certificate
 

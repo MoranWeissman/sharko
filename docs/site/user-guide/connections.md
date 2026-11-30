@@ -26,7 +26,7 @@ Sharko maintains one active ArgoCD connection and one active Git connection. You
 
 | Field | Description |
 |-------|-------------|
-| **Provider** | GitHub, Azure DevOps, or Gitea (see [Gitea Provider reference](../operator/gitea-provider.md) for Gitea-specific fields and limits). You pick it in the first-run wizard. **Settings → Connection** does not have a Provider field, so it cannot be changed there. |
+| **Provider** | GitHub, Azure DevOps, or Gitea (see [Gitea Provider reference](../operator/gitea-provider.md) for Gitea-specific fields and limits). You pick it in the first-run wizard, and later in **Settings → Connection**, in the **Git provider** field. The field offers **Work it out from the address**, **GitHub (including GitHub Enterprise)** and **Gitea**. |
 | **Repository URL** | The addons repo URL (e.g., `https://github.com/your-org/addons-repo`) |
 | **Personal Access Token** | PAT with `repo` read/write (GitHub), `Code (Read & Write)` (Azure DevOps), or an access token with repo read/write (Gitea) |
 
@@ -162,9 +162,15 @@ Controls how Sharko creates PRs in your addons repo.
 | **Commit prefix** | Prefix for commit messages | `sharko:` |
 | **Base branch** | Target branch for PRs | `main` |
 
+## Cluster Logins Page
+
+The cluster logins page tells you when Sharko last read the logins from your secrets store ("Cluster logins last read ...") or says "Cluster logins not read yet." if it has not read them since it started. The page refreshes itself while you keep it open. **Check all now** only checks. It does not change anything. When the Secret that holds a connection is gone, the page says "Connection Secret missing". If the sign-in details for a renewal are gone, the renewal says so instead of trying again.
+
+While ArgoCD cannot be read, Sharko keeps the "adopted" marks it already had. It does not drop them.
+
 ## Users
 
-Change the admin password.
+Sharko asks the admin to pick a new password at the first login. A user you create, and a user whose password you reset, must also pick a new password when they log in. To change your own password later, use **Account** in the user menu.
 
 ## API Keys {#api-keys}
 

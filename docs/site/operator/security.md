@@ -14,8 +14,9 @@ Sharko limits how fast one client address can call it:
 
 | What | Limit |
 |------|-------|
-| Signing in (`POST /api/v1/auth/login`) | 5 tries per minute for each client address |
+| Signing in (`POST /api/v1/auth/login`) | 5 failed tries per minute for each client address. After that Sharko answers `429` "too many failed login attempts, please try again later". A good login never uses up the allowance |
 | Every request that changes something (`POST`, `PUT`, `PATCH`, `DELETE`) | 30 requests per minute for each client address |
+| Read-only checks that use `POST` (they only look and change nothing) | 60 requests per minute for each client address, counted apart from the 30 above |
 
 Rate limiting counts requests per client address. Which address that is depends on **trusted proxy** configuration.
 
@@ -466,7 +467,7 @@ rbac:
 | `ClusterRole` (`sharko`) | cluster-wide | `get/list/watch` on ArgoCD CRDs (Applications, AppProjects, ApplicationSets) — read-only, no write access to the Kubernetes API. Also `get/list` on Nodes if `config.nodeAccess: true` (default). **No Secrets rule.** |
 | `Role` (`sharko-argocd-secrets`), in `rbac.argocdNamespace` | one namespace | Full CRUD on **every** Secret in the ArgoCD namespace, not only the ones Sharko created — this is where Sharko reads and writes the ArgoCD cluster-connection Secrets. |
 | `Role` (`sharko-secrets-provider`), one per namespace in `k8sSecretsProviderNamespaces` (the release namespace is always included, whether or not you list it) | one namespace each | `get/list` on **every** Secret in that namespace — there is no `resourceNames` restriction, so this is not limited to the Secrets Sharko manages. It exists for the **k8s-secrets** cluster-credential provider and/or the **k8s-secrets** addon-secret provider, but it is granted even when neither is configured. |
-| `Role` (`sharko-auth`), in the release namespace | one namespace, mostly name-scoped | **Write** access to Sharko's own operational Secrets (auth store, connections, API tokens), restricted to specific `resourceNames`. Two rules in it are not name-scoped: `create` on Secrets (Kubernetes cannot scope `create` by name) and `get/list/create/update/delete` on ConfigMaps. |
+| `Role` (`sharko-auth`), in the release namespace | one namespace, mostly name-scoped | **Write** access to Sharko's own operational Secrets (auth store, connections, API tokens), restricted to specific `resourceNames`. Two rules in it are not name-scoped: `create` on Secrets (Kubernetes cannot scope `create` by name) and `get/list/create/update/delete` on ConfigMaps. It also gives `create` and `patch` on Events, so Sharko can write its events and count a repeat on the event that is already there. |
 
 **Read this row twice if you install Sharko into a shared namespace.**
 Because the release namespace is always in the `sharko-secrets-provider`

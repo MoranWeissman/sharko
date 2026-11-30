@@ -43,7 +43,7 @@ Sharko stores the generated admin password in a dedicated `sharko-initial-admin-
 kubectl port-forward svc/sharko 8080:80 -n sharko
 ```
 
-Open [http://localhost:8080](http://localhost:8080) and log in with `admin` and the password from step 2.
+Open [http://localhost:8080](http://localhost:8080) and log in with `admin` and the password from step 2. Sharko then asks you to pick a new password before anything else. The password from step 2 stops working after that, and Sharko deletes the `sharko-initial-admin-secret` Secret.
 
 ## 4. Complete the First-Run Wizard
 

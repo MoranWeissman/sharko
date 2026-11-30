@@ -51,7 +51,7 @@ kubectl port-forward svc/sharko 8080:80 -n sharko
 ```
 
 Then go to [http://localhost:8080](http://localhost:8080) and log in as `admin` with that
-password. A setup wizard walks you through connecting your Git repo and Argo CD.
+password. Sharko first asks you to pick a new password. A setup wizard walks you through connecting your Git repo and Argo CD.
 The [Quick Start](getting-started/quickstart.md) page has every step.
 
 ## How it works

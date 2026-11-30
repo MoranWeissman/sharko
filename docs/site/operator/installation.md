@@ -144,8 +144,13 @@ The block looks like this:
 username: admin
 password: <the generated password>
 This is the only time this credential will be shown. Store it securely.
-...
+Sharko asks for a new password at the first login.
+Until then, the password is also in the Secret sharko-initial-admin-secret: kubectl -n <ns> get secret ...
+=== END BOOTSTRAP ADMIN CREDENTIAL ===
 ```
+
+The last-but-one line is there only when Sharko keeps the Secret (the default).
+The block is printed on its own lines, outside the structured log.
 
 It is printed only once. A restart does not print it again. Save it in a
 password manager or your secrets store straight away.
@@ -218,10 +223,15 @@ kubectl rollout restart -n sharko deployment/sharko
 
 ### Changing the password from the UI
 
-After you sign in with the first password, change it: open the user menu
-at the top right, choose **Account**, and fill in **Current Password**,
-**New Password** and **Confirm New Password**. The new password must be
-at least 12 characters.
+When you sign in with a password that Sharko made, the first thing you see is
+the **Pick a new password** screen. Type the password you logged in with, then
+your new password twice, and click **Save new password**. The new password must
+be at least 12 characters. Until you do, Sharko refuses every other request
+with: "You must pick a new password before Sharko does anything else for you.
+Log in to the Sharko web page to change it, or run: sharko user passwd".
+
+For a later change, open the user menu at the top right, choose **Account**,
+and fill in **Current Password**, **New Password** and **Confirm New Password**.
 
 From the API, send `POST /api/v1/auth/update-password` with this body:
 

@@ -35,6 +35,8 @@ sharko version
 # Server: https://sharko.your-domain.com (connected, 4.0.8, Kubernetes)
 ```
 
+A build of a release says the plain number, for example `4.1.0`. A build from the main branch says `4.0.8-dev+<commit>`, for example `4.0.8-dev+6f7f217`, so it does not look like the release.
+
 ---
 
 ## Initialization
@@ -166,7 +168,7 @@ sharko add-cluster <name> [flags]
 | `--creds-source <source>` | How Sharko gets the cluster's credentials: `eks-token`, `secret-kubeconfig` or `inline-kubeconfig`. These are the same choices as the register dialog in the UI. Leave it out and Sharko works it out from the other flags |
 | `--secret-path <name>` | Name or path of the secret that holds the credentials. Used with `secret-kubeconfig` (the stored kubeconfig) and, optionally, `eks-token` |
 | `--role-arn <arn>` | AWS role Sharko takes on to reach this cluster. With `eks-token` it is the role used to make the token. With `secret-kubeconfig` it is the role used to read the stored kubeconfig. Not allowed with `inline-kubeconfig` |
-| `--kubeconfig-file <path>` | A kubeconfig file to hand to Sharko once. `inline-kubeconfig` only. This source is off by default. An admin has to turn on "Allow legacy inline credentials" in Settings first |
+| `--kubeconfig-file <path>` | A kubeconfig file to hand to Sharko once. Only its current context is sent; every other cluster and login in the file stays on your machine. `inline-kubeconfig` only. This source is off by default. An admin has to turn on "Allow legacy inline credentials" in Settings first |
 | `--connection-managed-by <who>` | Who looks after the ArgoCD cluster secret: `sharko` (the default) or `user`. With `user` you make the secret yourself and Sharko never writes it |
 | `--dry-run` | Preview the registration without making changes — prints the PR title, effective addons, secrets that would be created, the connectivity check result, and per-file the exact diff the pull request would contain |
 
@@ -225,6 +227,10 @@ a script), it cannot ask, so it stops with an error and changes nothing. Add
 A batch can take a minute or two. If the command stops waiting for the server,
 some clusters may be registered and some may not. Do not run it again straight
 away. Run `sharko pr list` or open the Clusters page to see which ones went in.
+
+A cluster Sharko already has is skipped. The command prints `Skipping <name>: it is already registered as <other>.` Sharko counts a cluster as already registered when its name is in Git or ArgoCD, when its secret path is used, when a register pull request for it is open, or when ArgoCD has the same address.
+
+When Sharko could not read a cluster's login, the check says "Sharko could not read its login" instead of "no login found". The register steps in the API then carry `credentials_unreadable`. When no secrets store is set up at all, the step is `credentials_no_store`.
 
 ### `sharko remove-cluster`
 
@@ -395,6 +401,14 @@ sharko remove-addon <name> [--confirm]
 ```
 
 Without `--confirm`, runs a dry-run and shows what the removal would change. With `--confirm`, opens the removal PR.
+
+If another pull request that Sharko opened also changes `catalog.yaml` and is still open, the dry run prints a line that starts with `Warning:`:
+
+```text
+Warning: Pull request #1 ("sharko: remove reloader from the catalog") also changes catalog.yaml and is still open. Once one of the two is merged, Git may not be able to merge the other. Merge or close it before you merge this removal.
+```
+
+It is only a warning. The removal still goes ahead. In the API, the impact report, the dry run and the answer of `DELETE /api/v1/catalog/addons/{name}` carry the same sentence in a `warnings` list.
 
 On a repo in the new format, Sharko will not remove an addon that is still switched on for a cluster. The command names those clusters. Switch it off on each one first with `sharko disable-addon <cluster> <name>`, then run `remove-addon` again.
 
@@ -694,7 +708,7 @@ Example:
 sharko add-to-catalog cert-manager --from-marketplace --version 1.14.5
 ```
 
-The version must exist in the chart repository. A version that is not there is refused before any pull request, with the same sentence as in [`upgrade-addon`](#sharko-upgrade-addon). If Sharko cannot reach the chart repository, the add still goes through, with a warning: "Sharko could not reach the chart repository of metrics-server, so it did not check that version 3.12.1 exists. If the version is wrong, ArgoCD will not be able to install it."
+The version must exist in the chart repository. A version that is not there is refused before any pull request, with the same sentence as in [`upgrade-addon`](#sharko-upgrade-addon). If Sharko cannot reach the chart repository, the add still goes through, with a warning: "Sharko could not reach the chart repository of metrics-server, so it did not check that version 3.12.1 exists. If the version is wrong, ArgoCD will not be able to install it." Two more cases give a warning in the same way. The first is when the chart repository asks for a sign-in: "The chart repository of metrics-server asks for a sign-in, and Sharko cannot sign in to a chart repository yet, so it did not check that version 3.12.1 exists. If the version is wrong, ArgoCD will not be able to install it." The second is when its list of versions is bigger than 10 MB: "The list of versions in the chart repository of metrics-server is bigger than 10 MB, the most Sharko reads, so it did not check that version 3.12.1 exists. If the version is wrong, ArgoCD will not be able to install it."
 
 If the addon is already in the catalog with the same chart, version and namespace, nothing is opened: "X is already in your catalog, with the same chart, version and namespace. Nothing to do, and no pull request was opened." With a different version the command opens a pull request that updates the entry. Everything else in the entry that you did not name (settings, secrets, extra sources, extra Helm values) is kept. The same pull request moves the values Sharko copied from the old chart in `values/global/<addon>.yaml` to the new chart's defaults, the same way [`upgrade-addon`](#sharko-upgrade-addon) does.
 
@@ -857,7 +871,7 @@ sharko pr refresh <id>         # force-refresh a tracked PR's status
 sharko pr wait <id>            # wait for a PR to be merged or closed
 ```
 
-`sharko pr list` takes `--cluster <name>`, `--user <name>`, `--status open|merged|closed` and `-o table|json`.
+`sharko pr list` takes `--cluster <name>`, `--user <name>`, `--status open|merged|closed|finishing` and `-o table|json`. Without `--status` you see open pull requests and the ones Sharko is still finishing. Use `--status merged` or `--status closed` to see finished ones. When Sharko gave up on the work after a merge, the status reads "(the work after it failed and Sharko stopped trying, finish it by hand)". The API list shows the same as `finish_gave_up: true`.
 
 `sharko pr wait <id>` keeps checking and exits `0` when the pull request is merged, `1` when it is closed without a merge, and `2` when the wait runs out. `--timeout` sets how long it waits.
 
