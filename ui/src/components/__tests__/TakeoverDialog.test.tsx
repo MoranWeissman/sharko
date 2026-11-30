@@ -260,12 +260,22 @@ describe('TakeoverDialog', () => {
 
   // v4.0.4 review fix: a "partial" reply (PR opened, swap failed) was shown
   // in the green success box.
+  //
+  // LO L2: the fixture is the server's real answer now. Since MF-LAST 3 the
+  // 207 message is built by TakeoverSwapFailedMessage
+  // (internal/api/clusters_takeover.go): a fixed start, a sentence picked
+  // from the kind of Kubernetes failure, and a fixed end — never Kubernetes'
+  // own words after a colon. This is the Forbidden case, word for word as
+  // TestTakeoverSwapFailedMessage_ExactSentences pins it in Go. The dialog
+  // shows the message as sent, so the test pins the whole sentence.
+  const swapFailedMessage =
+    "The Git side of taking over prod-eu is done, but Sharko could not take ownership of its ArgoCD connection. Kubernetes did not let Sharko change the cluster's ArgoCD connection. Check that Sharko is allowed to update Secrets in the ArgoCD namespace. Nothing was deleted. Fix the problem and run the takeover again — it is safe to repeat.";
+
   it('shows a partial takeover as a warning, not as a success', async () => {
     mockPreflight.mockResolvedValue({ ...warningReport, needs_acknowledgement: false });
     mockTakeover.mockResolvedValue({
       cluster: 'prod-eu', status: 'partial', secret_swapped: false,
-      // The server's real sentence (internal/api/clusters_takeover.go).
-      message: 'The Git side of taking over prod-eu is done, but Sharko could not take ownership of its ArgoCD connection: the connection could not be updated. Nothing was deleted. Fix the problem and run the takeover again — it is safe to repeat.',
+      message: swapFailedMessage,
     });
     render(<TakeoverDialog clusterName="prod-eu" open onClose={() => {}} />);
     await waitFor(() => expect(screen.getByTestId('takeover-confirm')).toBeEnabled());
@@ -274,7 +284,10 @@ describe('TakeoverDialog', () => {
     const box = await screen.findByTestId('takeover-result-message');
     expect(box).toHaveAttribute('role', 'alert');
     expect(box.className).not.toMatch(/green/);
-    expect(box).toHaveTextContent('could not take ownership');
+    expect(box.textContent).toBe(swapFailedMessage);
+    // The old answer put the error after a colon. The server no longer sends it.
+    expect(box.textContent).not.toContain('ArgoCD connection:');
+    expect(box.textContent).not.toContain('the connection could not be updated');
   });
 
   // EP3 dry run round R: take over now opens a pull request and waits for
