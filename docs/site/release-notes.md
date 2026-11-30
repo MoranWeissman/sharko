@@ -18,16 +18,68 @@ recent release is the first thing readers see.
 
 **Sharko v4 is a technical preview. Do not use Sharko in production.**
 
-### Breaking changes
+### Changes you must act on
 
-- **`sharko add-clusters` now always asks before it registers, and a script
-  must say `--yes`.** Before, the command registered at once and asked nothing.
-  Now it asks "yes or no" first. If there is no terminal to ask on (a script, a
-  pipeline, or `echo y | sharko add-clusters ...`), it cannot ask, so it stops
-  with an error and changes nothing. Feeding it a `y` through a pipe does not
-  count as an answer. Add `--yes` to go ahead without asking, or `--dry-run` to
-  only check. A script that used to call the command with no flag must add
-  `--yes`.
+- **If your chart repositories live inside your own network, set `chartRepos.allowPrivateNetworks: true` in the Helm values.** Sharko now refuses a chart repository address that points into a private network (`10.x`, `172.16.x`, `192.168.x`). Until you set the value, adding such an add-on answers `422` with the code `chart_repo_address_blocked`. The value applies to operators and admins only.
+- **Resetting a user's password now turns off that user's API keys.** If a pipeline uses a key that belongs to the user, it stops working after the reset. Add `--keep-api-keys` to `sharko user reset-password` to keep the keys working.
+- **`sharko add-clusters` now always asks before it registers, and a script must say `--yes`.** Before, the command registered at once and asked nothing. Now it asks "yes or no" first. If there is no terminal to ask on (a script, a pipeline, or `echo y | sharko add-clusters ...`), it cannot ask, so it stops with an error and changes nothing. Feeding it a `y` through a pipe does not count as an answer. Add `--yes` to go ahead without asking, or `--dry-run` to only check. A script that used to call the command with no flag must add `--yes`.
+- **A user who must pick a new password gets `403` with the code `must_change_password` on every call** until the new password is set. A script that logs in as such a user must change the password first (`sharko user passwd`). An API key is not affected.
+- **A field was renamed.** In the managed secrets answer (`GET /api/v1/system/managed-secrets`), `self_heals` is now `puts_back_on_its_own`. The old name is still sent next to it, with the same value, for this version. It will be removed later. Read the new one.
+
+### What you will notice first
+
+- **The first password must be changed.** The first time you log in with the generated admin password, Sharko asks you to pick a new one before anything else. When you have, the first password stops working and Sharko deletes the Secret that held it. Until then, the password is also printed in the pod log and kept in the Secret `sharko-initial-admin-secret`. A new or reset user picks their own password at the first login too.
+- **`sharko version` on a build from main** says the number of the last release, then `-dev+` and the commit (`<release>-dev+<commit>`), so it no longer looks like the release. A release build says the plain number.
+
+### New Helm values
+
+- `chartRepos.allowPrivateNetworks`: `true` lets operators and admins add add-ons from chart repositories inside your own network. The default is `false`. The chart refuses any value that is not `true` or `false`.
+- `catalog.urlsSecret.name` and `catalog.urlsSecret.key`: put your third-party catalog addresses in a Secret you make, and name it here. The addresses can carry a token, so the chart does not take them as a plain value.
+- `connection.argocd.publicURL`: the address you open ArgoCD at in a browser. Used only for the "View in ArgoCD" links. Leave it empty and the links are not shown.
+- The chart now ships `values.schema.json`. Helm checks your values on install, upgrade, lint and template, and stops on a wrong AI provider, AI switched on with no provider, or a `chartRepos.allowPrivateNetworks` that is not `true` or `false`.
+- The chart's Role now gives `create` and `patch` on Events, so repeat events are no longer refused.
+
+### Answers that changed
+
+- Asking for an upgrade check of an add-on that is not in the catalog answers `404` with the code `not_in_catalog`. It used to answer `500` or `502`.
+- Asking for the AI upgrade summary while AI is off answers `409` with the code `ai_not_configured`. It used to answer `500` or `502`.
+- Deleting a connection that does not exist answers `404`.
+- Asking for a user that does not exist answers `404`.
+- An un-adopt that did not happen answers `502`, or `409` when another removal of the same cluster still waits in its pull request. It used to answer `200`.
+- `identity_arn` in `GET /api/v1/system/capabilities` is sent to admins only, because it holds the AWS account number. Everyone else still learns whether Sharko has an AWS identity.
+- Signing in is limited to 5 failed tries a minute, and only failed tries count. The `429` text is now `too many failed login attempts, please try again later`.
+
+### Clusters and connections
+
+- Settings, Connection has a **Git provider** field (work it out from the address, GitHub, or Gitea).
+- A cluster that is already registered is skipped when you add clusters from the secrets store.
+- When an adopt or a take over did not finish, the cluster page and `sharko list-clusters` say so and show the way to finish it.
+- The second **Connection managed by** choice is now called **Me, or ArgoCD already has it**.
+- The remove screen says that Sharko never deletes the login from AWS Secrets Manager, and names the secret.
+- On EKS, a 401 now points at the missing access entry.
+- Changing a cluster's secret path later opens a pull request called `<commit prefix> change the secret name for cluster <name>`, and the dry run shows the same title.
+
+### Upgrades
+
+- An upgrade for all clusters never moves a cluster down. A cluster that runs a newer version is left alone and named.
+- A version that the chart does not list is refused with a clear message. An unreadable catalog gives `catalog_unreadable`.
+
+### CLI and API
+
+- New command: `sharko user passwd` changes your own password. Every other place where you were logged in is logged out.
+- `sharko pr list --status` takes `finishing` too. A finish that gave up shows as `finish_gave_up`.
+- When an un-adopt did not happen, `sharko unadopt-cluster` prints why and exits with a non-zero code.
+- Renewing an API key in the UI asks how long it should run (30, 90, 180 or 365 days, counted from today).
+- Errors with a status of 500 or higher carry a `request_id`.
+- A wrong method answers `405` with an `Allow` header. A bad `page` or `per_page` answers `400`.
+- Read-only checks that use POST are limited to 60 a minute.
+- New error codes: `ERR_AWS_LOGIN_REFUSED`, `ERR_UPSTREAM_RATE_LIMIT`, `ERR_UNKNOWN_CLUSTER`.
+- The API description says version 4.0 and names no fixed host.
+
+### Fixes
+
+- The pod-log path for the first password was broken before this version, so it found only the user name. It is fixed.
+- Many screen words were made plainer. See the user guide pages for each.
 
 ## v4.0.8 — Clearer first-run steps, a kind walkthrough, and true text in the cluster screens
 
