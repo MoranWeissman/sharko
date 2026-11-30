@@ -235,7 +235,8 @@ describe('deriveArgoRepoArrow', () => {
   it('is unknown when Sharko could not reach ArgoCD at all', () => {
     const v = deriveArgoRepoArrow({ initialized: true, bootstrap_synced: false, reason: 'argocd_unreachable' })
     expect(v.status).toBe('unknown')
-    expect(v.detail).toMatch(/couldn't reach ArgoCD/)
+    expect(v.detail).toBe("Sharko got no usable answer from ArgoCD when it checked the repo's sync status.")
+    expect(v.detail).not.toMatch(/couldn't reach ArgoCD/)
   })
   // H1 (review findings r1) — a 403 means the token is valid but lacks
   // permission. Sharko never got to check the engine app, so this is the
