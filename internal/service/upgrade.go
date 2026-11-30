@@ -154,6 +154,37 @@ func AddonNotInCatalogMessage(addon string) string {
 	return fmt.Sprintf("%s is not in your catalog. Check the name, or add it to the catalog first.", addon)
 }
 
+// ErrUpgradeTargetVersionNotFound marks an upgrade check or AI summary asked
+// for a target version that the add-on's chart repository does not list. It
+// is the caller's mistake, so the API answers 400 version_not_found with
+// UpgradeTargetVersionNotFoundMessage (PRE-UP-4: it used to be a 500).
+var ErrUpgradeTargetVersionNotFound = errors.New("the target version is not in the chart repository")
+
+// UpgradeTargetVersionNotFoundMessage is the sentence for
+// ErrUpgradeTargetVersionNotFound.
+func UpgradeTargetVersionNotFoundMessage(addon, version, repoURL string) string {
+	return fmt.Sprintf("Version %s of %s was not found in its chart repository (%s). Pick a version that the repository lists.",
+		version, addon, credsafe.SafeRepoURL(repoURL))
+}
+
+// UpgradeTargetVersionNotFoundError is ErrUpgradeTargetVersionNotFound with
+// its sentence. The chart repository's own error stays in the chain for the
+// log.
+type UpgradeTargetVersionNotFoundError struct {
+	addon, version, repoURL string
+	cause                   error
+}
+
+func (e *UpgradeTargetVersionNotFoundError) Error() string {
+	return UpgradeTargetVersionNotFoundMessage(e.addon, e.version, e.repoURL)
+}
+
+func (e *UpgradeTargetVersionNotFoundError) Is(target error) bool {
+	return target == ErrUpgradeTargetVersionNotFound
+}
+
+func (e *UpgradeTargetVersionNotFoundError) Unwrap() error { return e.cause }
+
 // ErrAINotConfigured marks an AI summary asked for while AI is off. The API
 // answers 409 with AINotConfiguredSummaryMessage (LO-08: it used to be a 500).
 var ErrAINotConfigured = errors.New("AI not configured")
@@ -370,6 +401,11 @@ func (s *UpgradeService) CheckUpgrade(ctx context.Context, addonName, targetVers
 
 	newValues, err := s.fetcher.FetchValues(ctx, addon.RepoURL, addon.Chart, targetVersion)
 	if err != nil {
+		// PRE-UP-4: a version the chart repository does not list is the
+		// caller's mistake. It used to reach the API as a 500.
+		if errors.Is(err, helm.ErrVersionNotFound) {
+			return nil, &UpgradeTargetVersionNotFoundError{addon: addonName, version: targetVersion, repoURL: addon.RepoURL, cause: err}
+		}
 		return nil, fmt.Errorf("fetching target version values: %w", err)
 	}
 

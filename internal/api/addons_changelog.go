@@ -112,6 +112,7 @@ type changelogVersionEntry struct {
 // @Failure 400 {object} map[string]interface{} "Bad request"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 404 {object} map[string]interface{} "Addon not found"
+// @Failure 422 {object} map[string]interface{} "catalog.yaml is in the repo but blank (code empty_catalog_file)"
 // @Failure 500 {object} map[string]interface{} "Internal error"
 // @Failure 503 {object} map[string]interface{} "Service unavailable"
 // @Router /addons/{name}/changelog [get]
@@ -148,6 +149,12 @@ func (s *Server) handleGetAddonChangelog(w http.ResponseWriter, r *http.Request)
 
 	chartName, repoURL, currentVersion, err := s.resolveAddonChangelogEntry(r.Context(), gp, name)
 	if err != nil {
+		// A blank catalog.yaml is the repo's to fix: the same 422 and the
+		// same one sentence as every other catalog door.
+		if errors.Is(err, orchestrator.ErrCatalogFileEmpty) {
+			writeCodedError(w, http.StatusUnprocessableEntity, CodeEmptyCatalogFile, orchestrator.CatalogFileEmptyMessage, nil)
+			return
+		}
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}

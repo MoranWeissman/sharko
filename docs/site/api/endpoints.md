@@ -211,12 +211,20 @@ The answer can carry `warnings`, a list of plain sentences (for example a cluste
 | `version_not_found` | 400 | The version is not in the addon's chart repository. Nothing was changed. |
 | `nothing_to_change` | 400 | The addon is already on that version. |
 | `chart_repo_unreadable` | 502 | Sharko could not check the version, because the chart repository could not be reached, asks for a sign-in, or has a list of versions bigger than 10 MB (the most Sharko reads). Nothing was changed. For the last two, trying again will not help. |
-| `catalog_unreadable` | 502 | Sharko could not read `catalog.yaml`, so it could not check the version (upgrade of one cluster). Nothing was changed. |
+| `catalog_unreadable` | 502 | Sharko could not read `catalog.yaml`, so it could not check or change the version. Nothing was changed. |
+| `empty_catalog_file` | 422 | `catalog.yaml` is in the repo but has nothing in it. Nothing was changed. |
+| `cluster_file_invalid` | 422 | A cluster file in `cluster-addons/` is not valid. The message names the file. Nothing was changed. |
 | (none) | 404 | The addon is not in the catalog. |
 
 `POST /api/v1/addons/upgrade-batch` and `POST /api/v1/addons/{name}/upgrade-clusters` use the same codes.
 
+Any other failure (most often Git turning the change down) answers `502` with no code and no details. The reason is in the Sharko server log.
+
 `GET /api/v1/upgrade/{addonName}/versions`, `GET /api/v1/upgrade/{addonName}/recommendations`, `POST /api/v1/upgrade/check` and `POST /api/v1/upgrade/ai-summary` answer `404` with code `not_in_catalog` for an addon that is not in the catalog: "<addon> is not in your catalog. Check the name, or add it to the catalog first." `POST /api/v1/upgrade/ai-summary` answers `409` with code `ai_not_configured` while AI is off: "AI is off, so Sharko cannot write a summary of this upgrade. An admin can set it up in Settings, AI Provider." Both used to answer `500`.
+
+`POST /api/v1/upgrade/check` and `POST /api/v1/upgrade/ai-summary` answer `400` with code `version_not_found` for a `target_version` that the chart repository does not list: "Version <version> of <addon> was not found in its chart repository (<repository>). Pick a version that the repository lists." That used to answer `500` too.
+
+`PATCH /api/v1/catalog/addons/{name}` (edit an addon in the catalog) answers `400` with code `nothing_to_change` when the edit asks for what the entry already has, and opens no pull request: "Your catalog already has <addon> set this way. Nothing to change, and no pull request was opened." That used to open a pull request with no change in it.
 
 The `POST /api/v1/upgrade/check` answer has a list `follows_default`: settings in the global values file that move with the chart on an all-clusters upgrade. They are not conflicts. Version matrix cells have a field `ahead_of_catalog`, and ArgoCD application data has `synced_revision` (the version ArgoCD really deployed last).
 

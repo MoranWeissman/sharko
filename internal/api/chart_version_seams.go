@@ -97,8 +97,11 @@ const (
 	CodeChartRepoUnreadable = "chart_repo_unreadable"
 	CodeNothingToChange     = "nothing_to_change"
 	// CodeCatalogUnreadable: catalog.yaml could not be read, so the version
-	// could not be checked (a some-clusters upgrade).
+	// could not be checked or changed.
 	CodeCatalogUnreadable = "catalog_unreadable"
+	// CodeClusterFileInvalid: a cluster file the upgrade has to read is not
+	// a valid cluster file. The message names the file.
+	CodeClusterFileInvalid = "cluster_file_invalid"
 )
 
 // writeUpgradeError maps an upgrade's errors onto honest status codes.
@@ -115,6 +118,8 @@ func writeUpgradeError(w http.ResponseWriter, err error) {
 		writeCodedError(w, http.StatusBadGateway, CodeChartRepoUnreadable, err.Error(), nil)
 	case errors.Is(err, orchestrator.ErrUpgradeCatalogUnreadable):
 		writeCodedError(w, http.StatusBadGateway, CodeCatalogUnreadable, err.Error(), nil)
+	case errors.Is(err, orchestrator.ErrUpgradeClusterFileInvalid):
+		writeCodedError(w, http.StatusUnprocessableEntity, CodeClusterFileInvalid, err.Error(), nil)
 	case errors.Is(err, orchestrator.ErrUpgradeNothingToDo):
 		writeCodedError(w, http.StatusBadRequest, CodeNothingToChange, err.Error(), nil)
 	case errors.Is(err, orchestrator.ErrUpgradeRequestInvalid):
@@ -128,6 +133,10 @@ func writeUpgradeError(w http.ResponseWriter, err error) {
 	case err.Error() == "confirmation required: set yes: true in request body":
 		writeError(w, http.StatusBadRequest, err.Error())
 	default:
-		writeError(w, http.StatusBadGateway, err.Error())
+		// Anything else is a failure Sharko did not expect (most often Git
+		// turning a write down). Its raw text can carry what the Git host
+		// sent back, so it goes to the log, and the answer is the cleaned
+		// 502 with a request id (PRE-UP-6).
+		writeServerError(w, http.StatusBadGateway, "upgrade_addon", err)
 	}
 }

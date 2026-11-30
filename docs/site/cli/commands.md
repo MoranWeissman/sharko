@@ -408,6 +408,12 @@ If another pull request that Sharko opened also changes `catalog.yaml` and is st
 Warning: Pull request #1 ("sharko: remove reloader from the catalog") also changes catalog.yaml and is still open. Once one of the two is merged, Git may not be able to merge the other. Merge or close it before you merge this removal.
 ```
 
+If the removal is merged straight away (auto-merge), the line says so instead:
+
+```text
+Warning: Pull request #1 ("sharko: remove reloader from the catalog") also changes catalog.yaml and is still open. This removal is already merged, so Git may not be able to merge that pull request now. Check it, and update it or close it.
+```
+
 It is only a warning. The removal still goes ahead. In the API, the impact report, the dry run and the answer of `DELETE /api/v1/catalog/addons/{name}` carry the same sentence in a `warnings` list.
 
 On a repo in the new format, Sharko will not remove an addon that is still switched on for a cluster. The command names those clusters. Switch it off on each one first with `sharko disable-addon <cluster> <name>`, then run `remove-addon` again.

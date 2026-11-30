@@ -185,3 +185,51 @@ func TestDeleteFromCatalog_OpenPRsUnreadable_StillRemoves(t *testing.T) {
 		t.Errorf("no warning when the list cannot be read, got %q", result.Warnings)
 	}
 }
+
+// UPGRADES-2: with auto-merge the removal is merged at once, so "merge or
+// close it before you merge this removal" cannot be followed. The answer says
+// what is true now: the OTHER pull request may not merge.
+const wantOneOpenCatalogPRMerged = `Pull request #1 ("sharko: remove reloader from the catalog") also changes catalog.yaml and is still open. ` +
+	"This removal is already merged, so Git may not be able to merge that pull request now. " +
+	"Check it, and update it or close it."
+
+func TestDeleteFromCatalog_AutoMerged_SaysTheOtherMayNotMerge(t *testing.T) {
+	git := newCatalogDeleteFakeGit()
+	o := newV4TestOrchestratorForDelete(t, git)
+	seedTwoAddonCatalog(t, git)
+
+	if _, err := o.DeleteFromCatalog(context.Background(), DeleteFromCatalogRequest{Name: "reloader", Yes: true}); err != nil {
+		t.Fatalf("first removal: %v", err)
+	}
+	autoMerge := true
+	second, err := o.DeleteFromCatalog(context.Background(), DeleteFromCatalogRequest{Name: "podinfo", Yes: true, AutoMerge: &autoMerge})
+	if err != nil {
+		t.Fatalf("second removal: %v", err)
+	}
+	if !second.Merged {
+		t.Fatalf("fixture: auto-merge must merge the removal, got %+v", second)
+	}
+	if len(second.Warnings) != 1 || second.Warnings[0] != wantOneOpenCatalogPRMerged {
+		t.Errorf("merged answer warnings =\n  %q\nwant\n  %q", second.Warnings, wantOneOpenCatalogPRMerged)
+	}
+	for _, w := range second.Warnings {
+		if strings.Contains(w, "before you merge this removal") {
+			t.Errorf("the removal is already merged; the answer must not ask to merge something first: %q", w)
+		}
+	}
+}
+
+func TestOpenCatalogPRsMergedMessage_Plural(t *testing.T) {
+	got := OpenCatalogPRsMergedMessage([]gitprovider.PullRequest{
+		{ID: 1, Title: "a"}, {ID: 2, Title: "b"}, {Title: "c"},
+	})
+	want := `Pull requests #1 ("a"), #2 ("b") and "c" also change catalog.yaml and are still open. ` +
+		"This removal is already merged, so Git may not be able to merge them now. " +
+		"Check them, and update them or close them."
+	if got != want {
+		t.Errorf("got\n  %q\nwant\n  %q", got, want)
+	}
+	if strings.Contains(got, "before you merge this removal") {
+		t.Errorf("the merged sentence must not ask to merge first: %q", got)
+	}
+}

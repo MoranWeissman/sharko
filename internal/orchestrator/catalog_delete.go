@@ -175,7 +175,7 @@ func (o *Orchestrator) DeleteFromCatalog(ctx context.Context, req DeleteFromCata
 		return nil, err
 	}
 	if catalogExists && len(bytes.TrimSpace(existingCatalog)) == 0 {
-		return nil, fmt.Errorf("%w: %s", ErrCatalogFileEmpty, CatalogFileEmptyMessage)
+		return nil, CatalogFileEmptyError()
 	}
 	spec, err := parseCatalogBody(existingCatalog)
 	if err != nil {
@@ -212,7 +212,11 @@ func (o *Orchestrator) DeleteFromCatalog(ctx context.Context, req DeleteFromCata
 	// pull requests that change catalog.yaml first, and say so in the
 	// impact report, the preview and the answer. Listed before this
 	// removal's own pull request is opened, so it never names itself.
-	warnings := o.openCatalogPRWarnings(ctx)
+	clash := o.openCatalogPRs(ctx)
+	var warnings []string
+	if len(clash) > 0 {
+		warnings = append(warnings, OpenCatalogPRsMessage(clash))
+	}
 
 	if !req.Yes && !req.DryRun {
 		return nil, &CatalogDeleteConfirmationError{
@@ -264,15 +268,21 @@ func (o *Orchestrator) DeleteFromCatalog(ctx context.Context, req DeleteFromCata
 	if err != nil {
 		return nil, fmt.Errorf("committing catalog removal to Git: %w", err)
 	}
+	// UPGRADES-2: once the removal is merged (auto-merge), "merge or close
+	// it before you merge this removal" can no longer be followed. Say what
+	// is true now instead. The clash sentence is always warnings[0].
+	if gitResult.Merged && len(clash) > 0 {
+		warnings[0] = OpenCatalogPRsMergedMessage(clash)
+	}
 	gitResult.Warnings = append(gitResult.Warnings, warnings...)
 	return gitResult, nil
 }
 
-// openCatalogPRWarnings is the warning a catalog removal carries while other
-// pull requests that Sharko opened and that change catalog.yaml are still
-// open, or nothing. A list that cannot be read only loses the warning: the
-// removal itself does not depend on it.
-func (o *Orchestrator) openCatalogPRWarnings(ctx context.Context) []string {
+// openCatalogPRs lists the other pull requests that Sharko opened and that
+// change catalog.yaml while they are still open, or nothing. A list that
+// cannot be read only loses the warning: the removal itself does not depend
+// on it.
+func (o *Orchestrator) openCatalogPRs(ctx context.Context) []gitprovider.PullRequest {
 	prs, err := o.git.ListPullRequests(ctx, "open")
 	if err != nil {
 		slog.Warn("catalog removal: could not list open pull requests", "error", err)
@@ -284,10 +294,7 @@ func (o *Orchestrator) openCatalogPRWarnings(ctx context.Context) []string {
 			clash = append(clash, pr)
 		}
 	}
-	if len(clash) == 0 {
-		return nil
-	}
-	return []string{OpenCatalogPRsMessage(clash)}
+	return clash
 }
 
 // prChangesCatalog reports whether pr is a pull request Sharko opened
@@ -310,8 +317,37 @@ func prChangesCatalog(pr gitprovider.PullRequest, base string) bool {
 }
 
 // OpenCatalogPRsMessage is the sentence for open pull requests that also
-// change catalog.yaml.
+// change catalog.yaml, while this removal is not merged yet.
 func OpenCatalogPRsMessage(prs []gitprovider.PullRequest) string {
+	names := catalogPRNames(prs)
+	if len(names) == 1 {
+		return "Pull request " + names[0] + " also changes catalog.yaml and is still open. " +
+			"Once one of the two is merged, Git may not be able to merge the other. " +
+			"Merge or close it before you merge this removal."
+	}
+	return "Pull requests " + joinCatalogPRNames(names) + " also change catalog.yaml and are still open. " +
+		"Once one of them is merged, Git may not be able to merge the others. " +
+		"Merge or close them before you merge this removal."
+}
+
+// OpenCatalogPRsMergedMessage is the same news once this removal is already
+// merged (auto-merge): the other pull requests are the ones that may not
+// merge now.
+func OpenCatalogPRsMergedMessage(prs []gitprovider.PullRequest) string {
+	names := catalogPRNames(prs)
+	if len(names) == 1 {
+		return "Pull request " + names[0] + " also changes catalog.yaml and is still open. " +
+			"This removal is already merged, so Git may not be able to merge that pull request now. " +
+			"Check it, and update it or close it."
+	}
+	return "Pull requests " + joinCatalogPRNames(names) + " also change catalog.yaml and are still open. " +
+		"This removal is already merged, so Git may not be able to merge them now. " +
+		"Check them, and update them or close them."
+}
+
+// catalogPRNames names each pull request by its number and title, or by its
+// title alone when it has no number.
+func catalogPRNames(prs []gitprovider.PullRequest) []string {
 	names := make([]string, 0, len(prs))
 	for _, pr := range prs {
 		title := fmt.Sprintf("%q", pr.Title)
@@ -321,13 +357,10 @@ func OpenCatalogPRsMessage(prs []gitprovider.PullRequest) string {
 			names = append(names, title)
 		}
 	}
-	if len(names) == 1 {
-		return "Pull request " + names[0] + " also changes catalog.yaml and is still open. " +
-			"Once one of the two is merged, Git may not be able to merge the other. " +
-			"Merge or close it before you merge this removal."
-	}
-	list := strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
-	return "Pull requests " + list + " also change catalog.yaml and are still open. " +
-		"Once one of them is merged, Git may not be able to merge the others. " +
-		"Merge or close them before you merge this removal."
+	return names
+}
+
+// joinCatalogPRNames reads two or more names as "a, b and c".
+func joinCatalogPRNames(names []string) string {
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }

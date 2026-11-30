@@ -169,6 +169,11 @@ type DisableAddonV4Request struct {
 func (o *Orchestrator) catalogAddonForV4(ctx context.Context, addonName string) (catalog.CatalogAddon, error) {
 	spec, err := o.readCatalog(ctx)
 	if err != nil {
+		// A blank catalog.yaml already says what is wrong and names the
+		// file. A "reading catalog.yaml: " prefix would only repeat it.
+		if errors.Is(err, ErrCatalogFileEmpty) {
+			return catalog.CatalogAddon{}, err
+		}
 		return catalog.CatalogAddon{}, fmt.Errorf("reading %s: %w", config.AddonCatalogPath, err)
 	}
 	entry, ok := catalog.BuildCatalogView(o.curated, spec)[addonName]

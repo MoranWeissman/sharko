@@ -59,8 +59,7 @@ func (s *Server) loadOrgCatalog(ctx context.Context, gp gitprovider.GitProvider)
 		return config.AddonCatalogSpec{}, err
 	}
 	if len(bytes.TrimSpace(data)) == 0 {
-		return config.AddonCatalogSpec{}, fmt.Errorf("%w: %s",
-			orchestrator.ErrCatalogFileEmpty, orchestrator.CatalogFileEmptyMessage)
+		return config.AddonCatalogSpec{}, orchestrator.CatalogFileEmptyError()
 	}
 	spec, err := config.LoadAddonCatalog(data)
 	if err != nil {
@@ -477,7 +476,7 @@ func writeAddToCatalogError(w http.ResponseWriter, err error) {
 // handleEditOrgCatalogAddon godoc
 //
 // @Summary Edit an approved addon
-// @Description Changes one or more fields of an addon ALREADY in catalog.yaml and opens a pull request with exactly that edit — merge semantics: only the fields present in the request body change, everything else on the existing entry is left exactly as it was. This is an edit, not a rebuild — POST /api/v1/catalog/addons is the door for a brand-new entry. `settings` merges field-by-field onto whatever settings block is already there; `secrets`, `additional_sources` and `extra_helm_values` each replace the existing value whole when sent. Supports dry_run (returns a preview with the real diff, no side effects) and the same auto_merge override every other catalog write accepts. The real write is one pull request touching only catalog.yaml.
+// @Description Changes one or more fields of an addon ALREADY in catalog.yaml and opens a pull request with exactly that edit — merge semantics: only the fields present in the request body change, everything else on the existing entry is left exactly as it was. This is an edit, not a rebuild — POST /api/v1/catalog/addons is the door for a brand-new entry. `settings` merges field-by-field onto whatever settings block is already there; `secrets`, `additional_sources` and `extra_helm_values` each replace the existing value whole when sent. Supports dry_run (returns a preview with the real diff, no side effects) and the same auto_merge override every other catalog write accepts. The real write is one pull request touching only catalog.yaml. An edit that asks for what the entry already has opens no pull request and answers 400 with code nothing_to_change, for a dry run too.
 // @Tags catalog
 // @Accept json
 // @Produce json
@@ -485,7 +484,7 @@ func writeAddToCatalogError(w http.ResponseWriter, err error) {
 // @Param name path string true "Addon name"
 // @Param body body orchestrator.EditCatalogEntryRequest true "Fields to change"
 // @Success 200 {object} orchestrator.GitResult "Pull request opened (or dry-run preview)"
-// @Failure 400 {object} map[string]interface{} "Bad request, invalid addon name, or an empty edit (code invalid_request)"
+// @Failure 400 {object} map[string]interface{} "Bad request, invalid addon name, or an empty edit (code invalid_request); the entry already has what was asked, so no pull request was opened (code nothing_to_change)"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 404 {object} map[string]interface{} "Addon is not in your catalog yet (code not_in_catalog) — add it first"
 // @Failure 409 {object} map[string]interface{} "The repo is in a layout this endpoint does not write (code repo_layout)"
@@ -576,6 +575,10 @@ func writeEditCatalogEntryError(w http.ResponseWriter, err error) {
 		writeCodedError(w, http.StatusBadGateway, CodeChartRepoUnreadable, err.Error(), nil)
 	case errors.Is(err, orchestrator.ErrCatalogRequestInvalid):
 		writeCodedError(w, http.StatusBadRequest, CodeInvalidRequest, err.Error(), nil)
+	case errors.Is(err, orchestrator.ErrCatalogEditNothingToChange):
+		// The entry already has what was asked: no pull request, like an
+		// upgrade to the version already in use.
+		writeCodedError(w, http.StatusBadRequest, CodeNothingToChange, err.Error(), nil)
 	case errors.Is(err, orchestrator.ErrV4AddonNotInCatalog):
 		writeCodedError(w, http.StatusNotFound, CodeNotInCatalog, err.Error(), nil)
 	case orchestrator.IsV4RepoUnsupported(err), errors.Is(err, orchestrator.ErrMixedRepoLayout), orchestrator.IsV3RepoUnsupported(err):

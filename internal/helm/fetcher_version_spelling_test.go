@@ -21,6 +21,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -544,5 +545,26 @@ func TestAltVersionSpelling_TriesExactlyOneV(t *testing.T) {
 			t.Errorf("altVersionSpelling(%q) = (%q, %v), want (%q, %v)",
 				tt.requested, gotAlt, gotOK, tt.wantAlt, tt.wantOK)
 		}
+	}
+}
+
+// PRE-UP-4: a version the index does not list is told apart from a
+// repository that could not be read, and the text stays the same.
+func TestFetchValues_VersionNotListed_IsErrVersionNotFound(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("apiVersion: v1\nentries:\n  podinfo:\n  - version: \"6.7.1\"\n    urls:\n    - \"podinfo-6.7.1.tgz\"\n"))
+	}))
+	defer srv.Close()
+	f := NewFetcher()
+	_, err := f.FetchValues(context.Background(), srv.URL, "podinfo", "9.9.9")
+	if !errors.Is(err, ErrVersionNotFound) {
+		t.Fatalf("want ErrVersionNotFound, got %v", err)
+	}
+	if err.Error() != "version 9.9.9 not found for chart podinfo" {
+		t.Errorf("text = %q", err.Error())
+	}
+	_, err = f.fetchChartYAML(context.Background(), srv.URL, "podinfo", "9.9.9")
+	if !errors.Is(err, ErrVersionNotFound) {
+		t.Fatalf("fetchChartYAML: want ErrVersionNotFound, got %v", err)
 	}
 }

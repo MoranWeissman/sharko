@@ -78,6 +78,37 @@ type addressField struct {
 	// extraSet is anything else that has to be set for the environment entry
 	// to be rendered at all.
 	extraSet []string
+	// needsWebScheme is set for an address a browser opens. The chart refuses
+	// it without https:// or http:// in front (UPGRADES-4), even when it
+	// carries no credential.
+	needsWebScheme bool
+}
+
+// webSchemeRefusal is the whole sentence the chart fails with when an address
+// a browser opens has no https:// or http:// in front, after the field name.
+const webSchemeRefusal = " must start with https:// or http://, for example https://argocd.example.com. It is the address a browser opens for the View in ArgoCD links."
+
+// refusedForNoWebScheme says whether the chart refuses this credential-free
+// address only because the field needs a web scheme and it has none.
+func refusedForNoWebScheme(f addressField, address string) bool {
+	a := strings.TrimSpace(address)
+	return f.needsWebScheme && a != "" && !strings.HasPrefix(a, "https://") && !strings.HasPrefix(a, "http://")
+}
+
+// assertWebSchemeRefusal checks a refusal for a missing web scheme: it names
+// the field, says what to write, and never quotes the address.
+func assertWebSchemeRefusal(t *testing.T, f addressField, address, stderr string, err error) {
+	t.Helper()
+	if err == nil {
+		t.Fatalf("%s rendered with %q, which has no https:// or http:// in front", f.valuesPath, address)
+	}
+	if !strings.Contains(stderr, f.valuesPath+webSchemeRefusal) {
+		t.Errorf("the refusal for %q in %s is not the web address sentence. It said:\n%s", address, f.valuesPath, stderr)
+	}
+	// The sentence's own example is not the operator's address.
+	if strings.Contains(strings.ReplaceAll(stderr, webSchemeRefusal, ""), address) {
+		t.Errorf("the refusal for %s quotes the address the operator wrote:\n%s", f.valuesPath, stderr)
+	}
 }
 
 // bf11AddressRenderRecipes says, for each address the rule checks, which
@@ -94,7 +125,7 @@ type addressField struct {
 var bf11AddressRenderRecipes = map[string]addressField{
 	"connection.git.repoURL":      {envName: "SHARKO_CONN_GIT_REPO_URL"},
 	"connection.argocd.serverURL": {envName: "SHARKO_CONN_ARGOCD_SERVER_URL"},
-	"connection.argocd.publicURL": {envName: "SHARKO_CONN_ARGOCD_PUBLIC_URL"},
+	"connection.argocd.publicURL": {envName: "SHARKO_CONN_ARGOCD_PUBLIC_URL", needsWebScheme: true},
 	"ai.baseURL": {envName: "AI_BASE_URL", extraSet: []string{
 		"--set", "ai.enabled=true", "--set-string", "ai.provider=custom-openai",
 	}},
@@ -195,6 +226,10 @@ func TestOrdinaryAddressesStillWork(t *testing.T) {
 		for _, address := range supportedAddresses {
 			t.Run(f.valuesPath+"="+address, func(t *testing.T) {
 				stdout, stderr, err := renderWithAddress(t, f, address)
+				if refusedForNoWebScheme(f, address) {
+					assertWebSchemeRefusal(t, f, address, stderr, err)
+					return
+				}
 				if err != nil {
 					t.Fatalf("the chart refused an ordinary credential-free address.\n%s", stderr)
 				}

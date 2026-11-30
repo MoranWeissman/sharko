@@ -26,7 +26,8 @@ import (
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 404 {object} map[string]interface{} "The addon is not in the catalog"
 // @Failure 409 {object} map[string]interface{} "The repo carries two layouts at once and has to be cleaned up first"
-// @Failure 502 {object} map[string]interface{} "Sharko could not reach the Git host or the chart repository (code chart_repo_unreadable)"
+// @Failure 422 {object} map[string]interface{} "catalog.yaml is blank (code empty_catalog_file), or a cluster file is not valid (code cluster_file_invalid)"
+// @Failure 502 {object} map[string]interface{} "Sharko could not reach the Git host or the chart repository (code chart_repo_unreadable), or could not read catalog.yaml (code catalog_unreadable)"
 // @Router /addons/{name}/upgrade [post]
 // handleUpgradeAddon handles POST /api/v1/addons/{name}/upgrade — upgrade an addon version.
 // Body: {"version": "1.15.0"} for global, {"version": "1.15.0", "cluster": "prod-eu"} for per-cluster.
@@ -126,7 +127,8 @@ func (s *Server) handleUpgradeAddon(w http.ResponseWriter, r *http.Request) {
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 404 {object} map[string]interface{} "An addon is not in the catalog"
 // @Failure 409 {object} map[string]interface{} "The repo carries two layouts at once and has to be cleaned up first"
-// @Failure 502 {object} map[string]interface{} "Sharko could not reach the Git host or the chart repository"
+// @Failure 422 {object} map[string]interface{} "catalog.yaml is blank (code empty_catalog_file), or a cluster file is not valid (code cluster_file_invalid)"
+// @Failure 502 {object} map[string]interface{} "Sharko could not reach the Git host or the chart repository (code chart_repo_unreadable), or could not read catalog.yaml (code catalog_unreadable)"
 // @Router /addons/upgrade-batch [post]
 // handleUpgradeAddonsBatch handles POST /api/v1/addons/upgrade-batch — upgrade multiple addons.
 // Body: {"upgrades": {"cert-manager": "1.15.0", "metrics-server": "0.7.1"}}
@@ -203,7 +205,8 @@ func (s *Server) handleUpgradeAddonsBatch(w http.ResponseWriter, r *http.Request
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 403 {object} map[string]interface{} "Forbidden"
 // @Failure 409 {object} map[string]interface{} "The connected repo is still in the v3 format and has to be migrated first"
-// @Failure 502 {object} map[string]interface{} "Sharko could not reach the Git host or the chart repository (code chart_repo_unreadable)"
+// @Failure 422 {object} map[string]interface{} "catalog.yaml is blank (code empty_catalog_file), or a cluster file is not valid (code cluster_file_invalid)"
+// @Failure 502 {object} map[string]interface{} "Sharko could not reach the Git host or the chart repository (code chart_repo_unreadable), or could not read catalog.yaml (code catalog_unreadable)"
 // @Router /addons/{name}/upgrade-clusters [post]
 // handleUpgradeAddonClustersV4 handles POST /api/v1/addons/{name}/upgrade-clusters.
 // Body: {"clusters": ["prod-eu", "staging-us"], "version": "1.15.0", "yes": true}
