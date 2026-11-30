@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/crypto/bcrypt"
 	"gopkg.in/yaml.v3"
@@ -201,6 +202,10 @@ func IsInputError(err error) bool {
 // UserNameTakenByKeySentence is what CreateUser answers when an API key
 // already has the name asked for. The %q is the name.
 const UserNameTakenByKeySentence = "an API key is already named %q. Pick another user name, or revoke that key first."
+
+// UserNameTakenByUserSentence is what CreateUser answers when a user with
+// the same name in other capitals already exists (PRE-BL-4).
+const UserNameTakenByUserSentence = "a user is already named %q, and capital letters do not make a different name. Pick another user name."
 
 // UserAccount represents a user account from the ConfigMap.
 type UserAccount struct {
@@ -557,7 +562,10 @@ func (s *Store) CreateUser(username, role string) (string, error) {
 	if username == "" {
 		return "", inputErrorf("username is required")
 	}
-	if len(username) > maxUsernameLength {
+	// Count characters, not bytes: a 32-character name with an accent in it
+	// is more than 63 bytes, and used to be called too long when the real
+	// problem is the letter (BLIND-6).
+	if utf8.RuneCountInString(username) > maxUsernameLength {
 		return "", ErrUsernameTooLong
 	}
 	if !usernamePattern.MatchString(username) {
@@ -582,6 +590,16 @@ func (s *Store) CreateUser(username, role string) (string, error) {
 	if _, exists := s.users[username]; exists {
 		s.mu.RUnlock()
 		return "", inputErrorf("user %q already exists", username)
+	}
+	// Capitals do not make a different user either: the audit log and the
+	// pull requests Sharko opens name the user, and `Bob` next to `bob`
+	// cannot be told apart there (PRE-BL-4). Users that already differ only
+	// in capitals stay as they are.
+	for existing := range s.users {
+		if strings.EqualFold(existing, username) {
+			s.mu.RUnlock()
+			return "", inputErrorf(UserNameTakenByUserSentence, existing)
+		}
 	}
 	// A user and an API key must never share a name: everything Sharko
 	// writes down about a call (the audit log, who made a pull request)
@@ -657,6 +675,9 @@ func (s *Store) createUserK8s(username, role string, hash []byte) error {
 	}
 	if accountsHasUser(cm.Data["accounts"], username) {
 		return inputErrorf("user %q already exists", username)
+	}
+	if existing, ok := accountsNamedLike(cm.Data["accounts"], username); ok {
+		return inputErrorf(UserNameTakenByUserSentence, existing)
 	}
 
 	// Write 1: the password, and the mark that says the user must pick a
@@ -822,6 +843,25 @@ func (s *Store) undoPasswordSave(ctx context.Context, passKey string, ours []byt
 func accountsHasUser(accountsYAML, username string) bool {
 	_, ok := accountsEntry(accountsYAML, username)
 	return ok
+}
+
+// accountsNamedLike returns the user in the users ConfigMap's accounts YAML
+// whose name is username in other capitals. It reports false when there is
+// none, or when the YAML cannot be read.
+func accountsNamedLike(accountsYAML, username string) (string, bool) {
+	if accountsYAML == "" {
+		return "", false
+	}
+	accounts := make(map[string]usersAccount)
+	if err := yaml.Unmarshal([]byte(accountsYAML), &accounts); err != nil {
+		return "", false
+	}
+	for name := range accounts {
+		if name != username && strings.EqualFold(name, username) {
+			return name, true
+		}
+	}
+	return "", false
 }
 
 // accountsEntry returns the entry for username in the users ConfigMap's
