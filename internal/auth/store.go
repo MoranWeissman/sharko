@@ -107,6 +107,11 @@ const maxPasswordBytes = 72
 // it away.
 const mustChangePasswordSuffix = ".mustChangePassword"
 
+// chartFirstPasswordKey is the auth Secret key that holds the first admin
+// password the Helm chart made. Sharko prints it once at the first start and
+// then takes it out of the Secret (MaybeLogBootstrapCredential).
+const chartFirstPasswordKey = "admin.initialPassword"
+
 // MustChangePasswordKey is the auth Secret key that holds the "must pick a
 // new password" mark for username. `sharko reset-admin` writes it straight
 // into the Secret, so it needs the exact key.
@@ -1130,6 +1135,14 @@ func (s *Store) reload() error {
 		if strings.HasSuffix(key, mustChangePasswordSuffix) && string(val) == "true" {
 			mustChange[strings.TrimSuffix(key, mustChangePasswordSuffix)] = true
 		}
+		// The first password the chart made is still in the Secret: it was
+		// printed, and the admin has not picked their own yet (their own
+		// change takes this key out in the same write that saves the new
+		// password). That counts as the mark too, so a mark write that
+		// failed at the first start is not lost at the first login (AUTH-7).
+		if key == chartFirstPasswordKey && len(val) > 0 {
+			mustChange["admin"] = true
+		}
 	}
 
 	s.mu.Lock()
@@ -1271,12 +1284,29 @@ func (s *Store) MaybeLogBootstrapCredential() {
 	s.setMustChangeLocked("admin", true)
 	s.mu.Unlock()
 
-	// Best-effort cleanup so the credential is not logged on every restart.
-	// A failure here is non-fatal — the next restart will simply re-emit,
-	// and write the mark again.
-	delete(secret.Data, "admin.initialPassword")
-	secret.Data[MustChangePasswordKey("admin")] = []byte("true")
-	if _, updateErr := s.clientset.CoreV1().Secrets(s.namespace).Update(ctx, secret, metav1.UpdateOptions{}); updateErr != nil {
+	// Take the first password out and save the mark, in one write, so the
+	// credential is not printed on every restart. The Secret is read fresh
+	// and the write retries on a conflict (another writer moved the Secret
+	// on), the way UpdatePassword does: a single try lost the mark to a
+	// conflict, and the first login then read the Secret back without it
+	// (AUTH-7). If the write still fails, the first password stays in the
+	// Secret, reload counts it as the mark, and the next restart prints it
+	// and tries again.
+	secrets := s.clientset.CoreV1().Secrets(s.namespace)
+	updateErr := retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		fresh, err := secrets.Get(ctx, s.secretName, metav1.GetOptions{})
+		if err != nil {
+			return err
+		}
+		if fresh.Data == nil {
+			fresh.Data = make(map[string][]byte)
+		}
+		delete(fresh.Data, "admin.initialPassword")
+		fresh.Data[MustChangePasswordKey("admin")] = []byte("true")
+		_, err = secrets.Update(ctx, fresh, metav1.UpdateOptions{})
+		return err
+	})
+	if updateErr != nil {
 		slog.Warn("failed to remove admin.initialPassword from secret after bootstrap log", "error", updateErr)
 	}
 }
