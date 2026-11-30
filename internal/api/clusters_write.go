@@ -765,6 +765,7 @@ const (
 	clusterRegisterCheckedEvent = batchDryRunAuditEvent
 	clusterRemoveCheckedEvent   = "cluster_remove_checked"
 	clusterUpdateCheckedEvent   = "cluster_update_checked"
+	clusterUnadoptCheckedEvent  = "cluster_unadopt_checked"
 )
 
 // enrichClusterDryRun stamps the audit line of a dry run: its own event name,

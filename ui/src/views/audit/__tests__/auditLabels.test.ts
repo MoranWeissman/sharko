@@ -29,6 +29,11 @@ describe('auditLabels', () => {
     expect(eventPhrase('cluster_update_checked')).toBe('previewed changing a cluster (nothing changed)');
   });
 
+  it('says a previewed un-adopt changed nothing (PRE-CL-3)', () => {
+    expect(eventPhrase('cluster_unadopt_checked')).toBe('previewed un-adopting a cluster (nothing changed)');
+    expect(eventPhrase('cluster_unadopt_checked')).not.toBe(eventPhrase('cluster_unadopted'));
+  });
+
   it('de-snake-cases an unknown code (never blank)', () => {
     expect(eventPhrase('addon_enabled_on_cluster_extra')).toBe('Addon enabled on cluster extra');
     expect(deSnakeCase('mystery_thing_happened')).toBe('Mystery thing happened');

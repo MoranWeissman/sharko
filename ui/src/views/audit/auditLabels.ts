@@ -22,6 +22,7 @@ export const EVENT_LABELS: Record<string, string> = {
   cluster_register_checked: 'previewed registering a cluster (nothing changed)',
   cluster_remove_checked: 'previewed removing a cluster (nothing changed)',
   cluster_update_checked: 'previewed changing a cluster (nothing changed)',
+  cluster_unadopt_checked: 'previewed un-adopting a cluster (nothing changed)',
   cluster_adopted: 'adopted a cluster',
   cluster_unadopted: 'released a cluster from management',
   cluster_tested: 'tested cluster connectivity',
