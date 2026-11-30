@@ -44,6 +44,13 @@ import {
   canonicalizeProviderType,
 } from '@/lib/secretsBackends'
 import { ARGOCD_TOKEN_HELP, ARGOCD_TOKEN_HELP_URL } from '@/components/argocdTokenHelp'
+import {
+  GIT_PROVIDER_CHOICES,
+  GIT_PROVIDER_HELP,
+  detectGitProvider,
+  savedGitProviderChoice,
+  type GitProviderChoice,
+} from '@/lib/gitHost'
 
 // Story G2 (episode 2, take 2): "Set Up & Auto-Merge" merges only the setup
 // pull request (POST /init auto_merge). It never turns on the GitOps
@@ -73,12 +80,10 @@ function wizardProviderType(raw: string | undefined | null): ProviderType {
   return canonicalizeProviderType(raw)
 }
 
-// The Git provider the user picked for the address. '' means "work it out from
-// the address" (github.com, GitHub Enterprise, Azure DevOps).
-type GitProviderChoice = '' | 'github' | 'gitea'
-
-export const GIT_PROVIDER_HELP =
-  'GitHub, GitHub Enterprise and Azure DevOps are picked from the address. For Gitea or a server you run yourself, choose the provider here.'
+// The Git provider choice, its words and the address check live in
+// lib/gitHost so Settings, Connection offers the same field (LO-128). They
+// are exported from here too, for the code and tests that import them here.
+export { GIT_PROVIDER_HELP, detectGitProvider }
 
 interface WizardForm {
   git_url: string
@@ -254,9 +259,9 @@ function StepGit({
             value={form.git_provider}
             onChange={(e) => onChange({ git_provider: e.target.value as GitProviderChoice })}
           >
-            <option value="">Work it out from the address</option>
-            <option value="github">GitHub (including GitHub Enterprise)</option>
-            <option value="gitea">Gitea</option>
+            {GIT_PROVIDER_CHOICES.map((c) => (
+              <option key={c.value} value={c.value}>{c.label}</option>
+            ))}
           </select>
           <p className="mt-1 text-sm text-[#3a6a8a]">{GIT_PROVIDER_HELP}</p>
         </div>
@@ -1735,37 +1740,6 @@ function StepCatalog({ onDone }: { onDone: () => void }) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Helpers                                                             */
-/* ------------------------------------------------------------------ */
-
-/**
- * Inspect a git repo URL and return the canonical Sharko provider name
- * the backend expects (`'github'` / `'azuredevops'`), or `undefined` when
- * the host is unsupported or the URL is not parseable.
- *
- * Populating the provider here lets the wizard's "Test Connection" round-
- * trip surface a recognizable provider value in the test response without
- * round-tripping through backend derivation. Returning `undefined`
- * (instead of throwing) lets `buildPayload` naturally omit the field via
- * `JSON.stringify` — the backend then derives it server-side or returns a
- * clear unsupported-host error.
- *
- * Recognized hosts (mirror of backend deriveProviderFromURL whitelist):
- *   - github.com, *.github.com
- *   - dev.azure.com, *.visualstudio.com
- */
-export function detectGitProvider(repoURL: string): 'github' | 'azuredevops' | undefined {
-  try {
-    const host = new URL(repoURL).hostname.toLowerCase()
-    if (host === 'github.com' || host.endsWith('.github.com')) return 'github'
-    if (host === 'dev.azure.com' || host.endsWith('.visualstudio.com')) return 'azuredevops'
-    return undefined
-  } catch {
-    return undefined
-  }
-}
-
-/* ------------------------------------------------------------------ */
 /*  Main wizard                                                         */
 /* ------------------------------------------------------------------ */
 
@@ -1890,10 +1864,7 @@ export function FirstRunWizard({
         git_url: gitUrl,
         // Keep a saved GitHub choice: a GitHub Enterprise address cannot be
         // worked out from the address alone.
-        git_provider:
-          existingConnection.git_provider === 'gitea' || existingConnection.git_provider === 'github'
-            ? existingConnection.git_provider
-            : '',
+        git_provider: savedGitProviderChoice(existingConnection.git_provider),
         argocd_server_url: existingConnection.argocd_server_url,
         argocd_namespace: existingConnection.argocd_namespace || 'argocd',
         argocd_insecure: existingConnection.argocd_insecure ?? false,

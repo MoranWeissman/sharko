@@ -21,9 +21,20 @@ import { ErrorState } from '@/components/ErrorState'
 import { apiFailureSentence } from '@/lib/apiFailure'
 import { ErrorDetail } from '@/components/ErrorDetail'
 import { ARGOCD_TOKEN_HELP, ARGOCD_TOKEN_HELP_URL } from '@/components/argocdTokenHelp'
+import {
+  GIT_PROVIDER_CHOICES,
+  GIT_PROVIDER_HELP,
+  detectGitProvider,
+  savedGitProviderChoice,
+  type GitProviderChoice,
+} from '@/lib/gitHost'
 
 interface ConnectionFormData {
   git_url: string
+  // LO-128: Settings had no Git provider field, so a Gitea address went out
+  // with no provider and Sharko could not tell it was Gitea. Same field and
+  // choices as the first-run wizard.
+  git_provider: GitProviderChoice
   git_token: string
   argocd_server_url: string
   argocd_token: string
@@ -67,6 +78,7 @@ export function ConnectionSection() {
 
   const [form, setForm] = useState<ConnectionFormData>({
     git_url: '',
+    git_provider: '',
     git_token: '',
     argocd_server_url: '',
     argocd_token: '',
@@ -110,6 +122,7 @@ export function ConnectionSection() {
       // is sent to the backend.
       setForm({
         git_url: gitUrl,
+        git_provider: savedGitProviderChoice(existingConn.git_provider),
         git_token: '',
         argocd_server_url: existingConn.argocd_server_url,
         argocd_token: '',
@@ -444,8 +457,9 @@ export function ConnectionSection() {
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="sm:col-span-2">
-                <label className={labelCls}>Repository URL</label>
+                <label className={labelCls} htmlFor="conn-git-url">Repository URL</label>
                 <input
+                  id="conn-git-url"
                   className={inputCls}
                   value={form.git_url}
                   onChange={(e) => { setForm(prev => ({ ...prev, git_url: e.target.value })); setTestStatus({ git: 'idle', argocd: 'idle' }) }}
@@ -456,11 +470,25 @@ export function ConnectionSection() {
                   }
                   required={existingConn?.git_provider !== 'gitea'}
                 />
-                <p className="mt-1 text-sm text-[#3a6a8a]">
-                  {existingConn?.git_provider === 'gitea' && !form.git_url
-                    ? 'Gitea host not shown (self-hosted). Enter the full Gitea URL to update.'
-                    : 'GitHub, GitHub Enterprise, Azure DevOps, or Gitea (auto-detected from URL)'}
-                </p>
+                {existingConn?.git_provider === 'gitea' && !form.git_url && (
+                  <p className="mt-1 text-sm text-[#3a6a8a]">
+                    Gitea host not shown (self-hosted). Enter the full Gitea URL to update.
+                  </p>
+                )}
+              </div>
+              <div className="sm:col-span-2">
+                <label className={labelCls} htmlFor="conn-git-provider">Git provider</label>
+                <select
+                  id="conn-git-provider"
+                  className={inputCls}
+                  value={form.git_provider}
+                  onChange={(e) => { setForm(prev => ({ ...prev, git_provider: e.target.value as GitProviderChoice })); setTestStatus({ git: 'idle', argocd: 'idle' }) }}
+                >
+                  {GIT_PROVIDER_CHOICES.map((c) => (
+                    <option key={c.value} value={c.value}>{c.label}</option>
+                  ))}
+                </select>
+                <p className="mt-1 text-sm text-[#3a6a8a]">{GIT_PROVIDER_HELP}</p>
               </div>
               <div>
                 <label className={labelCls}>Token</label>
@@ -762,6 +790,11 @@ function buildPayload(form: ConnectionFormData, name?: string) {
   return {
     name: name || undefined,
     git: {
+      // The provider the user picked, else the one the address shows
+      // (github.com, Azure DevOps). Left out when neither says: the server
+      // then says it cannot tell which Git product runs there. LO-128: this
+      // was never sent, so a Gitea address could not be saved here.
+      provider: form.git_provider || detectGitProvider(form.git_url),
       repo_url: form.git_url,
       token: form.git_token || undefined,
     },
