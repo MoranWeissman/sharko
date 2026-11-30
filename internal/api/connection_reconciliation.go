@@ -561,7 +561,7 @@ func (s *Server) handleGetConnectionReconciliation(w http.ResponseWriter, r *htt
 
 	// Same store the comparison endpoint and the background loop feed, so
 	// the fleet page never lags a check a person just ran here either.
-	s.connCredChecks.record(cluster, view)
+	s.connCredChecks.recordBy(cluster, view, credentialCheckStarterFrom(r))
 
 	healthState, healthMessage, argoUnreachable := s.argoConnectionHealth(r.Context(), cluster)
 	// Only a mark in memory is read; nothing is minted (ep4 round R, R4).

@@ -373,7 +373,7 @@ func (s *Server) handleClusterTakeover(w http.ResponseWriter, r *http.Request) {
 	var req TakeoverRequest
 	if r.Body != nil && r.ContentLength > 0 {
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+			writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 			return
 		}
 	}
@@ -753,7 +753,7 @@ func (s *Server) handleClusterDropLegacyLabels(w http.ResponseWriter, r *http.Re
 	var req DropLegacyLabelsRequest
 	if r.Body != nil && r.ContentLength > 0 {
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+			writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 			return
 		}
 	}
@@ -839,8 +839,8 @@ func (s *Server) handleClusterDropLegacyLabels(w http.ResponseWriter, r *http.Re
 	if req.DryRun {
 		resp.Status = "planned"
 		resp.Removed = targets
-		resp.Message = fmt.Sprintf("Plan: remove %d label(s) from %s's connection — %s. Nothing has been changed.",
-			len(targets), name, joinList(targets))
+		resp.Message = fmt.Sprintf("Plan: remove %s from %s's connection — %s. Nothing has been changed.",
+			plural(len(targets), "label", "labels"), name, joinList(targets))
 		writeJSON(w, http.StatusOK, resp)
 		return
 	}
@@ -884,8 +884,8 @@ func (s *Server) handleClusterDropLegacyLabels(w http.ResponseWriter, r *http.Re
 	if len(removed) == 0 {
 		resp.Message = fmt.Sprintf("Nothing changed — none of those labels were on %s's connection any more.", name)
 	} else {
-		resp.Message = fmt.Sprintf("Removed %d label(s) from %s's connection: %s. The connection itself, its address and its credentials were not touched.",
-			len(removed), name, joinList(removed))
+		resp.Message = fmt.Sprintf("Removed %s from %s's connection: %s. The connection itself, its address and its credentials were not touched.",
+			plural(len(removed), "label", "labels"), name, joinList(removed))
 	}
 	audit.Enrich(ctx, audit.Fields{Event: "cluster_legacy_labels_dropped", Resource: "cluster:" + name})
 	writeJSON(w, http.StatusOK, resp)
@@ -1115,6 +1115,27 @@ func unregisterRunningAppsTitle(n int) string {
 // cluster Sharko has no record of. Exported so tests pin it by exact text.
 func UnregisterUnknownClusterMessage(name string) string {
 	return fmt.Sprintf("Sharko has no cluster called %q: it is not in the list of managed clusters and ArgoCD has no connection for it. There is nothing to remove. Check the name with: sharko list-clusters", name)
+}
+
+// ClusterTestUnknownMessage is the answer for a connection test on a name
+// Sharko has no record of. Exported so tests pin it by exact text.
+func ClusterTestUnknownMessage(name string) string {
+	return fmt.Sprintf("Sharko has no cluster called %q: it is not in the list of managed clusters and ArgoCD has no connection for it, so there is nothing to test. Check the name with: sharko list-clusters", name)
+}
+
+// clusterUnknownToSharko says whether a name is neither in Sharko's list of
+// managed clusters nor held by ArgoCD. Any doubt (no ArgoCD secrets, an
+// unreadable list) answers false, so a real cluster is never called unknown.
+func (s *Server) clusterUnknownToSharko(r *http.Request, name string) bool {
+	if s.argoSecretManager == nil || s.connSvc == nil {
+		return false
+	}
+	d, err := s.argoSecretManager.GetClusterSecretDetail(r.Context(), name)
+	if err != nil || d.Found {
+		return false
+	}
+	names, _, err := s.registeredClusterNames(r)
+	return err == nil && !stringInList(names, name)
 }
 
 func stringInList(list []string, v string) bool {

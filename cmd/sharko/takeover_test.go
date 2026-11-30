@@ -304,3 +304,33 @@ func TestUnregisterConsequences_HappyPath(t *testing.T) {
 		t.Errorf("expected confirmation instructions in output: %q", out)
 	}
 }
+
+// LO-68: a second take over while the first still waits must not print the
+// "PR opened" line, because no pull request was opened.
+func TestTakeover_SecondRunSaysAPullRequestIsAlreadyWaiting(t *testing.T) {
+	report := preflightReport{Cluster: "prod-eu", Ready: true, Summary: "All clear."}
+	startCLITestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			_ = json.NewEncoder(w).Encode(report)
+		case http.MethodPost:
+			_ = json.NewEncoder(w).Encode(takeoverResponse{
+				Cluster: "prod-eu", Status: "success", WaitingForMerge: true, AlreadyWaiting: true,
+				Git: &takeoverGitResult{PRUrl: "https://git.example/pr/7"},
+			})
+		}
+	})
+	resetFlags(takeoverCmd)
+	setFlags(t, takeoverCmd, map[string]string{"yes": "true"})
+	out, err := captureStdoutT(t, func() error { return takeoverCmd.RunE(takeoverCmd, []string{"prod-eu"}) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "A pull request for this cluster is already waiting for merge, no new one was opened: https://git.example/pr/7"
+	if !strings.Contains(out, want) {
+		t.Errorf("output %q does not contain %q", out, want)
+	}
+	if strings.Contains(out, "PR opened, waiting for merge") {
+		t.Errorf("a second take over must not say a PR was opened: %q", out)
+	}
+}

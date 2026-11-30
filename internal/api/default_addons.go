@@ -97,7 +97,7 @@ func (s *Server) handlePutDefaultAddons(w http.ResponseWriter, r *http.Request) 
 
 	var req DefaultAddonsPutRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid JSON")
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 

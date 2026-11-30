@@ -218,7 +218,7 @@ Examples:
 		// Step 1: ask the server to check every name and change nothing.
 		// This is what lets us name, before anything is changed, the
 		// clusters that have no login behind them.
-		fmt.Printf("Checking %d cluster(s) with the server (nothing is changed)...\n", len(names))
+		fmt.Printf("Checking %s with the server (nothing is changed)...\n", plural(len(names), "cluster", "clusters"))
 		preview, previewErr := runBatch(names, addons, region, true)
 		if previewErr != nil {
 			// The real call would hit the same problem (a wrong address, a
@@ -236,7 +236,7 @@ Examples:
 			fmt.Println()
 			fmt.Println("This was a dry run. Nothing was changed.")
 			if n := countWouldFail(preview); n > 0 {
-				return fmt.Errorf("the check found %d cluster(s) that would not be registered", n)
+				return fmt.Errorf("the check found %s that would not be registered", plural(n, "cluster", "clusters"))
 			}
 			return nil
 		}
@@ -248,7 +248,7 @@ Examples:
 			if !batchStdinIsTerminal() {
 				return fmt.Errorf("there is no terminal to ask %q, so nothing was changed. Add --yes to go ahead without asking, or --dry-run to only check", "Register these clusters?")
 			}
-			fmt.Printf("\nRegister %d cluster(s)? [y/N]: ", len(names))
+			fmt.Printf("\nRegister %s? [y/N]: ", plural(len(names), "cluster", "clusters"))
 			answer, _ := bufio.NewReader(batchStdin).ReadString('\n')
 			answer = strings.TrimSpace(strings.ToLower(answer))
 			if answer != "y" && answer != "yes" {
@@ -316,9 +316,9 @@ func runBatch(names []string, addons map[string]bool, region string, preview boo
 		if !preview {
 			batchNum := (i / maxBatchSize) + 1
 			if len(names) > maxBatchSize {
-				fmt.Printf("Processing batch %d (%d clusters)... ", batchNum, len(chunk))
+				fmt.Printf("Processing batch %d (%s)... ", batchNum, plural(len(chunk), "cluster", "clusters"))
 			} else {
-				fmt.Printf("Registering %d cluster(s)... ", len(chunk))
+				fmt.Printf("Registering %s... ", plural(len(chunk), "cluster", "clusters"))
 			}
 		}
 

@@ -25,8 +25,12 @@ import (
 // @Produce json
 // @Security BearerAuth
 // @Success 200 {object} models.ClustersResponse
+// @Failure 400 {object} map[string]interface{} "page or per_page is not a whole number of 1 or more"
 // @Router /clusters [get]
 func (s *Server) handleListClusters(w http.ResponseWriter, r *http.Request) {
+	if rejectBadPagination(w, r) {
+		return
+	}
 	gp, err := s.connSvc.GetActiveGitProvider()
 	if err != nil {
 		writeServerError(w, http.StatusServiceUnavailable, "get_active_git_provider", err)

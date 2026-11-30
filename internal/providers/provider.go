@@ -112,7 +112,7 @@ func NewAddonSecretProvider(cfg AddonSecretProviderConfig) (SecretProvider, erro
 	case "azure", "azure-kv", "azure-key-vault":
 		return NewAzureKeyVaultProviderFromAddonConfig(cfg)
 	case "argocd":
-		return nil, fmt.Errorf("argocd provider is cluster-credentials-only; configure a separate SecretProvider (vault, aws-sm, k8s-secrets, gcp-sm, azure-kv) for addon secret values")
+		return nil, fmt.Errorf("argocd provider is cluster-credentials-only; configure a separate secrets provider (aws-sm or k8s-secrets) for addon secret values")
 	case "":
 		return nil, fmt.Errorf("no secrets provider configured")
 	default:

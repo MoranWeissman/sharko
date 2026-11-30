@@ -234,7 +234,7 @@ func (s *Server) handleMigrateRepo(w http.ResponseWriter, r *http.Request) {
 	var req MigrationMigrateRequest
 	if r.Body != nil && r.ContentLength != 0 {
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+			writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 			return
 		}
 	}

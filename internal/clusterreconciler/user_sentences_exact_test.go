@@ -90,8 +90,8 @@ func TestRepairEventSentencesExact(t *testing.T) {
 	full := renderRepairEvent(t, func(r *Reconciler) { r.EmitConnectionRepairEvent("prod-eu", 3) })
 	labels := renderRepairEvent(t, func(r *Reconciler) { r.EmitAddonLabelsRepairEvent("prod-eu", 2) })
 
-	wantFull := "Cluster prod-eu: Sharko rewrote this connection's sign-in details — the values Git references, resolved from its configured credentials source — and re-applied the labels Git declares (3 owned field(s) rewritten)."
-	wantLabels := "Cluster prod-eu: Sharko re-applied the addon labels Git declares for this connection (2 label(s) rewritten). The connection's sign-in details were not read or changed."
+	wantFull := "Cluster prod-eu: Sharko rewrote this connection's sign-in details — the values Git references, resolved from its configured credentials source — and re-applied the labels Git declares (owned fields rewritten: 3)."
+	wantLabels := "Cluster prod-eu: Sharko re-applied the addon labels Git declares for this connection (labels rewritten: 2). The connection's sign-in details were not read or changed."
 
 	if !strings.Contains(full, wantFull) {
 		t.Errorf("the full-repair event drifted:\n got %q\nwant it to contain %q", full, wantFull)

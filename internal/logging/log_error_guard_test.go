@@ -212,7 +212,19 @@ import (
 // check on a chart repository address someone typed into an add route. It
 // asks credsafe for the shape rule, makes no log call, and does not search
 // for credential characters itself.
-const wantSweptGoFiles = 458
+//
+// 459 with leftover LO-15. internal/credsafe/argoreason.go picks Sharko's
+// own sentence for an add-on in Error or Unknown from the kind of failure
+// ArgoCD names (the condition type), never from its message text. It makes
+// no log call and does not search for credential characters.
+//
+// 463 after story E (no-leftovers) added four small helpers, none of which
+// makes a log call or searches for credential characters:
+// cmd/sharko/plural.go and internal/orchestrator/plural_count.go (one or many
+// wording), internal/audit/actor.go (who an audit line is credited to), and
+// internal/gitprovider/branch_gone.go (tells a branch that is already gone
+// from a real failure).
+const wantSweptGoFiles = 463
 
 // logGuardSites is THE LIST. Every slog call in the swept directories that
 // touches an error or an opaque payload appears here exactly once, keyed by

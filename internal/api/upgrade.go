@@ -82,7 +82,7 @@ func (s *Server) handleListUpgradeVersions(w http.ResponseWriter, r *http.Reques
 func (s *Server) handleCheckUpgrade(w http.ResponseWriter, r *http.Request) {
 	var req models.UpgradeCheckRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 
@@ -133,7 +133,7 @@ func (s *Server) handleCheckUpgrade(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleGetAISummary(w http.ResponseWriter, r *http.Request) {
 	var req models.UpgradeCheckRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request")
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 	if req.AddonName == "" || req.TargetVersion == "" {

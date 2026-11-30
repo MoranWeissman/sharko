@@ -53,7 +53,7 @@ func (s *Server) handleUpgradeAddon(w http.ResponseWriter, r *http.Request) {
 		AutoMerge *bool  `json:"auto_merge,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 	if req.Version == "" {
@@ -69,7 +69,11 @@ func (s *Server) handleUpgradeAddon(w http.ResponseWriter, r *http.Request) {
 
 	// Tiered resolver, so the pull request carries the caller's attribution
 	// — the same as the some-clusters upgrade below.
-	ctx, git, tokRes, err := s.GitProviderForTier(r.Context(), r, audit.Tier1)
+	// The steps belong together; closing the tab must not cut them in two
+	// (LO-87, same as adopt and take over).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	ctx, git, tokRes, err := s.GitProviderForTier(opCtx, r, audit.Tier1)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
@@ -141,7 +145,7 @@ func (s *Server) handleUpgradeAddonsBatch(w http.ResponseWriter, r *http.Request
 		AutoMerge *bool             `json:"auto_merge,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 	if len(req.Upgrades) == 0 {
@@ -155,7 +159,11 @@ func (s *Server) handleUpgradeAddonsBatch(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	ctx, git, tokRes, err := s.GitProviderForTier(r.Context(), r, audit.Tier1)
+	// The steps belong together; closing the tab must not cut them in two
+	// (LO-87, same as adopt and take over).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	ctx, git, tokRes, err := s.GitProviderForTier(opCtx, r, audit.Tier1)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
@@ -218,7 +226,7 @@ func (s *Server) handleUpgradeAddonClustersV4(w http.ResponseWriter, r *http.Req
 
 	var req orchestrator.UpgradeAddonClustersV4Request
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 	req.Addon = addonName
@@ -231,7 +239,11 @@ func (s *Server) handleUpgradeAddonClustersV4(w http.ResponseWriter, r *http.Req
 	// Tiered resolver rather than the legacy provider, so the pull request
 	// this opens carries the caller's attribution and the audit entry gets
 	// its tier stamped (v4-wave2 review L2).
-	ctx, git, tokRes, err := s.GitProviderForTier(r.Context(), r, audit.Tier1)
+	// The steps belong together; closing the tab must not cut them in two
+	// (LO-87, same as adopt and take over).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	ctx, git, tokRes, err := s.GitProviderForTier(opCtx, r, audit.Tier1)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return

@@ -1261,10 +1261,13 @@ func argocdLabelsCopy(labels map[string]string) map[string]string {
 }
 
 // argocdUnavailableReason sorts a failed ArgoCD cluster-list read into the
-// two answers models.ClustersResponse.ArgocdUnavailableReason carries.
+// three answers models.ClustersResponse.ArgocdUnavailableReason carries.
 func argocdUnavailableReason(err error) string {
 	if errors.Is(err, argocd.ErrTokenInvalid) || errors.Is(err, argocd.ErrPermissionDenied) {
 		return models.ArgocdUnavailableAuthRefused
+	}
+	if errors.Is(err, argocd.ErrAnsweredWithError) {
+		return models.ArgocdUnavailableAnsweredWithError
 	}
 	return models.ArgocdUnavailableUnreachable
 }

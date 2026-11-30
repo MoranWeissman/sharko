@@ -226,3 +226,34 @@ func TestWriteRateLimiter_LoginExempt(t *testing.T) {
 		}
 	}
 }
+
+// LO-124: read-only checks have their own allowance. Running many of them
+// never uses up the write allowance, and writes never use up the checks.
+func TestWriteRateLimiter_ReadOnlyChecksHaveTheirOwnAllowance(t *testing.T) {
+	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
+	handler := writeRateLimiter(3, 1*time.Minute, (*TrustedProxies)(nil).ClientIP)(inner)
+	do := func(path string) int {
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{}`))
+		req.RemoteAddr = "10.0.0.9:12345"
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		return w.Code
+	}
+	for i := 0; i < readOnlyCheckLimit; i++ {
+		if code := do("/api/v1/connections/test"); code != http.StatusOK {
+			t.Fatalf("check %d answered %d, want 200", i+1, code)
+		}
+	}
+	if code := do("/api/v1/clusters/prod-eu/doctor"); code != http.StatusTooManyRequests {
+		t.Fatalf("check %d answered %d, want 429 (the checks have a small limit of their own)", readOnlyCheckLimit+1, code)
+	}
+	// The write allowance is untouched by all of that.
+	for i := 0; i < 3; i++ {
+		if code := do("/api/v1/clusters"); code != http.StatusOK {
+			t.Fatalf("write %d answered %d, want 200 after many checks", i+1, code)
+		}
+	}
+	if code := do("/api/v1/clusters"); code != http.StatusTooManyRequests {
+		t.Fatalf("4th write answered %d, want 429 (the write limit stays)", code)
+	}
+}

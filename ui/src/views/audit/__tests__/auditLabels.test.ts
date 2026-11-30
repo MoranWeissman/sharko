@@ -16,6 +16,12 @@ describe('auditLabels', () => {
     expect(eventPhrase('cluster_registered')).toBe('registered a cluster');
   });
 
+  it('says a previewed cluster change changed nothing (LO-34)', () => {
+    expect(eventPhrase('cluster_register_checked')).toBe('previewed registering a cluster (nothing changed)');
+    expect(eventPhrase('cluster_remove_checked')).toBe('previewed removing a cluster (nothing changed)');
+    expect(eventPhrase('cluster_update_checked')).toBe('previewed changing a cluster (nothing changed)');
+  });
+
   it('de-snake-cases an unknown code (never blank)', () => {
     expect(eventPhrase('addon_enabled_on_cluster_extra')).toBe('Addon enabled on cluster extra');
     expect(deSnakeCase('mystery_thing_happened')).toBe('Mystery thing happened');

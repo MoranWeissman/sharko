@@ -1636,6 +1636,18 @@ func registerRoutes(srv *Server, mux *routeMux, staticFS fs.FS) {
 	// API path returns a structured 404 JSON. Real API routes are
 	// registered above with method+path patterns that win by specificity.
 	mux.HandleFunc("/api/v1/", func(w http.ResponseWriter, r *http.Request) {
+		// A path that exists, asked with a method it does not take, is a 405
+		// that says which methods it does take, not a 404 (LO-86).
+		if allowed := methodsAllowedFor(mux.ServeMux, r); len(allowed) > 0 {
+			w.Header().Set("Allow", strings.Join(allowed, ", "))
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{
+				"error":  "this endpoint does not accept " + r.Method + "; it accepts " + strings.Join(allowed, ", "),
+				"code":   "method_not_allowed",
+				"path":   r.URL.Path,
+				"method": r.Method,
+			})
+			return
+		}
 		writeJSON(w, http.StatusNotFound, map[string]string{
 			"error":  "API endpoint not found",
 			"code":   "endpoint_not_found",
@@ -1698,6 +1710,20 @@ func registerRoutes(srv *Server, mux *routeMux, staticFS fs.FS) {
 			fileServer.ServeHTTP(w, r)
 		})
 	}
+}
+
+// methodsAllowedFor lists the methods that have a real route for the request's
+// path, or nothing when the path has none (a truly unknown path).
+func methodsAllowedFor(mux *http.ServeMux, r *http.Request) []string {
+	var out []string
+	for _, m := range []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
+		probe := r.Clone(r.Context())
+		probe.Method = m
+		if _, pattern := mux.Handler(probe); pattern != "" && pattern != "/api/v1/" {
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 // wrapWithMiddleware puts the middleware chain around the registered routes.
@@ -1798,11 +1824,66 @@ func (rl *rateLimiter) Allow(key string) bool {
 	return true
 }
 
+// Blocked says whether the key is already at the limit, without counting a
+// new attempt. The login limiter uses it so only failed logins count.
+func (rl *rateLimiter) Blocked(key string) bool {
+	rl.mu.Lock()
+	defer rl.mu.Unlock()
+	cutoff := time.Now().Add(-rl.window)
+	n := 0
+	for _, t := range rl.attempts[key] {
+		if t.After(cutoff) {
+			n++
+		}
+	}
+	return n >= rl.limit
+}
+
+// Record counts one attempt for the key.
+func (rl *rateLimiter) Record(key string) {
+	rl.mu.Lock()
+	defer rl.mu.Unlock()
+	rl.attempts[key] = append(rl.attempts[key], time.Now())
+}
+
 // loginRateLimiter is an alias kept for readability at the call site.
 type loginRateLimiter = rateLimiter
 
 func newLoginRateLimiter(limit int, window time.Duration) *loginRateLimiter {
 	return newRateLimiter(limit, window)
+}
+
+// readOnlyCheckLimit is how many read-only checks one address may run in a
+// window. It is separate from the write limit (LO-124).
+const readOnlyCheckLimit = 60
+
+// readOnlyCheckPaths are the POST endpoints that only look and never change
+// anything: the connection tests, the secrets-provider and AI tests, the
+// secret check and the upgrade check. The Diagnostics page runs several of
+// them each time it opens.
+var readOnlyCheckPaths = map[string]bool{
+	"/api/v1/connections/test":             true,
+	"/api/v1/connections/test-credentials": true,
+	"/api/v1/providers/test":               true,
+	"/api/v1/providers/test-config":        true,
+	"/api/v1/ai/test":                      true,
+	"/api/v1/ai/test-config":               true,
+	"/api/v1/secrets/check":                true,
+	"/api/v1/upgrade/check":                true,
+}
+
+// isReadOnlyCheckPath says whether a POST path is one of the read-only checks,
+// including the per-cluster diagnose and doctor checks.
+func isReadOnlyCheckPath(path string) bool {
+	if readOnlyCheckPaths[path] {
+		return true
+	}
+	const prefix = "/api/v1/clusters/"
+	if rest, ok := strings.CutPrefix(path, prefix); ok {
+		name, action, found := strings.Cut(rest, "/")
+		return found && name != "" && (action == "diagnose" || action == "doctor")
+	}
+	return false
 }
 
 // writeRateLimiter returns a middleware that rate-limits POST/PUT/PATCH/DELETE requests
@@ -1813,6 +1894,7 @@ func newLoginRateLimiter(limit int, window time.Duration) *loginRateLimiter {
 // header-believing way to identify a caller.
 func writeRateLimiter(limit int, window time.Duration, resolveIP func(*http.Request) string) func(http.Handler) http.Handler {
 	rl := newRateLimiter(limit, window)
+	checkRL := newRateLimiter(readOnlyCheckLimit, window)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.Method {
@@ -1822,7 +1904,14 @@ func writeRateLimiter(limit int, window time.Duration, resolveIP func(*http.Requ
 					next.ServeHTTP(w, r)
 					return
 				}
-				if !rl.Allow(resolveIP(r)) {
+				// LO-124: a check that only reads has its own, separate
+				// allowance, so opening the Diagnostics page never uses up
+				// the allowance for real changes.
+				limiter := rl
+				if isReadOnlyCheckPath(r.URL.Path) {
+					limiter = checkRL
+				}
+				if !limiter.Allow(resolveIP(r)) {
 					w.Header().Set("Retry-After", "60")
 					writeJSON(w, http.StatusTooManyRequests, errorResponse{
 						Error: SharkoRateLimitMessage,
@@ -2040,7 +2129,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		Password string `json:"password"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request")
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 
@@ -2374,7 +2463,7 @@ func (s *Server) handleUpdatePassword(w http.ResponseWriter, r *http.Request) {
 		NewPassword     string `json:"new_password"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request")
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 	if req.NewPassword == "" || len(req.NewPassword) < 12 {
@@ -2454,7 +2543,7 @@ func (s *Server) handleHashPassword(w http.ResponseWriter, r *http.Request) {
 		Password string `json:"password"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 	if req.Password == "" {
@@ -2683,13 +2772,27 @@ type errorResponse struct {
 	Cause string `json:"cause,omitempty"`
 	Hint  string `json:"hint,omitempty"`
 	Code  string `json:"code,omitempty"`
+	// RequestID is the id the server log carries for this call. Several
+	// sentences tell the person the server log "for this request id" has the
+	// detail, so a failed call (5xx) hands the id over (LO-73).
+	RequestID string `json:"request_id,omitempty"`
+}
+
+// requestIDFor is the id of the call being answered, read from the header
+// requestIDMiddleware set. It is only handed out for server-side failures,
+// where the log has what the person needs.
+func requestIDFor(w http.ResponseWriter, status int) string {
+	if status < 500 {
+		return ""
+	}
+	return w.Header().Get("X-Request-ID")
 }
 
 // writeError writes a JSON error response with just a headline — the ~271
 // existing call sites that only have a message string (no error value to
 // classify) keep this exact call and keep getting exactly {"error": "..."}.
 func writeError(w http.ResponseWriter, status int, message string) {
-	writeJSON(w, status, errorResponse{Error: message})
+	writeJSON(w, status, errorResponse{Error: message, RequestID: requestIDFor(w, status)})
 }
 
 // writeErrorWithCause writes the full shaped envelope for a call site that
@@ -2701,7 +2804,7 @@ func writeError(w http.ResponseWriter, status int, message string) {
 // writeError(w, status, msg) sites having to change.
 func writeErrorWithCause(w http.ResponseWriter, status int, headline string, err error) {
 	h, cause, hint, code := shapeError(err, headline)
-	writeJSON(w, status, errorResponse{Error: h, Cause: cause, Hint: hint, Code: code})
+	writeJSON(w, status, errorResponse{Error: h, Cause: cause, Hint: hint, Code: code, RequestID: requestIDFor(w, status)})
 }
 
 // shapeError builds the additive fields of the error envelope from err: a
@@ -2870,6 +2973,9 @@ func writeServerError(w http.ResponseWriter, status int, op string, err error) {
 	}
 	if code != "" {
 		body["code"] = code
+	}
+	if id := requestIDFor(w, status); id != "" {
+		body["request_id"] = id
 	}
 	writeJSON(w, status, body)
 }

@@ -47,7 +47,7 @@ func (s *Server) handleAddAddon(w http.ResponseWriter, r *http.Request) {
 	// confusing upstream-connection error.
 	var req orchestrator.AddAddonRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 	if req.Name == "" {
@@ -420,7 +420,7 @@ func (s *Server) handleConfigureAddon(w http.ResponseWriter, r *http.Request) {
 
 	var req orchestrator.ConfigureAddonRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 	req.Name = name

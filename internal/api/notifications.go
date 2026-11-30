@@ -36,8 +36,12 @@ type NotificationListResponse struct {
 // @Success 200 {object} NotificationListResponse
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 500 {object} map[string]interface{} "Internal error"
+// @Failure 400 {object} map[string]interface{} "page or per_page is not a whole number of 1 or more"
 // @Router /notifications [get]
 func (s *Server) handleListNotifications(w http.ResponseWriter, r *http.Request) {
+	if rejectBadPagination(w, r) {
+		return
+	}
 	if s.notificationStore == nil {
 		setPaginationHeaders(w, 0, parsePagination(r))
 		writeJSON(w, http.StatusOK, NotificationListResponse{

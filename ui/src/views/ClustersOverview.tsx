@@ -185,6 +185,8 @@ export const ARGOCD_STATUS_UNKNOWN_REFUSED =
   "ArgoCD refused Sharko's login, so ArgoCD's status for these clusters is not known right now.";
 export const ARGOCD_STATUS_UNKNOWN_UNREACHABLE =
   "Sharko could not reach ArgoCD, so ArgoCD's status for these clusters is not known right now.";
+export const ARGOCD_STATUS_UNKNOWN_ERROR =
+  "ArgoCD answered Sharko with an error, so ArgoCD's status for these clusters is not known right now.";
 export const EMPTY_CLUSTERS_ARGOCD_DOWN_MESSAGE =
   'There are no clusters in Git yet. Separately, ArgoCD is not answering Sharko, so Sharko cannot tell what ArgoCD knows. Fix the ArgoCD connection, then refresh.';
 
@@ -1856,7 +1858,9 @@ export function ClustersOverview() {
         <p data-testid="argocd-status-unknown-note" className="text-sm text-amber-700 dark:text-amber-400">
           {argocdUnavailableReason === 'auth_refused'
             ? ARGOCD_STATUS_UNKNOWN_REFUSED
-            : ARGOCD_STATUS_UNKNOWN_UNREACHABLE}
+            : argocdUnavailableReason === 'answered_with_error'
+              ? ARGOCD_STATUS_UNKNOWN_ERROR
+              : ARGOCD_STATUS_UNKNOWN_UNREACHABLE}
         </p>
       )}
 

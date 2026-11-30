@@ -495,7 +495,7 @@ func (s *Server) doctorCheckAddonSecretPaths(ctx context.Context, clusterName st
 		return doctorCheck{
 			ID:     doctorCheckAddonSecretPaths,
 			Status: doctorStatusFail,
-			Detail: fmt.Sprintf("This cluster has %d addon secret path(s) to check, but Sharko has no addon-secret provider configured.", len(refs)),
+			Detail: fmt.Sprintf("This cluster has %s to check, but Sharko has no addon-secret provider configured.", plural(len(refs), "addon secret path", "addon secret paths")),
 			Fix:    "Configure a secrets backend (Vault / AWS Secrets Manager / Kubernetes Secrets) for addon secrets in Settings -> Connections.",
 		}
 	}
@@ -529,11 +529,11 @@ func (s *Server) doctorCheckAddonSecretPaths(ctx context.Context, clusterName st
 		// never the secret path or key (those can leak the layout of the
 		// backend) and never the secret value.
 		s.emitWarning(events.ReasonAWSSecretsGetFailed,
-			fmt.Sprintf("Secrets backend read failed for cluster %q: Sharko could not read %d of %d addon secret path(s) (first failing addon: %q).", clusterName, failures, len(refs), firstFailure.addon))
+			fmt.Sprintf("Secrets backend read failed for cluster %q: Sharko could not read %d of %s (first failing addon: %q).", clusterName, failures, plural(len(refs), "addon secret path", "addon secret paths"), firstFailure.addon))
 		return doctorCheck{
 			ID:     doctorCheckAddonSecretPaths,
 			Status: doctorStatusFail,
-			Detail: fmt.Sprintf("Sharko cannot read %d of %d addon secret path(s). First failure: addon %q needs key %q at path %q.", failures, len(refs), firstFailure.addon, firstFailure.key, firstFailure.path),
+			Detail: fmt.Sprintf("Sharko cannot read %d of %s. First failure: addon %q needs key %q at path %q.", failures, plural(len(refs), "addon secret path", "addon secret paths"), firstFailure.addon, firstFailure.key, firstFailure.path),
 			Fix:    fmt.Sprintf("Check that the path %q exists in the secrets backend and that Sharko's identity has permission to read it.", firstFailure.path),
 		}
 	}
@@ -541,7 +541,7 @@ func (s *Server) doctorCheckAddonSecretPaths(ctx context.Context, clusterName st
 	return doctorCheck{
 		ID:     doctorCheckAddonSecretPaths,
 		Status: doctorStatusPass,
-		Detail: fmt.Sprintf("Sharko can read all %d addon secret path(s) needed by this cluster's enabled addons.", len(refs)),
+		Detail: fmt.Sprintf("Sharko can read all %s needed by this cluster's enabled addons.", plural(len(refs), "addon secret path", "addon secret paths")),
 	}
 }
 

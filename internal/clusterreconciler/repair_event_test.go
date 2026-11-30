@@ -109,7 +109,7 @@ That is true only for a connection whose credentials sit in the backend as a sto
 		if !strings.Contains(ev, "configured credentials source") {
 			t.Errorf(`full-repair event message = %q, want it to name the cluster's configured credentials source — the one phrase that is true whether the backend stores a credential or the metadata to create one`, ev)
 		}
-		if !strings.Contains(ev, "3 owned field(s) rewritten") {
+		if !strings.Contains(ev, "owned fields rewritten: 3") {
 			t.Errorf("full-repair event message = %q, want the field count in it", ev)
 		}
 	default:
@@ -221,7 +221,7 @@ A labels-only repair never reads or writes them.`, ev)
 		if strings.Contains(ev, "repaired its ArgoCD connection") {
 			t.Errorf(`labels-only repair event claims it repaired the whole connection: %q — it re-applied labels`, ev)
 		}
-		if !strings.Contains(ev, "2 label(s) rewritten") {
+		if !strings.Contains(ev, "labels rewritten: 2") {
 			t.Errorf("labels-only repair event message = %q, want the label count in it", ev)
 		}
 	default:

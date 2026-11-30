@@ -78,6 +78,7 @@ package api
 import (
 	"context"
 	"log/slog"
+	"net/http"
 	"sync"
 	"time"
 
@@ -406,6 +407,39 @@ func newConnectionCredentialCheckStore(auditFn func(audit.Entry), bell credentia
 // the transition-only audit entry when — and only when — this outcome opens
 // or closes a drift episode.
 func (st *connectionCredentialCheckStore) record(cluster string, view connectionComparisonView) {
+	st.recordBy(cluster, view, credentialCheckStarter{})
+}
+
+// credentialCheckStarter says who started a check. The zero value is the
+// background loop. A person who clicked the check (or opened the page that
+// runs one) is named on the lines that check writes, so the activity feed
+// does not credit the background reconciler for what a person started
+// (LO-37).
+type credentialCheckStarter struct {
+	User   string
+	Source string
+}
+
+// userAndSource is who the line is written as: the person who started the
+// check, or the server's own "sharko" for the background loop.
+func (c credentialCheckStarter) userAndSource() (string, string) {
+	if c.User == "" || c.User == "anonymous" {
+		return "sharko", "server"
+	}
+	src := c.Source
+	if src == "" {
+		src = "api"
+	}
+	return c.User, src
+}
+
+// credentialCheckStarterFrom reads who started the check from a request.
+func credentialCheckStarterFrom(r *http.Request) credentialCheckStarter {
+	return credentialCheckStarter{User: r.Header.Get("X-Sharko-User"), Source: detectSource(r)}
+}
+
+// recordBy is record with the person who started the check, when there was one.
+func (st *connectionCredentialCheckStore) recordBy(cluster string, view connectionComparisonView, by credentialCheckStarter) {
 	if st == nil {
 		return
 	}
@@ -463,14 +497,15 @@ func (st *connectionCredentialCheckStore) record(cluster string, view connection
 	if st.auditFn == nil {
 		return
 	}
+	byUser, bySource := by.userAndSource()
 	if recovered {
 		st.auditFn(audit.Entry{
 			Level:    "info",
 			Event:    lifecycleevents.ConnectionCredentialCheckRecovered,
-			User:     "sharko",
+			User:     byUser,
 			Action:   "credential_check",
 			Resource: "cluster:" + cluster,
-			Source:   "server",
+			Source:   bySource,
 			Result:   "success",
 			Changes:  audit.ChangesNotApplicable,
 			Detail:   credentialCheckRecoveredNotice,
@@ -489,10 +524,10 @@ func (st *connectionCredentialCheckStore) record(cluster string, view connection
 		st.auditFn(audit.Entry{
 			Level:    "warn",
 			Event:    lifecycleevents.ConnectionCredentialDriftDetected,
-			User:     "sharko",
+			User:     byUser,
 			Action:   "credential_check",
 			Resource: "cluster:" + cluster,
-			Source:   "server",
+			Source:   bySource,
 			Result:   "success",
 			Changes:  audit.ChangesNotApplicable,
 			Detail:   credentialDriftNotice,
@@ -501,10 +536,10 @@ func (st *connectionCredentialCheckStore) record(cluster string, view connection
 		st.auditFn(audit.Entry{
 			Level:    "info",
 			Event:    lifecycleevents.ConnectionCredentialDriftCleared,
-			User:     "sharko",
+			User:     byUser,
 			Action:   "credential_check",
 			Resource: "cluster:" + cluster,
-			Source:   "server",
+			Source:   bySource,
 			Result:   "success",
 			Changes:  audit.ChangesNotApplicable,
 			Detail:   credentialDriftClearedNotice,
@@ -516,10 +551,10 @@ func (st *connectionCredentialCheckStore) record(cluster string, view connection
 		st.auditFn(audit.Entry{
 			Level:    "error",
 			Event:    lifecycleevents.ConnectionCredentialCheckFailed,
-			User:     "sharko",
+			User:     byUser,
 			Action:   "credential_check",
 			Resource: "cluster:" + cluster,
-			Source:   "server",
+			Source:   bySource,
 			Result:   "failure",
 			Changes:  audit.ChangesNotApplicable,
 			Detail:   detail,

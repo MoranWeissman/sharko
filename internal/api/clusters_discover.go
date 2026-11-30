@@ -402,10 +402,16 @@ func (s *Server) handleTestCluster(w http.ResponseWriter, r *http.Request) {
 		if sentence, ok := secretNotFoundSentence(err); ok {
 			safeMsg = sentence
 		}
+		errorCode := verify.ErrorCode("ERR_AUTH")
+		// LO-86: a name Sharko has never heard of is not a login problem.
+		if credsafe.IsNotFound(err) && s.clusterUnknownToSharko(r, name) {
+			safeMsg = ClusterTestUnknownMessage(name)
+			errorCode = verify.ErrorCode("ERR_UNKNOWN_CLUSTER")
+		}
 		result := verify.Result{
 			Success:      false,
 			Stage:        verifyStageCredentials,
-			ErrorCode:    "ERR_AUTH",
+			ErrorCode:    errorCode,
 			ErrorMessage: safeMsg,
 			Steps: []verify.Step{
 				{Name: "Fetch credentials", Status: "fail", Detail: safeMsg},

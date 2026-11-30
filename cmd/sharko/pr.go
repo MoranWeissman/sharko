@@ -15,7 +15,7 @@ import (
 )
 
 func init() {
-	prListCmd.Flags().String("status", "", "Filter by status (open, merged, closed)")
+	prListCmd.Flags().String("status", "", "Filter by status (open, merged, closed, finishing). Without it you see open pull requests and ones Sharko is still finishing; use --status merged or --status closed to see finished ones")
 	prListCmd.Flags().String("cluster", "", "Filter by cluster name")
 	prListCmd.Flags().String("user", "", "Filter by user")
 	prListCmd.Flags().StringP("output", "o", "table", "Output format (table, json)")
@@ -82,7 +82,11 @@ var prListCmd = &cobra.Command{
 				Operation  string `json:"operation"`
 				User       string `json:"user"`
 				LastStatus string `json:"last_status"`
+				GaveUp     bool   `json:"finish_gave_up"`
 				CreatedAt  string `json:"created_at"`
+				FollowUp   *struct {
+					Finish string `json:"finish"`
+				} `json:"follow_up"`
 			} `json:"prs"`
 		}
 		if err := json.Unmarshal(respBody, &resp); err != nil {
@@ -96,6 +100,10 @@ var prListCmd = &cobra.Command{
 
 		// Calculate column widths
 		idW, statusW, clusterW, opW, userW := 4, 6, 7, 9, 4
+		for i := range resp.PRs {
+			resp.PRs[i].LastStatus = prStatusText(resp.PRs[i].LastStatus, resp.PRs[i].GaveUp)
+			resp.PRs[i].Operation = prOperationName(resp.PRs[i].Operation, resp.PRs[i].FollowUp != nil && resp.PRs[i].FollowUp.Finish == "takeover")
+		}
 		for _, pr := range resp.PRs {
 			idStr := fmt.Sprintf("#%d", pr.PRID)
 			if len(idStr) > idW {
@@ -167,20 +175,24 @@ var prStatusCmd = &cobra.Command{
 			Source     string `json:"source"`
 			CreatedAt  string `json:"created_at"`
 			LastStatus string `json:"last_status"`
+			GaveUp     bool   `json:"finish_gave_up"`
 			LastPolled string `json:"last_polled_at"`
+			FollowUp   *struct {
+				Finish string `json:"finish"`
+			} `json:"follow_up"`
 		}
 		if err := json.Unmarshal(respBody, &pr); err != nil {
 			return fmt.Errorf("invalid response: %w", err)
 		}
 
 		fmt.Printf("PR #%d — %s\n", pr.PRID, pr.PRTitle)
-		fmt.Printf("  Status:    %s\n", pr.LastStatus)
+		fmt.Printf("  Status:    %s\n", prStatusText(pr.LastStatus, pr.GaveUp))
 		fmt.Printf("  URL:       %s\n", pr.PRUrl)
 		fmt.Printf("  Branch:    %s → %s\n", pr.PRBranch, pr.PRBase)
 		if pr.Cluster != "" {
 			fmt.Printf("  Cluster:   %s\n", pr.Cluster)
 		}
-		fmt.Printf("  Operation: %s\n", pr.Operation)
+		fmt.Printf("  Operation: %s\n", prOperationName(pr.Operation, pr.FollowUp != nil && pr.FollowUp.Finish == "takeover"))
 		fmt.Printf("  User:      %s\n", pr.User)
 		fmt.Printf("  Source:    %s\n", pr.Source)
 		fmt.Printf("  Created:   %s\n", pr.CreatedAt)
@@ -213,11 +225,12 @@ var prRefreshCmd = &cobra.Command{
 		var pr struct {
 			PRID       int    `json:"pr_id"`
 			LastStatus string `json:"last_status"`
+			GaveUp     bool   `json:"finish_gave_up"`
 		}
 		if err := json.Unmarshal(respBody, &pr); err != nil {
 			return nil // refresh succeeded even if we can't parse
 		}
-		fmt.Printf("  Status: %s\n", pr.LastStatus)
+		fmt.Printf("  Status: %s\n", prStatusText(pr.LastStatus, pr.GaveUp))
 
 		return nil
 	},
@@ -281,4 +294,25 @@ or the timeout expires (exit 2). Polls every 5 seconds.`,
 			time.Sleep(5 * time.Second)
 		}
 	},
+}
+
+// prOperationName is the operation as `pr list` and `pr status` print it. A
+// take over is tracked under the adopt code (it ends the same way, and the
+// dashboard keeps both in one bucket), but the person who ran `takeover`
+// should not read "adopt-cluster" (LO-36).
+func prOperationName(operation string, isTakeover bool) string {
+	if operation == "adopt-cluster" && isTakeover {
+		return "takeover-cluster"
+	}
+	return operation
+}
+
+// prStatusText is the status as the CLI prints it. A pull request that merged
+// but whose follow-up work Sharko gave up on must not read as plain "merged":
+// the work after the merge was not done (LO-67).
+func prStatusText(status string, gaveUp bool) string {
+	if gaveUp {
+		return status + " (the work after it failed and Sharko stopped trying, finish it by hand)"
+	}
+	return status
 }

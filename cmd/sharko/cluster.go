@@ -268,6 +268,7 @@ Examples:
 				Mode   string `json:"mode"`
 				PRUrl  string `json:"pr_url"`
 				Branch string `json:"branch"`
+				Merged bool   `json:"merged"`
 			} `json:"git"`
 			CompletedSteps []string `json:"completed_steps"`
 			FailedStep     string   `json:"failed_step"`
@@ -292,10 +293,20 @@ Examples:
 		// "done" used to be printed the moment the HTTP call came back, so a
 		// registration that stopped part-way said "done" and then said the
 		// opposite two lines later.
-		fmt.Println(outcome.ProgressWord())
+		// A pull request that is still open has not registered anything yet,
+		// so it must not say "Cluster registered" (LO-69).
+		waiting := outcome.Completed() && result.Git != nil && prWaiting(result.Git.PRUrl, result.Git.Merged)
+		if waiting {
+			fmt.Println(waitingProgressWord)
+		} else {
+			fmt.Println(outcome.ProgressWord())
+		}
 
 		fmt.Println()
-		if outcome.Completed() {
+		if waiting {
+			fmt.Println(waitingForMergeLine(result.Git.PRUrl))
+			fmt.Printf("  Cluster %s is not registered yet. It is registered once the pull request is merged.\n", name)
+		} else if outcome.Completed() {
 			fmt.Println("Cluster registered:")
 		} else {
 			fmt.Print(outcome.TroubleHeadline(addClusterOperation, name))
@@ -638,6 +649,9 @@ func printAPIError(body []byte, status int) error {
 	out := fmt.Sprintf("API error (HTTP %d): %s", status, msg)
 	if code, ok := errResp["code"].(string); ok && code != "" {
 		out += fmt.Sprintf("\n  code: %s", code)
+	}
+	if id, ok := errResp["request_id"].(string); ok && id != "" {
+		out += fmt.Sprintf("\n  request id: %s (the server log for this request id has the detail)", id)
 	}
 	if problems, ok := errResp["problems"]; ok && problems != nil {
 		if b, err := json.Marshal(problems); err == nil && string(b) != "null" && string(b) != "[]" {

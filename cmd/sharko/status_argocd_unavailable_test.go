@@ -20,6 +20,8 @@ func TestStatus_WhenArgoCDCannotBeRead(t *testing.T) {
 			"ArgoCD:       ArgoCD refused Sharko's login, so Sharko does not know right now if your clusters are healthy."},
 		{"ArgoCD could not be reached", "unreachable",
 			"ArgoCD:       Sharko could not reach ArgoCD, so Sharko does not know right now if your clusters are healthy."},
+		{"ArgoCD answered with an error", "answered_with_error",
+			"ArgoCD:       ArgoCD answered Sharko with an error, so Sharko does not know right now if your clusters are healthy."},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

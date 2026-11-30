@@ -39,11 +39,12 @@ type fleetStatusResponse struct {
 	ArgoUnavailable bool   `json:"argo_unavailable,omitempty"`
 	// ArgoUnavailableReason says why ArgoCD could not be read, when Sharko
 	// knows: "auth_refused" (ArgoCD said no to Sharko's login) or
-	// "unreachable" (no answer from ArgoCD). It is set together with
+	// "unreachable" (no answer from ArgoCD) or "answered_with_error" (ArgoCD
+	// answered with an error such as 404 or 500). It is set together with
 	// argo_unavailable. While it is set, total_clusters is the number of
 	// clusters in Git, and no cluster is counted as healthy, degraded or
 	// disconnected, because Sharko does not know their health.
-	ArgoUnavailableReason string                `json:"argo_unavailable_reason,omitempty" enums:"auth_refused,unreachable"`
+	ArgoUnavailableReason string                `json:"argo_unavailable_reason,omitempty" enums:"auth_refused,unreachable,answered_with_error"`
 	TotalClusters         int                   `json:"total_clusters"`
 	HealthyClusters       int                   `json:"healthy_clusters"`
 	DegradedClusters      int                   `json:"degraded_clusters"`

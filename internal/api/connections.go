@@ -55,7 +55,7 @@ func (s *Server) handleCreateConnection(w http.ResponseWriter, r *http.Request) 
 	}
 	var req models.CreateConnectionRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 
@@ -106,7 +106,7 @@ func (s *Server) handleUpdateConnection(w http.ResponseWriter, r *http.Request) 
 
 	var req models.CreateConnectionRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 	req.Name = name // ensure name matches URL
@@ -212,6 +212,7 @@ func (s *Server) handleUpdateConnection(w http.ResponseWriter, r *http.Request) 
 // @Success 200 {object} map[string]interface{} "Connection deleted"
 // @Failure 400 {object} map[string]interface{} "Bad request"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
+// @Failure 404 {object} map[string]interface{} "No connection with that name"
 // @Failure 500 {object} map[string]interface{} "Internal error"
 // @Router /connections/{name} [delete]
 func (s *Server) handleDeleteConnection(w http.ResponseWriter, r *http.Request) {
@@ -225,6 +226,10 @@ func (s *Server) handleDeleteConnection(w http.ResponseWriter, r *http.Request) 
 	}
 
 	if err := s.connSvc.Delete(name); err != nil {
+		if errors.Is(err, config.ErrConnectionNotFound) {
+			writeError(w, http.StatusNotFound, fmt.Sprintf("connection %q does not exist", name))
+			return
+		}
 		writeServerError(w, http.StatusInternalServerError, "delete_connection", err)
 		return
 	}
@@ -256,7 +261,7 @@ func (s *Server) handleSetActiveConnection(w http.ResponseWriter, r *http.Reques
 	}
 	var req models.SetActiveConnectionRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 	// An empty body would set ConnectionName="" and surface as a
@@ -296,11 +301,15 @@ func (s *Server) handleSetActiveConnection(w http.ResponseWriter, r *http.Reques
 // @Router /connections/test-credentials [post]
 func (s *Server) handleTestCredentials(w http.ResponseWriter, r *http.Request) {
 	if !authz.RequireWithResponse(w, r, "connection.test") {
+		// A refused test is still a test. With no name set here the audit
+		// row took its name from the route and read "connections_created",
+		// as if the caller had tried to create a connection (LO-35).
+		audit.Enrich(r.Context(), audit.Fields{Event: "credentials_tested"})
 		return
 	}
 	var req models.CreateConnectionRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 
@@ -593,6 +602,8 @@ func (s *Server) handleGitDefaults(w http.ResponseWriter, r *http.Request) {
 // @Router /connections/test [post]
 func (s *Server) handleTestConnection(w http.ResponseWriter, r *http.Request) {
 	if !authz.RequireWithResponse(w, r, "connection.test") {
+		// Same as handleTestCredentials: a refused test keeps its own name.
+		audit.Enrich(r.Context(), audit.Fields{Event: "connection_tested"})
 		return
 	}
 	gitErr, argocdErr := s.connSvc.TestConnection(r.Context())

@@ -568,11 +568,14 @@ func (s *inMemoryStore) SaveConnection(conn models.Connection) error {
 func (s *inMemoryStore) DeleteConnection(name string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	filtered := s.connections[:0]
+	filtered := s.connections[:0:0]
 	for _, c := range s.connections {
 		if c.Name != name {
 			filtered = append(filtered, c)
 		}
+	}
+	if len(filtered) == len(s.connections) {
+		return config.ConnectionNotFound(name)
 	}
 	s.connections = filtered
 	if s.activeConnection == name {

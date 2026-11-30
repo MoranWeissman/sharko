@@ -24,8 +24,12 @@ import (
 // @Security BearerAuth
 // @Success 200 {object} map[string]interface{} "Addon list"
 // @Failure 503 {object} map[string]interface{} "Service unavailable"
+// @Failure 400 {object} map[string]interface{} "page or per_page is not a whole number of 1 or more"
 // @Router /addons/list [get]
 func (s *Server) handleListAddons(w http.ResponseWriter, r *http.Request) {
+	if rejectBadPagination(w, r) {
+		return
+	}
 	gp, err := s.connSvc.GetActiveGitProvider()
 	if err != nil {
 		writeServerError(w, http.StatusServiceUnavailable, "get_active_git_provider", err)

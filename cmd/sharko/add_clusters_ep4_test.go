@@ -144,7 +144,7 @@ func TestAddClusters_ShowsTheListAndAsksBeforeChangingAnything(t *testing.T) {
 	if calls.dryCount() != 1 {
 		t.Fatalf("the list was not checked first (dry calls: %d)", calls.dryCount())
 	}
-	for _, want := range []string{"Clusters (2):", "- a", "- b", "Register 2 cluster(s)? [y/N]:", "Aborted. Nothing was changed."} {
+	for _, want := range []string{"Clusters (2):", "- a", "- b", "Register 2 clusters? [y/N]:", "Aborted. Nothing was changed."} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}

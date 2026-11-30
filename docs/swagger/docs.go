@@ -152,6 +152,13 @@ const docTemplate = `{
                             "additionalProperties": true
                         }
                     },
+                    "400": {
+                        "description": "page or per_page is not a whole number of 1 or more",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
                     "503": {
                         "description": "Service unavailable",
                         "schema": {
@@ -2563,6 +2570,13 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/github_com_MoranWeissman_sharko_internal_models.ClustersResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "page or per_page is not a whole number of 1 or more",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
                         }
                     }
                 }
@@ -5796,6 +5810,13 @@ const docTemplate = `{
                             "additionalProperties": true
                         }
                     },
+                    "404": {
+                        "description": "No connection with that name",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
                     "500": {
                         "description": "Internal error",
                         "schema": {
@@ -7209,6 +7230,13 @@ const docTemplate = `{
                             "$ref": "#/definitions/internal_api.NotificationListResponse"
                         }
                     },
+                    "400": {
+                        "description": "page or per_page is not a whole number of 1 or more",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
@@ -7728,6 +7756,13 @@ const docTemplate = `{
                         "description": "List of tracked PRs (sorted newest-first)",
                         "schema": {
                             "$ref": "#/definitions/internal_api.PRListResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "status is not one of open, merged, closed or finishing",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
                         }
                     },
                     "500": {
@@ -8620,6 +8655,13 @@ const docTemplate = `{
                         "description": "Managed secrets summary",
                         "schema": {
                             "$ref": "#/definitions/internal_api.managedSecretsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "page or per_page is not a whole number of 1 or more",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
                         }
                     },
                     "403": {
@@ -11199,7 +11241,8 @@ const docTemplate = `{
                     "type": "string",
                     "enum": [
                         "auth_refused",
-                        "unreachable"
+                        "unreachable",
+                        "answered_with_error"
                     ]
                 },
                 "clusters": {
@@ -13380,6 +13423,10 @@ const docTemplate = `{
                 "created_at": {
                     "type": "string"
                 },
+                "finish_gave_up": {
+                    "description": "FinishGaveUp is true when the pull request merged or closed but every\ntry to do the work after it failed and Sharko stopped trying. The\nstatus above still says what Git said; this says the work after it\nwas not done (LO-67).",
+                    "type": "boolean"
+                },
                 "last_polled_at": {
                     "type": "string"
                 },
@@ -13453,6 +13500,14 @@ const docTemplate = `{
                 },
                 "errors": {
                     "type": "integer"
+                },
+                "last_error": {
+                    "description": "LastError is the plain sentence for the first error of the last run\n(the same safe sentence the System page shows, never the raw error\ntext, so it passes the same leak check). Omitted when the last run had\nno errors.",
+                    "type": "string"
+                },
+                "last_error_cluster": {
+                    "description": "LastErrorCluster names the cluster LastError is about, when it is\nabout one.",
+                    "type": "string"
                 },
                 "last_run": {
                     "description": "LastRun is RFC3339, omitted (not null, not the Go zero time) when no\nreconcile run has completed yet.",
@@ -14826,11 +14881,12 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "argo_unavailable_reason": {
-                    "description": "ArgoUnavailableReason says why ArgoCD could not be read, when Sharko\nknows: \"auth_refused\" (ArgoCD said no to Sharko's login) or\n\"unreachable\" (no answer from ArgoCD). It is set together with\nargo_unavailable. While it is set, total_clusters is the number of\nclusters in Git, and no cluster is counted as healthy, degraded or\ndisconnected, because Sharko does not know their health.",
+                    "description": "ArgoUnavailableReason says why ArgoCD could not be read, when Sharko\nknows: \"auth_refused\" (ArgoCD said no to Sharko's login) or\n\"unreachable\" (no answer from ArgoCD) or \"answered_with_error\" (ArgoCD\nanswered with an error such as 404 or 500). It is set together with\nargo_unavailable. While it is set, total_clusters is the number of\nclusters in Git, and no cluster is counted as healthy, degraded or\ndisconnected, because Sharko does not know their health.",
                     "type": "string",
                     "enum": [
                         "auth_refused",
-                        "unreachable"
+                        "unreachable",
+                        "answered_with_error"
                     ]
                 },
                 "clusters": {
@@ -15613,8 +15669,8 @@ const docTemplate = `{
 
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{
-	Version:          "1.0.0",
-	Host:             "localhost:8080",
+	Version:          "4.0",
+	Host:             "",
 	BasePath:         "/api/v1",
 	Schemes:          []string{},
 	Title:            "Sharko API",

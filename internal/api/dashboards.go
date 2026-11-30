@@ -137,7 +137,7 @@ func (s *Server) handleSaveDashboards(w http.ResponseWriter, r *http.Request) {
 	}
 	var dashboards []embeddedDashboard
 	if err := json.NewDecoder(r.Body).Decode(&dashboards); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 	if err := saveDashboardsToK8s(r.Context(), dashboards); err != nil {

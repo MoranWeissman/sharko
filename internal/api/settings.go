@@ -79,7 +79,7 @@ func (s *Server) handleSetProbeMode(w http.ResponseWriter, r *http.Request) {
 
 	var req probeModeResponse
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 
@@ -180,7 +180,7 @@ func (s *Server) handleSetAllowInlineCredentials(w http.ResponseWriter, r *http.
 
 	var req allowInlineCredentialsResponse
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 
@@ -262,7 +262,7 @@ func (s *Server) handleSetManagedClusterSelfHeal(w http.ResponseWriter, r *http.
 
 	var req managedClusterSelfHealResponse
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 
@@ -342,7 +342,7 @@ func (s *Server) handleSetAddonValuesEngineEnabled(w http.ResponseWriter, r *htt
 
 	var req addonValuesEngineEnabledResponse
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 

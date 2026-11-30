@@ -539,7 +539,10 @@ export function ConnectionReconciliationView({
     return () => {
       cancelled = true
     }
-  }, [cluster, attempt, canRead])
+    // view: the check writes its own activity line while it runs, so the
+    // list is read again once the answer is in. Reading it only when the
+    // check started could miss that line until the page was reopened.
+  }, [cluster, attempt, canRead, view])
 
   const recheck = () => setAttempt((a) => a + 1)
 

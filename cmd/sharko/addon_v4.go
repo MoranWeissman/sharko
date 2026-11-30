@@ -236,9 +236,9 @@ not there is refused and no pull request is opened.`,
 		}
 
 		if dryRun {
-			fmt.Printf("Dry-run: previewing upgrade of %s to %s on %d cluster(s)...\n", addon, ver, len(clusters))
+			fmt.Printf("Dry-run: previewing upgrade of %s to %s on %s...\n", addon, ver, plural(len(clusters), "cluster", "clusters"))
 		} else {
-			fmt.Printf("Upgrading %s to %s on %d cluster(s)... ", addon, ver, len(clusters))
+			fmt.Printf("Upgrading %s to %s on %s... ", addon, ver, plural(len(clusters), "cluster", "clusters"))
 		}
 
 		path := "/api/v1/addons/" + url.PathEscape(addon) + "/upgrade-clusters"

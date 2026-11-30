@@ -43,6 +43,12 @@ func TestJoinHandlers_RunOnTheDetachedContext(t *testing.T) {
 	}{
 		{"clusters_adopt.go", 2, []string{"orch.AdoptClusters(r.Context()", "orch.UnadoptCluster(r.Context()"}},
 		{"clusters_takeover.go", 1, []string{"s.GitProviderForTier(r.Context(), r, audit.Tier1)"}},
+		// LO-87: register, turn on an add-on and upgrade run to the end too.
+		// clusters_write.go has two other writes that still take the request
+		// context; only register (the first GitProviderForTier) moved.
+		{"clusters_write.go", 1, []string{"orch.RegisterCluster(r.Context()"}},
+		{"addon_ops_v4.go", 1, []string{"orch.EnableAddonV4(r.Context()"}},
+		{"addons_upgrade.go", 3, []string{"s.GitProviderForTier(r.Context(), r, audit.Tier1)"}},
 	}
 	for _, c := range cases {
 		src, err := os.ReadFile(c.file)

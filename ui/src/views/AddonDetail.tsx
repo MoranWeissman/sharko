@@ -1257,8 +1257,8 @@ function SubsetUpgradePanel({
           <PRLifecycleProgress
             result={result}
             autoMergeExpected={merged === true}
-            mergedLabel={`PR merged — ${selected.size} cluster(s) set to ${targetVersion}`}
-            openLabel={`PR open for review — ${selected.size} cluster(s) move to ${targetVersion} once it merges`}
+            mergedLabel={`PR merged — ${selected.size === 1 ? '1 cluster is' : `${selected.size} clusters are`} set to ${targetVersion}`}
+            openLabel={`PR open for review — ${selected.size === 1 ? '1 cluster moves' : `${selected.size} clusters move`} to ${targetVersion} once it merges`}
           />
           <UpgradeWarnings warnings={result.warnings} />
         </div>

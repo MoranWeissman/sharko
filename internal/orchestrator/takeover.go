@@ -495,7 +495,7 @@ func (o *Orchestrator) retrackJoinPR(ctx context.Context, pr *gitprovider.PullRe
 		PRBase:     o.gitops.BaseBranch,
 		Cluster:    cluster,
 		Operation:  "adopt-cluster",
-		User:       "system",
+		User:       prUser(ctx),
 		Source:     "api",
 		CreatedAt:  time.Now(),
 		LastStatus: "open",

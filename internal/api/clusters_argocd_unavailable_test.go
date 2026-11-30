@@ -58,7 +58,8 @@ func TestListClusters_WhenArgoCDCannotBeRead(t *testing.T) {
 	}{
 		{"ArgoCD refuses the login (401)", http.StatusUnauthorized, models.ArgocdUnavailableAuthRefused},
 		{"ArgoCD refuses the request (403)", http.StatusForbidden, models.ArgocdUnavailableAuthRefused},
-		{"ArgoCD fails (500)", http.StatusInternalServerError, models.ArgocdUnavailableUnreachable},
+		{"ArgoCD fails (500)", http.StatusInternalServerError, models.ArgocdUnavailableAnsweredWithError},
+		{"ArgoCD answers 404", http.StatusNotFound, models.ArgocdUnavailableAnsweredWithError},
 		{"ArgoCD drops the connection", 0, models.ArgocdUnavailableUnreachable},
 	}
 	for _, tc := range cases {

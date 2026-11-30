@@ -1133,6 +1133,19 @@ describe('Recent activity since Sharko started', () => {
     expect(link.getAttribute('href')).toContain('/audit?cluster=spoke-eu')
   })
 
+  it('reads the list again once the check answers, so the check\'s own line shows without reopening the page (LO-38)', async () => {
+    // The first read happens while the check is still running, so the line
+    // the check writes is not there yet. The read after the answer has it.
+    mockFetchAuditLog.mockReset()
+    mockFetchAuditLog.mockResolvedValueOnce({ entries: [] })
+    renderView(makeView(), 'admin', [
+      auditEntry('connection_credential_drift_detected', { user: 'dana', source: 'ui', level: 'warn', changes: 'not_applicable' }),
+    ])
+    await waitForView()
+    await waitFor(() => expect(screen.getByTestId('recon-activity-entry-0').textContent).toContain('Credential drift noticed'))
+    expect(screen.getByTestId('recon-activity-entry-0').textContent).not.toContain('Background reconciler')
+  })
+
   it('NEVER renders a raw event id: reads and unmapped events are skipped entirely', async () => {
     renderView(makeView(), 'admin', [
       auditEntry('secret_resource_read'),
