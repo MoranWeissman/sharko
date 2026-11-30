@@ -52,3 +52,22 @@ func TestDocsMFClustersPins(t *testing.T) {
 		}
 	}
 }
+
+// TestDocsMFClustersKeepConnectionPins: UI-3. A removal that keeps the
+// connection still takes Sharko's own label off it, and the consequences
+// read can be asked about that removal.
+func TestDocsMFClustersKeepConnectionPins(t *testing.T) {
+	const playbook = "docs/site/operator/takeover-playbook.md"
+	doc := flatDoc(readDocForKindPins(t, playbook))
+	for _, want := range []string{
+		"Sharko drops its own records and keeps the connection. It only takes its own label off it.",
+		"To read the consequences of that removal first, add `?cleanup=git` to the address above.",
+	} {
+		if !strings.Contains(doc, want) {
+			t.Errorf("%s must say, word for word: %q", playbook, want)
+		}
+	}
+	if bad := "leaves the connection exactly as it is"; strings.Contains(doc, bad) {
+		t.Errorf("%s still says %q — Sharko takes its own label off a kept connection", playbook, bad)
+	}
+}

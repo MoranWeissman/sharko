@@ -1829,6 +1829,7 @@ CLUSTER_NOT_FOUND_DESCRIPTION
               <UnregisterConsequencesPanel
                 clusterName={name}
                 open={removeModalOpen}
+                keepConnection={keepArgoConnection}
                 onReadyChange={setConsequencesReady}
               />
             )}

@@ -905,6 +905,7 @@ func (s *Server) handleClusterDropLegacyLabels(w http.ResponseWriter, r *http.Re
 // @Produce json
 // @Security BearerAuth
 // @Param name path string true "Cluster name"
+// @Param cleanup query string false "The removal you are about to do: cleanup=all (the default) deletes a connection Sharko owns; cleanup=git or cleanup=none keeps it"
 // @Success 200 {object} api.UnregisterConsequencesResponse "The consequences"
 // @Failure 400 {object} map[string]interface{} "Bad request"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
@@ -919,6 +920,17 @@ func (s *Server) handleClusterUnregisterConsequences(w http.ResponseWriter, r *h
 		writeError(w, http.StatusBadRequest, "cluster name is required")
 		return
 	}
+	// The removal the person is about to do (UI-3). A removal that keeps
+	// the connection (cleanup git or none) must not be told the connection
+	// gets deleted.
+	cleanup := r.URL.Query().Get("cleanup")
+	switch cleanup {
+	case "", "all", "git", "none":
+	default:
+		writeError(w, http.StatusBadRequest, unregisterBadCleanupMessage(cleanup))
+		return
+	}
+	keepConnection := cleanup == "git" || cleanup == "none"
 	ctx := r.Context()
 
 	// Removal is available on every repo layout now (v4-coherence-closure
@@ -962,7 +974,7 @@ func (s *Server) handleClusterUnregisterConsequences(w http.ResponseWriter, r *h
 	resp.Consequences = append(resp.Consequences, UnregisterConsequence{
 		ID:          "git-record",
 		Title:       "Its files leave the repo",
-		Detail:      unregisterGitRecordDetail(v4Repo, files),
+		Detail:      unregisterGitRecordDetail(v4Repo, files, cleanup),
 		WhatItMeans: "Sharko stops treating it as one of your clusters. The change goes through a pull request, so you can read it before it lands and undo it afterwards by reverting.",
 		Severity:    "info",
 	})
@@ -981,6 +993,14 @@ func (s *Server) handleClusterUnregisterConsequences(w http.ResponseWriter, r *h
 			Title:       "There is no ArgoCD connection to remove",
 			Detail:      fmt.Sprintf("ArgoCD has no connection saved for %q.", name),
 			WhatItMeans: "Only the repo files change.",
+			Severity:    "info",
+		})
+	case detail.ManagedBy == argosecrets.ManagedByValue && keepConnection:
+		resp.Consequences = append(resp.Consequences, UnregisterConsequence{
+			ID:          "argocd-connection",
+			Title:       "Its ArgoCD connection stays",
+			Detail:      unregisterKeptConnectionDetail,
+			WhatItMeans: unregisterKeptConnectionMeans,
 			Severity:    "info",
 		})
 	case detail.ManagedBy == argosecrets.ManagedByValue:
@@ -1054,7 +1074,12 @@ func (s *Server) handleClusterUnregisterConsequences(w http.ResponseWriter, r *h
 			Detail:   fmt.Sprintf("This cluster's connection still carries %s.", joinList(carried)),
 			Severity: "warning",
 		}
-		if len(reactors) > 0 {
+		if keepConnection {
+			// The connection stays, and so do these labels on it (UI-3).
+			c.Title = "The labels carried over from the previous owner stay"
+			c.Severity = "info"
+			c.WhatItMeans = unregisterCarriedLabelsKeptMeans
+		} else if len(reactors) > 0 {
 			c.WhatItMeans = fmt.Sprintf(
 				"These ApplicationSets pick clusters using those labels: %s. If the connection is deleted they stop seeing this cluster, and each will do whatever it is set to do when a cluster goes away.",
 				joinList(reactors))
@@ -1097,11 +1122,26 @@ func unregisterConfirmationAPI(name string) string {
 // workloads" about a cluster that had a running one).
 const unregisterNoAppsMeans = "Sharko only sees what ArgoCD deploys. Anything that runs on the cluster in some other way is not on this list, and taking the cluster out of Sharko does not touch it."
 
+// The connection words. The full-removal one does not name a CLI flag: the
+// web page shows it too, where keeping the connection is a box to tick. The
+// CLI's own confirmation line names --cleanup=git (UI-3).
 const (
 	unregisterSharkoConnectionDetail = "Sharko owns this cluster's connection, so a full removal deletes it from ArgoCD once the pull request is merged. Nothing changes on the connection before that."
 	unregisterSharkoConnectionMeans  = "ArgoCD stops being able to reach the cluster. Anything ArgoCD is deploying there goes to an unknown state, and other tools that rely on that same connection lose it too. " +
-		"If you only want the cluster out of Sharko, keep the connection (in the CLI: --cleanup=git). ArgoCD keeps it, and Sharko only takes its own label off it."
+		"If you only want the cluster out of Sharko, keep the connection. ArgoCD keeps it, and Sharko only takes its own label off it."
+
+	// The same connection when the removal keeps it (cleanup git or none).
+	unregisterKeptConnectionDetail = "You chose to keep this cluster's connection, so ArgoCD keeps it. Once the pull request is merged, Sharko only takes its own label off it."
+	unregisterKeptConnectionMeans  = "ArgoCD keeps reaching the cluster, and what it runs there keeps running. Sharko stops managing the cluster."
+
+	unregisterCarriedLabelsKeptMeans = "The connection is kept, so these labels stay on it, and anything that picks clusters using them keeps finding this cluster."
 )
+
+// unregisterBadCleanupMessage is the answer to a cleanup value Sharko does
+// not know.
+func unregisterBadCleanupMessage(cleanup string) string {
+	return fmt.Sprintf("cleanup must be all, git or none, not %q.", cleanup)
+}
 
 // unregisterForeignConnectionDetail explains why a connection Sharko does
 // not own stays. It never prints an empty owner as owned by "".
@@ -1229,8 +1269,12 @@ func (s *Server) readClusterRepoFiles(ctx context.Context, gp gitprovider.GitPro
 
 // unregisterGitRecordDetail says which files the removal pull request
 // deletes, naming only the ones that are there.
-func unregisterGitRecordDetail(v4Repo bool, f clusterRepoFiles) string {
+func unregisterGitRecordDetail(v4Repo bool, f clusterRepoFiles, cleanup string) string {
 	const lead = "A pull request removes this cluster from the fleet record"
+	if cleanup == "none" {
+		// cleanup=none takes only the entry out; every other file stays.
+		return lead + ". Any other files of its own stay in the repo."
+	}
 	if !f.known {
 		return lead + " and deletes any files of its own it has in the repo."
 	}

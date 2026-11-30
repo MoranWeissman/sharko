@@ -5288,6 +5288,12 @@ const docTemplate = `{
                         "name": "name",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The removal you are about to do: cleanup=all (the default) deletes a connection Sharko owns; cleanup=git or cleanup=none keeps it",
+                        "name": "cleanup",
+                        "in": "query"
                     }
                 ],
                 "responses": {

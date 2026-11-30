@@ -9173,6 +9173,11 @@ paths:
         name: name
         required: true
         type: string
+      - description: 'The removal you are about to do: cleanup=all (the default) deletes
+          a connection Sharko owns; cleanup=git or cleanup=none keeps it'
+        in: query
+        name: cleanup
+        type: string
       produces:
       - application/json
       responses:
