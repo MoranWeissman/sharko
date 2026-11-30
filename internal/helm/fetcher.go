@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
 
@@ -773,11 +774,8 @@ func (f *Fetcher) fetchOneRelease(ctx context.Context, githubRepo, chartName, ve
 	for _, tag := range releaseTagsFor(chartName, version) {
 		notes, err := f.fetchGitHubRelease(ctx, githubRepo, tag)
 		if err == nil && notes != "" {
-			// Truncate to 3000 chars to keep LLM context manageable
-			if len(notes) > maxReleaseNoteBody {
-				notes = notes[:maxReleaseNoteBody] + "\n... (truncated)"
-			}
-			return notes, true
+			// Cut long notes to keep the page and the AI prompt readable.
+			return cutReleaseNoteBody(notes), true
 		}
 	}
 	return "", false
@@ -870,11 +868,23 @@ func releaseNotesHeader(shown, total int, fromVersion, toVersion, githubRepo str
 // formatReleaseEntry is one release in a list of several: a heading, then
 // the body cut at maxReleaseNoteBody.
 func formatReleaseEntry(r githubRelease) string {
-	body := r.Body
-	if len(body) > maxReleaseNoteBody {
-		body = body[:maxReleaseNoteBody] + "\n... (truncated)"
+	return fmt.Sprintf("## Release: %s (%s)\n\n%s", r.Name, r.TagName, cutReleaseNoteBody(r.Body))
+}
+
+// cutReleaseNoteBody cuts text longer than maxReleaseNoteBody bytes and says
+// so. The cut never lands inside a character (PRE-UP-7): a cut at the byte
+// count alone could split a character that takes more than one byte (an
+// accented letter, an emoji) in half, and the page showed a broken character
+// where the notes stopped.
+func cutReleaseNoteBody(text string) string {
+	if len(text) <= maxReleaseNoteBody {
+		return text
 	}
-	return fmt.Sprintf("## Release: %s (%s)\n\n%s", r.Name, r.TagName, body)
+	end := maxReleaseNoteBody
+	for end > 0 && !utf8.RuneStart(text[end]) {
+		end--
+	}
+	return text[:end] + "\n... (truncated)"
 }
 
 // versionsBetween lists the chart versions the repository index publishes
