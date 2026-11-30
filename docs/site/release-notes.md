@@ -21,6 +21,7 @@ recent release is the first thing readers see.
 ### Changes you must act on
 
 - **If your chart repositories live inside your own network, set `chartRepos.allowPrivateNetworks: true` in the Helm values.** Sharko now refuses a chart repository address that points into a private network (`10.x`, `172.16.x`, `192.168.x`, `100.64.x`). A chart repository that runs inside the cluster counts too. Sharko checks every chart repository address in the catalog, not only the ones someone types, so without the value it cannot read such a repository for an upgrade, the changelog, the values editor, the list of versions, the daily check for new versions, or the security notes. Until you set the value, adding such an add-on answers `422` with the code `chart_repo_address_blocked`. With the value set, only operators and admins may type such an address, and the reads for the catalog work for every user.
+- **If an extra catalog source is on `100.64.0.0/10`, on one of the cloud machine addresses (`168.63.129.16`, `100.100.100.200`), or is written as an IPv6 address with a private IPv4 address inside it, Sharko now refuses it, at startup and before every download.** Set `SHARKO_CATALOG_URLS_ALLOW_PRIVATE=true` if that source is meant to be on a private network.
 - **Resetting a user's password now turns off that user's API keys.** If a pipeline uses a key that belongs to the user, it stops working after the reset. Add `--keep-api-keys` to `sharko user reset-password` to keep the keys working.
 - **`sharko add-clusters` now always asks before it registers, and a script must say `--yes`.** Before, the command registered at once and asked nothing. Now it asks "yes or no" first. If there is no terminal to ask on (a script, a pipeline, or `echo y | sharko add-clusters ...`), it cannot ask, so it stops with an error and changes nothing. Feeding it a `y` through a pipe does not count as an answer. Add `--yes` to go ahead without asking, or `--dry-run` to only check. A script that used to call the command with no flag must add `--yes`.
 - **A user who must pick a new password gets `403` with the code `must_change_password` on every call** until the new password is set. A script that logs in as such a user must change the password first (`sharko user passwd`). An API key is not affected.
@@ -53,6 +54,9 @@ recent release is the first thing readers see.
 - Making a user whose name differs from an existing user only in capitals (for example `admin2` and `ADMIN2`) answers `400`.
 - A password reset or a user delete that stops half way answers with a plain sentence that names the API keys it already turned off, and with a `request_id`.
 - An un-adopt that did not happen answers `502`, or `409` when another removal of the same cluster still waits in its pull request. It used to answer `200`.
+- When an un-adopt stops before it changes anything, its `502` answer now says in a plain sentence whether Git or the cluster's ArgoCD connection could not be read, with a `request_id`, and a `cause` only where it is safe. It used to send the raw error text.
+- When an un-adopt's pull request is merged but Sharko cannot take its marks off the cluster's ArgoCD connection, the `message` and `error` fields now name the kind of failure in Sharko's own words instead of Kubernetes' error text.
+- When the Git side of a take over is done but Sharko cannot take ownership of the cluster's ArgoCD connection, the `207` message now names the kind of failure in Sharko's own words (not allowed, changed by something else, not there, no answer in time, or another failure) instead of Kubernetes' error text. The error is in the server log for that request id.
 - `identity_arn` in `GET /api/v1/system/capabilities` is sent to admins only, because it holds the AWS account number. Everyone else still learns whether Sharko has an AWS identity.
 - Signing in is limited to 5 failed tries a minute, and only failed tries count. The `429` text is now `too many failed login attempts, please try again later`.
 - Pull requests that a logged-in user opens now record that user. They used to record `system`.
@@ -78,6 +82,7 @@ recent release is the first thing readers see.
 
 ### Clusters and connections
 
+- On a v4 repo, when Sharko cannot read a cluster's add-on file in Git, it now leaves all of that cluster's labels alone on that check, even with self-heal on, and records the check as `skipped`. The cluster page shows that check as **Skipped**. Before, self-heal could take every add-on label off, and ArgoCD then removed the add-ons.
 - Settings, Connection has a **Git provider** field (work it out from the address, GitHub, or Gitea).
 - A cluster that is already registered is skipped when you add clusters from the secrets store.
 - When adopting a cluster or taking ownership of it did not finish, the cluster page and `sharko list-clusters` say so and show the way to finish it.
@@ -137,6 +142,8 @@ recent release is the first thing readers see.
 - When registering or removing a cluster fails with `502`, the answer no longer passes on the raw error text. It is cleaned the same way as the other answers.
 - The pull request list, the read of one pull request and its delete no longer put the error's own words in their answer.
 - The AI web search refuses inside addresses and reads at most 1 MB of an answer.
+- The address check for extra catalog sources (`SHARKO_CATALOG_URLS` and the catalog sources file, at startup and before every download and redirect) now reads an IPv4 address written inside an IPv6 address (NAT64, 6to4, `::a.b.c.d`). It also refuses `100.64.0.0/10` and the cloud machine addresses, the same as the chart repository check. `SHARKO_CATALOG_URLS_ALLOW_PRIVATE=true` still turns it off.
+- The check on the AI address refuses a link-local or cloud machine address written inside an IPv6 address, for example `64:ff9b::a9fe:a9fe`. Local and private addresses stay allowed in every form.
 - Only the tag `v<version>` on the commit makes a release build. Another tag on the same commit no longer does.
 - The dev scripts no longer print the admin password, and their `export` lines are quoted.
 - The dev scripts keep login and GitHub tokens off curl's command line.
