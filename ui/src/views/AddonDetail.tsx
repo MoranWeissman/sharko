@@ -264,8 +264,9 @@ function UpgradeWarnings({ warnings }: { warnings?: string[] | null }) {
 /** Plain sentences from the server about removing an add-on from the
  *  catalog, for example that another pull request that changes catalog.yaml
  *  is still open, so one of the two may not merge. Shown with the preview and
- *  after the removal. */
-function RemoveWarnings({ warnings }: { warnings?: string[] | null }) {
+ *  after the removal. Once the removal is merged there is nothing left to
+ *  merge first, so the heading says so (UPGRADES-2). */
+function RemoveWarnings({ warnings, merged = false }: { warnings?: string[] | null; merged?: boolean }) {
   if (!warnings || warnings.length === 0) return null
   return (
     <div
@@ -274,7 +275,7 @@ function RemoveWarnings({ warnings }: { warnings?: string[] | null }) {
     >
       <p className="flex items-center gap-2 text-sm font-semibold text-amber-800 dark:text-amber-300">
         <AlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
-        Before you merge
+        {merged ? 'Something to check' : 'Before you merge'}
       </p>
       <ul className="mt-1 list-disc space-y-1 pl-6 text-sm text-amber-800 dark:text-amber-300">
         {warnings.map((w) => (
@@ -1724,8 +1725,10 @@ export function AddonDetail() {
       const { merged } = extractPR(result)
       setRemoveModalOpen(false)
       setRemoving(false)
-      if (merged) {
-        // PR already merged — the addon is gone, leave the page.
+      if (merged && !(result.warnings && result.warnings.length > 0)) {
+        // PR already merged and nothing to say — the addon is gone, leave
+        // the page. With a warning (another pull request that changes
+        // catalog.yaml is still open) stay, so it is not lost (UPGRADES-2).
         navigate('/addons')
         return
       }
@@ -2175,7 +2178,10 @@ export function AddonDetail() {
             openLabel={`PR open for review — ${name} will be removed once it merges`}
           />
           <div className="mt-2">
-            <RemoveWarnings warnings={removeResult.warnings} />
+            <RemoveWarnings
+              warnings={removeResult.warnings}
+              merged={(removeResult?.merged ?? removeResult?.result?.merged) === true}
+            />
           </div>
         </div>
       )}

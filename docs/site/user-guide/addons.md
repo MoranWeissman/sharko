@@ -210,6 +210,12 @@ If another pull request that Sharko opened also changes `catalog.yaml` and is st
 Pull request #1 ("sharko: remove reloader from the catalog") also changes catalog.yaml and is still open. Once one of the two is merged, Git may not be able to merge the other. Merge or close it before you merge this removal.
 ```
 
+If the removal is merged straight away (auto-merge), the warning says so instead, and the UI shows it under **Something to check**:
+
+```text
+Pull request #1 ("sharko: remove reloader from the catalog") also changes catalog.yaml and is still open. This removal is already merged, so Git may not be able to merge that pull request now. Check it, and update it or close it.
+```
+
 It is only a warning. The removal still goes ahead.
 
 ### What stays on the cluster after you switch an addon off

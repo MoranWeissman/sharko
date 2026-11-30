@@ -8,13 +8,21 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/MoranWeissman/sharko/internal/gitprovider"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
 )
 
+// reloaderRemovalPR is the open pull request the docs examples name.
+var reloaderRemovalPR = []gitprovider.PullRequest{{ID: 1, Title: "sharko: remove reloader from the catalog"}}
+
 func TestDocsUpgradesMustFixPins(t *testing.T) {
-	const upgrades = "docs/site/user-guide/upgrades.md"
+	const (
+		upgrades = "docs/site/user-guide/upgrades.md"
+		addons   = "docs/site/user-guide/addons.md"
+		commands = "docs/site/cli/commands.md"
+	)
 	docs := map[string]string{}
-	for _, rel := range []string{upgrades} {
+	for _, rel := range []string{upgrades, addons, commands} {
 		docs[rel] = flatDoc(readDocForKindPins(t, rel))
 	}
 
@@ -22,6 +30,14 @@ func TestDocsUpgradesMustFixPins(t *testing.T) {
 		// UPGRADES-1: the cluster that is ahead is named with its version,
 		// the way the server writes it.
 		{upgrades, orchestrator.UpgradeNothingToDoClustersAheadMessage("podinfo", "6.7.1", []string{"spoke-2 (6.8.0)"})},
+		// UPGRADES-2: an auto-merged removal says the other pull request
+		// may not merge now, with the sentence the server sends.
+		{addons, "If the removal is merged straight away (auto-merge), the warning says so instead, and the UI shows it under **Something to check**:"},
+		{addons, orchestrator.OpenCatalogPRsMergedMessage(reloaderRemovalPR)},
+		{addons, orchestrator.OpenCatalogPRsMessage(reloaderRemovalPR)},
+		{commands, "If the removal is merged straight away (auto-merge), the line says so instead:"},
+		{commands, "Warning: " + orchestrator.OpenCatalogPRsMergedMessage(reloaderRemovalPR)},
+		{commands, "Warning: " + orchestrator.OpenCatalogPRsMessage(reloaderRemovalPR)},
 	}
 	for _, m := range must {
 		if !strings.Contains(docs[m.doc], flatDoc(m.text)) {
