@@ -23,6 +23,8 @@ sharko login --server https://sharko.your-domain.com --username admin --password
 
 The saved token belongs to the server you logged in to. If you give another address with `--server`, the CLI does not send the token there. It stops with: "you are not logged in to ADDRESS. The saved login belongs to another Sharko server and is never sent anywhere else. Run 'sharko login --server ADDRESS' first."
 
+When the user must pick a new password first, `sharko login` adds: "You must pick a new password before Sharko does anything else for you. Run: sharko user passwd". Until then every other command is refused.
+
 ### `sharko version`
 
 Show the CLI version and the server version.
@@ -863,7 +865,7 @@ sharko pr wait <id>            # wait for a PR to be merged or closed
 
 ## User Commands
 
-Manage Sharko user accounts (admin only).
+Manage Sharko user accounts. `sharko user passwd` is for everyone; the others are for admins only.
 
 ```bash
 sharko user list                          # list all users
@@ -871,7 +873,10 @@ sharko user create <username>             # create a new user
 sharko user delete <username>             # delete a user
 sharko user update <username>             # update a user's role or enabled status
 sharko user reset-password <username>     # give a user a new temporary password
+sharko user passwd                        # change your own password
 ```
+
+`sharko user passwd` (also `sharko user change-password`) changes the password of the user you are logged in as. It asks for your current password, then for the new one twice. A new password needs at least 12 characters. You stay logged in, and every other place where you were logged in is logged out. A new user, and a user whose password was reset, must do this (or use the web page) before Sharko does anything else for them; `sharko login` tells them so.
 
 `sharko user update` takes `--role admin|operator|viewer` and `--enabled=true|false`. Changing only the role leaves a switched-off account switched off. Pass `--enabled=true` to switch it on again.
 
@@ -893,7 +898,7 @@ sharko reset-admin
 | `--namespace <ns>` | Kubernetes namespace where Sharko is installed |
 | `--secret <name>` | Name of the Sharko credentials Secret |
 
-Use this when you have lost access to the admin account and need to recover it. The command generates a new random password and prints it.
+Use this when you have lost access to the admin account and need to recover it. The command generates a new random password and prints it. The next time you log in as `admin`, Sharko asks you to pick a new password.
 
 ---
 

@@ -104,7 +104,8 @@ kubectl get secret sharko-initial-admin-secret -n sharko \
   -o jsonpath='{.data.password}' | base64 -d
 ```
 
-Read it once and change it right after your first login.
+Read it once. When you log in with it, Sharko asks you to pick a new
+password before it does anything else.
 
 ### No Users Configured
 
@@ -115,7 +116,7 @@ Sharko starts and finds **no** users at all: no accounts from the chart, no
 password, and tells you where to find it:
 
 - **In a cluster:** the password goes into the `sharko-initial-admin-secret` Secret. Read it with the command above. Set `SHARKO_WRITE_INITIAL_ADMIN_SECRET=false` if you want the password to show only in the startup log.
-- **Outside a cluster (the `sharko` binary on your machine):** the password is saved to `~/.sharko/initial-admin.json`. Only your user can read that file. Change the path with `SHARKO_INITIAL_ADMIN_FILE`. The next start uses the same password.
+- **Outside a cluster (the `sharko` binary on your machine):** the password is saved to `~/.sharko/initial-admin.json`. Only your user can read that file. Change the path with `SHARKO_INITIAL_ADMIN_FILE`. The next start uses the same password, so Sharko does not ask you to pick a new one.
 
 Either way, the password is also printed once when the server starts, and
 every API request needs a login from the very first moment. If the user list
@@ -234,8 +235,8 @@ key cannot change a password.
 **Passwords.** A new password needs at least 12 characters and at most 72,
 and it cannot be the same as the current one. When an admin creates a user or
 resets a password, Sharko shows a temporary password once: "Share this with
-the user. They should change it after they log in, on the Account page."
-Sharko does not force the change. A reset logs the user out everywhere. A
+the user. They must pick a new password when they log in." A reset logs the
+user out everywhere. A
 reset also revokes the API keys the user created, unless the admin keeps them:
 untick **Also revoke the API keys this user created** on the reset screen, add
 `--keep-api-keys` to `sharko user reset-password`, or send
@@ -245,6 +246,22 @@ reset and nothing is changed. After
 a user changes their own password they stay logged in where they made the
 change, and every other place where they were logged in is logged out. A
 wrong current password changes nothing and does not end the login.
+
+**A new password at the first login.** A user whose password someone else
+has seen must pick a new one before Sharko does anything else for them: a
+new user, a user whose password an admin reset, the first `admin` from the
+install, and `admin` after `sharko reset-admin`. When they log in, the web
+page shows only a form to pick a new password, and a **Log out** button.
+`sharko login` says it too, and `sharko user passwd` changes the password
+from the command line. Until then every other call from that login answers
+`403` with `code: "must_change_password"`: "You must pick a new password
+before Sharko does anything else for you. Log in to the Sharko web page to
+change it, or run: sharko user passwd". Sharko remembers this across a
+restart. An API key is not refused: if the admin kept the user's keys at a
+reset, they keep working. Sharko does not ask for a new password when you
+chose the admin password yourself (`bootstrapAdmin.password`,
+`bootstrapAdmin.existingSecret` or `SHARKO_BOOTSTRAP_ADMIN_PASSWORD`),
+because each start puts that password back.
 
 **Changing a user through the API.** In `PUT /api/v1/users/{username}` a part
 that is left out is kept. Sending only `role` never changes `enabled`.

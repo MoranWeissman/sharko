@@ -146,6 +146,9 @@ func (s *Store) ensureInitialAdminK8s(ctx context.Context) (bool, error) {
 	s.mu.Lock()
 	s.users[initialAdminUsername] = &UserAccount{Username: initialAdminUsername, Enabled: true, Role: "admin"}
 	s.passHash[initialAdminUsername] = string(hash)
+	// The password is printed and saved in a Secret others can read, so
+	// the admin must pick their own at the first login (leftover LO-24).
+	s.setMustChangeLocked(initialAdminUsername, true)
 	s.mu.Unlock()
 
 	// Banner to stdout, NEVER through slog — same contract as
@@ -247,6 +250,7 @@ func (s *Store) ensureAdminAccountInConfigMap(ctx context.Context) error {
 
 // ensureAdminPasswordInSecret writes the bcrypt hash into the Sharko auth
 // Secret (key admin.password), creating the Secret when it does not exist.
+// The "must pick a new password" mark goes in with it (leftover LO-24).
 func (s *Store) ensureAdminPasswordInSecret(ctx context.Context, hash []byte) error {
 	secClient := s.clientset.CoreV1().Secrets(s.namespace)
 	secret, err := secClient.Get(ctx, s.secretName, metav1.GetOptions{})
@@ -264,7 +268,8 @@ func (s *Store) ensureAdminPasswordInSecret(ctx context.Context, hash []byte) er
 			},
 			Type: corev1SecretTypeOpaque,
 			Data: map[string][]byte{
-				initialAdminUsername + ".password": hash,
+				initialAdminUsername + ".password":          hash,
+				MustChangePasswordKey(initialAdminUsername): []byte("true"),
 			},
 		}
 		if _, err := secClient.Create(ctx, created, metav1.CreateOptions{}); err != nil {
@@ -284,6 +289,7 @@ func (s *Store) ensureAdminPasswordInSecret(ctx context.Context, hash []byte) er
 		secret.Data = make(map[string][]byte)
 	}
 	secret.Data[initialAdminUsername+".password"] = hash
+	secret.Data[MustChangePasswordKey(initialAdminUsername)] = []byte("true")
 	if _, err := secClient.Update(ctx, secret, metav1.UpdateOptions{}); err != nil {
 		return fmt.Errorf("update auth Secret %s/%s: %w", s.namespace, s.secretName, err)
 	}

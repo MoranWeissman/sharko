@@ -18,9 +18,12 @@ func TestDocsLoginRolesKeysPins(t *testing.T) {
 		hubSpoke  = "docs/site/operator/eks-hub-and-spoke-identity.md"
 		network   = "docs/site/operator/security-network-and-addresses.md"
 		devGuide  = "docs/developer-guide.md"
+		install   = "docs/site/operator/installation.md"
+		userGuide = "docs/user-guide.md"
+		contract  = "docs/api-contract.md"
 	)
 	docs := map[string]string{}
-	for _, rel := range []string{security, commands, endpoints, iamAuth, hubSpoke, network, devGuide} {
+	for _, rel := range []string{security, commands, endpoints, iamAuth, hubSpoke, network, devGuide, install, userGuide, contract} {
 		docs[rel] = flatDoc(readDocForKindPins(t, rel))
 	}
 
@@ -46,6 +49,23 @@ func TestDocsLoginRolesKeysPins(t *testing.T) {
 		{network, "The fixed addresses where some clouds serve a machine's own settings are refused too: `168.63.129.16`, `100.100.100.200`, `fd00:ec2::254` and `fd00:ec2::23`."},
 		{devGuide, "A typed chart repository address goes through them on `GET /api/v1/catalog/validate`, `GET /api/v1/catalog/repo-charts`, `POST /api/v1/catalog/addons`, `PATCH /api/v1/catalog/addons/{name}` and `POST /api/v1/addons`"},
 		{commands, "`sharko user reset-password <username>` makes a new temporary password and prints it once. The user is logged out everywhere, and the API keys they created are revoked. Add `--keep-api-keys` to keep those keys working. An admin can do the same in **Settings → Users**."},
+		// LO-24: a new password at the first login.
+		{security, "Read it once. When you log in with it, Sharko asks you to pick a new password before it does anything else."},
+		{security, "The next start uses the same password, so Sharko does not ask you to pick a new one."},
+		{security, "Sharko shows a temporary password once: \"Share this with the user. They must pick a new password when they log in.\" A reset logs the user out everywhere."},
+		{security, "**A new password at the first login.** A user whose password someone else has seen must pick a new one before Sharko does anything else for them: a new user, a user whose password an admin reset, the first `admin` from the install, and `admin` after `sharko reset-admin`. When they log in, the web page shows only a form to pick a new password, and a **Log out** button. `sharko login` says it too, and `sharko user passwd` changes the password from the command line. Until then every other call from that login answers `403` with `code: \"must_change_password\"`: \"You must pick a new password before Sharko does anything else for you. Log in to the Sharko web page to change it, or run: sharko user passwd\". Sharko remembers this across a restart. An API key is not refused: if the admin kept the user's keys at a reset, they keep working. Sharko does not ask for a new password when you chose the admin password yourself (`bootstrapAdmin.password`, `bootstrapAdmin.existingSecret` or `SHARKO_BOOTSTRAP_ADMIN_PASSWORD`), because each start puts that password back."},
+		{endpoints, "The `POST /auth/login` answer and `GET /users/me` have the field `must_change_password`. When it is `true`, the user must pick a new password with `POST /auth/update-password` first. Until then every call from that login answers `403` with `code: \"must_change_password\"`, except `POST /auth/update-password`, `POST /auth/logout` and `GET /users/me`. This is true for a new user, after an admin reset the user's password, for the first `admin` from the install and after `sharko reset-admin`. An API key is never refused for this."},
+		{contract, "Response: `{\"token\": \"abc123...\", \"username\": \"admin\", \"role\": \"admin\", \"must_change_password\": false}`"},
+		{contract, "When `must_change_password` is `true`, every call from that login answers `403` with `code: \"must_change_password\"` until the user picks a new password with `POST /api/v1/auth/update-password`. Only that call, `POST /api/v1/auth/logout` and `GET /api/v1/users/me` still work."},
+		{install, "The first time you log in with this password, Sharko asks you to pick a new one before it does anything else."},
+		{install, "`bootstrapAdmin.writeInitialSecret: false`. When you log in with it, Sharko asks you to pick a new password before it does anything else."},
+		{commands, "The next time you log in as `admin`, Sharko asks you to pick a new password."},
+		{commands, "When the user must pick a new password first, `sharko login` adds: \"You must pick a new password before Sharko does anything else for you. Run: sharko user passwd\". Until then every other command is refused."},
+		{userGuide, "Sharko then asks you to pick a new password before it does anything else. On the command line, run `sharko user passwd`."},
+		// LO-25: a command to change your own password.
+		{commands, "Manage Sharko user accounts. `sharko user passwd` is for everyone; the others are for admins only."},
+		{commands, "sharko user passwd                        # change your own password"},
+		{commands, "`sharko user passwd` (also `sharko user change-password`) changes the password of the user you are logged in as. It asks for your current password, then for the new one twice. A new password needs at least 12 characters. You stay logged in, and every other place where you were logged in is logged out. A new user, and a user whose password was reset, must do this (or use the web page) before Sharko does anything else for them; `sharko login` tells them so."},
 	}
 	for _, m := range must {
 		if !strings.Contains(docs[m.doc], flatDoc(m.text)) {
@@ -57,6 +77,14 @@ func TestDocsLoginRolesKeysPins(t *testing.T) {
 		// LO-21: a reset no longer leaves the keys working.
 		{security, "A reset does not touch the API keys the user created: they keep working."},
 		{commands, "There is no command to change a user's password."},
+		// LO-24: the change is no longer up to the user.
+		{security, "Read it once and change it right after your first login."},
+		{security, "They should change it after they log in, on the Account page."},
+		{security, "Sharko does not force the change."},
+		{userGuide, "You will be prompted to change the password on first login."},
+		{contract, "Response: `{\"token\": \"abc123...\", \"username\": \"admin\", \"role\": \"admin\"}`"},
+		// LO-25: passwd is not admin only.
+		{commands, "Manage Sharko user accounts (admin only)."},
 		// LO-20: the check no longer covers only the two form routes.
 		{network, "Two parts of the **Add Addon** form fetch from an address you type"},
 		{devGuide, "Wired into every handler that fetches from a user-supplied URL — currently `GET /api/v1/catalog/validate`."},

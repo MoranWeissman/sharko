@@ -336,7 +336,7 @@ export function UserManagement({ embedded }: { embedded?: boolean } = {}) {
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-sm font-semibold text-green-800 dark:text-green-300">Temporary Password</h3>
-              <p className="mt-1 text-sm text-green-600 dark:text-green-400">Share this with the user. They should change it after they log in, on the Account page.</p>
+              <p className="mt-1 text-sm text-green-600 dark:text-green-400">Share this with the user. They must pick a new password when they log in.</p>
               <code className="mt-2 block rounded bg-green-100 px-3 py-2 font-mono text-lg font-bold text-green-900 dark:bg-green-800 dark:text-green-100">
                 {tempPassword}
               </code>

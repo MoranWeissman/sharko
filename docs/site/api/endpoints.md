@@ -329,6 +329,8 @@ Two more refusals name the key (both `401`):
 
 An API key cannot change a password. `POST /auth/update-password` with a key answers `403`: "An API key has no password to change. Log in as the user to change that user's password."
 
+The `POST /auth/login` answer and `GET /users/me` have the field `must_change_password`. When it is `true`, the user must pick a new password with `POST /auth/update-password` first. Until then every call from that login answers `403` with `code: "must_change_password"`, except `POST /auth/update-password`, `POST /auth/logout` and `GET /users/me`. This is true for a new user, after an admin reset the user's password, for the first `admin` from the install and after `sharko reset-admin`. An API key is never refused for this.
+
 `GET /users/me` has the fields `api_key` (true or false) and `auth_type` (`api_key` or `session`). With a key, `username` is the name of the key.
 
 #### Who can do what

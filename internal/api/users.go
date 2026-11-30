@@ -331,7 +331,7 @@ func (s *Server) handleResetPassword(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"username":         username,
 		"temp_password":    tempPassword,
-		"message":          "Password reset. Share the new temporary password.",
+		"message":          ResetPasswordMessage,
 		"revoked_api_keys": revoked,
 	})
 }
@@ -351,9 +351,14 @@ const UserNotDeletedKeysNotRevokedSentence = "User %q was not deleted, because t
 // name.
 const UserDeletedKeysNotRevokedSentence = "User %q was deleted, but the API keys they created could not be revoked. Revoke them in Settings, API Keys."
 
-// CreateUserMessage is the sentence the create-user answer carries. It used
-// to say "they must change it on first login", which Sharko does not enforce.
-const CreateUserMessage = "User created. Share the temporary password with them. They should change it after they log in, on the Account page."
+// CreateUserMessage is the sentence the create-user answer carries. Since
+// leftover LO-24 Sharko makes a new user pick their own password at the
+// first login, so the sentence says so.
+const CreateUserMessage = "User created. Share the temporary password with them. They must pick a new password when they log in."
+
+// ResetPasswordMessage is the sentence the reset-password answer carries.
+// The user must pick a new password at the next login (leftover LO-24).
+const ResetPasswordMessage = "Password reset. Share the new temporary password with the user. They must pick a new password when they log in."
 
 // userErrorStatus picks the status for an error from CreateUser,
 // UpdateUser, DeleteUser or ResetPassword: 404 when the user does not exist,

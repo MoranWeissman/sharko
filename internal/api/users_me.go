@@ -36,6 +36,10 @@ type meResponse struct {
 	// AuthType is "api_key" or "session" (a login with user name and
 	// password).
 	AuthType string `json:"auth_type" enums:"api_key,session"`
+	// MustChangePassword is true when the user must pick a new password
+	// before Sharko does anything else for them (leftover LO-24). Always
+	// false for an API key.
+	MustChangePassword bool `json:"must_change_password"`
 }
 
 // handleGetMe godoc
@@ -77,6 +81,9 @@ func (s *Server) handleGetMe(w http.ResponseWriter, r *http.Request) {
 		HasGitHubToken: !apiKey && s.authStore.HasUserGitHubToken(username),
 		APIKey:         apiKey,
 		AuthType:       authType,
+		// The same name can belong to a key and a user only in old data
+		// (see LO-26), so the mark is read for a login only.
+		MustChangePassword: !apiKey && s.authStore.MustChangePassword(username),
 	}
 	writeJSON(w, http.StatusOK, resp)
 }

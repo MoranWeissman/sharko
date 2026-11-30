@@ -5,7 +5,9 @@ import { UserManagement } from '@/views/UserManagement'
 
 /*
  * Walk 5 S6: after creating a user the page said "They must change it on
- * first login". Sharko does not force that, so the sentence was not true.
+ * first login". Sharko did not force that then, so the sentence was not
+ * true. LO-24: Sharko now does force it (the user must pick a new password
+ * when they log in), so the share line says so in those words.
  * L4: a key that was never used showed "Jan 1, 1". L8: the operator line of
  * the role legend said "all except user management", which is too much.
  */
@@ -79,9 +81,12 @@ describe('UserManagement — sentences that are true', () => {
     ).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Reset password' }))
     expect(
-      await screen.findByText('Share this with the user. They should change it after they log in, on the Account page.'),
+      await screen.findByText('Share this with the user. They must pick a new password when they log in.'),
     ).toBeInTheDocument()
     expect(screen.queryByText(/must change it on first login/)).not.toBeInTheDocument()
+    // LO-24: the old line said the change was up to the user.
+    expect(screen.queryByText(/They should change it after they log in/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/on the Account page/)).not.toBeInTheDocument()
     // The browser's own yes/no box is gone; the dialog asks instead.
     expect(confirmSpy).not.toHaveBeenCalled()
     confirmSpy.mockRestore()

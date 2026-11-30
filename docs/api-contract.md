@@ -41,7 +41,9 @@ Content-Type: application/json
 {"username": "admin", "password": "secret"}
 ```
 
-Response: `{"token": "abc123...", "username": "admin", "role": "admin"}`
+Response: `{"token": "abc123...", "username": "admin", "role": "admin", "must_change_password": false}`
+
+When `must_change_password` is `true`, every call from that login answers `403` with `code: "must_change_password"` until the user picks a new password with `POST /api/v1/auth/update-password`. Only that call, `POST /api/v1/auth/logout` and `GET /api/v1/users/me` still work.
 
 The CLI stores this token in `~/.sharko/config`. The UI stores it in sessionStorage.
 
