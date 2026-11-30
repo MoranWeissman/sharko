@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/MoranWeissman/sharko/internal/argosecrets"
@@ -227,6 +228,36 @@ func hasStaleV4AddonLabels(desired, have map[string]string) bool {
 	return false
 }
 
+// hasPlainLabelsGitDoesNotName reports whether the live Secret carries a
+// plain label (no "/") that Git does not name and that a take over did not
+// keep (CLUSTERS-2). On a v4 repo Git is the truth for the plain labels on a
+// connection Sharko manages: every label write (an addon change, a Git
+// label change, self-heal, the Sync addon labels button) takes such a label
+// off. So it must show as a difference before that happens — labelsMatch
+// alone is a SUBSET check and would call the Secret in sync, and the label
+// would then vanish on the next write without ever having been shown.
+//
+// It only asks for the label to be SHOWN. A difference that is only
+// "on the Secret, not in Git" never starts a write by itself on a v4 repo
+// (see driftTouchesV4AddonKeys and driftTouchesGitLabels); with self-heal
+// off it stays until the next label write. Only consulted on the v4 path.
+func hasPlainLabelsGitDoesNotName(desired, have, annotations map[string]string) bool {
+	kept := argosecrets.PreservedLabelKeys(annotations)
+	for k := range have {
+		if !argosecrets.IsAddonLabelKey(k) || models.IsV4AddonLabelKey(k) {
+			continue
+		}
+		if _, want := desired[k]; want {
+			continue
+		}
+		if slices.Contains(kept, k) {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
 // driftTouchesV4AddonKeys reports whether a detected label drift involves at
 // least one addons.sharko.dev/ key — added, removed, or with a changed
 // value. That is the exact question "does this cluster's ArgoCD Secret
@@ -259,8 +290,11 @@ func driftTouchesV4AddonKeys(drift *LabelDrift) bool {
 // boundary the one converge write (SyncManagedClusterLabels) keeps: a
 // "/"-qualified key from Git is never written there, so asking for a write
 // would only fail every tick. A key that is on the Secret but not in Git
-// ("Removed") does not count either: keeping Git's labels must not turn into
-// taking away labels somebody else put on the Secret.
+// ("Removed") does not START a write either — it is shown as a difference.
+// But Git is the truth for plain labels: once a write runs for any reason,
+// SyncManagedClusterLabels makes the plain labels match Git and takes such
+// a key off, unless a take over kept it (CLUSTERS-2 / PRE-CL-5). The addon
+// path (applyV4AddonLabels) keeps the same rule.
 func driftTouchesGitLabels(drift *LabelDrift, gitLabels models.ClusterLabels) bool {
 	if drift == nil || len(gitLabels) == 0 {
 		return false

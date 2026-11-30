@@ -316,6 +316,13 @@ export const DIFF_LAST_CHECK_FAILED =
 /** Diff panel, when the last check was skipped (for example the Secret is not there yet). */
 export const DIFF_LAST_CHECK_SKIPPED =
   "The last check did not compare this secret's addon labels with Git.";
+/**
+ * Under the labels that are on the connection but not in Git. Git is the
+ * truth for those labels: every label write takes them off, also with
+ * self-heal off, so say so before it happens (CLUSTERS-2).
+ */
+export const DIFF_REMOVED_TAKEN_OFF =
+  "Sharko takes these off the next time it writes this cluster's labels, and Sync addon labels takes them off too. To keep one, add it to this cluster's labels in Git.";
 export const DIAGNOSTICS_SECRETS_FIX_SENTENCE =
   'Check your secrets store settings in Settings → Secrets Provider, then test it there.';
 /** The docs page that shows how to give Sharko an AWS login off EKS. */
@@ -2374,6 +2381,9 @@ CLUSTER_NOT_FOUND_DESCRIPTION
                           This secret has {removed.length} addon label{removed.length === 1 ? '' : 's'} that Git doesn't expect.
                         </p>
                         <p className="mt-0.5 font-mono text-xs text-[#5a8aaa] dark:text-gray-500">{removed.join(', ')}</p>
+                        <p data-testid="drift-removed-taken-off" className="mt-0.5 text-xs text-[#5a8aaa] dark:text-gray-500">
+                          {DIFF_REMOVED_TAKEN_OFF}
+                        </p>
                       </div>
                     )}
                     {changed.length > 0 && (

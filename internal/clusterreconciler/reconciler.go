@@ -1115,6 +1115,12 @@ func (r *Reconciler) reconcileDiff(ctx context.Context, gp gitprovider.GitProvid
 			if inSync && v4 != nil && hasStaleV4AddonLabels(desiredLabels, secret.Labels) {
 				inSync = false
 			}
+			// CLUSTERS-2: a plain label put on by hand, which Git does not
+			// name, is taken off by the next label write. Show it as a
+			// difference first, so it never vanishes without being shown.
+			if inSync && v4 != nil && hasPlainLabelsGitDoesNotName(desiredLabels, secret.Labels, annotationsOf(secret)) {
+				inSync = false
+			}
 			if inSync {
 				msg = "cluster Secret present; labels verified"
 				// drift stays nil — labels are in sync
@@ -1146,6 +1152,12 @@ func (r *Reconciler) reconcileDiff(ctx context.Context, gp gitprovider.GitProvid
 				// put on the Secret on this tick too — before, it only got
 				// there when the Secret was first made or with self-heal on,
 				// and a label added later left the cluster OutOfSync for good.
+				//
+				// CLUSTERS-2 / PRE-CL-5: both writes below are the same full
+				// label write, so Git is the truth for plain labels on both.
+				// A plain label put on the Secret by hand, which Git does not
+				// name, is taken off by either one (labels kept from a take
+				// over stay). On its own it only shows as a difference.
 				touchesAddons := v4 != nil && driftTouchesV4AddonKeys(drift)
 				touchesGitLabels := v4 != nil && driftTouchesGitLabels(drift, desired[name].Labels)
 				if touchesAddons || touchesGitLabels {
@@ -2052,16 +2064,20 @@ func (r *Reconciler) applyV4AddonLabels(ctx context.Context, name string, desire
 // managed-clusters.yaml names onto its Sharko-owned ArgoCD cluster Secret
 // (LO-95). It is the same write as applyV4AddonLabels — through
 // selfHealManagedCluster, with every protection that carries — and only the
-// log line differs, so the log says which file the change came from.
+// log line differs, so the log says which file the change came from. Like
+// that write, it makes the plain labels match Git: a plain label Git does
+// not name is taken off, and only labels kept from a take over stay.
 func (r *Reconciler) applyGitLabels(ctx context.Context, name string, desiredLabels map[string]string, drift *LabelDrift, stats *reconcileStats) {
-	var added, changed []string
+	var added, removed, changed []string
 	if drift != nil {
-		added, changed = drift.Added, drift.Changed
+		added, removed, changed = drift.Added, drift.Removed, drift.Changed
 	}
+	// "removing" is logged because this write takes those labels off too:
+	// a plain label Git does not name goes (CLUSTERS-2).
 	logging.LoggerFromContext(ctx).Info(
 		"[clusterreconciler] putting the labels from managed-clusters.yaml on the cluster Secret",
 		"cluster", name, "namespace", r.namespace, "branch", r.branch,
-		"adding", added, "changing", changed,
+		"adding", added, "removing", removed, "changing", changed,
 	)
 	r.selfHealManagedCluster(ctx, name, desiredLabels, stats)
 }
@@ -2103,8 +2119,10 @@ type ResyncResult struct {
 // this on-demand call.
 //
 // Touches nothing else: both write primitives only ever add/remove/update
-// Sharko's own addon-label keys — never foreign labels, Data, or
-// annotations (see their doc comments). Desired state is read via the
+// plain label keys (no "/") and addons.sharko.dev/ keys — never
+// "/"-qualified foreign labels, Data, or annotations (see their doc
+// comments). For a git-managed cluster that means a plain label Git does
+// not name is taken off too, unless a take over kept it (CLUSTERS-2). Desired state is read via the
 // SAME git read path the tick uses (readDesiredState) so the label set
 // computed here is byte-identical to what the next tick would compute.
 func (r *Reconciler) ResyncClusterLabels(ctx context.Context, name string) (ResyncResult, error) {
