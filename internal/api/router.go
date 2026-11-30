@@ -1723,7 +1723,16 @@ func methodsAllowedFor(mux *http.ServeMux, r *http.Request) []string {
 			out = append(out, m)
 		}
 	}
-	return out
+	if len(out) == 0 {
+		return nil
+	}
+	// The server answers HEAD wherever it answers GET (the router matches a
+	// GET route for HEAD), and answers OPTIONS on every path (the CORS layer
+	// does), so the Allow header says so too (PRE-SV-5).
+	if out[0] == http.MethodGet {
+		out = append([]string{http.MethodGet, http.MethodHead}, out[1:]...)
+	}
+	return append(out, http.MethodOptions)
 }
 
 // wrapWithMiddleware puts the middleware chain around the registered routes.

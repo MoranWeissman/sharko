@@ -84,9 +84,9 @@ All responses are JSON. Successful responses use HTTP 2xx. Errors use standard H
 }
 ```
 
-An error with a status of 500 or higher also carries a `request_id`. It is the same value as the `X-Request-ID` response header. Give it to the person who runs Sharko, so they can find the matching lines in the log.
+An error with a status of 500 or higher also carries a `request_id`. So does a failed connection test or cluster test, which answers `200` with the failure inside the body. It is the same value as the `X-Request-ID` response header. Give it to the person who runs Sharko, so they can find the matching lines in the log.
 
-A path that exists, called with a method it does not take, answers `405` with an `Allow` header that lists the methods it does take. A list call (clusters, add-ons, notifications, managed secrets) with a `page` or `per_page` that is not a whole number of 1 or more answers `400`.
+A path that exists, called with a method it does not take, answers `405` with an `Allow` header that lists the methods it does take. The list includes `HEAD` wherever `GET` is taken, and `OPTIONS`, because Sharko answers both. A list call (clusters, add-ons, notifications, managed secrets) with a `page` or `per_page` that is not a whole number of 1 or more answers `400`.
 
 The API description (`/swagger/doc.json`) says version `4.0` and names no fixed host, so the "Try it out" buttons call the address you opened it from.
 
