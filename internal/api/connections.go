@@ -310,11 +310,14 @@ func (s *Server) handleSetActiveConnection(w http.ResponseWriter, r *http.Reques
 // @Failure 422 {object} map[string]interface{} "A saved credential was needed for an address that is not the saved connection's own"
 // @Router /connections/test-credentials [post]
 func (s *Server) handleTestCredentials(w http.ResponseWriter, r *http.Request) {
+	// Name the row first, before any early answer. A test that is refused,
+	// or stopped on a bad body or a bad saved-credential request, is still a
+	// test. With no name set the audit row took its name from the route and
+	// read "connections_created", as if the caller had tried to create a
+	// connection (LO-35, SERVER-11). The end of the handler may rename it to
+	// credentials_tested_saved.
+	audit.Enrich(r.Context(), audit.Fields{Event: "credentials_tested"})
 	if !authz.RequireWithResponse(w, r, "connection.test") {
-		// A refused test is still a test. With no name set here the audit
-		// row took its name from the route and read "connections_created",
-		// as if the caller had tried to create a connection (LO-35).
-		audit.Enrich(r.Context(), audit.Fields{Event: "credentials_tested"})
 		return
 	}
 	var req models.CreateConnectionRequest
