@@ -207,7 +207,12 @@ import (
 // decides whether a per-cluster values file is wrapped under the add-on's
 // name, by asking the global values file what the chart's top settings are.
 // Neither makes a log call, and neither searches for credential characters.
-const wantSweptGoFiles = 457
+//
+// 458 with leftover LO-20. internal/api/chart_repo_guard.go runs the address
+// check on a chart repository address someone typed into an add route. It
+// asks credsafe for the shape rule, makes no log call, and does not search
+// for credential characters itself.
+const wantSweptGoFiles = 458
 
 // logGuardSites is THE LIST. Every slog call in the swept directories that
 // touches an error or an opaque payload appears here exactly once, keyed by
