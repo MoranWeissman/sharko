@@ -10,6 +10,7 @@ import (
 
 	"github.com/MoranWeissman/sharko/internal/gitprovider"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
+	"github.com/MoranWeissman/sharko/internal/service"
 )
 
 // reloaderRemovalPR is the open pull request the docs examples name.
@@ -17,12 +18,13 @@ var reloaderRemovalPR = []gitprovider.PullRequest{{ID: 1, Title: "sharko: remove
 
 func TestDocsUpgradesMustFixPins(t *testing.T) {
 	const (
-		upgrades = "docs/site/user-guide/upgrades.md"
-		addons   = "docs/site/user-guide/addons.md"
-		commands = "docs/site/cli/commands.md"
+		upgrades  = "docs/site/user-guide/upgrades.md"
+		addons    = "docs/site/user-guide/addons.md"
+		commands  = "docs/site/cli/commands.md"
+		endpoints = "docs/site/api/endpoints.md"
 	)
 	docs := map[string]string{}
-	for _, rel := range []string{upgrades, addons, commands} {
+	for _, rel := range []string{upgrades, addons, commands, endpoints} {
 		docs[rel] = flatDoc(readDocForKindPins(t, rel))
 	}
 
@@ -38,6 +40,9 @@ func TestDocsUpgradesMustFixPins(t *testing.T) {
 		{commands, "If the removal is merged straight away (auto-merge), the line says so instead:"},
 		{commands, "Warning: " + orchestrator.OpenCatalogPRsMergedMessage(reloaderRemovalPR)},
 		{commands, "Warning: " + orchestrator.OpenCatalogPRsMessage(reloaderRemovalPR)},
+		// PRE-UP-4: a target version the chart repository does not list.
+		{endpoints, "`POST /api/v1/upgrade/check` and `POST /api/v1/upgrade/ai-summary` answer `400` with code `version_not_found` for a `target_version` that the chart repository does not list: \"" +
+			service.UpgradeTargetVersionNotFoundMessage("<addon>", "<version>", "<repository>") + "\" That used to answer `500` too."},
 	}
 	for _, m := range must {
 		if !strings.Contains(docs[m.doc], flatDoc(m.text)) {

@@ -217,6 +217,8 @@ The answer can carry `warnings`, a list of plain sentences (for example a cluste
 
 `GET /api/v1/upgrade/{addonName}/versions`, `GET /api/v1/upgrade/{addonName}/recommendations`, `POST /api/v1/upgrade/check` and `POST /api/v1/upgrade/ai-summary` answer `404` with code `not_in_catalog` for an addon that is not in the catalog: "<addon> is not in your catalog. Check the name, or add it to the catalog first." `POST /api/v1/upgrade/ai-summary` answers `409` with code `ai_not_configured` while AI is off: "AI is off, so Sharko cannot write a summary of this upgrade. An admin can set it up in Settings, AI Provider." Both used to answer `500`.
 
+`POST /api/v1/upgrade/check` and `POST /api/v1/upgrade/ai-summary` answer `400` with code `version_not_found` for a `target_version` that the chart repository does not list: "Version <version> of <addon> was not found in its chart repository (<repository>). Pick a version that the repository lists." That used to answer `500` too.
+
 The `POST /api/v1/upgrade/check` answer has a list `follows_default`: settings in the global values file that move with the chart on an all-clusters upgrade. They are not conflicts. Version matrix cells have a field `ahead_of_catalog`, and ArgoCD application data has `synced_revision` (the version ArgoCD really deployed last).
 
 ### Batch Upgrade

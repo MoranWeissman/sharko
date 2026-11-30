@@ -74,7 +74,7 @@ func (s *Server) handleListUpgradeVersions(w http.ResponseWriter, r *http.Reques
 // @Security BearerAuth
 // @Param body body models.UpgradeCheckRequest true "Upgrade check request"
 // @Success 200 {object} map[string]interface{} "Upgrade impact analysis"
-// @Failure 400 {object} map[string]interface{} "Bad request"
+// @Failure 400 {object} map[string]interface{} "Bad request, or the chart repository does not list target_version (code version_not_found)"
 // @Failure 404 {object} map[string]interface{} "Add-on is not in the catalog (code not_in_catalog)"
 // @Failure 500 {object} map[string]interface{} "Internal error"
 // @Failure 503 {object} map[string]interface{} "Service unavailable"
@@ -102,6 +102,9 @@ func (s *Server) handleCheckUpgrade(w http.ResponseWriter, r *http.Request) {
 		if writeUpgradeAddonNotInCatalog(w, req.AddonName, err) {
 			return
 		}
+		if writeUpgradeTargetVersionNotFound(w, err) {
+			return
+		}
 		// B13 — CheckUpgrade downloads both charts; same *url.Error, same token.
 		writeChartRepoError(w, r, chartRepoUpgradeCheck, err)
 		return
@@ -125,7 +128,7 @@ func (s *Server) handleCheckUpgrade(w http.ResponseWriter, r *http.Request) {
 // @Security BearerAuth
 // @Param body body models.UpgradeCheckRequest true "Upgrade check request"
 // @Success 200 {object} map[string]interface{} "AI summary"
-// @Failure 400 {object} map[string]interface{} "Bad request"
+// @Failure 400 {object} map[string]interface{} "Bad request, or the chart repository does not list target_version (code version_not_found)"
 // @Failure 404 {object} map[string]interface{} "Add-on is not in the catalog (code not_in_catalog)"
 // @Failure 409 {object} map[string]interface{} "AI is off (code ai_not_configured)"
 // @Failure 500 {object} map[string]interface{} "Internal error"
@@ -158,6 +161,9 @@ func (s *Server) handleGetAISummary(w http.ResponseWriter, r *http.Request) {
 	result, err := s.upgradeSvc.CheckUpgrade(r.Context(), req.AddonName, req.TargetVersion, gp)
 	if err != nil {
 		if writeUpgradeAddonNotInCatalog(w, req.AddonName, err) {
+			return
+		}
+		if writeUpgradeTargetVersionNotFound(w, err) {
 			return
 		}
 		// B13 — same chart download behind the AI summary.
@@ -248,5 +254,20 @@ func writeUpgradeAddonNotInCatalog(w http.ResponseWriter, addonName string, err 
 		return false
 	}
 	writeCodedError(w, http.StatusNotFound, CodeNotInCatalog, service.AddonNotInCatalogMessage(addonName), nil)
+	return true
+}
+
+// writeUpgradeTargetVersionNotFound answers 400 version_not_found when err
+// says the chart repository does not list the target version, and reports
+// whether it did. Like a wrong name, that is the caller's mistake, not a
+// chart repository failure (PRE-UP-4: it answered 500). The body is Sharko's
+// own sentence, built from the add-on, the version and the repository
+// address without any sign-in details.
+func writeUpgradeTargetVersionNotFound(w http.ResponseWriter, err error) bool {
+	var notFound *service.UpgradeTargetVersionNotFoundError
+	if !errors.As(err, &notFound) {
+		return false
+	}
+	writeCodedError(w, http.StatusBadRequest, CodeVersionNotFound, notFound.Error(), nil)
 	return true
 }

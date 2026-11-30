@@ -51,6 +51,21 @@ func (e *IndexStatusError) Is(target error) bool {
 		(e.StatusCode == http.StatusUnauthorized || e.StatusCode == http.StatusForbidden)
 }
 
+// ErrVersionNotFound matches (errors.Is) the error FetchValues and
+// FetchChart return when the chart repository was read and does not list the
+// version asked for. It is the caller's mistake, not a repository failure.
+var ErrVersionNotFound = errors.New("the chart repository does not list this version")
+
+// versionNotFoundError keeps the text this error always had, so code and
+// tests that read the text keep working, and adds ErrVersionNotFound.
+type versionNotFoundError struct{ version, chart string }
+
+func (e *versionNotFoundError) Error() string {
+	return fmt.Sprintf("version %s not found for chart %s", e.version, e.chart)
+}
+
+func (e *versionNotFoundError) Is(target error) bool { return target == ErrVersionNotFound }
+
 // ErrOCIVersionCheckUnsupported is returned by ListVersions (and anything
 // built on it) for an oci:// repo URL. Classic Helm repos publish a plain
 // HTTP index.yaml; OCI registries don't — listing tags there needs the
@@ -477,7 +492,7 @@ func (f *Fetcher) FetchValues(ctx context.Context, repoURL, chartName, version s
 
 	resolvedVersion, chartURL, ok := resolveChartVersion(versions, version)
 	if !ok {
-		return "", fmt.Errorf("version %s not found for chart %s", version, chartName)
+		return "", &versionNotFoundError{version: version, chart: chartName}
 	}
 
 	cacheKey := repoURL + "/" + chartName + "/" + resolvedVersion
@@ -562,7 +577,7 @@ func (f *Fetcher) fetchChartYAML(ctx context.Context, repoURL, chartName, versio
 
 	resolvedVersion, chartURL, ok := resolveChartVersion(versions, version)
 	if !ok {
-		return nil, fmt.Errorf("version %s not found for chart %s", version, chartName)
+		return nil, &versionNotFoundError{version: version, chart: chartName}
 	}
 
 	cacheKey := repoURL + "/" + chartName + "/" + resolvedVersion
