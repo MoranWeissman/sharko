@@ -629,6 +629,7 @@ func (s *Store) CreateUser(username, role string) (string, error) {
 	s.mu.Lock()
 	s.users[username] = &UserAccount{Username: username, Enabled: true, Role: role}
 	s.passHash[username] = string(hash)
+	delete(s.userTokens, username)
 	// The admin knows this password, so the user must pick their own.
 	s.setMustChangeLocked(username, true)
 	s.mu.Unlock()
@@ -702,6 +703,10 @@ func (s *Store) createUserK8s(username, role string, hash []byte) error {
 		oldMark, hadOldMark = secret.Data[markKey]
 		secret.Data[passKey] = hash
 		secret.Data[markKey] = []byte("true")
+		// A GitHub token saved under this name belongs to an earlier user
+		// whose delete could not clear it (AUTH-11). The new user must not
+		// get it, so it goes now, and is not put back on an undo.
+		delete(secret.Data, username+userTokenSuffix)
 		stage = "updating Secret"
 		_, err = secrets.Update(ctx, secret, metav1.UpdateOptions{})
 		return err

@@ -309,6 +309,8 @@ var logGuardSites = []logGuardSite{
 	{file: "internal/api/router.go", fn: "writeJSON", msg: "error encoding response", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/router.go", fn: "writeServerError", msg: "server error", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/secrets_reconcile.go", fn: "handleCheckSecrets", msg: "[secrets] check-all could not run", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/api/users.go", fn: "handleDeleteUser", msg: "a user delete stopped half way", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/api/users.go", fn: "handleResetPassword", msg: "a password reset stopped half way", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/waiting_marks.go", fn: "finishWaitingMarks", msg: "waiting marks: could not list the Secrets; Sharko tries again on the next pass", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/waiting_marks.go", fn: "settlePendingKeepMark", msg: "waiting marks: could not hand back a kept connection; Sharko tries again on the next pass", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/waiting_marks.go", fn: "settlePendingKeepMark", msg: "waiting marks: could not read the cluster list to settle a keep mark; Sharko tries again on the next pass", carriers: "ident:err", verdict: "sink"},

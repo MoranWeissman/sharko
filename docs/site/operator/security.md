@@ -220,7 +220,8 @@ disabled user is refused on every call, and so is every API key that user
 created. The keys work again when the user is enabled again. Deleting a user
 logs them out and revokes the API keys they created. The keys are revoked
 first: if they cannot be revoked, the user is not deleted and nothing is
-changed. An open audit live
+changed. If the keys are revoked and the delete then stops, the keys stay
+revoked and the answer names them. An open audit live
 stream is closed as soon as its login or key is no longer good. An API key never has more
 than the role its creator has now: when a user's role is lowered, every key
 they created works with the lower role from the next call on, and a key gets
@@ -248,7 +249,9 @@ untick **Also revoke the API keys this user created** on the reset screen, add
 `--keep-api-keys` to `sharko user reset-password`, or send
 `{"revoke_api_keys": false}` to `POST /api/v1/users/{username}/reset-password`.
 The keys are revoked first: if they cannot be revoked, the password is not
-reset and nothing is changed. After
+reset and nothing is changed. If the keys are revoked and the new password
+then cannot be saved, the password is not reset, the keys stay revoked, and
+the answer names them. After
 a user changes their own password they stay logged in where they made the
 change, and every other place where they were logged in is logged out. A
 wrong current password changes nothing and does not end the login.
