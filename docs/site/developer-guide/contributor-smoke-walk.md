@@ -1063,7 +1063,7 @@ The primary entry point for local development. Subcommand dispatch (like `git` /
 ./scripts/sharko-dev.sh down --yes        # full teardown
 ```
 
-The `creds` subcommand has a five-step fallback chain so the password is retrievable in every state a contributor hits while working through local setup. It reads, in this order: the cache file `~/.sharko-dev-pw` (the password that works now), the `sharko-initial-admin-secret` Secret (the first password; Sharko deletes it once that password is changed), the current pod log, the previous pod log, and then it stops with recovery hints. The `rotate` subcommand also asserts the secret-rotation behavior — the new password must land in `sharko-initial-admin-secret` or the command exits non-zero. Sharko asks for a new password at the first login and after a rotate, so `login` picks one and saves it in the cache file.
+The `creds` subcommand has a five-step fallback chain so the password is retrievable in every state a contributor hits while working through local setup. It reads, in this order: the cache file `~/.sharko-dev-pw` (the password that works now), the `sharko-initial-admin-secret` Secret (the first password; Sharko deletes it once that password is changed), the current pod log, the previous pod log, and then it stops with recovery hints. The `rotate` subcommand also asserts the secret-rotation behavior — the new password must land in `sharko-initial-admin-secret` or the command exits non-zero. Sharko asks for a new password at the first login and after a rotate, so `login` picks one and saves it in the cache file. `rotate` does the same and does not print the new password; `creds` shows it.
 
 The `argocd-token` subcommand codifies the 8-command apiKey gauntlet for Sharko's wizard step 3: it reuses any live port-forward to `argocd-server`, patches `argocd-cm` to enable the `apiKey` capability if missing, restarts `argocd-server` and re-establishes the port-forward, runs `argocd login` against `localhost:18080` with the bootstrap admin password, then `argocd account generate-token` for either `admin` (default) or a dedicated `sharko` service account (`--service-account`). Idempotent — second run skips the patch+restart and finishes in ~1–2 s.
 
@@ -1078,8 +1078,8 @@ captures `$ADMIN_PW` and `$TOKEN` cleanly with no `set -e` / `set -u` leak risk.
 The original rebuild script. `./scripts/sharko-dev.sh rebuild` forwards to it; direct invocation also still works.
 
 ```bash
-source scripts/dev-rebuild.sh    # exports $ADMIN_PW and $TOKEN into your shell (legacy — eval-via-pipe via sharko-dev.sh login is preferred)
-./scripts/dev-rebuild.sh         # prints the export commands instead
+source scripts/dev-rebuild.sh    # exports $ADMIN_PW and $TOKEN into your shell, from bash or zsh (legacy — eval-via-pipe via sharko-dev.sh login is preferred)
+./scripts/dev-rebuild.sh         # prints the export commands instead; the ADMIN_PW line reads ~/.sharko-dev-pw, so the password is not printed
 ./scripts/dev-rebuild.sh --auto-install  # if no helm release, fall back to sharko-dev.sh install
 ./scripts/dev-rebuild.sh -h      # show built-in help
 ```

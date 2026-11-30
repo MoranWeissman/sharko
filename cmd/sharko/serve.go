@@ -806,6 +806,12 @@ var serveCmd = &cobra.Command{
 			return fmt.Errorf("could not load persisted API tokens (running on would risk losing them): %w", err)
 		}
 
+		// `sharko reset-admin` changes the admin password in the auth
+		// Secret without going through this server. Reading the Secret
+		// again every so often lets Sharko log that user out everywhere
+		// soon after, not only at the next login (PRE-AUTH-1).
+		srv.WatchOutsidePasswordChanges(cmd.Context())
+
 		// Repo path and GitOps config — always constructed (not provider-dependent).
 		repoPaths := orchestrator.RepoPathsConfig{
 			ClusterValues:   "configuration/addons-clusters-values",

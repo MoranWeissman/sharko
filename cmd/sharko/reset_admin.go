@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	cryptoRand "crypto/rand"
+	stderrors "errors"
 	"fmt"
 	"os"
 	"strings"
@@ -19,18 +20,28 @@ import (
 	"github.com/MoranWeissman/sharko/internal/auth"
 )
 
-// initialAdminSecretName is the canonical name of the dedicated bootstrap
-// admin secret. Mirrors `internal/auth.InitialAdminSecretName`. We duplicate
-// the literal here (rather than importing internal/auth) to keep the
-// reset-admin CLI free of the auth package's transitive dependencies.
-const initialAdminSecretName = "sharko-initial-admin-secret"
+// initialAdminSecretName is the Secret that holds the admin's first or
+// reset password until the admin picks their own. It is the same name the
+// server uses (auth.InitialAdminSecretName).
+const initialAdminSecretName = auth.InitialAdminSecretName
 
-// envWriteInitialAdminSecret mirrors auth.EnvWriteInitialAdminSecret. We
-// duplicate the literal for the same reason as initialAdminSecretName.
-const envWriteInitialAdminSecret = "SHARKO_WRITE_INITIAL_ADMIN_SECRET"
+// envWriteInitialAdminSecret turns that Secret off when it is "false"
+// (Helm value bootstrapAdmin.writeInitialSecret). Same setting the server
+// reads (auth.EnvWriteInitialAdminSecret).
+const envWriteInitialAdminSecret = auth.EnvWriteInitialAdminSecret
 
 // resetAdminPickNewLine is printed under the new admin password.
 const resetAdminPickNewLine = "Sharko asks for a new password the next time you log in as admin."
+
+// resetAdminLeftHandMadeLine is printed when sharko-initial-admin-secret is
+// there but Sharko did not make it (it has not got Sharko's labels), for
+// example because bootstrapAdmin.existingSecret points at it. reset-admin
+// does not delete or change it.
+const resetAdminLeftHandMadeLine = "%s/%s was left as it is, because Sharko did not make it. The new password is not in it.\n"
+
+// errInitialAdminSecretHandMade says writeInitialAdminSecretCLI found a
+// sharko-initial-admin-secret that Sharko did not make, and left it alone.
+var errInitialAdminSecretHandMade = stderrors.New("sharko-initial-admin-secret was not made by Sharko")
 
 var resetAdminCmd = &cobra.Command{
 	Use:   "reset-admin",
@@ -48,7 +59,10 @@ ArgoCD argocd-initial-admin-secret pattern).
 Set SHARKO_WRITE_INITIAL_ADMIN_SECRET=false (or Helm value
 bootstrapAdmin.writeInitialSecret=false) to opt out of the dedicated
 secret — in that mode reset-admin only deletes any stale secret and does
-NOT recreate it.`,
+NOT recreate it.
+
+A 'sharko-initial-admin-secret' that Sharko did not make (it has not got
+Sharko's labels) is left as it is in both modes.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		kubeconfigPath, _ := cmd.Flags().GetString("kubeconfig")
 		namespace, _ := cmd.Flags().GetString("namespace")
@@ -67,6 +81,8 @@ NOT recreate it.`,
 
 		if result.RewroteInitialAdminSecret {
 			fmt.Printf("Rotated %s/%s to carry the new plaintext.\n", namespace, initialAdminSecretName)
+		} else if result.LeftHandMadeInitialAdminSecret {
+			fmt.Printf(resetAdminLeftHandMadeLine, namespace, initialAdminSecretName)
 		} else if result.DeletedStaleInitialAdminSecret {
 			fmt.Printf("Deleted stale %s/%s (writeInitialSecret=false; not recreated).\n", namespace, initialAdminSecretName)
 		}
@@ -93,16 +109,27 @@ type resetAdminResult struct {
 	NewPassword                    string
 	RewroteInitialAdminSecret      bool
 	DeletedStaleInitialAdminSecret bool
+	// LeftHandMadeInitialAdminSecret: sharko-initial-admin-secret is there
+	// but Sharko did not make it, so it was not deleted or changed.
+	LeftHandMadeInitialAdminSecret bool
 }
 
 // runResetAdmin is the testable core of `sharko reset-admin`. It updates the
-// admin password in the Sharko Secret (bcrypt hash) and rotates (or deletes,
-// per opt-out) the dedicated `sharko-initial-admin-secret` so kubectl-based
-// retrieval of the bootstrap password persists across rotations.
+// admin password in the Sharko Secret (bcrypt hash) and rewrites (or, with
+// the opt-out, only deletes) the dedicated `sharko-initial-admin-secret`, so
+// the new password can be read with kubectl. That Secret lasts until the
+// admin picks their own password: the server then deletes it, because the
+// password in it no longer works (LO-24). The next reset-admin writes it
+// again with the next password.
 //
 // Replace, not patch: we explicitly delete the old secret before writing a
 // new one (rather than patching `data.password`) so no stale fields, labels,
 // or annotations from a previous version of Sharko survive the rotation.
+//
+// Only the `sharko-initial-admin-secret` Sharko made (it carries Sharko's
+// labels) is deleted or written. One that someone made by hand, for example
+// for bootstrapAdmin.existingSecret, is left as it is: installation.md
+// promises that.
 func runResetAdmin(ctx context.Context, clientset kubernetes.Interface, namespace, secretName string) (resetAdminResult, error) {
 	var result resetAdminResult
 
@@ -112,6 +139,17 @@ func runResetAdmin(ctx context.Context, clientset kubernetes.Interface, namespac
 	if err != nil {
 		return result, fmt.Errorf("failed to read Secret %s/%s: %w", namespace, secretName, err)
 	}
+
+	// Look at sharko-initial-admin-secret before anything changes, so a
+	// read that fails stops the reset while the old password still works.
+	initial, err := clientset.CoreV1().Secrets(namespace).Get(ctx, initialAdminSecretName, metav1.GetOptions{})
+	switch {
+	case errors.IsNotFound(err):
+		initial = nil
+	case err != nil:
+		return result, fmt.Errorf("failed to read Secret %s/%s: %w", namespace, initialAdminSecretName, err)
+	}
+	handMade := initial != nil && !auth.IsSharkoMadeInitialAdminSecret(initial)
 
 	// Generate a new 32-char password and bcrypt-hash it.
 	password := resetGeneratePassword(32)
@@ -137,27 +175,41 @@ func runResetAdmin(ctx context.Context, clientset kubernetes.Interface, namespac
 	}
 
 	// Rotate (or delete-only, per opt-out) the dedicated initial-admin-secret.
-	if resetWriteInitialAdminSecretEnabled() {
+	switch {
+	case handMade:
+		// Someone else's Secret: not deleted, not written.
+		result.LeftHandMadeInitialAdminSecret = true
+	case resetWriteInitialAdminSecretEnabled():
 		// Rotate via delete-then-rewrite so no stale fields (labels,
 		// annotations, extra data keys from a previous Sharko version)
 		// survive across the rotation — replace, not patch.
-		if err := deleteInitialAdminSecret(ctx, clientset, namespace); err != nil {
-			return result, fmt.Errorf("rotate initial-admin-secret (delete step): %w", err)
+		//
+		// The password is already changed here, so a failure only warns:
+		// returning it would hide the new password from the admin.
+		if err := deleteInitialAdminSecret(ctx, clientset, namespace, initial); err != nil {
+			fmt.Fprintf(os.Stderr, "warning: the new password could not be written into %s/%s: %v\n",
+				namespace, initialAdminSecretName, err)
+			break
 		}
-		if err := writeInitialAdminSecretCLI(ctx, clientset, namespace, password); err != nil {
-			return result, fmt.Errorf("rotate initial-admin-secret (write step): %w", err)
+		switch err := writeInitialAdminSecretCLI(ctx, clientset, namespace, password); {
+		case stderrors.Is(err, errInitialAdminSecretHandMade):
+			result.LeftHandMadeInitialAdminSecret = true
+		case err != nil:
+			fmt.Fprintf(os.Stderr, "warning: the new password could not be written into %s/%s: %v\n",
+				namespace, initialAdminSecretName, err)
+		default:
+			result.RewroteInitialAdminSecret = true
 		}
-		result.RewroteInitialAdminSecret = true
-	} else {
+	default:
 		// Opt-out path: operator disabled the dedicated secret via
 		// `bootstrapAdmin.writeInitialSecret: false` (Helm). Delete any
 		// stale secret but DO NOT recreate. Idempotent if never created.
-		err := clientset.CoreV1().Secrets(namespace).Delete(ctx, initialAdminSecretName, metav1.DeleteOptions{})
+		err := deleteInitialAdminSecret(ctx, clientset, namespace, initial)
 		switch {
+		case initial == nil:
+			// no-op: nothing to delete
 		case err == nil:
 			result.DeletedStaleInitialAdminSecret = true
-		case errors.IsNotFound(err):
-			// no-op: nothing to delete
 		default:
 			// Non-fatal: the password reset already succeeded. Surface the
 			// error to the caller so the CLI can warn but not fail.
@@ -170,11 +222,21 @@ func runResetAdmin(ctx context.Context, clientset kubernetes.Interface, namespac
 	return result, nil
 }
 
-// deleteInitialAdminSecret removes the dedicated bootstrap admin secret.
-// Idempotent on missing — reset-admin always rotates, so callers can rely
-// on this returning nil whether or not the secret previously existed.
-func deleteInitialAdminSecret(ctx context.Context, clientset kubernetes.Interface, namespace string) error {
-	err := clientset.CoreV1().Secrets(namespace).Delete(ctx, initialAdminSecretName, metav1.DeleteOptions{})
+// deleteInitialAdminSecret removes the dedicated bootstrap admin secret that
+// runResetAdmin read (read, a Secret Sharko made, or nil when there was
+// none). The delete names that exact Secret (its UID and version), so a
+// Secret that was replaced in between, maybe by hand, is not the one
+// deleted. Idempotent on missing — reset-admin always rotates, so callers
+// can rely on this returning nil whether or not the secret previously
+// existed.
+func deleteInitialAdminSecret(ctx context.Context, clientset kubernetes.Interface, namespace string, read *corev1.Secret) error {
+	if read == nil {
+		return nil
+	}
+	uid, rv := read.UID, read.ResourceVersion
+	err := clientset.CoreV1().Secrets(namespace).Delete(ctx, initialAdminSecretName, metav1.DeleteOptions{
+		Preconditions: &metav1.Preconditions{UID: &uid, ResourceVersion: &rv},
+	})
 	if err == nil || errors.IsNotFound(err) {
 		return nil
 	}
@@ -182,20 +244,22 @@ func deleteInitialAdminSecret(ctx context.Context, clientset kubernetes.Interfac
 }
 
 // writeInitialAdminSecretCLI creates `sharko-initial-admin-secret` with the
-// given plaintext password. Mirrors `internal/auth.Store.writeInitialAdminSecret`
-// (kept in sync deliberately — see initialAdminSecretName comment for why we
-// duplicate rather than import).
+// given plaintext password. It writes the same labels, annotation and keys as
+// `internal/auth.Store.writeInitialAdminSecret`; keep the two in step. The
+// labels are how the server knows the Secret is Sharko's own, so it can
+// delete it once the admin picks their own password (LO-24).
 //
-// The annotation `sharko.dev/initial-secret: "rotated-on-reset-admin"` marks
-// that the secret persists across `sharko reset-admin` rotations, each
-// rotation rewriting `data.password` to the new plaintext. Operators who no
-// longer need it can `kubectl delete` it manually at any time.
+// The annotation `sharko.dev/initial-secret: "rotated-on-reset-admin"` says
+// that each `sharko reset-admin` writes this Secret again with the new
+// password. It does not stay after that: the server deletes it as soon as
+// the admin changes the password, because the one in it no longer works.
 //
 // This helper assumes the previous version (if any) has already been deleted
 // — callers do delete-then-write to enforce replace-not-patch semantics. If
 // a Create returns AlreadyExists (e.g. a racing reconciler recreated it),
 // we fall back to Update so reset-admin remains idempotent against
-// transient races.
+// transient races. When the Secret found then is not one Sharko made, it is
+// left as it is and the answer is errInitialAdminSecretHandMade.
 func writeInitialAdminSecretCLI(ctx context.Context, clientset kubernetes.Interface, namespace, password string) error {
 	secret := &corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{
@@ -226,6 +290,9 @@ func writeInitialAdminSecretCLI(ctx context.Context, clientset kubernetes.Interf
 		existing, getErr := clientset.CoreV1().Secrets(namespace).Get(ctx, initialAdminSecretName, metav1.GetOptions{})
 		if getErr != nil {
 			return fmt.Errorf("get existing %s/%s for update: %w", namespace, initialAdminSecretName, getErr)
+		}
+		if !auth.IsSharkoMadeInitialAdminSecret(existing) {
+			return errInitialAdminSecretHandMade
 		}
 		existing.Labels = secret.Labels
 		existing.Annotations = secret.Annotations
@@ -275,7 +342,7 @@ func buildK8sClient(kubeconfigPath string) (kubernetes.Interface, error) {
 }
 
 // resetGeneratePassword generates a random password of the given length.
-// This is a standalone copy to avoid importing internal/auth from cmd/.
+// internal/auth keeps its own generator unexported, so the CLI has this copy.
 func resetGeneratePassword(length int) string {
 	const chars = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 	b := make([]byte, length)

@@ -75,6 +75,14 @@ func TestHandleCreateUser_InvalidUsername(t *testing.T) {
 			expectedMsg:  auth.UsernameTooLongSentence,
 		},
 		{
+			// BLIND-6: 32 characters, 64 bytes. The accent is the problem,
+			// not the length.
+			name:         "short username with accents",
+			username:     strings.Repeat("é", 32),
+			expectedCode: http.StatusBadRequest,
+			expectedMsg:  auth.InvalidUsernameSentence,
+		},
+		{
 			name:         "valid username",
 			username:     "john.doe",
 			expectedCode: http.StatusCreated,

@@ -84,6 +84,7 @@ func TestFirstLoginPicksANewPasswordAndSavesIt(t *testing.T) {
 		t.Errorf("stderr = %q, want exactly %q", res.stderr, want)
 	}
 	assertNoPasswordOnCurlArgv(t, s, firstPW, c.next)
+	assertNoTokenOnCurlArgv(t, s)
 }
 
 func TestFirstLoginWithoutAFileStillChangesThePassword(t *testing.T) {
@@ -132,7 +133,7 @@ func TestLoginWithoutTheMarkChangesNothing(t *testing.T) {
 func TestRefusedChangeLeavesThePasswordFileAlone(t *testing.T) {
 	s := newSandbox(t)
 	f, srv := newFakeSharko(t, firstPW, true)
-	f.setRefuseChange(500)
+	f.setRefuseChange(400)
 	if err := os.WriteFile(s.pwFile, []byte("keep-me"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +148,7 @@ func TestRefusedChangeLeavesThePasswordFileAlone(t *testing.T) {
 	if _, err := os.Stat(s.pwFile + ".new"); !os.IsNotExist(err) {
 		t.Errorf("%s.new is left behind after a refused change", s.pwFile)
 	}
-	want := "Sharko asks for a new admin password, and the change was refused (HTTP 500)\n"
+	want := "Sharko asks for a new admin password, and the change was refused (HTTP 400)\n"
 	if res.stderr != want {
 		t.Errorf("stderr = %q, want exactly %q", res.stderr, want)
 	}
@@ -156,6 +157,146 @@ func TestRefusedChangeLeavesThePasswordFileAlone(t *testing.T) {
 	}
 	if got["token"] != "" || got["password"] != "" {
 		t.Errorf("a refused change left a token or password set: %v", got)
+	}
+}
+
+// unknownChangeSentence is what the lib says when the change got no answer,
+// or an error answer that is not a refusal (leftover BLIND-4).
+func unknownChangeSentence(code, pending string) string {
+	return "Sharko asks for a new admin password, but it is not known whether the change worked (HTTP " + code +
+		"). The new password is kept in " + pending + ", and the next login tries it.\n"
+}
+
+// BLIND-4: a change that gets no answer may have gone through. The lib used
+// to delete <file>.new on every answer that was not 200, so a change that
+// worked behind a timeout left nobody holding the new password.
+func TestChangeWithNoAnswerKeepsTheNewPassword(t *testing.T) {
+	s := newSandbox(t)
+	f, srv := newFakeSharko(t, firstPW, true)
+	f.setDropChangeAnswer()
+	if err := os.WriteFile(s.pwFile, []byte(firstPW), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	got, res := runLib(t, s, srv.URL, firstPW, s.pwFile)
+	if got["rc"] != "1" {
+		t.Fatalf("a change with no answer was reported as a login that worked: %v\n%s", got, res.both())
+	}
+	pw, must, _, changes, _ := f.snapshot()
+	if len(changes) != 1 || must || pw != changes[0].next {
+		t.Fatalf("test setup: the fake should have taken the new password (changes=%d mark=%v)", len(changes), must)
+	}
+	if kept := fileText(s.pwFile + ".new"); kept != pw {
+		t.Errorf("%s.new holds %q, want the password Sharko now takes, %q", s.pwFile, kept, pw)
+	}
+	if m := fileMode(t, s.pwFile+".new"); m != 0o600 {
+		t.Errorf("%s.new has mode %o, want 600", s.pwFile, m)
+	}
+	if saved := fileText(s.pwFile); saved != firstPW {
+		t.Errorf("the password file was changed to %q before the change was known to work", saved)
+	}
+	if want := unknownChangeSentence("000", s.pwFile+".new"); res.stderr != want {
+		t.Errorf("stderr = %q, want exactly %q", res.stderr, want)
+	}
+	if strings.Contains(res.stderr, "refused") {
+		t.Errorf("a change with no answer is called refused: %q", res.stderr)
+	}
+
+	// The next run logs in with the old password, which Sharko now refuses,
+	// and then with the kept one.
+	got, res = runLib(t, s, srv.URL, firstPW, s.pwFile)
+	if got["rc"] != "0" || got["password"] != pw || got["changed"] != "0" || got["token"] == "" {
+		t.Fatalf("the next login did not use the kept password: %v\n%s", got, res.both())
+	}
+	if saved := fileText(s.pwFile); saved != pw {
+		t.Errorf("%s holds %q, want the kept password %q", s.pwFile, saved, pw)
+	}
+	if _, err := os.Stat(s.pwFile + ".new"); !os.IsNotExist(err) {
+		t.Errorf("%s.new is still there after it was moved into %s", s.pwFile, s.pwFile)
+	}
+	want := "the new admin password kept in " + s.pwFile + ".new works, so it is now in " + s.pwFile + "\n"
+	if res.stderr != want {
+		t.Errorf("stderr = %q, want exactly %q", res.stderr, want)
+	}
+	if _, _, _, changes, _ := f.snapshot(); len(changes) != 1 {
+		t.Errorf("the next login changed the password again (%d changes)", len(changes))
+	}
+	assertNoPasswordOnCurlArgv(t, s, firstPW, pw)
+	assertNoTokenOnCurlArgv(t, s)
+}
+
+func TestChangeWithAServerErrorKeepsTheNewPassword(t *testing.T) {
+	s := newSandbox(t)
+	f, srv := newFakeSharko(t, firstPW, true)
+	f.setRefuseChange(502)
+
+	got, res := runLib(t, s, srv.URL, firstPW, s.pwFile)
+	if got["rc"] != "1" {
+		t.Fatalf("results = %v:\n%s", got, res.both())
+	}
+	_, _, _, changes, _ := f.snapshot()
+	if len(changes) != 1 {
+		t.Fatalf("update-password was called %d times, want once", len(changes))
+	}
+	if kept := fileText(s.pwFile + ".new"); kept != changes[0].next {
+		t.Errorf("%s.new holds %q, want the new password %q", s.pwFile, kept, changes[0].next)
+	}
+	if want := unknownChangeSentence("502", s.pwFile+".new"); res.stderr != want {
+		t.Errorf("stderr = %q, want exactly %q", res.stderr, want)
+	}
+	if !strings.Contains(got["response"], "synthetic refusal") {
+		t.Errorf("SHARKO_LOGIN_RESPONSE = %q, want Sharko's answer", got["response"])
+	}
+
+	// Sharko did not take it: the next login with the old password works
+	// and asks again, and the kept password is never tried.
+	f.setRefuseChange(0)
+	got, res = runLib(t, s, srv.URL, firstPW, s.pwFile)
+	if got["rc"] != "0" || got["changed"] != "1" {
+		t.Fatalf("the next login did not pick a new password: %v\n%s", got, res.both())
+	}
+	_, _, logins, _, _ := f.snapshot()
+	for _, l := range logins {
+		if l == changes[0].next {
+			t.Errorf("the kept password was tried although the old one worked: logins %v", logins)
+		}
+	}
+}
+
+func TestChangeWithNoAnswerAndNoFileSaysItIsNotKnown(t *testing.T) {
+	s := newSandbox(t)
+	f, srv := newFakeSharko(t, firstPW, true)
+	f.setDropChangeAnswer()
+
+	got, res := runLib(t, s, srv.URL, firstPW, "")
+	if got["rc"] != "1" {
+		t.Fatalf("results = %v:\n%s", got, res.both())
+	}
+	if want := "Sharko asks for a new admin password, but it is not known whether the change worked (HTTP 000)\n"; res.stderr != want {
+		t.Errorf("stderr = %q, want exactly %q", res.stderr, want)
+	}
+}
+
+func TestAKeptPasswordThatIsRefusedTooIsDropped(t *testing.T) {
+	s := newSandbox(t)
+	f, srv := newFakeSharko(t, firstPW, false)
+	f.setPassword("synthetic-someone-else-pw", false)
+	if err := os.WriteFile(s.pwFile+".new", []byte("synthetic-kept-but-wrong"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	got, res := runLib(t, s, srv.URL, firstPW, s.pwFile)
+	if got["rc"] != "1" || got["status"] != "401" {
+		t.Fatalf("results = %v, want rc=1 status=401:\n%s", got, res.both())
+	}
+	if want := "login failed (HTTP 401, no token in the answer)\n"; res.stderr != want {
+		t.Errorf("stderr = %q, want exactly %q", res.stderr, want)
+	}
+	if _, err := os.Stat(s.pwFile + ".new"); !os.IsNotExist(err) {
+		t.Errorf("%s.new is still there although Sharko refused it too", s.pwFile)
+	}
+	if _, _, logins, _, _ := f.snapshot(); len(logins) != 2 || logins[1] != "synthetic-kept-but-wrong" {
+		t.Errorf("logins = %v, want the given password and then the kept one", logins)
 	}
 }
 

@@ -151,8 +151,16 @@ func TestDevRebuildPicksANewPasswordAtTheFirstLogin(t *testing.T) {
 			if strings.Join(logins, ",") != strings.Join(tc.wantTries, ",") {
 				t.Errorf("logins tried %v, want %v", logins, tc.wantTries)
 			}
-			if got := exportedPW(t, res.stdout); got != pw {
-				t.Errorf("dev-rebuild printed ADMIN_PW=%q, want the new password %q", got, pw)
+			// PRE-AUTH-6: the password is never printed; the export line
+			// reads it from the cache file.
+			if strings.Contains(res.both(), pw) {
+				t.Errorf("dev-rebuild printed the admin password:\n%s", res.both())
+			}
+			if want := "  export ADMIN_PW=\"$(cat " + s.pwFile + ")\"\n"; !strings.Contains(res.stdout, want) {
+				t.Errorf("dev-rebuild did not print %q:\n%s", want, res.stdout)
+			}
+			if got := evalExports(t, s, res.stdout); got["ADMIN_PW"] != pw || got["TOKEN"] != "synthetic-token-lo24" {
+				t.Errorf("pasting the printed lines gives %v, want the new password and the token", got)
 			}
 			if saved := fileText(s.pwFile); saved != pw {
 				t.Errorf("the cache file holds %q, want the new password", saved)
@@ -232,6 +240,8 @@ func TestThirdPartyCatalogSmokeWorksAtTheFirstLogin(t *testing.T) {
 	if want := "first login: Sharko asked for a new admin password, so this script picked one and saved it in " + s.pwFile; !strings.Contains(res.stderr, want) {
 		t.Errorf("the script did not say where the new password is; want %q in:\n%s", want, res.stderr)
 	}
+	assertNoPasswordOnCurlArgv(t, s, firstPW, pw)
+	assertNoTokenOnCurlArgv(t, s)
 }
 
 func TestThirdPartyCatalogHelpShowsTheWholeHeader(t *testing.T) {
@@ -343,9 +353,14 @@ func TestDevScriptSentences(t *testing.T) {
 				"At the first login (and after 'rotate') Sharko asks for a new password\nbefore it does anything else. login then picks a new random password,\nchanges it, and saves it in ${SHARKO_DEV_PW_CACHE}; the ADMIN_PW it\nemits is that new password.",
 				`log_info "that password was refused; trying the one in ${SHARKO_DEV_PW_CACHE} or sharko-initial-admin-secret"`,
 				"        log_fail \"login failed\"\n",
-				"(LO-24). The password this command prints is that one: the one that\nworks now, not the one reset-admin printed.\n",
+				// PRE-AUTH-6: rotate no longer prints the password.
+				"(LO-24). The cache file holds that one: the one that works now, not the\none reset-admin printed. The default output does not print it; 'creds'\nshows it, and --export prints it for eval.\n",
+				`printf '       New password saved in %s (show it: ./scripts/sharko-dev.sh creds)\n' "${SHARKO_DEV_PW_CACHE}"`,
+				`log_warn "the new password could not be saved in ${SHARKO_DEV_PW_CACHE}, so 'creds' cannot show it; next time run: eval \"\$(./scripts/sharko-dev.sh rotate --export)\""`,
 			},
 			banned: []string{
+				"(LO-24). The password this command prints is that one: the one that\nworks now, not the one reset-admin printed.\n",
+				`printf '       New password: %s\n'`,
 				"extracting bootstrap admin password",
 				"could not auto-extract password",
 				"(V124-6.3 — primary)",
@@ -362,8 +377,23 @@ func TestDevScriptSentences(t *testing.T) {
 			want: []string{
 				`echo "[5/6] finding the admin password"`,
 				`echo "      the cached password was refused; trying sharko-initial-admin-secret"`,
+				// PRE-AUTH-6, PRE-BL-1, PRE-AUTH-7.
+				"#   source scripts/dev-rebuild.sh    # exports $ADMIN_PW and $TOKEN into your shell\n#                                    # (bash or zsh)\n#   ./scripts/dev-rebuild.sh         # prints the export commands for you to copy;\n#                                    # the password is read from the cache file,\n#                                    # never printed\n",
+				`printf '  export ADMIN_PW="$(cat %q)"\n' "$PW_CACHE"`,
+				`printf '  export TOKEN=%q\n' "$token"`,
+				`echo "  The admin password could not be saved in ${PW_CACHE}, so there is no line for it."`,
+				`echo "  Run 'source scripts/dev-rebuild.sh' to get \$ADMIN_PW in your shell."`,
 			},
-			banned: []string{"[5/6] extracting bootstrap admin password"},
+			banned: []string{
+				"[5/6] extracting bootstrap admin password",
+				`echo "  export ADMIN_PW=$admin_pw"`,
+				`echo "  export TOKEN=$token"`,
+				"#   ./scripts/dev-rebuild.sh         # prints the export commands for you to copy\n",
+				// zsh has no BASH_SOURCE; the script's own path is in
+				// $_DEV_REBUILD_SELF.
+				`dirname "${BASH_SOURCE[0]}"`,
+				`sed -n '2,52p'`,
+			},
 		},
 		{
 			script: "scripts/smoke.sh",

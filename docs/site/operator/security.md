@@ -213,12 +213,15 @@ admin.
 **Logins and keys follow the user.** Log out ends the login on the server. A
 login also ends when the user is disabled or deleted, when an admin resets the
 password, and when the role changes. When a user changes their own password,
-every other login of theirs ends; the one that made the change stays. A
+every other login of theirs ends; the one that made the change stays. When
+the password is changed outside Sharko, for example by `sharko reset-admin`,
+every login of that user ends within 30 seconds. A
 disabled user is refused on every call, and so is every API key that user
 created. The keys work again when the user is enabled again. Deleting a user
 logs them out and revokes the API keys they created. The keys are revoked
 first: if they cannot be revoked, the user is not deleted and nothing is
-changed. An open audit live
+changed. If the keys are revoked and the delete then stops, the keys stay
+revoked and the answer names them. An open audit live
 stream is closed as soon as its login or key is no longer good. An API key never has more
 than the role its creator has now: when a user's role is lowered, every key
 they created works with the lower role from the next call on, and a key gets
@@ -230,7 +233,8 @@ login, because logins are kept in memory.
 **A key and a user never share a name.** A key cannot take the name of a
 user, and a user cannot take the name of a key. Capital letters do not make
 a different name: while a user `admin` exists, a key named `Admin` is
-refused. The audit log and
+refused. Two users cannot differ only in capitals either: while a user `bob`
+exists, a new user `Bob` is refused. The audit log and
 `GET /users/me` say when a call came from an API key (`auth_type` is
 `api_key`), and the audit page shows such a row as `NAME (API key)`. An API
 key cannot change a password.
@@ -245,7 +249,9 @@ untick **Also revoke the API keys this user created** on the reset screen, add
 `--keep-api-keys` to `sharko user reset-password`, or send
 `{"revoke_api_keys": false}` to `POST /api/v1/users/{username}/reset-password`.
 The keys are revoked first: if they cannot be revoked, the password is not
-reset and nothing is changed. After
+reset and nothing is changed. If the keys are revoked and the new password
+then cannot be saved, the password is not reset, the keys stay revoked, and
+the answer names them. After
 a user changes their own password they stay logged in where they made the
 change, and every other place where they were logged in is logged out. A
 wrong current password changes nothing and does not end the login.
@@ -253,7 +259,9 @@ wrong current password changes nothing and does not end the login.
 **A new password at the first login.** A user whose password someone else
 has seen must pick a new one before Sharko does anything else for them: a
 new user, a user whose password an admin reset, the first `admin` from the
-install, and `admin` after `sharko reset-admin`. When they log in, the web
+install, and `admin` after `sharko reset-admin`. After an upgrade from
+4.0.x, `admin` is asked too while it still uses the password in the Secret
+`sharko-initial-admin-secret`. When they log in, the web
 page shows only a form to pick a new password, and a **Log out** button.
 `sharko login` says it too, and `sharko user passwd` changes the password
 from the command line. Until then every other call from that login answers

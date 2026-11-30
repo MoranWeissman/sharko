@@ -80,9 +80,14 @@ func TestLO22_HalfFailedDeleteStillRevokesTheKeys(t *testing.T) {
 	if code != http.StatusInternalServerError {
 		t.Fatalf("a delete that stopped half way must be 500, got %d (%v)", code, body)
 	}
+	// AUTH-11: the answer is a plain sentence now, not the store's text.
 	msg, _ := body["error"].(string)
-	if !strings.HasPrefix(msg, `user "dana" was removed from the user list, but the password and GitHub token entries could not be taken out of the Secret`) {
-		t.Errorf("error = %q", msg)
+	const want = `User "dana" was deleted and cannot log in any more, but their old password and any saved GitHub token could not be cleared. Nobody can use them, and a new user with this name starts without them. The API key they created, dana-key, was revoked. A revoked key stops working for good.`
+	if msg != want {
+		t.Errorf("error = %q\nwant    %q", msg, want)
+	}
+	if strings.Contains(msg, "was removed from the user list, but the password and GitHub token entries could not be taken out of the Secret") {
+		t.Errorf("the answer still carries the store's text: %q", msg)
 	}
 	if _, _, err := st.AuthenticateToken(key); err == nil {
 		t.Fatal("the deleted user's API key still works after a delete that stopped half way")

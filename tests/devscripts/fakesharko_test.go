@@ -45,6 +45,10 @@ type fakeSharko struct {
 	token      string
 	// refuseChange, when not 0, is the status update-password answers.
 	refuseChange int
+	// dropChangeAnswer makes update-password take the new password and then
+	// close the connection with no answer, the way a timeout or a dropped
+	// port-forward looks to curl (leftover BLIND-4).
+	dropChangeAnswer bool
 
 	logins  []string // the password each login used
 	changes []changeCall
@@ -128,6 +132,14 @@ func (f *fakeSharko) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		f.password = body.Next
 		f.mustChange = false
+		if f.dropChangeAnswer {
+			if hj, ok := w.(http.Hijacker); ok {
+				if conn, _, err := hj.Hijack(); err == nil {
+					_ = conn.Close()
+					return
+				}
+			}
+		}
 		writeJSON(w, http.StatusOK, map[string]string{"status": "password updated"})
 		return
 	}
@@ -165,6 +177,21 @@ func (f *fakeSharko) setRefuseChange(code int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.refuseChange = code
+}
+
+func (f *fakeSharko) setDropChangeAnswer() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.dropChangeAnswer = true
+}
+
+// setPassword changes the password the fake takes, the way an earlier run
+// whose answer was lost left it.
+func (f *fakeSharko) setPassword(pw string, mustChange bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.password = pw
+	f.mustChange = mustChange
 }
 
 // port is the TCP port the fake listens on.
@@ -207,9 +234,10 @@ func realTool(t *testing.T, name string) string {
 	return p
 }
 
-// kubectlStub answers the two reads the scripts make: the first-password
-// Secret ($STUB_SECRET_PW, base64 the way kubectl prints .data.password) and
-// the pod log ($STUB_POD_LOG). Everything else succeeds and does nothing.
+// kubectlStub answers the reads the scripts make: the first-password
+// Secret ($STUB_SECRET_PW, base64 the way kubectl prints .data.password), the
+// pod log ($STUB_POD_LOG) and `sharko reset-admin` run in the pod
+// ($STUB_RESET_PW). Everything else succeeds and does nothing.
 // Every call is written to $STUB_LOG.
 const kubectlStub = `#!/bin/sh
 echo "kubectl $*" >> "$STUB_LOG"
@@ -220,6 +248,9 @@ case "$*" in
     ;;
   *logs*)
     [ -n "$STUB_POD_LOG" ] && printf '%s\n' "$STUB_POD_LOG"
+    ;;
+  *exec*"sharko reset-admin"*)
+    [ -n "$STUB_RESET_PW" ] && printf 'New password: %s\n' "$STUB_RESET_PW"
     ;;
 esac
 exit 0
@@ -348,6 +379,23 @@ func assertNoPasswordOnCurlArgv(t *testing.T, s *sandbox, passwords ...string) {
 		if pw != "" && strings.Contains(argv, pw) {
 			t.Errorf("a password is on curl's command line, where ps shows it:\n%s", argv)
 		}
+	}
+}
+
+// assertNoTokenOnCurlArgv fails when the fake's login token is on curl's
+// command line, where `ps` shows it (leftover PRE-BL-2). It also proves the
+// token went through a pipe that curl read (-H @/dev/fd/N).
+func assertNoTokenOnCurlArgv(t *testing.T, s *sandbox) {
+	t.Helper()
+	argv := fileText(s.curlArgv)
+	if argv == "" {
+		t.Fatalf("curl was never run (no %s)", s.curlArgv)
+	}
+	if strings.Contains(argv, "synthetic-token-lo24") {
+		t.Errorf("the login token is on curl's command line, where ps shows it:\n%s", argv)
+	}
+	if !regexp.MustCompile(`(?m)^@/dev/fd/[0-9]+$`).MatchString(argv) {
+		t.Errorf("no curl call read its header from a pipe (-H @/dev/fd/N):\n%s", argv)
 	}
 }
 

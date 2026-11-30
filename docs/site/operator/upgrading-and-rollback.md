@@ -72,6 +72,14 @@ kubectl exec -n sharko deploy/sharko -- \
 The health answer includes `"version"`. It should show the version you
 just installed.
 
+**Upgrading from 4.0.x.** If `admin` still logs in with the password Sharko
+made (the one in the Secret `sharko-initial-admin-secret`), Sharko now asks
+for a new one at the next admin login. Pick your own there. Sharko then
+deletes that Secret, because the password in it no longer works. If that
+Secret is gone (you deleted it, or set `bootstrapAdmin.writeInitialSecret:
+false`), Sharko cannot tell, so change the password yourself with
+`sharko user passwd`.
+
 ## Move the engine pin
 
 The engine is the small Helm chart that ArgoCD runs from your repo. It

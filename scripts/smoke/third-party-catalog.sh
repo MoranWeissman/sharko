@@ -159,8 +159,8 @@ echo
 if [ "$FORCE_REFRESH" = "true" ]; then
     echo "${BOLD}[2/4] Force refresh${RESET}"
     refresh_body=$(mktemp)
-    refresh_code=$(curl -sS -o "$refresh_body" -w '%{http_code}' --max-time 65 \
-        -X POST -H "Authorization: Bearer ${TOKEN}" \
+    refresh_code=$(sharko_curl "${TOKEN}" -sS -o "$refresh_body" -w '%{http_code}' --max-time 65 \
+        -X POST \
         "${SHARKO_URL}/api/v1/catalog/sources/refresh" 2>/dev/null || echo "000")
     if [ "$refresh_code" = "200" ]; then
         record_pass "POST /api/v1/catalog/sources/refresh → 200"
@@ -184,8 +184,7 @@ fi
 # ---- step 3: GET /catalog/sources + validate envelope ----
 echo "${BOLD}[3/4] GET /api/v1/catalog/sources${RESET}"
 sources_body=$(mktemp)
-sources_code=$(curl -sS -o "$sources_body" -w '%{http_code}' --max-time 10 \
-    -H "Authorization: Bearer ${TOKEN}" \
+sources_code=$(sharko_curl "${TOKEN}" -sS -o "$sources_body" -w '%{http_code}' --max-time 10 \
     "${SHARKO_URL}/api/v1/catalog/sources" 2>/dev/null || echo "000")
 
 if [ "$sources_code" != "200" ]; then

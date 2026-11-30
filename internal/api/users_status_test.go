@@ -120,9 +120,13 @@ func TestHandleDeleteUser_StorageFailureIs500(t *testing.T) {
 	if code != http.StatusInternalServerError {
 		t.Errorf("a storage failure must be 500, got %d (%q)", code, msg)
 	}
-	const want = `removing user "dana" from the user list: updating ConfigMap: storage is down`
+	// AUTH-11: a plain sentence, not the store's text.
+	const want = `User "dana" was not deleted. Nothing was changed. Try again.`
 	if msg != want {
 		t.Errorf("error = %q, want %q", msg, want)
+	}
+	if strings.Contains(msg, "updating ConfigMap") || strings.Contains(msg, "removing user") {
+		t.Errorf("the answer still carries the store's text: %q", msg)
 	}
 }
 
@@ -224,9 +228,13 @@ func TestHandleResetPassword_StorageFailureIs500(t *testing.T) {
 	if code != http.StatusInternalServerError {
 		t.Errorf("a storage failure must be 500, got %d (%q)", code, msg)
 	}
-	const want = "updating Secret: storage is down"
+	// AUTH-11: a plain sentence, not the store's text.
+	const want = `The password of "dana" was not reset. Nothing was changed. Try again.`
 	if msg != want {
 		t.Errorf("error = %q, want %q", msg, want)
+	}
+	if strings.Contains(msg, "updating Secret") {
+		t.Errorf("the answer still carries the store's text: %q", msg)
 	}
 	if strings.Contains(body, "temp_password") || strings.Contains(body, "$2a$") {
 		t.Errorf("a failed reset answer holds a password or hash: %s", body)

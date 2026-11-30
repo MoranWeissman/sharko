@@ -5,12 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"sort"
+	"strings"
 
 	"github.com/MoranWeissman/sharko/internal/audit"
 	"github.com/MoranWeissman/sharko/internal/auth"
 	"github.com/MoranWeissman/sharko/internal/authz"
+	"github.com/MoranWeissman/sharko/internal/logging"
 )
 
 // handleListUsers godoc
@@ -212,15 +215,28 @@ func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := s.authStore.DeleteUser(username); err != nil {
-		// The user may already be out of the user list (see DeleteUser), so
-		// their logins end even on this path.
-		if s.authStore.GetUser(username) == nil {
-			endSessionsForUser(username, "")
+		// The store's text names the storage step that failed. It goes to
+		// the server log, found by the request id. The answer says in
+		// plain words what happened, and names the keys that were already
+		// revoked (AUTH-11).
+		slog.Warn("a user delete stopped half way", "username", username,
+			"api_keys_revoked", len(revoked), "error", err,
+			"request_id", logging.RequestID(r.Context()))
+		status := userErrorStatus(err)
+		sentence := fmt.Sprintf(UserNotDeletedSentence, username)
+		if len(revoked) > 0 {
+			sentence = fmt.Sprintf(UserNotDeletedKeysRevokedSentence, username)
 		}
-		writeJSON(w, userErrorStatus(err), map[string]interface{}{
-			"error":            err.Error(),
-			"revoked_api_keys": revoked,
-		})
+		switch {
+		case auth.IsNotFoundError(err):
+			sentence = err.Error()
+		case s.authStore.GetUser(username) == nil:
+			// The user is already out of the user list (see DeleteUser),
+			// so they cannot log in, and their logins end here too.
+			endSessionsForUser(username, "")
+			sentence = fmt.Sprintf(UserDeletedEntriesLeftSentence, username)
+		}
+		writeUserHalfFailure(w, status, sentence+revokedKeysNote(revoked), revoked)
 		return
 	}
 
@@ -312,11 +328,18 @@ func (s *Server) handleResetPassword(w http.ResponseWriter, r *http.Request) {
 
 	tempPassword, err := s.authStore.ResetPassword(username)
 	if err != nil {
-		// The text holds no password or hash (see auth.ResetPassword).
-		writeJSON(w, userErrorStatus(err), map[string]interface{}{
-			"error":            err.Error(),
-			"revoked_api_keys": revoked,
-		})
+		// The keys may already be revoked. The answer says so in plain
+		// words. The store's error (no password or hash in it, see
+		// auth.ResetPassword) goes to the server log, found by the request
+		// id (AUTH-11).
+		slog.Warn("a password reset stopped half way", "username", username,
+			"api_keys_revoked", len(revoked), "error", err,
+			"request_id", logging.RequestID(r.Context()))
+		sentence := fmt.Sprintf(PasswordNotResetSentence, username)
+		if len(revoked) > 0 {
+			sentence = fmt.Sprintf(PasswordNotResetKeysRevokedSentence, username)
+		}
+		writeUserHalfFailure(w, userErrorStatus(err), sentence+revokedKeysNote(revoked), revoked)
 		return
 	}
 
@@ -350,6 +373,60 @@ const UserNotDeletedKeysNotRevokedSentence = "User %q was not deleted, because t
 // a key they made during the delete could not be revoked. The %q is the user
 // name.
 const UserDeletedKeysNotRevokedSentence = "User %q was deleted, but the API keys they created could not be revoked. Revoke them in Settings, API Keys."
+
+// PasswordNotResetSentence is the answer when the new password could not be
+// saved and no API key was revoked first. The %q is the user name.
+const PasswordNotResetSentence = "The password of %q was not reset. Nothing was changed. Try again."
+
+// PasswordNotResetKeysRevokedSentence is the answer when the user's API keys
+// were revoked and then the new password could not be saved. The names of
+// the keys follow it (see revokedKeysNote). The %q is the user name.
+const PasswordNotResetKeysRevokedSentence = "The password of %q was not reset. Try again."
+
+// UserNotDeletedSentence is the answer when the user could not be taken out
+// of the user list and no API key was revoked first. The %q is the user name.
+const UserNotDeletedSentence = "User %q was not deleted. Nothing was changed. Try again."
+
+// UserNotDeletedKeysRevokedSentence is the answer when the user's API keys
+// were revoked and then the user could not be taken out of the user list.
+// The names of the keys follow it. The %q is the user name.
+const UserNotDeletedKeysRevokedSentence = "User %q was not deleted. Try again."
+
+// UserDeletedEntriesLeftSentence is the answer when the user was taken out of
+// the user list, but their old password and saved GitHub token could not be
+// cleared. Nobody can log in with them, and a new user made with the same
+// name does not get them (see auth.CreateUser). The %q is the user name.
+const UserDeletedEntriesLeftSentence = "User %q was deleted and cannot log in any more, but their old password and any saved GitHub token could not be cleared. Nobody can use them, and a new user with this name starts without them."
+
+// revokedKeysNote names the API keys a half-done reset or delete revoked, as
+// a sentence that follows the main one. No keys, no sentence.
+func revokedKeysNote(names []string) string {
+	switch len(names) {
+	case 0:
+		return ""
+	case 1:
+		return fmt.Sprintf(" The API key they created, %s, was revoked. A revoked key stops working for good.", names[0])
+	default:
+		return fmt.Sprintf(" The API keys they created were revoked: %s. A revoked key stops working for good.", strings.Join(names, ", "))
+	}
+}
+
+// writeUserHalfFailure answers a reset or a delete that stopped half way:
+// the plain sentence, the keys that were revoked, and, for a server-side
+// failure, the request id the server log carries.
+func writeUserHalfFailure(w http.ResponseWriter, status int, sentence string, revoked []string) {
+	if revoked == nil {
+		revoked = []string{}
+	}
+	body := map[string]interface{}{
+		"error":            sentence,
+		"revoked_api_keys": revoked,
+	}
+	if id := requestIDFor(w, status); id != "" {
+		body["request_id"] = id
+	}
+	writeJSON(w, status, body)
+}
 
 // CreateUserMessage is the sentence the create-user answer carries. Since
 // leftover LO-24 Sharko makes a new user pick their own password at the

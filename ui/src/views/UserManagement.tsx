@@ -173,10 +173,15 @@ export function UserManagement({ embedded }: { embedded?: boolean } = {}) {
       setTempPassword(result.temp_password)
       setRevokedKeys(result.revoked_api_keys ?? [])
     } catch (e: unknown) {
+      // A reset that stopped half way may already have revoked the keys;
+      // the server's sentence names them (AUTH-11).
       setActionError(e instanceof Error ? e.message : 'Failed to reset password')
     } finally {
       setResetting(false)
       setResetTarget(null)
+      // The reset may have revoked keys, even when it then failed, so the
+      // key table is read again (AUTH-10).
+      void fetchTokens()
     }
   }
 
@@ -185,9 +190,14 @@ export function UserManagement({ embedded }: { embedded?: boolean } = {}) {
     setActionError(null)
     try {
       await api.deleteUser(username)
-      void fetchUsers()
     } catch (e: unknown) {
       setActionError(e instanceof Error ? e.message : 'Failed to delete user')
+    } finally {
+      // A delete revokes the user's keys, and one that stopped half way
+      // may have revoked them or taken the user out already, so both
+      // tables are read again (PRE-AUTH-5).
+      void fetchUsers()
+      void fetchTokens()
     }
   }
 

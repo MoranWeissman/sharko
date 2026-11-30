@@ -649,6 +649,13 @@ func NewServer(
 		slog.Warn("could not apply operator-supplied bootstrap admin password", "error", err)
 	}
 	authStore.MaybeLogBootstrapCredential()
+	// A password changed outside the server (`sharko reset-admin` writes
+	// the auth Secret itself) ends that user's logins here, the same as a
+	// reset from the Users page does (PRE-AUTH-1).
+	authStore.SetOutsidePasswordChangeHook(func(username string) {
+		ended := endSessionsForUser(username, "")
+		slog.Info(OutsidePasswordChangeLog, "username", username, "logins_ended", ended)
+	})
 
 	if !authStore.HasUsers() {
 		// Auth is never open anymore: with zero users every request is
@@ -1177,9 +1184,38 @@ func (s *Server) AddDemoUser(username, password, role string) error {
 // either way: a start with zero users no longer runs open (see
 // basicAuthMiddleware), so a failure here should abort startup — a server
 // nobody can log in to helps no one.
+//
+// It then asks the admin for a new password when they still use the one in
+// sharko-initial-admin-secret (an install upgraded from 4.0.x saved no mark
+// for it, DOCS-2). That check only logs a failure: the admin can still log
+// in, and the next start looks again.
 func (s *Server) EnsureInitialAdmin(ctx context.Context) error {
-	_, err := s.authStore.EnsureInitialAdmin(ctx)
-	return err
+	if _, err := s.authStore.EnsureInitialAdmin(ctx); err != nil {
+		return err
+	}
+	if _, err := s.authStore.MarkFirstPasswordStillInUse(ctx); err != nil {
+		slog.Warn("could not save that the admin must pick a new password; Sharko asks anyway until the password changes", "error", err)
+	}
+	return nil
+}
+
+// OutsidePasswordChangeLog is the log line when a user's password was
+// changed outside Sharko and Sharko logged that user out everywhere.
+const OutsidePasswordChangeLog = "a password was changed outside Sharko (for example by sharko reset-admin), so Sharko logged that user out everywhere"
+
+// outsidePasswordCheckEvery is how often Sharko reads the auth Secret again
+// to see a password changed outside it. A variable so a test can make it
+// short.
+var outsidePasswordCheckEvery = 30 * time.Second
+
+// WatchOutsidePasswordChanges reads the auth Secret again every
+// outsidePasswordCheckEvery until ctx ends. When a user's password was
+// changed outside Sharko, for example by `sharko reset-admin`, Sharko then
+// logs that user out everywhere within that time, even if nobody logs in.
+// cmd/sharko/serve.go starts it on the non-demo path. It does nothing
+// outside Kubernetes.
+func (s *Server) WatchOutsidePasswordChanges(ctx context.Context) {
+	s.authStore.WatchOutsideChanges(ctx, outsidePasswordCheckEvery)
 }
 
 // LoadPersistedAPITokens loads API tokens persisted across restarts (the

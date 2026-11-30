@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	cryptoRand "crypto/rand"
+	"crypto/subtle"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -11,6 +12,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
+	"unicode/utf8"
 
 	"golang.org/x/crypto/bcrypt"
 	"gopkg.in/yaml.v3"
@@ -107,6 +110,11 @@ const maxPasswordBytes = 72
 // it away.
 const mustChangePasswordSuffix = ".mustChangePassword"
 
+// chartFirstPasswordKey is the auth Secret key that holds the first admin
+// password the Helm chart made. Sharko prints it once at the first start and
+// then takes it out of the Secret (MaybeLogBootstrapCredential).
+const chartFirstPasswordKey = "admin.initialPassword"
+
 // MustChangePasswordKey is the auth Secret key that holds the "must pick a
 // new password" mark for username. `sharko reset-admin` writes it straight
 // into the Secret, so it needs the exact key.
@@ -195,6 +203,10 @@ func IsInputError(err error) bool {
 // already has the name asked for. The %q is the name.
 const UserNameTakenByKeySentence = "an API key is already named %q. Pick another user name, or revoke that key first."
 
+// UserNameTakenByUserSentence is what CreateUser answers when a user with
+// the same name in other capitals already exists (PRE-BL-4).
+const UserNameTakenByUserSentence = "a user is already named %q, and capital letters do not make a different name. Pick another user name."
+
 // UserAccount represents a user account from the ConfigMap.
 type UserAccount struct {
 	Username string `json:"username"`
@@ -238,6 +250,21 @@ type Store struct {
 	// anything else (see mustChangePasswordSuffix). In Kubernetes mode it
 	// mirrors the `<username>.mustChangePassword` keys in the auth Secret.
 	mustChange map[string]bool
+	// heldMarks keeps a "must pick a new password" mark that could not be
+	// saved, for as long as the user's password hash stays the one named
+	// here. reload reads the Secret back and would drop such a mark at the
+	// next login; with this it holds until the password really changes.
+	heldMarks map[string]string
+	// ownHashes is the last password hash this server wrote for each user.
+	// reload uses it to tell a change made here from a change made outside
+	// the server, such as `sharko reset-admin` (PRE-AUTH-1). It is set
+	// before the write, so a reload that runs between the write and the
+	// update of passHash does not take the server's own change for an
+	// outside one.
+	ownHashes map[string]string
+	// onOutsidePasswordChange is called for each user whose password hash
+	// changed outside this server. reload calls it after it lets go of mu.
+	onOutsidePasswordChange func(username string)
 
 	// Per-user GitHub PATs, encrypted at rest. See user_tokens.go.
 	// In K8s mode this mirrors the `<username>.github_token` keys in the auth Secret;
@@ -359,6 +386,58 @@ func (s *Store) MustChangePassword(username string) bool {
 	return s.mustChange[username]
 }
 
+// holdMarkLocked keeps username's mark through a reload while their saved
+// password hash is still hash (see heldMarks). The caller holds s.mu.
+func (s *Store) holdMarkLocked(username, hash string) {
+	if s.heldMarks == nil {
+		s.heldMarks = make(map[string]string)
+	}
+	s.heldMarks[username] = hash
+}
+
+// noteOwnHash records hash as the password hash this server is about to
+// write for username (see ownHashes).
+func (s *Store) noteOwnHash(username, hash string) {
+	s.mu.Lock()
+	if s.ownHashes == nil {
+		s.ownHashes = make(map[string]string)
+	}
+	s.ownHashes[username] = hash
+	s.mu.Unlock()
+}
+
+// SetOutsidePasswordChangeHook sets what happens when reload finds that a
+// user's password was changed outside this server, for example by
+// `sharko reset-admin`. The server uses it to log that user out everywhere,
+// because whoever changed the password did not want the old logins to go on.
+func (s *Store) SetOutsidePasswordChangeHook(fn func(username string)) {
+	s.mu.Lock()
+	s.onOutsidePasswordChange = fn
+	s.mu.Unlock()
+}
+
+// WatchOutsideChanges reads the auth Secret again every `every` until ctx
+// ends, so a password changed outside the server is seen soon even when
+// nobody logs in. Kubernetes mode only; elsewhere it does nothing. A read
+// that fails is tried again at the next tick, the same as at a login.
+func (s *Store) WatchOutsideChanges(ctx context.Context, every time.Duration) {
+	if s.mode != ModeK8s || every <= 0 {
+		return
+	}
+	go func() {
+		ticker := time.NewTicker(every)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				_ = s.reload()
+			}
+		}
+	}()
+}
+
 // setMustChangeLocked puts the "must pick a new password" mark on username,
 // or takes it off. The caller holds s.mu.
 func (s *Store) setMustChangeLocked(username string, on bool) {
@@ -411,6 +490,7 @@ func (s *Store) UpdatePassword(username, currentPassword, newPassword string) er
 	hashStr := string(hash)
 
 	if s.mode == ModeK8s {
+		s.noteOwnHash(username, hashStr)
 		ctx := context.Background()
 		secrets := s.clientset.CoreV1().Secrets(s.namespace)
 		err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
@@ -482,7 +562,10 @@ func (s *Store) CreateUser(username, role string) (string, error) {
 	if username == "" {
 		return "", inputErrorf("username is required")
 	}
-	if len(username) > maxUsernameLength {
+	// Count characters, not bytes: a 32-character name with an accent in it
+	// is more than 63 bytes, and used to be called too long when the real
+	// problem is the letter (BLIND-6).
+	if utf8.RuneCountInString(username) > maxUsernameLength {
 		return "", ErrUsernameTooLong
 	}
 	if !usernamePattern.MatchString(username) {
@@ -508,6 +591,16 @@ func (s *Store) CreateUser(username, role string) (string, error) {
 		s.mu.RUnlock()
 		return "", inputErrorf("user %q already exists", username)
 	}
+	// Capitals do not make a different user either: the audit log and the
+	// pull requests Sharko opens name the user, and `Bob` next to `bob`
+	// cannot be told apart there (PRE-BL-4). Users that already differ only
+	// in capitals stay as they are.
+	for existing := range s.users {
+		if strings.EqualFold(existing, username) {
+			s.mu.RUnlock()
+			return "", inputErrorf(UserNameTakenByUserSentence, existing)
+		}
+	}
 	// A user and an API key must never share a name: everything Sharko
 	// writes down about a call (the audit log, who made a pull request)
 	// names the caller, and two callers with one name cannot be told apart.
@@ -526,6 +619,7 @@ func (s *Store) CreateUser(username, role string) (string, error) {
 	}
 
 	if s.mode == ModeK8s {
+		s.noteOwnHash(username, string(hash))
 		if err := s.createUserK8s(username, role, hash); err != nil {
 			return "", err
 		}
@@ -535,6 +629,7 @@ func (s *Store) CreateUser(username, role string) (string, error) {
 	s.mu.Lock()
 	s.users[username] = &UserAccount{Username: username, Enabled: true, Role: role}
 	s.passHash[username] = string(hash)
+	delete(s.userTokens, username)
 	// The admin knows this password, so the user must pick their own.
 	s.setMustChangeLocked(username, true)
 	s.mu.Unlock()
@@ -582,6 +677,9 @@ func (s *Store) createUserK8s(username, role string, hash []byte) error {
 	if accountsHasUser(cm.Data["accounts"], username) {
 		return inputErrorf("user %q already exists", username)
 	}
+	if existing, ok := accountsNamedLike(cm.Data["accounts"], username); ok {
+		return inputErrorf(UserNameTakenByUserSentence, existing)
+	}
 
 	// Write 1: the password, and the mark that says the user must pick a
 	// new one, into the Secret.
@@ -605,6 +703,10 @@ func (s *Store) createUserK8s(username, role string, hash []byte) error {
 		oldMark, hadOldMark = secret.Data[markKey]
 		secret.Data[passKey] = hash
 		secret.Data[markKey] = []byte("true")
+		// A GitHub token saved under this name belongs to an earlier user
+		// whose delete could not clear it (AUTH-11). The new user must not
+		// get it, so it goes now, and is not put back on an undo.
+		delete(secret.Data, username+userTokenSuffix)
 		stage = "updating Secret"
 		_, err = secrets.Update(ctx, secret, metav1.UpdateOptions{})
 		return err
@@ -746,6 +848,25 @@ func (s *Store) undoPasswordSave(ctx context.Context, passKey string, ours []byt
 func accountsHasUser(accountsYAML, username string) bool {
 	_, ok := accountsEntry(accountsYAML, username)
 	return ok
+}
+
+// accountsNamedLike returns the user in the users ConfigMap's accounts YAML
+// whose name is username in other capitals. It reports false when there is
+// none, or when the YAML cannot be read.
+func accountsNamedLike(accountsYAML, username string) (string, bool) {
+	if accountsYAML == "" {
+		return "", false
+	}
+	accounts := make(map[string]usersAccount)
+	if err := yaml.Unmarshal([]byte(accountsYAML), &accounts); err != nil {
+		return "", false
+	}
+	for name := range accounts {
+		if name != username && strings.EqualFold(name, username) {
+			return name, true
+		}
+	}
+	return "", false
 }
 
 // accountsEntry returns the entry for username in the users ConfigMap's
@@ -1037,6 +1158,7 @@ func (s *Store) ResetPassword(username string) (string, error) {
 	}
 
 	if s.mode == ModeK8s {
+		s.noteOwnHash(username, string(hash))
 		ctx := context.Background()
 		secrets := s.clientset.CoreV1().Secrets(s.namespace)
 		err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
@@ -1130,15 +1252,47 @@ func (s *Store) reload() error {
 		if strings.HasSuffix(key, mustChangePasswordSuffix) && string(val) == "true" {
 			mustChange[strings.TrimSuffix(key, mustChangePasswordSuffix)] = true
 		}
+		// The first password the chart made is still in the Secret: it was
+		// printed, and the admin has not picked their own yet (their own
+		// change takes this key out in the same write that saves the new
+		// password). That counts as the mark too, so a mark write that
+		// failed at the first start is not lost at the first login (AUTH-7).
+		if key == chartFirstPasswordKey && len(val) > 0 {
+			mustChange["admin"] = true
+		}
 	}
 
 	s.mu.Lock()
+	for user, hash := range s.heldMarks {
+		if passHash[user] == hash {
+			mustChange[user] = true
+		} else {
+			delete(s.heldMarks, user)
+		}
+	}
+	// A password that changed since the last read, to a hash this server
+	// did not write, was changed outside it (PRE-AUTH-1). A new user, or a
+	// user whose password was taken out, does not count.
+	var changedOutside []string
+	for user, newHash := range passHash {
+		oldHash := s.passHash[user]
+		if oldHash == "" || newHash == "" || newHash == oldHash || newHash == s.ownHashes[user] {
+			continue
+		}
+		changedOutside = append(changedOutside, user)
+	}
+	hook := s.onOutsidePasswordChange
 	s.users = users
 	s.passHash = passHash
 	s.mustChange = mustChange
 	s.hydrateTokensFromSecretData(secret.Data)
 	s.mu.Unlock()
 
+	if hook != nil {
+		for _, user := range changedOutside {
+			hook(user)
+		}
+	}
 	return nil
 }
 
@@ -1271,12 +1425,29 @@ func (s *Store) MaybeLogBootstrapCredential() {
 	s.setMustChangeLocked("admin", true)
 	s.mu.Unlock()
 
-	// Best-effort cleanup so the credential is not logged on every restart.
-	// A failure here is non-fatal — the next restart will simply re-emit,
-	// and write the mark again.
-	delete(secret.Data, "admin.initialPassword")
-	secret.Data[MustChangePasswordKey("admin")] = []byte("true")
-	if _, updateErr := s.clientset.CoreV1().Secrets(s.namespace).Update(ctx, secret, metav1.UpdateOptions{}); updateErr != nil {
+	// Take the first password out and save the mark, in one write, so the
+	// credential is not printed on every restart. The Secret is read fresh
+	// and the write retries on a conflict (another writer moved the Secret
+	// on), the way UpdatePassword does: a single try lost the mark to a
+	// conflict, and the first login then read the Secret back without it
+	// (AUTH-7). If the write still fails, the first password stays in the
+	// Secret, reload counts it as the mark, and the next restart prints it
+	// and tries again.
+	secrets := s.clientset.CoreV1().Secrets(s.namespace)
+	updateErr := retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		fresh, err := secrets.Get(ctx, s.secretName, metav1.GetOptions{})
+		if err != nil {
+			return err
+		}
+		if fresh.Data == nil {
+			fresh.Data = make(map[string][]byte)
+		}
+		delete(fresh.Data, "admin.initialPassword")
+		fresh.Data[MustChangePasswordKey("admin")] = []byte("true")
+		_, err = secrets.Update(ctx, fresh, metav1.UpdateOptions{})
+		return err
+	})
+	if updateErr != nil {
 		slog.Warn("failed to remove admin.initialPassword from secret after bootstrap log", "error", updateErr)
 	}
 }
@@ -1329,10 +1500,11 @@ func writeInitialAdminSecretEnabled() bool {
 //	  username: <base64('admin')>
 //	  password: <base64(plaintext)>
 //
-// The annotation value "rotated-on-reset-admin" reflects the actual
-// lifecycle: the secret persists across `sharko reset-admin`
-// invocations, each rotation rewriting `data.password` to the new
-// plaintext (operators can `kubectl delete` it manually).
+// The annotation value "rotated-on-reset-admin" says that each `sharko
+// reset-admin` writes this Secret again with the new password. The Secret
+// lasts only until the admin picks their own password: then Sharko deletes
+// it (DeleteGeneratedInitialAdminSecretFor), because the password in it no
+// longer works (LO-24). Nobody has to delete it by hand.
 func (s *Store) writeInitialAdminSecret(ctx context.Context, password string) error {
 	secret := &corev1Secret{
 		ObjectMeta: metav1.ObjectMeta{
@@ -1393,9 +1565,9 @@ func (s *Store) writeInitialAdminSecret(ctx context.Context, password string) er
 }
 
 // DeleteInitialAdminSecret removes the `sharko-initial-admin-secret` if it
-// exists. Called from password-rotation flows (`sharko reset-admin`, future
-// UI password-change handlers) so the operator-friendly bootstrap secret is
-// cleaned up after the admin has rotated their password.
+// exists, whatever it holds. The server does not call it: after a password
+// change it calls DeleteGeneratedInitialAdminSecretFor, which deletes only a
+// Secret Sharko made. `sharko reset-admin` has its own copy in cmd/sharko.
 //
 // Idempotent: returns nil if the secret does not exist (no error to log,
 // no error to return). If the secret exists but deletion fails for an
@@ -1434,6 +1606,13 @@ func isSharkoMadeInitialAdminSecret(secret *corev1Secret) bool {
 		secret.Labels["app.kubernetes.io/component"] == "bootstrap"
 }
 
+// IsSharkoMadeInitialAdminSecret is isSharkoMadeInitialAdminSecret for
+// `sharko reset-admin` in cmd/sharko, so the server and the command tell
+// Sharko's own Secret from a hand-made one the same way.
+func IsSharkoMadeInitialAdminSecret(secret *corev1.Secret) bool {
+	return isSharkoMadeInitialAdminSecret(secret)
+}
+
 // DeleteGeneratedInitialAdminSecretFor removes sharko-initial-admin-secret
 // once username has picked their own password (leftover LO-24). The password
 // in it no longer works, so keeping it only confuses: someone reads it, and
@@ -1442,11 +1621,18 @@ func isSharkoMadeInitialAdminSecret(secret *corev1Secret) bool {
 // It deletes only the Secret Sharko made, and only when that Secret is the
 // one for username. It leaves the Secret alone, and answers (false, nil), when:
 //   - Sharko is not running in Kubernetes;
-//   - the installer chose the first password (SHARKO_BOOTSTRAP_ADMIN_PASSWORD
-//     is set): Sharko never writes this Secret on that path;
 //   - there is no such Secret;
 //   - the Secret does not carry Sharko's labels (someone else made it);
-//   - the Secret holds the password of another user.
+//   - the Secret holds the password of another user;
+//   - the installer chose the admin password (SHARKO_BOOTSTRAP_ADMIN_PASSWORD
+//     is set) and the Secret holds that same password: Sharko puts it back on
+//     every start, so it still works, and the install may read it from this
+//     very Secret (bootstrapAdmin.existingSecret).
+//
+// When the installer chose the password, the server never writes this
+// Secret, but `sharko reset-admin` does, with Sharko's labels. Once the admin
+// picks their own password after such a reset, the reset password in it no
+// longer works, so it goes too (AUTH-8).
 //
 // The delete names the exact Secret it read (its UID and version), so a
 // Secret that was replaced in between is not the one deleted.
@@ -1456,9 +1642,6 @@ func isSharkoMadeInitialAdminSecret(secret *corev1Secret) bool {
 // password change has already happened.
 func (s *Store) DeleteGeneratedInitialAdminSecretFor(ctx context.Context, username string) (bool, error) {
 	if s.mode != ModeK8s || s.clientset == nil {
-		return false, nil
-	}
-	if os.Getenv(EnvBootstrapAdminPassword) != "" {
 		return false, nil
 	}
 	secrets := s.clientset.CoreV1().Secrets(s.namespace)
@@ -1473,6 +1656,10 @@ func (s *Store) DeleteGeneratedInitialAdminSecretFor(ctx context.Context, userna
 		return false, nil
 	}
 	if string(secret.Data["username"]) != username {
+		return false, nil
+	}
+	if envPassword := os.Getenv(EnvBootstrapAdminPassword); envPassword != "" &&
+		subtle.ConstantTimeCompare(secret.Data["password"], []byte(envPassword)) == 1 {
 		return false, nil
 	}
 	uid := secret.UID
@@ -1529,6 +1716,7 @@ func (s *Store) SeedBootstrapAdminFromEnv() error {
 	if secret.Data == nil {
 		secret.Data = make(map[string][]byte)
 	}
+	s.noteOwnHash("admin", string(hash))
 	secret.Data["admin.password"] = hash
 	// Clear any stale initial-password marker so MaybeLogBootstrapCredential
 	// does not log a value that has been superseded by the operator.

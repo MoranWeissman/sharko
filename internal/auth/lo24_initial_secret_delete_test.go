@@ -126,17 +126,56 @@ func TestLO24_AnotherUsersChangeLeavesTheSecret(t *testing.T) {
 	}
 }
 
-// When the installer chose the first password, Sharko never wrote this
-// Secret, so it does not delete one either.
-func TestLO24_InstallerChosePasswordLeavesTheSecret(t *testing.T) {
-	s, _ := firstAdminStore(t)
+// sharkoLabelledInitialSecret writes sharko-initial-admin-secret with
+// Sharko's own labels, the way `sharko reset-admin` does.
+func sharkoLabelledInitialSecret(t *testing.T, s *Store, password string) {
+	t.Helper()
+	if _, err := s.clientset.CoreV1().Secrets(testBootstrapNS).Create(context.Background(), &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      InitialAdminSecretName,
+			Namespace: testBootstrapNS,
+			Labels: map[string]string{
+				"app.kubernetes.io/managed-by": "sharko",
+				"app.kubernetes.io/component":  "bootstrap",
+			},
+			Annotations: map[string]string{"sharko.dev/initial-secret": "rotated-on-reset-admin"},
+		},
+		Data: map[string][]byte{"username": []byte("admin"), "password": []byte(password)},
+	}, metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// AUTH-8. The installer chose the admin password, so the server never wrote
+// this Secret, but `sharko reset-admin` did, with Sharko's labels. Once the
+// admin picked their own password after the reset, the reset password in it
+// no longer works, so it goes.
+func TestAUTH8_InstallerChosePassword_ResetAdminSecretGoesAfterTheChange(t *testing.T) {
 	t.Setenv(EnvBootstrapAdminPassword, "the-installer-chose-this")
+	s := newBootstrapStore(t, nil)
+	sharkoLabelledInitialSecret(t, s, "from-reset-admin")
+	deleted, err := s.DeleteGeneratedInitialAdminSecretFor(context.Background(), "admin")
+	if err != nil || !deleted {
+		t.Fatalf("deleted=%v err=%v, want the reset-admin Secret with its dead password deleted", deleted, err)
+	}
+	if initialSecretExists(t, s) {
+		t.Fatal("the Secret from reset-admin is still there, holding a password that no longer works")
+	}
+}
+
+// The pair: a Sharko-labelled Secret that holds the installer's own password
+// is kept. Sharko puts that password back on every start, so it still works,
+// and the install may read it from this very Secret.
+func TestAUTH8_InstallerChosePassword_SecretWithThatPasswordIsKept(t *testing.T) {
+	t.Setenv(EnvBootstrapAdminPassword, "the-installer-chose-this")
+	s := newBootstrapStore(t, nil)
+	sharkoLabelledInitialSecret(t, s, "the-installer-chose-this")
 	deleted, err := s.DeleteGeneratedInitialAdminSecretFor(context.Background(), "admin")
 	if err != nil || deleted {
-		t.Fatalf("deleted=%v err=%v, want nothing deleted on the installer path", deleted, err)
+		t.Fatalf("deleted=%v err=%v, want the Secret that holds the installer's password kept", deleted, err)
 	}
 	if !initialSecretExists(t, s) {
-		t.Fatal("the Secret was deleted although the installer chose the password")
+		t.Fatal("the Secret that holds the installer's live password was deleted")
 	}
 }
 
