@@ -48,9 +48,14 @@ import (
 type SSRFError struct {
 	// URL is the original input as supplied by the user. Safe to echo back.
 	URL string
-	// Reason is the short machine-readable reason (`scheme`, `host`,
-	// `dns`, `private_net`, `loopback`, `link_local`, `cloud_machine`,
-	// `unique_local`, `not_in_allowlist`). For a single user-facing message use Error().
+	// Reason is the short machine-readable reason. It is one of:
+	// `malformed`, `scheme must be http or https (got ...)`, `host`,
+	// `not_in_allowlist`, `dns: ...`, and for a blocked address the reasons
+	// classifyBlocked gives: `invalid_ip`, `loopback`, `link_local`,
+	// `cloud_machine`, `private_net`, `unspecified`, `multicast`. IPv6
+	// unique local addresses (fc00::/7) come back as `private_net`, so a
+	// setting that lets private networks through lets them through too.
+	// For a single user-facing message use Error().
 	Reason string
 }
 
@@ -191,10 +196,61 @@ func classifyBlockedFor(ip net.IP, allowPrivate bool) string {
 	return reason
 }
 
+// IPv6 ranges that carry an IPv4 address inside them, and the one IPv4
+// range Go's IsPrivate does not cover.
+var (
+	// NAT64, well-known prefix (RFC 6052): the last 4 bytes are the IPv4
+	// address. On a network with NAT64, 64:ff9b::7f00:1 reaches 127.0.0.1.
+	nat64WellKnown = mustParseCIDR("64:ff9b::/96")
+	// NAT64, local-use prefix (RFC 8215). Where the IPv4 address sits
+	// depends on how the network set it up, so it cannot be read back. It
+	// only ever leads into the local network: a private network.
+	nat64LocalUse = mustParseCIDR("64:ff9b:1::/48")
+	// 6to4 (RFC 3056): bytes 2 to 5 are the IPv4 address.
+	sixToFour = mustParseCIDR("2002::/16")
+	// The old IPv4-compatible form (RFC 4291 section 2.5.5.1): ::a.b.c.d.
+	ipv4Compatible = mustParseCIDR("::/96")
+	// Shared address space (RFC 6598). Carrier NAT, and some clusters give
+	// their pods and nodes addresses here. Never a public address.
+	sharedAddressSpace = mustParseCIDR("100.64.0.0/10")
+)
+
+func mustParseCIDR(s string) *net.IPNet {
+	_, n, err := net.ParseCIDR(s)
+	if err != nil {
+		panic(err)
+	}
+	return n
+}
+
+// embeddedIPv4 returns the IPv4 address an IPv6 address carries inside it
+// (NAT64 well-known prefix, 6to4, or the old IPv4-compatible form), or nil.
+func embeddedIPv4(ip net.IP) net.IP {
+	if ip.To4() != nil {
+		return nil
+	}
+	ip16 := ip.To16()
+	if ip16 == nil {
+		return nil
+	}
+	switch {
+	case nat64WellKnown.Contains(ip16):
+		return net.IPv4(ip16[12], ip16[13], ip16[14], ip16[15])
+	case sixToFour.Contains(ip16):
+		return net.IPv4(ip16[2], ip16[3], ip16[4], ip16[5])
+	case ipv4Compatible.Contains(ip16) && !ip16.IsUnspecified() && !ip16.IsLoopback():
+		return net.IPv4(ip16[12], ip16[13], ip16[14], ip16[15])
+	}
+	return nil
+}
+
 // classifyBlocked returns a non-empty reason if the IP belongs to a blocked
-// range, or "" if the address is acceptable for outbound fetches. The set of
-// blocked nets matches the RFC1918 + loopback + link-local + IPv6 ULA/LL
-// list.
+// range, or "" if the address is acceptable for outbound fetches. Blocked:
+// loopback, link-local, the cloud machine addresses, private networks
+// (RFC 1918, shared address space 100.64.0.0/10, IPv6 unique local
+// fc00::/7, local-use NAT64), unspecified and multicast. An IPv6 address
+// that carries an IPv4 address inside it (NAT64, 6to4, IPv4-compatible) is
+// judged by that IPv4 address too.
 func classifyBlocked(ip net.IP) string {
 	if ip == nil {
 		return "invalid_ip"
@@ -211,6 +267,16 @@ func classifyBlocked(ip net.IP) string {
 		if ip.Equal(c) {
 			return "cloud_machine"
 		}
+	}
+	if v4 := embeddedIPv4(ip); v4 != nil {
+		// 64:ff9b::a9fe:a9fe is 169.254.169.254, 2002:7f00:1:: is
+		// 127.0.0.1: the same address in another form gets the same answer.
+		if reason := classifyBlocked(v4); reason != "" {
+			return reason
+		}
+	}
+	if sharedAddressSpace.Contains(ip) || nat64LocalUse.Contains(ip) {
+		return "private_net"
 	}
 	if ip.IsPrivate() {
 		// IsPrivate covers RFC1918 (10/8, 172.16/12, 192.168/16) + RFC4193

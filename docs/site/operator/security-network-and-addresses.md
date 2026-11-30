@@ -153,9 +153,15 @@ the fetch is refused:
 | Range | What it is |
 |---|---|
 | `127.0.0.0/8`, `::1` | This machine (loopback) |
-| `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7` | Private networks |
+| `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, `fc00::/7` | Private networks. Some clusters give pods and nodes addresses in `100.64.0.0/10`. |
 | `169.254.0.0/16`, `fe80::/10` | Link-local. Cloud metadata services live here. |
 | Multicast and unspecified addresses | Never a real chart repository |
+
+An IPv6 address that carries one of these IPv4 addresses inside it gets the
+same answer as the IPv4 address: NAT64 addresses (`64:ff9b::/96`), 6to4
+addresses (`2002::/16`) and the old `::a.b.c.d` form. For example
+`64:ff9b::7f00:1` is this machine. The local NAT64 range `64:ff9b:1::/48`
+counts as a private network.
 
 The fixed addresses where some clouds serve a machine's own settings are
 refused too: `168.63.129.16`, `100.100.100.200`, `fd00:ec2::254` and
@@ -190,7 +196,7 @@ chartRepos:
 ```
 
 Then an operator or an admin may use an address in a private network
-(`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`) when they add an
+(`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, `fc00::/7`) when they add an
 add-on, change its repository, or check a chart. A viewer's check still
 refuses those addresses. Everything else in the table above stays refused,
 always: this machine, link-local addresses and the cloud machine addresses.

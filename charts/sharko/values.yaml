@@ -348,7 +348,9 @@ catalog:
 # A chart repository address someone types into Sharko (adding an add-on to
 # the catalog, changing an add-on's repository, checking a chart) is checked
 # before Sharko fetches anything from it. By default an address in a private
-# network (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, fc00::/7) is refused.
+# network (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, fc00::/7)
+# is refused, and so is the same address written in an IPv6 form (NAT64
+# 64:ff9b::, 6to4 2002::).
 #
 # Set allowPrivateNetworks to true when your chart repositories live inside
 # your network. It applies to operators and admins only: a viewer's chart
