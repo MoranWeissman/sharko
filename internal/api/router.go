@@ -1636,6 +1636,9 @@ func registerRoutes(srv *Server, mux *routeMux, staticFS fs.FS) {
 	// API path returns a structured 404 JSON. Real API routes are
 	// registered above with method+path patterns that win by specificity.
 	mux.HandleFunc("/api/v1/", func(w http.ResponseWriter, r *http.Request) {
+		// Nothing was done here, so the audit middleware writes no row for
+		// this request, neither the 404 nor the 405 (PRE-SV-9).
+		audit.Enrich(r.Context(), audit.Fields{Skip: true})
 		// A path that exists, asked with a method it does not take, is a 405
 		// that says which methods it does take, not a 404 (LO-86).
 		if allowed := methodsAllowedFor(mux.ServeMux, r); len(allowed) > 0 {
