@@ -10978,6 +10978,10 @@
                     "description": "ConnectionManagedBy mirrors the managed-clusters.yaml entry's\nconnectionManagedBy field onto the API surface (V2-cleanup-57.2).\nEmpty means Sharko-managed (the default); \"user\" means the user\ncreated and maintains the ArgoCD cluster Secret and Sharko only\nsyncs addon labels onto it. The UI renders a read-only\n\"connection: managed by you\" caption off this field.",
                     "type": "string"
                 },
+                "connection_not_owned": {
+                    "description": "ConnectionNotOwned is true for an entry with no addedBy mark and no\nlogin recorded (no credsSource, no secretPath, not a connection\n\"managed by you\") whose ArgoCD connection exists but is not Sharko's\n(LO-99). An adopt or take over cut off in a Sharko version before\nthe addedBy mark leaves exactly that, and running it again is refused\nas a name clash. The way out is to remove the cluster from Sharko,\nkeeping the connection, then adopt it again. Sharko cannot prove\nwhere such an entry came from, so the page only says what is true and\nwhat to do. Read on every list; never stored in Git.",
+                    "type": "boolean"
+                },
                 "connection_status": {
                     "type": "string"
                 },
@@ -11049,6 +11053,10 @@
                 },
                 "taken_over": {
                     "description": "TakenOver is true when the cluster's ArgoCD connection carries\nsharko.dev/taken-over-at, i.e. Sharko took it over from another\nowner with a take over. An adopt writes sharko.dev/adopted-at\ninstead (LO-99). The UI shows \"Remove the old labels\" when this or\nAdopted is true.",
+                    "type": "boolean"
+                },
+                "takeover_unfinished": {
+                    "description": "TakeoverUnfinished is the same for a take over (LO-110): the entry\nwas written by a take over, ArgoCD has the connection, but the\nconnection is not Sharko's yet, and Sharko is not still finishing a\ntake over pull request for it. Running take over again finishes it,\nwith no new pull request. Read on every list; never stored in Git.",
                     "type": "boolean"
                 },
                 "target_platform": {

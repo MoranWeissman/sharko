@@ -24,6 +24,15 @@ export interface Cluster {
   // Sharko's yet. Adopting it again finishes it, with no new pull request
   // (LO-110). Missing means false.
   adopt_unfinished?: boolean
+  // The same for a take over (LO-110): taking it over again finishes it,
+  // with no new pull request. Missing means false.
+  takeover_unfinished?: boolean
+  // True when the cluster is in Sharko's list but its ArgoCD connection is
+  // not Sharko's, and the entry has the shape an adopt or take over cut off
+  // in an older version left (LO-99). Running it again is refused as a name
+  // clash; the way out is to remove the cluster from Sharko, keeping its
+  // ArgoCD connection, then adopt it again. Missing means false.
+  connection_not_owned?: boolean
   // Who owns this cluster's ArgoCD cluster secret (V2-cleanup-57.2):
   // absent/'' or 'sharko' = Sharko writes and rotates it (default);
   // 'user' = self-managed — the user created the secret by hand and

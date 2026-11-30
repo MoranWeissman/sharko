@@ -228,8 +228,8 @@ import (
 // 465 since the adopt, clusters and connections fixes (story G) added two
 // files in internal/api. remove_login.go builds the sentence that says where
 // a removed cluster's login stays in AWS; it makes no log call.
-// adopt_unfinished.go decides whether the cluster page says an adopt did not
-// finish; it logs one fixed-text message with the error VALUE when the
+// adopt_unfinished.go decides whether the cluster page says an adopt or take
+// over did not finish; it logs one fixed-text message with the error VALUE when the
 // tracked pull requests cannot be read. Neither searches for credential
 // characters: remove_login.go only checks whether a secret name starts with
 // the store's name prefix.
@@ -263,7 +263,7 @@ var logGuardSites = []logGuardSite{
 	{file: "internal/api/adopt_finish.go", fn: "FinishAdoptOnPRComplete", msg: "adopt finish: pull request merged, but Sharko could not take ownership of the ArgoCD connection — Sharko tries again", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/adopt_finish.go", fn: "FinishAdoptOnPRComplete", msg: "adopt finish: took ownership, but could not mark the connection adopted", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/adopt_finish.go", fn: "FinishAdoptOnPRComplete", msg: "adopt finish: adopted, but could not record when on the connection", carriers: "ident:err", verdict: "sink"},
-	{file: "internal/api/adopt_unfinished.go", fn: "settleAdoptUnfinished", msg: "could not read the tracked pull requests, so no cluster is shown as an adopt that did not finish", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/api/adopt_unfinished.go", fn: "settleAdoptUnfinished", msg: "could not read the tracked pull requests, so no cluster is shown as an adopt or take over that did not finish", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/clusters.go", fn: "argocdKnowsCluster", msg: "[cluster-get] could not ask ArgoCD whether it knows the cluster", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/clusters_discover.go", fn: "handleDiscoverClusters", msg: "[cluster-discover] could not read ArgoCD's cluster Secrets, sending the list without secret names", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/orchestrator/catalog_delete.go", fn: "openCatalogPRWarnings", msg: "catalog removal: could not list open pull requests", carriers: "ident:err", verdict: "sink"},

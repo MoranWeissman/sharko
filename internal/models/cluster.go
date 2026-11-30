@@ -377,8 +377,9 @@ type Cluster struct {
 	TakenOver bool `json:"taken_over"`
 
 	// AddedBy mirrors the managed-clusters.yaml entry's addedBy mark
-	// (LO-99): "adopt", "takeover" or "". Not sent; AdoptUnfinished is
-	// what a reader needs from it.
+	// (LO-99): "adopt", "takeover" or "". Not sent; AdoptUnfinished,
+	// TakeoverUnfinished and ConnectionNotOwned are what a reader needs
+	// from it.
 	AddedBy string `json:"-" yaml:"addedBy,omitempty"`
 	// AdoptUnfinished is true when an adopt of this cluster was cut off
 	// after its pull request merged (LO-110): the entry is in Git and was
@@ -387,6 +388,22 @@ type Cluster struct {
 	// request for it. Running adopt again finishes it, with no new pull
 	// request. Read on every list; never stored in Git.
 	AdoptUnfinished bool `json:"adopt_unfinished,omitempty"`
+	// TakeoverUnfinished is the same for a take over (LO-110): the entry
+	// was written by a take over, ArgoCD has the connection, but the
+	// connection is not Sharko's yet, and Sharko is not still finishing a
+	// take over pull request for it. Running take over again finishes it,
+	// with no new pull request. Read on every list; never stored in Git.
+	TakeoverUnfinished bool `json:"takeover_unfinished,omitempty"`
+	// ConnectionNotOwned is true for an entry with no addedBy mark and no
+	// login recorded (no credsSource, no secretPath, not a connection
+	// "managed by you") whose ArgoCD connection exists but is not Sharko's
+	// (LO-99). An adopt or take over cut off in a Sharko version before
+	// the addedBy mark leaves exactly that, and running it again is refused
+	// as a name clash. The way out is to remove the cluster from Sharko,
+	// keeping the connection, then adopt it again. Sharko cannot prove
+	// where such an entry came from, so the page only says what is true and
+	// what to do. Read on every list; never stored in Git.
+	ConnectionNotOwned bool `json:"connection_not_owned,omitempty"`
 
 	// ConnectionManagedBy mirrors the managed-clusters.yaml entry's
 	// connectionManagedBy field onto the API surface (V2-cleanup-57.2).

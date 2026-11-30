@@ -213,7 +213,8 @@ func (s *ClusterService) listClustersUncached(ctx context.Context, gp gitprovide
 	// downstream (this service's own GetEnabledAddons, and the UI's addon
 	// count in ClustersOverview.tsx) works unchanged for either repo layout
 	// (S1 walk-day-5 root cause).
-	if isV4Repo(ctx, gp, s.branch()) {
+	isV4 := isV4Repo(ctx, gp, s.branch())
+	if isV4 {
 		clusterAddons, caErr := listClusterAddonsSpecs(ctx, gp, s.branch())
 		if caErr != nil {
 			return nil, fmt.Errorf("reading cluster-addons/*.yaml: %w", caErr)
@@ -264,7 +265,7 @@ func (s *ClusterService) listClustersUncached(ctx context.Context, gp gitprovide
 			clusters[i].ServerVersion = ac.ServerVersion
 			clusters[i].ServerURL = ac.Server
 			clusters[i].Adopted, clusters[i].TakenOver = argocdOwnershipMarks(ac)
-			clusters[i].AdoptUnfinished = adoptLooksUnfinished(clusters[i], ac)
+			setUnfinishedMarks(&clusters[i], ac, isV4)
 			delete(argocdMap, clusters[i].Name)
 		} else {
 			clusters[i].ConnectionStatus = "missing"
@@ -428,7 +429,7 @@ func (s *ClusterService) GetClusterDetail(ctx context.Context, clusterName strin
 			// the comparison calls, same as the list (EP3 dry run round R,
 			// R10).
 			cluster.Adopted, cluster.TakenOver = argocdOwnershipMarks(argoCluster)
-			cluster.AdoptUnfinished = adoptLooksUnfinished(*cluster, argoCluster)
+			setUnfinishedMarks(cluster, argoCluster, isV4)
 			if argoCluster.Name == "in-cluster" || strings.HasPrefix(argoCluster.Server, "https://kubernetes.default") {
 				break
 			}
@@ -523,7 +524,7 @@ func (s *ClusterService) GetClusterComparison(ctx context.Context, clusterName s
 			// the comparison calls, same as the list (EP3 dry run round R,
 			// R10).
 			cluster.Adopted, cluster.TakenOver = argocdOwnershipMarks(argoCluster)
-			cluster.AdoptUnfinished = adoptLooksUnfinished(*cluster, argoCluster)
+			setUnfinishedMarks(cluster, argoCluster, isV4)
 			if argoCluster.Name == "in-cluster" || strings.HasPrefix(argoCluster.Server, "https://kubernetes.default") {
 				break
 			}
@@ -1261,14 +1262,27 @@ func argocdOwnershipMarks(ac models.ArgocdCluster) (adopted, takenOver bool) {
 	return adopted, takenOver
 }
 
-// adoptLooksUnfinished says whether the cluster's entry was written by an
-// adopt while its ArgoCD connection is still not Sharko's (LO-110). That is
-// an adopt cut off after its pull request merged: Sharko had not taken over
-// the connection yet. The API takes the mark off again while Sharko is
-// still finishing an adopt pull request for the cluster.
-func adoptLooksUnfinished(c models.Cluster, ac models.ArgocdCluster) bool {
-	return c.AddedBy == models.EntryAddedByAdopt &&
-		ac.Labels[argosecrets.LabelManagedBy] != argosecrets.ManagedByValue
+// setUnfinishedMarks sets the three marks that say a cluster is in Sharko's
+// list while its ArgoCD connection is not Sharko's (LO-110, LO-99). The API
+// takes them off again while Sharko is still finishing an adopt or take
+// over pull request for the cluster. ConnectionNotOwned is only for a v4
+// repo: that is the file an older adopt or take over wrote.
+func setUnfinishedMarks(c *models.Cluster, ac models.ArgocdCluster, isV4 bool) {
+	owned := ac.Labels[argosecrets.LabelManagedBy] == argosecrets.ManagedByValue
+	c.AdoptUnfinished = !owned && c.AddedBy == models.EntryAddedByAdopt
+	c.TakeoverUnfinished = !owned && c.AddedBy == models.EntryAddedByTakeover
+	c.ConnectionNotOwned = !owned && isV4 && entryLooksLikeAnOlderJoin(*c, ac)
+}
+
+// entryLooksLikeAnOlderJoin says whether the entry has the shape an adopt
+// or take over wrote before the addedBy mark existed (LO-99): no mark, no
+// login recorded, and not a connection the person manages. The hub's own
+// in-cluster entry never counts: ArgoCD has no Secret for it to label.
+func entryLooksLikeAnOlderJoin(c models.Cluster, ac models.ArgocdCluster) bool {
+	if c.Name == "in-cluster" || strings.HasPrefix(ac.Server, "https://kubernetes.default") {
+		return false
+	}
+	return c.AddedBy == "" && c.CredsSource == "" && c.SecretPath == "" && c.ConnectionManagedBy == ""
 }
 
 // argocdLabelsCopy returns a copy of labels, never nil.

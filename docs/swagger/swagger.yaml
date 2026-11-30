@@ -945,6 +945,18 @@ definitions:
           syncs addon labels onto it. The UI renders a read-only
           "connection: managed by you" caption off this field.
         type: string
+      connection_not_owned:
+        description: |-
+          ConnectionNotOwned is true for an entry with no addedBy mark and no
+          login recorded (no credsSource, no secretPath, not a connection
+          "managed by you") whose ArgoCD connection exists but is not Sharko's
+          (LO-99). An adopt or take over cut off in a Sharko version before
+          the addedBy mark leaves exactly that, and running it again is refused
+          as a name clash. The way out is to remove the cluster from Sharko,
+          keeping the connection, then adopt it again. Sharko cannot prove
+          where such an entry came from, so the page only says what is true and
+          what to do. Read on every list; never stored in Git.
+        type: boolean
       connection_status:
         type: string
       connectivity_detail:
@@ -1052,6 +1064,14 @@ definitions:
           owner with a take over. An adopt writes sharko.dev/adopted-at
           instead (LO-99). The UI shows "Remove the old labels" when this or
           Adopted is true.
+        type: boolean
+      takeover_unfinished:
+        description: |-
+          TakeoverUnfinished is the same for a take over (LO-110): the entry
+          was written by a take over, ArgoCD has the connection, but the
+          connection is not Sharko's yet, and Sharko is not still finishing a
+          take over pull request for it. Running take over again finishes it,
+          with no new pull request. Read on every list; never stored in Git.
         type: boolean
       target_platform:
         description: |-

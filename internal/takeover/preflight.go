@@ -579,13 +579,17 @@ func checkNameCollision(in Inputs) Finding {
 	// the entry carries the addedBy mark of an earlier adopt or take over
 	// (LO-99; an entry with no mark never counts), that try was
 	// cut off before it finished (the tab was closed, Sharko restarted):
-	// this is the same cluster, and running the adopt again finishes it.
-	// Anything else (an entry Sharko registered itself) is a real clash.
+	// this is the same cluster, and running the adopt or the take over
+	// again finishes it: both keep the entry as it is, so neither opens a
+	// pull request (LO-110). Anything else (an entry Sharko registered
+	// itself) is a real clash.
 	if in.SecretFound && containsString(in.JoinedClusters, in.Cluster) {
 		f.Status = StatusOK
 		f.Detail = fmt.Sprintf("Sharko already has %q in its list, from an earlier adopt or take over that did not finish.", in.Cluster)
 		f.WhatItMeans = "This is the same cluster, not a different one with the same name. Sharko does not own its ArgoCD connection yet, so running it again finishes the job. No new pull request is needed."
-		f.WhatToDo = "Nothing to do. Go ahead and adopt it again to finish."
+		f.WhatToDo = in.say(
+			"Nothing to do. Go ahead and take it over again to finish.",
+			"Nothing to do. Go ahead and adopt it again to finish.")
 		return f
 	}
 

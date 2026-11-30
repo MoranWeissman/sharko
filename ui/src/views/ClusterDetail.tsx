@@ -348,6 +348,23 @@ export const ADOPT_UNFINISHED_TEXT =
   "Its pull request merged, but Sharko has not taken over the cluster's ArgoCD connection yet. " +
   'Finishing the adopt does that. No new pull request is opened.';
 export const ADOPT_FINISH_LABEL = 'Finish adopt';
+// The same banner for a take over cut off the same way (LO-110). Pinned in
+// ClusterDetail.unfinishedjoin.test.tsx.
+export const TAKEOVER_UNFINISHED_TITLE = 'The take over of this cluster did not finish';
+export const TAKEOVER_UNFINISHED_TEXT =
+  "Its pull request merged, but Sharko has not taken over the cluster's ArgoCD connection yet. " +
+  'Finishing the take over does that. No new pull request is opened.';
+export const TAKEOVER_FINISH_LABEL = 'Finish take over';
+// The banner on a cluster an adopt or take over of an older version left
+// half done (LO-99). Running it again is refused, so the way out is to
+// remove it from Sharko, keep its ArgoCD connection, and adopt it again.
+export const CONNECTION_NOT_OWNED_TITLE = "Sharko does not own this cluster's ArgoCD connection";
+export const CONNECTION_NOT_OWNED_TEXT =
+  "This cluster is in Sharko's list, but its ArgoCD connection is not Sharko's. " +
+  'An adopt or take over that was cut off in an older version of Sharko leaves a cluster like this. ' +
+  'To finish it, remove the cluster from Sharko and keep its ArgoCD connection. ' +
+  'Once that pull request is merged, adopt it again.';
+export const CONNECTION_NOT_OWNED_ACTION_LABEL = 'Remove from Sharko, keep the connection';
 export function notManagedDescription(name: string): string {
   return `ArgoCD already knows "${name}". Adopt it to bring it under Sharko, or take ownership of its connection.`;
 }
@@ -1934,6 +1951,66 @@ CLUSTER_NOT_FOUND_DESCRIPTION
               className="inline-flex shrink-0 items-center gap-2 rounded-md bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-700 dark:bg-teal-700 dark:hover:bg-teal-600"
             >
               {ADOPT_FINISH_LABEL}
+            </button>
+          </RoleGuard>
+        </div>
+      )}
+
+      {data.cluster.takeover_unfinished === true && (
+        <div
+          className="flex flex-wrap items-start justify-between gap-3 rounded-xl border-2 border-amber-300 bg-amber-50 px-5 py-4 dark:border-amber-700 dark:bg-amber-900/20"
+          role="status"
+          data-testid="takeover-unfinished-banner"
+        >
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+            <div>
+              <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">{TAKEOVER_UNFINISHED_TITLE}</p>
+              <p className="mt-0.5 text-sm text-amber-700 dark:text-amber-400">{TAKEOVER_UNFINISHED_TEXT}</p>
+            </div>
+          </div>
+          {/* Admin only, like the take over button itself. */}
+          <RoleGuard roles={['admin']}>
+            <button
+              type="button"
+              data-testid="finish-takeover"
+              onClick={() => setTakeoverOpen(true)}
+              className="inline-flex shrink-0 items-center gap-2 rounded-md bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-700 dark:bg-teal-700 dark:hover:bg-teal-600"
+            >
+              {TAKEOVER_FINISH_LABEL}
+            </button>
+          </RoleGuard>
+        </div>
+      )}
+
+      {data.cluster.connection_not_owned === true && (
+        <div
+          className="flex flex-wrap items-start justify-between gap-3 rounded-xl border-2 border-amber-300 bg-amber-50 px-5 py-4 dark:border-amber-700 dark:bg-amber-900/20"
+          role="status"
+          data-testid="connection-not-owned-banner"
+        >
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+            <div>
+              <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">{CONNECTION_NOT_OWNED_TITLE}</p>
+              <p className="mt-0.5 text-sm text-amber-700 dark:text-amber-400">{CONNECTION_NOT_OWNED_TEXT}</p>
+            </div>
+          </div>
+          {/* Admin only, like removing a cluster. It opens the remove
+            * dialog with "keep the connection" already ticked; nothing
+            * happens until that dialog's own confirm. */}
+          <RoleGuard roles={['admin']}>
+            <button
+              type="button"
+              data-testid="remove-keep-connection"
+              onClick={() => {
+                setRemoveError(null);
+                setKeepArgoConnection(true);
+                setRemoveModalOpen(true);
+              }}
+              className="inline-flex shrink-0 items-center gap-2 rounded-md bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-700 dark:bg-teal-700 dark:hover:bg-teal-600"
+            >
+              {CONNECTION_NOT_OWNED_ACTION_LABEL}
             </button>
           </RoleGuard>
         </div>

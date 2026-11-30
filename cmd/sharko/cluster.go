@@ -596,6 +596,10 @@ var listClustersCmd = &cobra.Command{
 				ConnectionStatus string            `json:"connection_status"`
 				Labels           map[string]string `json:"labels"`
 				AdoptUnfinished  bool              `json:"adopt_unfinished"`
+				// LO-110 and LO-99: a take over cut off the same way, and
+				// an adopt or take over cut off in an older version.
+				TakeoverUnfinished bool `json:"takeover_unfinished"`
+				ConnectionNotOwned bool `json:"connection_not_owned"`
 			} `json:"clusters"`
 		}
 		if err := json.Unmarshal(respBody, &resp); err != nil {
@@ -642,19 +646,29 @@ var listClustersCmd = &cobra.Command{
 			fmt.Printf("%-*s  %-*s  %-*s  %d\n", nameW, c.Name, statusW, s, regionW, r, addonCount)
 		}
 
-		// LO-110: an adopt cut off after its pull request merged leaves the
-		// cluster in the list while its ArgoCD connection is not Sharko's.
-		// Nothing in the table shows that, so say it and how to finish it.
+		// LO-110: an adopt or take over cut off after its pull request
+		// merged leaves the cluster in the list while its ArgoCD connection
+		// is not Sharko's. Nothing in the table shows that, so say it and
+		// how to finish it. LO-99: one cut off in an older version cannot
+		// be run again, so say the way out.
 		first := true
 		for _, c := range resp.Clusters {
-			if !c.AdoptUnfinished {
+			var line string
+			switch {
+			case c.AdoptUnfinished:
+				line = adoptUnfinishedLine(c.Name)
+			case c.TakeoverUnfinished:
+				line = takeoverUnfinishedLine(c.Name)
+			case c.ConnectionNotOwned:
+				line = connectionNotOwnedLine(c.Name)
+			default:
 				continue
 			}
 			if first {
 				fmt.Println()
 				first = false
 			}
-			fmt.Println(adoptUnfinishedLine(c.Name))
+			fmt.Println(line)
 		}
 
 		return nil
@@ -666,6 +680,21 @@ var listClustersCmd = &cobra.Command{
 // pull request.
 func adoptUnfinishedLine(name string) string {
 	return fmt.Sprintf("The adopt of %s did not finish. To finish it, run: sharko adopt %s", name, name)
+}
+
+// takeoverUnfinishedLine is the same for a take over (LO-110). Running take
+// over again finishes it, with no new pull request.
+func takeoverUnfinishedLine(name string) string {
+	return fmt.Sprintf("The take over of %s did not finish. To finish it, run: sharko takeover %s", name, name)
+}
+
+// connectionNotOwnedLine is what list-clusters prints for a cluster in
+// Sharko's list whose ArgoCD connection is not Sharko's, with the shape an
+// adopt or take over cut off in an older version leaves (LO-99). Running it
+// again is refused as a name clash, so the way out is to take the cluster
+// out of Sharko, keeping the connection, then adopt it again.
+func connectionNotOwnedLine(name string) string {
+	return fmt.Sprintf("Sharko does not own the ArgoCD connection of %s. If an adopt or take over of it was cut off in an older version of Sharko, run: sharko remove-cluster %s --cleanup=git --yes. Once that pull request is merged, run: sharko adopt %s", name, name, name)
 }
 
 // clusterStatusWord is the STATUS word list-clusters prints. "not_in_git" is
