@@ -182,11 +182,3 @@ func storeRepoCharts(key string, resp repoChartsResponse) {
 		cachedAt: time.Now(),
 	}
 }
-
-// resetRepoChartsCacheForTest exists so tests can run independently of any
-// previous TTL state. Kept package-private and only invoked from _test.go.
-func resetRepoChartsCacheForTest() {
-	repoChartsMu.Lock()
-	defer repoChartsMu.Unlock()
-	repoChartsCacheMap = make(map[string]*repoChartsCacheEntry)
-}
