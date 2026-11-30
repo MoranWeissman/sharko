@@ -79,7 +79,7 @@ const (
 	// reason that is neither a permission problem nor a bad token. Sharko
 	// genuinely does not know the bootstrap application's state, and the
 	// sentence says exactly that and nothing more.
-	bootstrapProbeFailedDetail = "Sharko could not reach ArgoCD to check the bootstrap application, so it does not know whether the bootstrap is healthy. Check that the ArgoCD server address in Settings is right and that Sharko can reach it."
+	bootstrapProbeFailedDetail = "Sharko did not get a usable answer from ArgoCD when it checked the bootstrap application, so it does not know whether the bootstrap is healthy. Check that the ArgoCD server address in Settings is right, that Sharko can reach it, and that ArgoCD is healthy."
 
 	// noArgocdClientDetail is said when there is no ArgoCD connection to ask
 	// in the first place. Kept apart from bootstrapProbeFailedDetail because

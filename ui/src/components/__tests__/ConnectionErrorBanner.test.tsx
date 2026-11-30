@@ -110,7 +110,7 @@ describe('ConnectionErrorBanner', () => {
 
   it('argocd_unreachable — heading says Sharko could not reach ArgoCD, no repair button', () => {
     renderBanner('argocd_unreachable')
-    expect(screen.getByText("Sharko can't reach ArgoCD right now.")).toBeInTheDocument()
+    expect(screen.getByText("Sharko got no usable answer from ArgoCD right now.")).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /review and repair/i })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: /settings/i })).toHaveAttribute('href', '/settings?section=connections')
   })

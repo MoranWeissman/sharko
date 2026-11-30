@@ -323,7 +323,7 @@ func TestPoller_TitlesAreExact(t *testing.T) {
 		{"TitleGitConnectionBroken", TitleGitConnectionBroken, "Sharko can't reach your Git connection"},
 		{"TitleArgoRepoBroken", TitleArgoRepoBroken, "ArgoCD can't sync the repo"},
 		{"TitleArgoAuthFailed", TitleArgoAuthFailed, "ArgoCD refused Sharko's token"},
-		{"TitleArgoUnreachable", TitleArgoUnreachable, "Sharko can't reach ArgoCD"},
+		{"TitleArgoUnreachable", TitleArgoUnreachable, "Sharko got no usable answer from ArgoCD"},
 		{"TitleArgoForbidden", TitleArgoForbidden, "ArgoCD refused Sharko's token permission"},
 	}
 	for _, tc := range exact {

@@ -97,7 +97,7 @@ export function deriveArgoRepoArrow(repo: RepoStatus | null): ArrowVerdict {
   if (repo.reason === 'argocd_unreachable') {
     return {
       status: 'unknown',
-      detail: "Sharko couldn't reach ArgoCD to check the repo's sync status.",
+      detail: "Sharko got no usable answer from ArgoCD when it checked the repo's sync status.",
     }
   }
   // H1 (review findings r1): a 403 means ArgoCD refused Sharko's token for

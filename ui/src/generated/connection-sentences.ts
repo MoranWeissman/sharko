@@ -128,6 +128,7 @@ export type ConnectionSentenceId = keyof typeof CONNECTION_SENTENCES
 export const CONNECTION_FAILURE_MESSAGES = {
   connectionFailureArgoCDAWSAssume: "Sharko can't reach ArgoCD — the assume-role attempt failed — check the role's trust policy, ensure Sharko's identity has sts:AssumeRole permission on it, and verify sts:TagSession is granted if using EKS Pod Identity.",
   connectionFailureArgoCDAWSSTS: "Sharko can't reach ArgoCD — AWS STS token minting failed — check that Sharko's identity has permission to mint tokens for this cluster and that the cluster region is correctly configured.",
+  connectionFailureArgoCDAnsweredWithError: "ArgoCD answered the test with an error, so Sharko could not tell if the connection works. Check that ArgoCD is running and healthy, and that the ArgoCD address points at the ArgoCD server itself, then test again.",
   connectionFailureArgoCDAuth: "Sharko can't reach ArgoCD — the cluster rejected the credentials (HTTP 401) — the token may be expired or invalid; regenerate the kubeconfig/token and try again.",
   connectionFailureArgoCDNamespace: "Sharko can't reach ArgoCD. Check the connection settings and try again.",
   connectionFailureArgoCDNeedsHTTPS: "ArgoCD answers only over https at this address. Change the ArgoCD address so it starts with https:// and test again.",

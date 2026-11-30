@@ -399,7 +399,7 @@ func TestInitStatusLeak_ArgocdListFailure_NeverShowsTheTransportsWords(t *testin
 	if body.State != RepoStateUnknown {
 		t.Errorf("state = %q, want %q — a failed read must stay the honest 'could not check'", body.State, RepoStateUnknown)
 	}
-	const wantUnknown = "Sharko could not reach ArgoCD to check the bootstrap application, so it does not know whether the bootstrap is healthy. Check that the ArgoCD server address in Settings is right and that Sharko can reach it."
+	const wantUnknown = "Sharko did not get a usable answer from ArgoCD when it checked the bootstrap application, so it does not know whether the bootstrap is healthy. Check that the ArgoCD server address in Settings is right, that Sharko can reach it, and that ArgoCD is healthy."
 	if body.Detail != wantUnknown {
 		t.Errorf("detail is\n  %q\nwant exactly\n  %q", body.Detail, wantUnknown)
 	}
@@ -578,7 +578,7 @@ func TestInitStatusLeak_NoArgocdConnection_SaysSoPlainly(t *testing.T) {
 	if body.Detail != wantNoClient {
 		t.Errorf("detail is\n  %q\nwant exactly\n  %q", body.Detail, wantNoClient)
 	}
-	const wantUnknown = "Sharko could not reach ArgoCD to check the bootstrap application, so it does not know whether the bootstrap is healthy. Check that the ArgoCD server address in Settings is right and that Sharko can reach it."
+	const wantUnknown = "Sharko did not get a usable answer from ArgoCD when it checked the bootstrap application, so it does not know whether the bootstrap is healthy. Check that the ArgoCD server address in Settings is right, that Sharko can reach it, and that ArgoCD is healthy."
 	if body.Detail == wantUnknown {
 		t.Error(`"no ArgoCD is configured" and "ArgoCD did not answer" must stay two sentences — they send an operator to two different screens`)
 	}
