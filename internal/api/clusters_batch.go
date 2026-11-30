@@ -99,7 +99,11 @@ func (s *Server) handleBatchRegisterClusters(w http.ResponseWriter, r *http.Requ
 		orch.SetArgoSecretManager(&argoManagerAdapter{mgr: s.argoSecretManager}, roleARN)
 	}
 
-	result := orch.RegisterClusterBatch(r.Context(), req.Clusters)
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	result := orch.RegisterClusterBatch(opCtx, req.Clusters)
 
 	// A batch where every entry is a dry run registered nothing. It must not
 	// write a "cluster registered" line (ep4: `sharko add-clusters` checks

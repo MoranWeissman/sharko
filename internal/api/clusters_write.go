@@ -362,7 +362,11 @@ func (s *Server) handleDeregisterCluster(w http.ResponseWriter, r *http.Request)
 	}
 
 	// Tier 1: operational action — service token + co-author trailer.
-	ctx, git, _, err := s.GitProviderForTier(r.Context(), r, audit.Tier1)
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	ctx, git, _, err := s.GitProviderForTier(opCtx, r, audit.Tier1)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
@@ -487,7 +491,11 @@ func (s *Server) handleUpdateClusterAddons(w http.ResponseWriter, r *http.Reques
 	}
 
 	// Tier 1: operational action — service token + co-author trailer.
-	ctx, git, _, err := s.GitProviderForTier(r.Context(), r, audit.Tier1)
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	ctx, git, _, err := s.GitProviderForTier(opCtx, r, audit.Tier1)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return

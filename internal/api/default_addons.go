@@ -172,7 +172,11 @@ func (s *Server) handlePutDefaultAddons(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	result, err := orch.CommitFilesAsPRWithMeta(r.Context(), files, operation, meta)
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	result, err := orch.CommitFilesAsPRWithMeta(opCtx, files, operation, meta)
 	if err != nil {
 		writeServerError(w, http.StatusInternalServerError, "commit_default_addons", err)
 		return

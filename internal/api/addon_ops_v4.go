@@ -323,7 +323,11 @@ func (s *Server) handleDisableAddonV4(w http.ResponseWriter, r *http.Request) {
 	orch := orchestrator.New(&s.gitMu, s.credProvider(), ac, git, s.gitopsConfig(), s.repoPaths, nil)
 	s.attachPRTracker(orch)
 
-	result, orchErr := orch.DisableAddonV4(r.Context(), req)
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	result, orchErr := orch.DisableAddonV4(opCtx, req)
 	if orchErr != nil {
 		writeV4OrchestratorError(w, orchErr)
 		return
