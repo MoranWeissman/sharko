@@ -26,6 +26,8 @@ func TestReleaseNotesV410FinalJoinPins(t *testing.T) {
 		// fixed (mf-last 2)
 		"- The address check for extra catalog sources (`SHARKO_CATALOG_URLS` and the catalog sources file, at startup and before every download and redirect) now reads an IPv4 address written inside an IPv6 address (NAT64, 6to4, `::a.b.c.d`). It also refuses `100.64.0.0/10` and the cloud machine addresses, the same as the chart repository check. `SHARKO_CATALOG_URLS_ALLOW_PRIVATE=true` still turns it off.",
 		"- The check on the AI address refuses a link-local or cloud machine address written inside an IPv6 address, for example `64:ff9b::a9fe:a9fe`. Local and private addresses stay allowed in every form.",
+		// answers that changed (LO L3)
+		"- When removing a cluster, registering one, turning an add-on on or off for a cluster, adopting a cluster or un-adopting one fails in Git or on the cluster, the answer now names the step that failed and the kind of failure in Sharko's own words, for example that the Git host did not accept Sharko's Git token, or that Kubernetes did not let Sharko read the cluster's ArgoCD connection. The take over checks and the un-adopt `detail` field do the same. They used to send the Git host's or Kubernetes' own error text. That text is now in the server log. No field name or status code changed.",
 	}
 	for _, m := range must {
 		if !strings.Contains(section, flatDoc(m)) {
@@ -42,6 +44,7 @@ func TestReleaseNotesV410FinalJoinPins(t *testing.T) {
 		{"### Clusters and connections", must[4]},
 		{"### Fixes", must[5]},
 		{"### Fixes", must[6]},
+		{"### Answers that changed", must[7]},
 	}
 	raw := readDocForKindPins(t, "docs/site/release-notes.md")
 	raw = raw[strings.Index(raw, "## v4.1.0"):strings.Index(raw, "## v4.0.8")]
