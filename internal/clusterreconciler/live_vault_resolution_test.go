@@ -33,10 +33,10 @@ import (
 
 // theExistingCredentialsFailureSentence is the signed-off message createOne
 // already records when a credential fetch fails — pinned by exact full text.
-// Resolver-returns-nil must produce THIS sentence, not a new one.
+// Resolver-returns-nil must produce THIS sentence, not a new one. It names no
+// request id: the record is kept by a background pass and has none (PRE-SV-6).
 const theExistingCredentialsFailureSentence = "Sharko couldn't fetch this cluster's credentials from the secrets backend. " +
-	"Sharko could not read this cluster's sign-in details from the configured credentials source. " +
-	"The server log for this request id says which step failed."
+	"The Sharko server log has a line for this cluster that says which step failed."
 
 func TestConnectionCredentialSpecForWrite_NoBackendConfigured_Refuses(t *testing.T) {
 	t.Parallel()

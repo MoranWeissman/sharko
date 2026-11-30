@@ -59,7 +59,6 @@ import (
 	"github.com/MoranWeissman/sharko/internal/argosecrets"
 	"github.com/MoranWeissman/sharko/internal/audit"
 	"github.com/MoranWeissman/sharko/internal/cmstore"
-	"github.com/MoranWeissman/sharko/internal/credsafe"
 	"github.com/MoranWeissman/sharko/internal/events"
 	"github.com/MoranWeissman/sharko/internal/gitprovider"
 	"github.com/MoranWeissman/sharko/internal/lifecycleevents"
@@ -2573,13 +2572,13 @@ func (r *Reconciler) createOne(ctx context.Context, entry models.ManagedClusterE
 			Reason:    audit.Classify(vaultErr),
 			RequestID: logging.RequestID(ctx),
 		})
-		// The reconcile record's message is read by the API (it becomes
-		// LastReconcile.Message and the managed-secrets rows), so it gets
-		// Sharko's own words too. The fixed prefix is unchanged, so
+		// The reconcile record's message gets Sharko's own words too, never
+		// the backend's. The record is kept by a background pass and has no
+		// request id, so its sentence points at the log line for this
+		// cluster instead (PRE-SV-6). The fixed prefix is unchanged, so
 		// FailureSentence's "credentials" branch still classifies it and
 		// classifyFailureReason still buckets the metric the same way.
-		r.recordReconcile(entry.Name, OutcomeFailed,
-			"Sharko couldn't fetch this cluster's credentials from the secrets backend. "+credsafe.Message, nil)
+		r.recordReconcile(entry.Name, OutcomeFailed, CredentialsFetchFailedMessage, nil)
 		return createSkipped
 	}
 
