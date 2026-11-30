@@ -287,7 +287,7 @@ func (s *Server) handleResetPassword(w http.ResponseWriter, r *http.Request) {
 	var req ResetPasswordRequest
 	if r.Body != nil {
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
-			writeError(w, http.StatusBadRequest, "invalid request body")
+			writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 			return
 		}
 	}

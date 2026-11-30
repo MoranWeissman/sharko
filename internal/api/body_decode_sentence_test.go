@@ -62,5 +62,11 @@ func TestNoHandlerShowsRawDecodeError_LO81(t *testing.T) {
 		if strings.Contains(string(b), `"invalid request body: "+err.Error()`) {
 			t.Errorf("%s still shows the raw decode error to the caller; use friendlyBodyDecodeError(err)", f)
 		}
+		// The old fixed words too: they do not say what was wrong. A decode
+		// added by another story after the LO-81 sweep (the password reset
+		// body, LO-21) came back with them at the join.
+		if strings.Contains(string(b), `"invalid request body"`) {
+			t.Errorf("%s still answers a bad body with \"invalid request body\"; use friendlyBodyDecodeError(err)", f)
+		}
 	}
 }
