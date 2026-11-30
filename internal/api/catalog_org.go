@@ -551,6 +551,7 @@ func (s *Server) handleEditOrgCatalogAddon(w http.ResponseWriter, r *http.Reques
 	}
 
 	if req.DryRun {
+		enrichDryRun(ctx, catalogEditCheckedEvent, "catalog:"+name, "checked changing this catalog entry without changing anything")
 		writeJSON(w, http.StatusOK, result)
 		return
 	}
@@ -678,6 +679,7 @@ func (s *Server) handleDeleteOrgCatalogAddon(w http.ResponseWriter, r *http.Requ
 	}
 
 	if reqBody.DryRun {
+		enrichDryRun(ctx, catalogRemoveCheckedEvent, "catalog:"+name, "checked removing this catalog entry without changing anything")
 		writeJSON(w, http.StatusOK, result)
 		return
 	}

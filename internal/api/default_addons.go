@@ -157,6 +157,7 @@ func (s *Server) handlePutDefaultAddons(w http.ResponseWriter, r *http.Request) 
 
 	// Dry-run: return preview without side effects.
 	if req.DryRun {
+		enrichDryRun(r.Context(), defaultAddonsCheckedEvent, "default-addons", "checked changing the default add-ons without changing anything")
 		filePreviews := []orchestrator.FilePreview{
 			{Path: DefaultAddonsPath, Action: "update"},
 		}

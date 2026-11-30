@@ -261,6 +261,7 @@ func (s *Server) handleSetAddonValues(w http.ResponseWriter, r *http.Request) {
 
 	// Dry-run: return preview without side effects.
 	if req.DryRun {
+		enrichDryRun(ctx, clusterAddonValuesCheckedEvent, fmt.Sprintf("addon:%s", name), "checked changing these values without changing anything")
 		writeJSON(w, http.StatusOK, result)
 		return
 	}
@@ -358,6 +359,7 @@ func (s *Server) handleSetClusterAddonValues(w http.ResponseWriter, r *http.Requ
 
 	// Dry-run: return preview without side effects.
 	if req.DryRun {
+		enrichDryRun(ctx, clusterAddonValuesCheckedEvent, fmt.Sprintf("cluster:%s addon:%s", cluster, addonName), "checked changing these values without changing anything")
 		writeJSON(w, http.StatusOK, result)
 		return
 	}

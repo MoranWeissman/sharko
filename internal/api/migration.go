@@ -293,6 +293,7 @@ func (s *Server) handleMigrateRepo(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if req.DryRun {
+		enrichDryRun(r.Context(), repoMigrationCheckedEvent, "repo:migration", "checked migrating the repo to v4 without changing anything")
 		writeJSON(w, http.StatusOK, result)
 		return
 	}

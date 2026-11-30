@@ -94,6 +94,7 @@ func (s *Server) handleUpgradeAddon(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if req.DryRun {
+		enrichDryRun(ctx, addonUpgradeCheckedEvent, fmt.Sprintf("addon:%s", addonName), "checked upgrading this add-on without changing anything")
 		writeJSON(w, http.StatusOK, withAttributionWarning(result, tokRes))
 		return
 	}
@@ -260,6 +261,7 @@ func (s *Server) handleUpgradeAddonClustersV4(w http.ResponseWriter, r *http.Req
 	}
 
 	if req.DryRun {
+		enrichDryRun(ctx, addonUpgradeCheckedEvent, fmt.Sprintf("addon:%s", addonName), "checked upgrading this add-on on chosen clusters without changing anything")
 		writeJSON(w, http.StatusOK, withAttributionWarning(result, tokRes))
 		return
 	}

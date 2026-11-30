@@ -29,6 +29,21 @@ describe('auditLabels', () => {
     expect(eventPhrase('cluster_update_checked')).toBe('previewed changing a cluster (nothing changed)');
   });
 
+  it('says every previewed change changed nothing (SERVER-8) and names the credentials test (PRE-SV-10)', () => {
+    const checked = [
+      'addon_add_checked', 'addon_remove_checked', 'addon_configure_checked', 'addon_upgrade_checked',
+      'addon_enable_checked', 'addon_disable_checked', 'default_addons_checked',
+      'catalog_addon_edit_checked', 'catalog_addon_remove_checked', 'cluster_takeover_checked',
+      'cluster_legacy_labels_drop_checked', 'engine_pin_upgrade_checked', 'repo_migration_checked',
+      'cluster_addon_values_edit_checked',
+    ];
+    for (const code of checked) {
+      expect(eventPhrase(code)).toMatch(/^previewed .* \(nothing changed\)$/);
+    }
+    expect(eventPhrase('credentials_tested')).toBe('tested the Git and ArgoCD credentials (nothing changed)');
+    expect(eventPhrase('credentials_tested')).not.toBe('credentials tested');
+  });
+
   it('de-snake-cases an unknown code (never blank)', () => {
     expect(eventPhrase('addon_enabled_on_cluster_extra')).toBe('Addon enabled on cluster extra');
     expect(deSnakeCase('mystery_thing_happened')).toBe('Mystery thing happened');

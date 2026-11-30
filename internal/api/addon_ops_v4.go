@@ -255,6 +255,7 @@ func (s *Server) handleEnableAddonV4(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if req.DryRun {
+		enrichDryRun(r.Context(), addonEnableCheckedEvent, addonOnClusterResource(clusterName, addonName), "checked turning this add-on on for this cluster without changing anything")
 		writeJSON(w, http.StatusOK, result)
 		return
 	}
@@ -334,6 +335,7 @@ func (s *Server) handleDisableAddonV4(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if req.DryRun {
+		enrichDryRun(r.Context(), addonDisableCheckedEvent, addonOnClusterResource(clusterName, addonName), "checked turning this add-on off for this cluster without changing anything")
 		writeJSON(w, http.StatusOK, result)
 		return
 	}
