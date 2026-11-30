@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	cryptoRand "crypto/rand"
+	"crypto/subtle"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -1472,11 +1473,18 @@ func isSharkoMadeInitialAdminSecret(secret *corev1Secret) bool {
 // It deletes only the Secret Sharko made, and only when that Secret is the
 // one for username. It leaves the Secret alone, and answers (false, nil), when:
 //   - Sharko is not running in Kubernetes;
-//   - the installer chose the first password (SHARKO_BOOTSTRAP_ADMIN_PASSWORD
-//     is set): Sharko never writes this Secret on that path;
 //   - there is no such Secret;
 //   - the Secret does not carry Sharko's labels (someone else made it);
-//   - the Secret holds the password of another user.
+//   - the Secret holds the password of another user;
+//   - the installer chose the admin password (SHARKO_BOOTSTRAP_ADMIN_PASSWORD
+//     is set) and the Secret holds that same password: Sharko puts it back on
+//     every start, so it still works, and the install may read it from this
+//     very Secret (bootstrapAdmin.existingSecret).
+//
+// When the installer chose the password, the server never writes this
+// Secret, but `sharko reset-admin` does, with Sharko's labels. Once the admin
+// picks their own password after such a reset, the reset password in it no
+// longer works, so it goes too (AUTH-8).
 //
 // The delete names the exact Secret it read (its UID and version), so a
 // Secret that was replaced in between is not the one deleted.
@@ -1486,9 +1494,6 @@ func isSharkoMadeInitialAdminSecret(secret *corev1Secret) bool {
 // password change has already happened.
 func (s *Store) DeleteGeneratedInitialAdminSecretFor(ctx context.Context, username string) (bool, error) {
 	if s.mode != ModeK8s || s.clientset == nil {
-		return false, nil
-	}
-	if os.Getenv(EnvBootstrapAdminPassword) != "" {
 		return false, nil
 	}
 	secrets := s.clientset.CoreV1().Secrets(s.namespace)
@@ -1503,6 +1508,10 @@ func (s *Store) DeleteGeneratedInitialAdminSecretFor(ctx context.Context, userna
 		return false, nil
 	}
 	if string(secret.Data["username"]) != username {
+		return false, nil
+	}
+	if envPassword := os.Getenv(EnvBootstrapAdminPassword); envPassword != "" &&
+		subtle.ConstantTimeCompare(secret.Data["password"], []byte(envPassword)) == 1 {
 		return false, nil
 	}
 	uid := secret.UID
