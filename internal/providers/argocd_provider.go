@@ -934,6 +934,7 @@ func (p *ArgoCDProvider) ListClusters() ([]ClusterInfo, error) {
 			Name:   name,
 			Region: s.Labels["region"],
 			Tags:   s.Labels,
+			Server: string(s.Data["server"]),
 		})
 	}
 	return clusters, nil

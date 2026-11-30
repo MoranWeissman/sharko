@@ -117,6 +117,12 @@ func loginStateOf(r batchResult) loginState {
 	return state
 }
 
+// alreadyRegisteredAsLine is what `add-clusters --from-provider` prints for
+// a secret whose cluster Sharko already has under another name (LO-107).
+func alreadyRegisteredAsLine(name, as string) string {
+	return fmt.Sprintf("Skipping %s: it is already registered as %s.", name, as)
+}
+
 var addClustersCmd = &cobra.Command{
 	Use:   "add-clusters [cluster1,cluster2,...]",
 	Short: "Register multiple clusters in a batch",
@@ -183,9 +189,10 @@ Examples:
 
 			var discoverResp struct {
 				Clusters []struct {
-					Name       string `json:"name"`
-					Region     string `json:"region"`
-					Registered bool   `json:"registered"`
+					Name         string `json:"name"`
+					Region       string `json:"region"`
+					Registered   bool   `json:"registered"`
+					RegisteredAs string `json:"registered_as"`
 				} `json:"clusters"`
 			}
 			if err := json.Unmarshal(respBody, &discoverResp); err != nil {
@@ -193,8 +200,14 @@ Examples:
 			}
 
 			for _, c := range discoverResp.Clusters {
-				if !c.Registered {
+				switch {
+				case !c.Registered:
 					names = append(names, c.Name)
+				case c.RegisteredAs != "":
+					// Sharko has it under another name (LO-107). Say so,
+					// so the person sees why a secret they expected to be
+					// added was not.
+					fmt.Println(alreadyRegisteredAsLine(c.Name, c.RegisteredAs))
 				}
 			}
 

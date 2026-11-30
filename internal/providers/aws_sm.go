@@ -789,8 +789,12 @@ func (p *AWSSecretsManagerProvider) ListClusters() ([]ClusterInfo, error) {
 		}
 		slog.Debug("[provider] ListClusters page", "count", len(page.SecretList))
 		for _, secret := range page.SecretList {
-			name := strings.TrimPrefix(aws.ToString(secret.Name), p.prefix)
+			fullName := aws.ToString(secret.Name)
+			name := strings.TrimPrefix(fullName, p.prefix)
 			info := ClusterInfo{Name: name}
+			if fullName != name {
+				info.SecretName = fullName
+			}
 
 			// Extract region from SM tags first (cheap, no extra API call).
 			for _, tag := range secret.Tags {
@@ -806,11 +810,13 @@ func (p *AWSSecretsManagerProvider) ListClusters() ([]ClusterInfo, error) {
 			})
 			if err == nil && val.SecretString != nil {
 				var meta struct {
+					Host        string `json:"host"`
 					Region      string `json:"region"`
 					Project     string `json:"project"`
 					Environment string `json:"environment"`
 				}
 				if json.Unmarshal([]byte(*val.SecretString), &meta) == nil {
+					info.Server = meta.Host
 					if meta.Region != "" {
 						info.Region = meta.Region
 					}
@@ -825,6 +831,12 @@ func (p *AWSSecretsManagerProvider) ListClusters() ([]ClusterInfo, error) {
 							info.Tags["environment"] = meta.Environment
 						}
 					}
+				}
+				// The cluster's address lets the cluster list find a
+				// cluster ArgoCD has under another name (LO-107): the
+				// host of EKS JSON, or the server of a stored kubeconfig.
+				if info.Server == "" {
+					info.Server = kubeconfigServer([]byte(*val.SecretString))
 				}
 			}
 

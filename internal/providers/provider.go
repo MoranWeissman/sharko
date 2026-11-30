@@ -83,6 +83,13 @@ type ClusterInfo struct {
 	Name   string
 	Region string
 	Tags   map[string]string
+	// SecretName is the secret's full name in the backend when it differs
+	// from Name (AWS Secrets Manager drops its name prefix from Name). A
+	// cluster's secret path may be either one.
+	SecretName string
+	// Server is the cluster's API server address when the stored login
+	// says it, or "" when it does not.
+	Server string
 }
 
 // inClusterConfigFn is indirection over rest.InClusterConfig so tests can

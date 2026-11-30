@@ -169,23 +169,60 @@ func (s *Server) listArgoClustersOrFail(w http.ResponseWriter, r *http.Request, 
 
 // providerClusterEntry is one cluster in GET /providers/clusters.
 type providerClusterEntry struct {
-	Name       string `json:"name"`
-	Region     string `json:"region"`
-	Registered bool   `json:"registered"`
+	Name   string `json:"name"`
+	Region string `json:"region"`
+	// Registered is true when Sharko already has this cluster: by name in
+	// Git or ArgoCD, by a cluster whose secret path is this secret, by an
+	// open register pull request, or by an ArgoCD cluster with the same
+	// address (LO-107).
+	Registered bool `json:"registered"`
+	// RegisteredAs is the name Sharko knows the cluster by, when that is
+	// not Name. Left out otherwise.
+	RegisteredAs string `json:"registered_as,omitempty"`
+}
+
+// normalizeServerAddress makes two spellings of one API server address
+// compare equal: case and a trailing slash do not matter.
+func normalizeServerAddress(server string) string {
+	return strings.TrimRight(strings.ToLower(strings.TrimSpace(server)), "/")
+}
+
+// registeredAs says whether Sharko already has the backend cluster pc, and
+// under which name. The checks run in order: the same name first, then the
+// secret path of a fleet cluster, then an ArgoCD cluster with the same
+// address.
+func registeredAs(pc providers.ClusterInfo, names map[string]bool, fleet []models.Cluster, argoClusters []models.ArgocdCluster) (string, bool) {
+	if names[pc.Name] {
+		return pc.Name, true
+	}
+	for _, c := range fleet {
+		key := c.CredentialLookupKey()
+		if key == pc.Name || (pc.SecretName != "" && key == pc.SecretName) {
+			return c.Name, true
+		}
+	}
+	if server := normalizeServerAddress(pc.Server); server != "" {
+		for _, c := range argoClusters {
+			if normalizeServerAddress(c.Server) == server {
+				return c.Name, true
+			}
+		}
+	}
+	return "", false
 }
 
 // handleListProviderClusters godoc
 //
 // @Summary List clusters in the credentials backend
-// @Description Lists the clusters the credentials backend has sign-in details for, and marks which ones ArgoCD already has.
-// @Description This is what GET /clusters/available used to send. The CLI's batch register --from-provider uses it.
+// @Description Lists the clusters the credentials backend has sign-in details for, and marks the ones Sharko already has: the same name in Git or ArgoCD, a cluster in Git whose secret path is this secret, an open register pull request, or an ArgoCD cluster with the same address.
+// @Description registered_as gives the name Sharko knows the cluster by when it is another name. This is what GET /clusters/available used to send. The CLI's add-clusters --from-provider uses it.
 // @Tags clusters
 // @Produce json
 // @Security BearerAuth
 // @Success 200 {object} map[string]interface{} "Clusters in the credentials backend"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 503 {object} map[string]interface{} "Credentials provider not configured"
-// @Failure 502 {object} map[string]interface{} "Gateway error"
+// @Failure 502 {object} map[string]interface{} "Sharko could not read the credentials backend, ArgoCD or Git"
 // @Router /providers/clusters [get]
 func (s *Server) handleListProviderClusters(w http.ResponseWriter, r *http.Request) {
 	if !authz.RequireWithResponse(w, r, "cluster.discover") {
@@ -216,17 +253,43 @@ func (s *Server) handleListProviderClusters(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	registered := make(map[string]bool, len(argoClusters))
-	for _, c := range argoClusters {
-		registered[c.Name] = true
+	// The fleet record in Git is read too. If it cannot be read, no list
+	// goes out: a list that marks a cluster as new when Sharko could not
+	// check would have add-clusters register it a second time (LO-107).
+	gp, err := s.connSvc.GetActiveGitProvider()
+	if err != nil {
+		writeNoActiveGitConnection(w, r)
+		return
 	}
+	fleet, err := s.clusterSvc.ManagedClusters(r.Context(), gp)
+	if err != nil {
+		writeUpstreamError(w, "list_provider_clusters", err)
+		return
+	}
+
+	names := make(map[string]bool, len(argoClusters)+len(fleet))
+	for _, c := range argoClusters {
+		names[c.Name] = true
+	}
+	for _, c := range fleet {
+		names[c.Name] = true
+	}
+	for _, p := range resolvePendingRegistrations(r.Context(), s.readCache, gp, s.gitopsConfig().CommitPrefix) {
+		if p.Operation == models.PendingOperationRegister {
+			names[p.ClusterName] = true
+		}
+	}
+
 	entries := make([]providerClusterEntry, 0, len(providerClusters))
 	for _, pc := range providerClusters {
-		entries = append(entries, providerClusterEntry{
-			Name:       pc.Name,
-			Region:     pc.Region,
-			Registered: registered[pc.Name],
-		})
+		entry := providerClusterEntry{Name: pc.Name, Region: pc.Region}
+		if as, ok := registeredAs(pc, names, fleet, argoClusters); ok {
+			entry.Registered = true
+			if as != pc.Name {
+				entry.RegisteredAs = as
+			}
+		}
+		entries = append(entries, entry)
 	}
 
 	writeJSON(w, http.StatusOK, map[string]interface{}{

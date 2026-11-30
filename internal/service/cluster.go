@@ -145,22 +145,29 @@ func (s *ClusterService) readManagedClustersData(ctx context.Context, gp gitprov
 // record in Git (managed-clusters.yaml, v3 or v4 place). An empty or
 // missing file gives an empty set.
 func (s *ClusterService) ManagedClusterNames(ctx context.Context, gp gitprovider.GitProvider) (map[string]struct{}, error) {
-	data, err := s.readManagedClustersData(ctx, gp)
-	if err != nil {
-		return nil, fmt.Errorf("reading managed-clusters.yaml: %w", err)
-	}
-	names := map[string]struct{}{}
-	if data == nil {
-		return names, nil
-	}
-	clusters, err := s.parser.ParseClusterAddons(data)
+	clusters, err := s.ManagedClusters(ctx, gp)
 	if err != nil {
 		return nil, err
 	}
+	names := make(map[string]struct{}, len(clusters))
 	for _, c := range clusters {
 		names[c.Name] = struct{}{}
 	}
 	return names, nil
+}
+
+// ManagedClusters returns every cluster in the fleet record in Git
+// (managed-clusters.yaml, v3 or v4 place), with its secret path. An empty or
+// missing file gives an empty list.
+func (s *ClusterService) ManagedClusters(ctx context.Context, gp gitprovider.GitProvider) ([]models.Cluster, error) {
+	data, err := s.readManagedClustersData(ctx, gp)
+	if err != nil {
+		return nil, fmt.Errorf("reading managed-clusters.yaml: %w", err)
+	}
+	if data == nil {
+		return nil, nil
+	}
+	return s.parser.ParseClusterAddons(data)
 }
 
 // ListClusters returns all clusters with health stats from Git + ArgoCD.

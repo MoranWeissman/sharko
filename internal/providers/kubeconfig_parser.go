@@ -144,6 +144,17 @@ func BuildRESTConfig(raw []byte) (*rest.Config, error) {
 	return restConfigFromAPIConfig(apiCfg)
 }
 
+// kubeconfigServer returns the API server address of raw's current context,
+// or "" when raw is not a kubeconfig Sharko accepts. It builds the config
+// only; nothing is called and no command runs.
+func kubeconfigServer(raw []byte) string {
+	cfg, err := BuildRESTConfig(raw)
+	if err != nil || cfg == nil {
+		return ""
+	}
+	return cfg.Host
+}
+
 // restConfigFromAPIConfig runs the pod-local check and then resolves the
 // config exactly the way clientcmd.RESTConfigFromKubeConfig does (current
 // context, no overrides, no prompting, no kubeconfig file access).
