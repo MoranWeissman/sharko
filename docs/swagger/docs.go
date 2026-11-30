@@ -3069,7 +3069,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Removes a cluster with configurable cleanup scope.\nPass cleanup=all (default) to remove Git config and clean up ArgoCD + remote secrets.\nPass cleanup=git to remove Git config only. Pass cleanup=none for managed-clusters entry only.\nRequires yes=true for confirmation. Pass dry_run=true to preview.\nOn a v4 repo, the Git side removes the cluster from the root managed-clusters.yaml and deletes cluster-addons/{name}.yaml plus every Helm values file under values/clusters/{name}/ (cleanup=all/git); cleanup=none only removes the managed-clusters.yaml entry. ArgoCD-side behavior (remote secret cleanup, the ArgoCD cluster Secret delete/skip decision) is the same on every repo layout.",
+                "description": "Removes a cluster with configurable cleanup scope.\nPass cleanup=all (default) to remove Git config and clean up ArgoCD + remote secrets.\nPass cleanup=git to remove Git config only. Pass cleanup=none for managed-clusters entry only.\nRequires yes=true for confirmation. Pass dry_run=true to preview.\nSharko never deletes a cluster's login from the secrets backend. When the login is kept in AWS Secrets Manager, login_kept says so and gives the secret name and region.\nOn a v4 repo, the Git side removes the cluster from the root managed-clusters.yaml and deletes cluster-addons/{name}.yaml plus every Helm values file under values/clusters/{name}/ (cleanup=all/git); cleanup=none only removes the managed-clusters.yaml entry. ArgoCD-side behavior (remote secret cleanup, the ArgoCD cluster Secret delete/skip decision) is the same on every repo layout.",
                 "consumes": [
                     "application/json"
                 ],
@@ -5216,18 +5216,23 @@ const docTemplate = `{
                             "additionalProperties": true
                         }
                     },
-                    "409": {
-                        "description": "Cluster was not adopted, or the repo carries both the old and the new layout (code repo_layout)",
+                    "404": {
+                        "description": "Sharko cannot find a cluster with this name in ArgoCD",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
                         }
                     },
-                    "502": {
-                        "description": "Gateway error",
+                    "409": {
+                        "description": "Cluster was not adopted, the repo carries both the old and the new layout (code repo_layout), or another removal of this cluster still waits in its pull request (code other_removal_waiting, nothing was changed)",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/internal_api.unadoptFailedResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "The un-adopt did not happen: Git or the mark on the ArgoCD connection failed. Nothing was changed. Read error and detail",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.unadoptFailedResponse"
                         }
                     }
                 }
@@ -5240,7 +5245,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Reads out, one by one, what unregistering this cluster will do — what leaves the repo, what happens to its ArgoCD connection, what is deployed there today, and which ApplicationSets may react to the labels a takeover carried over.\nWrites nothing and deletes nothing. It is the read that comes before the removal.",
+                "description": "Reads out, one by one, what unregistering this cluster will do — what leaves the repo, what happens to its ArgoCD connection, what is deployed there today, where its login stays when it is kept in AWS Secrets Manager (id login-in-aws: Sharko never deletes it), and which ApplicationSets may react to the labels a takeover carried over.\nWrites nothing and deletes nothing. It is the read that comes before the removal.",
                 "produces": [
                     "application/json"
                 ],
@@ -5677,7 +5682,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Updates an existing connection configuration; empty token fields retain their saved values. A request whose ` + "`" + `git` + "`" + ` or ` + "`" + `argocd` + "`" + ` block carries none of that block's identifying fields (e.g. a GitOps-settings-only or secrets-provider-only save) is treated as not touching that section — the stored ` + "`" + `git` + "`" + `/` + "`" + `argocd` + "`" + ` config is kept as-is instead of being overwritten with empty values. Secrets backend rules, for both ` + "`" + `provider` + "`" + ` (cluster credentials) and ` + "`" + `addon_secret_provider` + "`" + ` (addon secret values): a block that is left out keeps the saved one; a block whose ` + "`" + `type` + "`" + ` is empty clears the saved one (for the addon backend that means addon secret values come from the cluster backend again); a block with a ` + "`" + `type` + "`" + ` replaces the saved one, except that when it names the same backend as the saved one (aliases count as the same) and leaves ` + "`" + `namespace` + "`" + ` or ` + "`" + `role_arn` + "`" + ` empty, the saved ` + "`" + `namespace` + "`" + ` and ` + "`" + `role_arn` + "`" + ` are kept. A different backend starts clean.",
+                "description": "Updates an existing connection configuration; empty token fields retain their saved values. A request whose ` + "`" + `git` + "`" + ` or ` + "`" + `argocd` + "`" + ` block carries none of that block's identifying fields (e.g. a GitOps-settings-only or secrets-provider-only save) is treated as not touching that section — the stored ` + "`" + `git` + "`" + `/` + "`" + `argocd` + "`" + ` config is kept as-is instead of being overwritten with empty values. Secrets backend rules, for both ` + "`" + `provider` + "`" + ` (cluster credentials) and ` + "`" + `addon_secret_provider` + "`" + ` (addon secret values): a block that is left out keeps the saved one; a block whose ` + "`" + `type` + "`" + ` is empty clears the saved one (for the addon backend that means addon secret values come from the cluster backend again); a block with a ` + "`" + `type` + "`" + ` replaces the saved one, except that when it names the same backend as the saved one (aliases count as the same), an empty ` + "`" + `namespace` + "`" + ` keeps the saved ` + "`" + `namespace` + "`" + `, and a block that leaves the ` + "`" + `role_arn` + "`" + ` key out keeps the saved ` + "`" + `role_arn` + "`" + `. A ` + "`" + `role_arn` + "`" + ` that is sent wins, even an empty one, which clears the saved default AWS role. A ` + "`" + `role_arn` + "`" + ` that is not an IAM role ARN (` + "`" + `arn:aws:iam::\u003caccount\u003e:role/\u003cname\u003e` + "`" + `) is refused with 400. A different backend starts clean.",
                 "consumes": [
                     "application/json"
                 ],
@@ -7500,7 +7505,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Lists the clusters the credentials backend has sign-in details for, and marks which ones ArgoCD already has.\nThis is what GET /clusters/available used to send. The CLI's batch register --from-provider uses it.",
+                "description": "Lists the clusters the credentials backend has sign-in details for, and marks the ones Sharko already has: the same name in Git or ArgoCD, a cluster in Git whose secret path is this secret, an open register pull request, or an ArgoCD cluster with the same address.\nregistered_as gives the name Sharko knows the cluster by when it is another name. This is what GET /clusters/available used to send. The CLI's add-clusters --from-provider uses it.",
                 "produces": [
                     "application/json"
                 ],
@@ -7524,7 +7529,7 @@ const docTemplate = `{
                         }
                     },
                     "502": {
-                        "description": "Gateway error",
+                        "description": "Sharko could not read the credentials backend, ArgoCD or Git",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -8337,7 +8342,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns the managed-cluster self-heal setting (default false). On a repo in the v4 layout this setting does not matter for add-on labels: Sharko always puts them back on its own, because Git is the record of what runs where. Taking an add-on label off by hand uninstalls the add-on until Sharko puts the label back. On an older layout, false means drift is only reported and true means Sharko puts the labels back.",
+                "description": "Returns the managed-cluster self-heal setting (default false). On a repo in the v4 layout this setting does not matter for add-on labels: Sharko always puts them back on its own, because Git is the record of what runs where. Taking an add-on label off by hand uninstalls the add-on until Sharko puts the label back. On an older layout, false means drift is only reported and true means Sharko puts the labels back. Each row of GET /system/managed-secrets says in puts_back_on_its_own whether Sharko puts that secret back on its own. That answer already counts this setting, so a row on a v4 repo can say true while this says false.",
                 "produces": [
                     "application/json"
                 ],
@@ -8367,7 +8372,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Sets the managed-cluster self-heal setting. It never turns off the always-on put-back of add-on labels on a repo in the v4 layout; it only decides whether Sharko also puts labels back on an older layout. Admin only.",
+                "description": "Sets the managed-cluster self-heal setting. It never turns off the always-on put-back of add-on labels on a repo in the v4 layout; it only decides whether Sharko also puts labels back on an older layout. The puts_back_on_its_own field on each managed-secrets row already counts this setting. Admin only.",
                 "consumes": [
                     "application/json"
                 ],
@@ -10837,6 +10842,10 @@ const docTemplate = `{
                     "description": "AddonSecretsReady reports whether Sharko currently has resolvable\ncredentials for this cluster (V2-cleanup-88.3 — lazy credentials).\nComputed on every read via CredentialsResolvable — a cheap\npresence-of-config check (creds_source / connection mode / whether a\nsecrets backend is configured), NOT a live probe, mirroring the\nDerivedHealthStatus precedent above. true means a secret-bearing\naddon can likely be enabled on this cluster without hitting the\nEnableAddon pre-flight rejection; false means the UI should surface\n\"add connection credentials before enabling an addon with secrets\"\ninstead of letting the request round-trip into a 422. Registration\nitself never requires credentials — this field only matters once the\noperator tries to enable a secret-bearing addon.",
                     "type": "boolean"
                 },
+                "adopt_unfinished": {
+                    "description": "AdoptUnfinished is true when an adopt of this cluster was cut off\nafter its pull request merged (LO-110): the entry is in Git and was\nwritten by adopt, ArgoCD has the connection, but the connection is\nnot Sharko's yet, and Sharko is not still finishing an adopt pull\nrequest for it. Running adopt again finishes it, with no new pull\nrequest. Read on every list; never stored in Git.",
+                    "type": "boolean"
+                },
                 "adopted": {
                     "description": "Adopted is true when the cluster's ArgoCD connection carries\nSharko's adopted mark (sharko.dev/adopted, or one of its two older\nspellings). Read from ArgoCD on every list; never stored in Git.",
                     "type": "boolean"
@@ -10919,7 +10928,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "taken_over": {
-                    "description": "TakenOver is true when the cluster's ArgoCD connection carries\nsharko.dev/taken-over-at, i.e. Sharko took it over from another\nowner. The UI shows \"Remove the old labels\" only then.",
+                    "description": "TakenOver is true when the cluster's ArgoCD connection carries\nsharko.dev/taken-over-at, i.e. Sharko took it over from another\nowner with a take over. An adopt writes sharko.dev/adopted-at\ninstead (LO-99). The UI shows \"Remove the old labels\" when this or\nAdopted is true.",
                     "type": "boolean"
                 },
                 "target_platform": {
@@ -11283,7 +11292,8 @@ const docTemplate = `{
                         "register",
                         "adopt",
                         "takeover",
-                        "remove"
+                        "remove",
+                        "unadopt"
                     ]
                 },
                 "pr_number": {
@@ -12637,6 +12647,10 @@ const docTemplate = `{
                 "git": {
                     "$ref": "#/definitions/github_com_MoranWeissman_sharko_internal_orchestrator.GitResult"
                 },
+                "login_kept": {
+                    "description": "LoginKept is set when the cluster's login is kept in AWS Secrets\nManager: Sharko never deletes it, and this says where it stays\n(LO-103). Empty when the login is not there.",
+                    "type": "string"
+                },
                 "message": {
                     "type": "string"
                 },
@@ -12747,6 +12761,10 @@ const docTemplate = `{
         "github_com_MoranWeissman_sharko_internal_orchestrator.UnadoptClusterResult": {
             "type": "object",
             "properties": {
+                "code": {
+                    "description": "Code is set only on a \"failed\" result whose cause the caller can act\non: UnadoptCodeOtherRemovalWaiting when another removal or un-adopt of\nthe same cluster still waits in its pull request.",
+                    "type": "string"
+                },
                 "dry_run": {
                     "$ref": "#/definitions/github_com_MoranWeissman_sharko_internal_orchestrator.DryRunResult"
                 },
@@ -13633,15 +13651,15 @@ const docTemplate = `{
                 "last_repaired_detail": {
                     "type": "string"
                 },
+                "puts_back_on_its_own": {
+                    "description": "PutsBackOnItsOwn (P2-C3) reports whether Sharko puts THIS row back\non its own: true for every values row except a foreign one (P1-A's\nownership gate means Sharko never touches a secret it did not\ncreate, so it can never self-heal one either).",
+                    "type": "boolean"
+                },
                 "secret_name": {
                     "type": "string"
                 },
                 "secret_namespace": {
                     "type": "string"
-                },
-                "self_heals": {
-                    "description": "SelfHeals (P2-C3) reports whether Sharko will repair THIS row on its\nown: true for every values row except a foreign one (P1-A's\nownership gate means Sharko never touches a secret it did not\ncreate, so it can never self-heal one either).",
-                    "type": "boolean"
                 },
                 "source": {
                     "description": "Source (S1) names, per row, the real backend this secret's value\ncomes from and is compared against — \"AWS Secrets Manager\", \"Kubernetes\nSecrets\", ..., or the honest \"secrets store\" fallback when\nthe server cannot name a product. Per row, not per response: the row\nis what a reader filters, sorts and groups by, so the fact has to\nlive on the row.",
@@ -14585,6 +14603,10 @@ const docTemplate = `{
                     "description": "ManagementMode is sharko_managed, self_managed, legacy_inline or\nforeign_owned.",
                     "type": "string"
                 },
+                "puts_back_on_its_own": {
+                    "description": "PutsBackOnItsOwn (P2-C3) reports whether Sharko puts THIS row back\non its own, without anyone clicking Sync — derived from the real rule\n(see connectionPutsBackOnItsOwn): a deleted connection Sharko manages\nalways comes back; label drift is always put back for a self-managed\nconnection or a v4 repo, and for a v3 repo's managed clusters only\nwhen the managed_cluster_self_heal setting is on. It used to be\ncalled self_heals, which read like that setting and said the\nopposite of it on every v4 row (LO-127).",
+                    "type": "boolean"
+                },
                 "qualifier": {
                     "description": "Qualifier is the sentence beside the headline when the verification is\nnarrower than the whole connection, or the connection's data is\nmanaged outside Sharko. Absent when the state needs none.",
                     "type": "string"
@@ -14594,10 +14616,6 @@ const docTemplate = `{
                 },
                 "secret_namespace": {
                     "type": "string"
-                },
-                "self_heals": {
-                    "description": "SelfHeals (P2-C3) reports whether Sharko will repair THIS row on its\nown, without a human clicking Sync — derived from the real rule (see\nconnectionSelfHeals): self-managed connections and v4 repos always\nheal; a v3 repo's managed clusters heal only when the\nmanaged_cluster_self_heal setting is on.",
-                    "type": "boolean"
                 },
                 "source": {
                     "description": "Source (S1) names, per row, which store this secret's content is\ncompared against. A connection secret always follows git — git holds\nthe addon labels this secret is built from — so this is the constant\n\"git\" here, and it is stated per row rather than assumed by the UI so\nboth kinds of row answer the same question in the same field.",
@@ -14801,7 +14819,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "managed_cluster_self_heal": {
-                    "description": "ManagedClusterSelfHeal says whether Sharko puts back, on its own,\nlabels that someone changed by hand on a repo that is not in the v4\nlayout. It does NOT switch off the add-on labels of a repo in the v4\nlayout: those are always put back on its own, whatever\nthis says, because Git is the record of what runs where and the\nlabel is what installs an add-on. Taking an add-on label off by hand\ntherefore uninstalls the add-on until Sharko puts the label back\n(walk 2, finding 3: the setting and the docs said \"off\", Sharko put the\nlabel back anyway).",
+                    "description": "ManagedClusterSelfHeal says whether Sharko puts back, on its own,\nlabels that someone changed by hand on a repo that is not in the v4\nlayout. It does NOT switch off the add-on labels of a repo in the v4\nlayout: those are always put back on its own, whatever\nthis says, because Git is the record of what runs where and the\nlabel is what installs an add-on. Taking an add-on label off by hand\ntherefore uninstalls the add-on until Sharko puts the label back\n(walk 2, finding 3: the setting and the docs said \"off\", Sharko put the\nlabel back anyway).\n\nLO-127: each row of GET /system/managed-secrets says, in\nputs_back_on_its_own, whether Sharko puts that secret back on its\nown. That answer already counts this setting. The row field used to\nbe called self_heals, so a v4 row said \"self_heals: true\" next to\nthis setting's \"false\" and read like a contradiction.",
                     "type": "boolean"
                 }
             }
@@ -14852,7 +14870,7 @@ const docTemplate = `{
                 "namespace": {
                     "type": "string"
                 },
-                "self_heals": {
+                "puts_back_on_its_own": {
                     "type": "boolean"
                 },
                 "source": {
@@ -15429,6 +15447,29 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                }
+            }
+        },
+        "internal_api.unadoptFailedResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "detail": {
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
                 }
             }
         },
