@@ -391,6 +391,10 @@ curl -X POST https://sharko.your-domain.com/api/v1/clusters \
   }'
 ```
 
+### Changing the secret path later
+
+To change the secret path of a cluster that is already registered, send `PATCH /api/v1/clusters/{name}` with `secret_path`. Sharko opens a pull request, and the pull request is called `<commit prefix> change the secret name for cluster <name>`. Send `"dry_run": true` first to see the changed lines and the same title before anything is opened. See [when a cluster's login cannot be read](../operator/single-cluster-credential-fetch-failed.md) for the steps to follow.
+
 ### Smart Search with Suggestions
 
 If no exact match is found at the expected path, Sharko automatically searches the entire secrets prefix for a close match (suffix / substring on the final path segment) and returns suggestions alongside the error:

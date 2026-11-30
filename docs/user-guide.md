@@ -396,7 +396,7 @@ The `STATUS` column reads `active`, `expired`, or `legacy-no-expiry`. The last o
 sharko token renew backstage --expires-in-days 180
 ```
 
-Renewing gives the key a fresh window counted from now. **The key value does not change**, so pipelines already holding it keep working with nothing to redeploy. Renewing an expired key brings it straight back.
+In the UI, **Settings → API Keys → Renew** asks how long the key should run (30, 90, 180 or 365 days, counted from today); see [Renewing a key](site/user-guide/connections.md#renewing-a-key). Renewing gives the key a fresh window counted from now. **The key value does not change**, so pipelines already holding it keep working with nothing to redeploy. Renewing an expired key brings it straight back.
 
 ### Revoke an API Key
 

@@ -4,6 +4,12 @@
   "description": "Only the settings that used to install without a word when they were wrong are checked here. Everything else is left open.",
   "type": "object",
   "properties": {
+    "chartRepos": {
+      "type": "object",
+      "properties": {
+        "allowPrivateNetworks": { "type": "boolean" }
+      }
+    },
     "ai": {
       "type": "object",
       "properties": {

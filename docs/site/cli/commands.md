@@ -35,7 +35,7 @@ sharko version
 # Server: https://sharko.your-domain.com (connected, 4.0.8, Kubernetes)
 ```
 
-A build of a release says the plain number, for example `4.1.0`. A build from the main branch says `4.0.8-dev+<commit>`, for example `4.0.8-dev+6f7f217`, so it does not look like the release.
+A build of a release says the plain number, for example `4.1.0`. A build from the main branch says the number of the last release, then `-dev+` and the commit, for example `4.1.0-dev+6f7f217`, so it does not look like the release.
 
 ---
 
@@ -341,6 +341,8 @@ sharko unadopt-cluster <name>
 | `--dry-run` | Preview what would happen without making changes — prints per-file the exact diff the pull request would contain |
 
 A name Sharko does not know is answered with a plain "not found" (HTTP 404).
+
+When the un-adopt did not happen, the command prints why and exits with a non-zero code, for example `API error (HTTP 502): ...`. Nothing was changed. On HTTP 409, another removal of the same cluster is still waiting for its pull request, so merge or close that pull request, then run the command again.
 
 ### `sharko list-clusters`
 

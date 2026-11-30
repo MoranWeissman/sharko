@@ -84,9 +84,11 @@ and ends like this:
 ```yaml
 # --- per-cluster overrides template ---
 # Copy these into values/clusters/<cluster>/reloader.yaml for any cluster that needs an override.
-#   deployment:
-#     replicas: <set per cluster>
-#     resources: <set per cluster>
+#   reloader:
+#     deployment:
+#       nodeSelector: <set per cluster>
+#       replicas: <set per cluster>
+#       resources: <set per cluster>
 ```
 
 Three things to notice:
