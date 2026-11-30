@@ -102,6 +102,13 @@ const walkPodinfoRepo = "https://stefanprodan.github.io/podinfo"
 // chart repository in these tests publishes 6.7.1, 6.8.0 and 6.9.0.
 func newUpgradeWalkServer(t *testing.T) (*Server, *upgradeFakeGit) {
 	t.Helper()
+	return newUpgradeWalkServerWithArgoClusters(t, nil)
+}
+
+// newUpgradeWalkServerWithArgoClusters is the same server, with ArgoCD
+// listing the given clusters (the routes that look a cluster up there).
+func newUpgradeWalkServerWithArgoClusters(t *testing.T, argoClusters []argocdStubCluster) (*Server, *upgradeFakeGit) {
+	t.Helper()
 	catalogBody, err := config.SaveAddonCatalog(config.AddonCatalogSpec{
 		Addons: map[string]config.AddonCatalogEntry{
 			"podinfo": {RepoURL: walkPodinfoRepo, Chart: "podinfo", Version: "6.7.1", Namespace: "podinfo"},
@@ -131,7 +138,7 @@ func newUpgradeWalkServer(t *testing.T) (*Server, *upgradeFakeGit) {
 	}}
 
 	srv := newIsolatedTestServer(t)
-	argoStub := startArgocdStub(t, nil)
+	argoStub := startArgocdStub(t, argoClusters)
 	seedActiveConnectionWithArgo(t, srv, argoStub.URL)
 	srv.connSvc.SetGitProviderOverride(git)
 	srv.chartVersionCheckFn = func(_ context.Context, _, _, version string) (string, bool, bool, error) {

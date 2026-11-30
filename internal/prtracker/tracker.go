@@ -264,12 +264,18 @@ func (t *Tracker) ListPRsFiltered(ctx context.Context, status, cluster, addon, u
 		// open pull requests, and merged or closed ones whose finish step
 		// has not run yet ("finishing", EP3 dry run round S, S21). One
 		// whose finish was given up is listed only when its exact status
-		// (merged or closed) is asked for.
+		// (merged or closed) is asked for, or by the page list
+		// (StatusPending), which must show it so the reader sees Sharko
+		// stopped (SERVER-3).
 		switch status {
 		case "":
 			if pr.GaveUp {
 				continue
 			}
+		case StatusPending:
+			// Everything the pending view shows: open ones, the ones
+			// still finishing, and the ones whose finish was given up
+			// (kept for GaveUpKeepFor, so this never grows for ever).
 		case StatusFinishing:
 			if !IsFinishing(pr) {
 				continue
@@ -324,6 +330,13 @@ const GaveUpLogMessage = "[prtracker] Sharko gave up finishing a pull request: e
 // StatusFinishing is the list status of a pull request that merged or
 // closed and whose finish step has not run to the end yet.
 const StatusFinishing = "finishing"
+
+// StatusPending is the list status the pull request list API uses when no
+// status is asked for: open ones, finishing ones, and merged or closed
+// ones whose finish was given up. The empty status keeps its older
+// meaning (no given-up ones) for the callers inside Sharko that act on
+// what is still owed (SERVER-3, I2-A).
+const StatusPending = "pending"
 
 // IsFinishing says whether a tracked pull request merged or closed and
 // its finish step is still owed (not given up).

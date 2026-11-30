@@ -287,7 +287,7 @@ func (s *Server) handleReconcileCluster(w http.ResponseWriter, r *http.Request) 
 	name := r.PathValue("name")
 
 	if s.reconcilerCheckTrigger == nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{
+		writeUnavailable(w, map[string]string{
 			"error": reconcileFailNotRunning,
 		})
 		return

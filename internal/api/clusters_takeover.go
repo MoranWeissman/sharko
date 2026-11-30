@@ -508,6 +508,7 @@ func (s *Server) handleClusterTakeover(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if req.DryRun {
+		enrichDryRun(ctx, takeoverCheckedEvent, "cluster:"+name, "checked taking over this cluster without changing anything")
 		resp.Status = "planned"
 		if gitResult != nil {
 			resp.DryRun = gitResult.DryRun
@@ -827,6 +828,7 @@ func (s *Server) handleClusterDropLegacyLabels(w http.ResponseWriter, r *http.Re
 	resp.WarningIDs = warningIDs
 
 	if req.DryRun {
+		enrichDryRun(ctx, legacyLabelsDropCheckedEvent, "cluster:"+name, "checked dropping the old labels without changing anything")
 		resp.Status = "planned"
 		resp.Removed = targets
 		resp.Message = fmt.Sprintf("Plan: remove %s from %s's connection — %s. Nothing has been changed.",

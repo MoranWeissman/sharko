@@ -69,7 +69,7 @@ func (s *Server) handleResyncCluster(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
 
 	if s.clusterRecon == nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{
+		writeUnavailable(w, map[string]string{
 			"error": resyncFailNotRunning,
 		})
 		return

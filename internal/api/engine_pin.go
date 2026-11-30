@@ -161,6 +161,7 @@ func (s *Server) handleUpgradeEnginePin(w http.ResponseWriter, r *http.Request) 
 	}
 
 	if req.DryRun {
+		enrichDryRun(ctx, enginePinUpgradeCheckedEvent, "engine:sharko-engine", "checked upgrading the engine pin without changing anything")
 		writeJSON(w, http.StatusOK, result)
 		return
 	}

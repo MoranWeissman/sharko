@@ -25,7 +25,7 @@ func TestUpdateConnection_BadBodyGetsThePlainSentence_LO81(t *testing.T) {
 		{"not JSON", "{nope", "request body is not valid JSON"},
 		{"empty", "", "request body is empty: send a JSON body"},
 		// The first read works (it is JSON); the second read fails.
-		{"wrong kind of value", `{"name": 5}`, `the "name" field in the request body has the wrong kind of value: it must be text`},
+		{"wrong kind of value", `{"name": 5}`, `the "name" field in the request body has the wrong kind of value: Sharko needs text there and found a number`},
 	}
 	for _, c := range cases {
 		req := httptest.NewRequest(http.MethodPut, "/api/v1/connections/patch-handler-test", strings.NewReader(c.body))

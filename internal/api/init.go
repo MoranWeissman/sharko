@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -79,7 +80,7 @@ const (
 	// reason that is neither a permission problem nor a bad token. Sharko
 	// genuinely does not know the bootstrap application's state, and the
 	// sentence says exactly that and nothing more.
-	bootstrapProbeFailedDetail = "Sharko could not reach ArgoCD to check the bootstrap application, so it does not know whether the bootstrap is healthy. Check that the ArgoCD server address in Settings is right and that Sharko can reach it."
+	bootstrapProbeFailedDetail = "Sharko did not get a usable answer from ArgoCD when it checked the bootstrap application, so it does not know whether the bootstrap is healthy. Check that the ArgoCD server address in Settings is right, that Sharko can reach it, and that ArgoCD is healthy."
 
 	// noArgocdClientDetail is said when there is no ArgoCD connection to ask
 	// in the first place. Kept apart from bootstrapProbeFailedDetail because
@@ -135,6 +136,7 @@ func knownArgocdStatus(known map[string]bool, value string) string {
 // @Param body body orchestrator.InitRepoRequest false "Init request (defaults to bootstrap mode)"
 // @Success 202 {object} map[string]interface{} "Operation accepted — poll operation_id for progress"
 // @Success 200 {object} map[string]interface{} "Existing waiting session returned (already in progress)"
+// @Failure 400 {object} map[string]interface{} "The request body is not valid JSON"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 502 {object} map[string]interface{} "Gateway error"
 // @Router /init [post]
@@ -167,7 +169,14 @@ func (s *Server) handleInit(w http.ResponseWriter, r *http.Request) {
 
 	var req orchestrator.InitRepoRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		// Default to bootstrap if no body provided.
+		// No body at all means "use the defaults": bootstrap ArgoCD. A body
+		// that is there but cannot be read is a bad request. Before, it was
+		// quietly treated as no body, so a typo started a bootstrap the
+		// caller never asked for (PRE-SV-3).
+		if !errors.Is(err, io.EOF) {
+			writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
+			return
+		}
 		req = orchestrator.InitRepoRequest{BootstrapArgoCD: true}
 	}
 

@@ -5269,6 +5269,12 @@ definitions:
         type: string
       reachable:
         type: boolean
+      request_id:
+        description: |-
+          RequestID is set on a failed check. Several of its sentences send the
+          person to the server log "for this request id"; the check answers 200,
+          so the id has to be in the body to be found (SERVER-1).
+        type: string
       result:
         $ref: '#/definitions/github_com_MoranWeissman_sharko_internal_verify.Result'
       server_version:
@@ -5304,6 +5310,11 @@ definitions:
       message:
         type: string
       name:
+        type: string
+      request_id:
+        description: |-
+          RequestID is the id the server log carries for this call, handed over
+          on the 502 so "look in the server log" can be followed (SERVER-1).
         type: string
       status:
         type: string
@@ -9111,6 +9122,11 @@ paths:
           description: Connectivity result
           schema:
             $ref: '#/definitions/internal_api.testClusterResponse'
+        "400":
+          description: The request body is not valid JSON
+          schema:
+            additionalProperties: true
+            type: object
         "401":
           description: Unauthorized
           schema:
@@ -10122,6 +10138,11 @@ paths:
           schema:
             additionalProperties: true
             type: object
+        "400":
+          description: The request body is not valid JSON
+          schema:
+            additionalProperties: true
+            type: object
         "401":
           description: Unauthorized
           schema:
@@ -11088,7 +11109,8 @@ paths:
         by created_at descending.
       parameters:
       - description: Filter by status (open, merged, closed, finishing). Empty = open
-          ones plus merged or closed ones Sharko is still finishing.
+          ones, merged or closed ones Sharko is still finishing, and merged or closed
+          ones where Sharko gave up (finish_gave_up is true; kept for 30 days).
         in: query
         name: status
         type: string

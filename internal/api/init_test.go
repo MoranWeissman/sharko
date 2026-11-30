@@ -293,7 +293,7 @@ func TestRunInitOperation_ListFailsGeneric_Fails(t *testing.T) {
 	if strings.Contains(sess.Error, "not found") || strings.Contains(sess.Error, "cluster-addons-bootstrap:") {
 		t.Errorf("the refusal still carries the underlying LIST error's own words, got %q", sess.Error)
 	}
-	const wantProbeFailed = "Sharko could not reach ArgoCD to check the bootstrap application, so it does not know whether the bootstrap is healthy. Check that the ArgoCD server address in Settings is right and that Sharko can reach it."
+	const wantProbeFailed = "Sharko did not get a usable answer from ArgoCD when it checked the bootstrap application, so it does not know whether the bootstrap is healthy. Check that the ArgoCD server address in Settings is right, that Sharko can reach it, and that ArgoCD is healthy."
 	if !strings.Contains(sess.Error, wantProbeFailed) {
 		t.Errorf("the refusal is\n  %q\nwant it to carry exactly\n  %q", sess.Error, wantProbeFailed)
 	}

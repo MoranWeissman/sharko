@@ -56,7 +56,7 @@ func (s *Server) handleRefreshAddonValuesSecret(w http.ResponseWriter, r *http.R
 	addon := r.PathValue("addon")
 
 	if s.secretReconciler == nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{
+		writeUnavailable(w, map[string]string{
 			"error": "the addon-values secrets engine is not running on this server (no Git connection or credentials provider configured) — there is nothing to check",
 		})
 		return
@@ -117,7 +117,7 @@ func (s *Server) handleSyncAddonValuesSecret(w http.ResponseWriter, r *http.Requ
 	addon := r.PathValue("addon")
 
 	if s.secretReconciler == nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{
+		writeUnavailable(w, map[string]string{
 			"error": "the addon-values secrets engine is not running on this server (no Git connection or credentials provider configured) — there is nothing to sync",
 		})
 		return

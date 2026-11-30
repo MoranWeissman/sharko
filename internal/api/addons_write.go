@@ -89,7 +89,11 @@ func (s *Server) handleAddAddon(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Tier 2: configuration change — prefer per-user PAT, fall back to service token.
-	ctx, git, tokRes, err := s.GitProviderForTier(r.Context(), r, audit.Tier2)
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	ctx, git, tokRes, err := s.GitProviderForTier(opCtx, r, audit.Tier2)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
@@ -193,6 +197,7 @@ func (s *Server) handleAddAddon(w http.ResponseWriter, r *http.Request) {
 	// and skip the `addon_added` audit event — mirrors register-cluster's
 	// dry-run handling.
 	if req.DryRun {
+		enrichDryRun(ctx, addonAddCheckedEvent, fmt.Sprintf("addon:%s", req.Name), "checked adding this add-on to the catalog without changing anything")
 		writeJSON(w, http.StatusOK, result)
 		return
 	}
@@ -289,7 +294,11 @@ func (s *Server) handleRemoveAddon(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Tier 2: configuration change.
-	ctx, git, tokRes, err := s.GitProviderForTier(r.Context(), r, audit.Tier2)
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	ctx, git, tokRes, err := s.GitProviderForTier(opCtx, r, audit.Tier2)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
@@ -301,7 +310,12 @@ func (s *Server) handleRemoveAddon(w http.ResponseWriter, r *http.Request) {
 		DryRun    bool  `json:"dry_run,omitempty"`
 	}
 	if r.Body != nil && r.ContentLength > 0 {
-		_ = json.NewDecoder(r.Body).Decode(&reqBody)
+		if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+			// A body Sharko cannot read is a bad request, not a removal with
+			// default options (PRE-SV-4).
+			writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
+			return
+		}
 	}
 
 	// Support dry_run via query param as well (common for DELETE).
@@ -363,6 +377,7 @@ func (s *Server) handleRemoveAddon(w http.ResponseWriter, r *http.Request) {
 
 	// Dry-run: return preview without side effects.
 	if reqBody.DryRun {
+		enrichDryRun(ctx, addonRemoveCheckedEvent, fmt.Sprintf("addon:%s", name), "checked removing this add-on from the catalog without changing anything")
 		writeJSON(w, http.StatusOK, result)
 		return
 	}
@@ -412,7 +427,11 @@ func (s *Server) handleConfigureAddon(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Tier 2: configuration change.
-	ctx, git, tokRes, err := s.GitProviderForTier(r.Context(), r, audit.Tier2)
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	ctx, git, tokRes, err := s.GitProviderForTier(opCtx, r, audit.Tier2)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
@@ -443,6 +462,7 @@ func (s *Server) handleConfigureAddon(w http.ResponseWriter, r *http.Request) {
 
 	// Dry-run: return preview without side effects.
 	if req.DryRun {
+		enrichDryRun(ctx, addonConfigureCheckedEvent, fmt.Sprintf("addon:%s", req.Name), "checked changing this add-on's settings without changing anything")
 		writeJSON(w, http.StatusOK, result)
 		return
 	}

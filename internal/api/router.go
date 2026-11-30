@@ -1672,6 +1672,9 @@ func registerRoutes(srv *Server, mux *routeMux, staticFS fs.FS) {
 	// API path returns a structured 404 JSON. Real API routes are
 	// registered above with method+path patterns that win by specificity.
 	mux.HandleFunc("/api/v1/", func(w http.ResponseWriter, r *http.Request) {
+		// Nothing was done here, so the audit middleware writes no row for
+		// this request, neither the 404 nor the 405 (PRE-SV-9).
+		audit.Enrich(r.Context(), audit.Fields{Skip: true})
 		// A path that exists, asked with a method it does not take, is a 405
 		// that says which methods it does take, not a 404 (LO-86).
 		if allowed := methodsAllowedFor(mux.ServeMux, r); len(allowed) > 0 {
@@ -1759,7 +1762,16 @@ func methodsAllowedFor(mux *http.ServeMux, r *http.Request) []string {
 			out = append(out, m)
 		}
 	}
-	return out
+	if len(out) == 0 {
+		return nil
+	}
+	// The server answers HEAD wherever it answers GET (the router matches a
+	// GET route for HEAD), and answers OPTIONS on every path (the CORS layer
+	// does), so the Allow header says so too (PRE-SV-5).
+	if out[0] == http.MethodGet {
+		out = append([]string{http.MethodGet, http.MethodHead}, out[1:]...)
+	}
+	return append(out, http.MethodOptions)
 }
 
 // wrapWithMiddleware puts the middleware chain around the registered routes.
@@ -2921,6 +2933,17 @@ func requestIDFor(w http.ResponseWriter, status int) string {
 	return w.Header().Get("X-Request-ID")
 }
 
+// writeUnavailable writes a 503 whose body is a small set of text fields, and
+// adds the request id the server log carries for this call (SERVER-1, LO-73).
+// Every 503 that is not built by writeError goes through here, so the id is
+// never left out of a 5xx answer.
+func writeUnavailable(w http.ResponseWriter, body map[string]string) {
+	if id := requestIDFor(w, http.StatusServiceUnavailable); id != "" {
+		body["request_id"] = id
+	}
+	writeJSON(w, http.StatusServiceUnavailable, body)
+}
+
 // writeError writes a JSON error response with just a headline — the ~271
 // existing call sites that only have a message string (no error value to
 // classify) keep this exact call and keep getting exactly {"error": "..."}.
@@ -3083,7 +3106,11 @@ func safeStatusErrorCause(statusErr *apierrors.StatusError) string {
 // (e.g. "list_clusters") so logs are grep-friendly. Use writeError for any
 // 4xx response — those messages are user-actionable and safe to surface.
 func writeServerError(w http.ResponseWriter, status int, op string, err error) {
-	slog.Error("server error", "op", op, "status", status, "error", err)
+	// The log line carries the same request_id the answer carries (SERVER-1):
+	// the sentences that send a person to "the server log for this request id"
+	// are only true when the line holding the detail has the id on it.
+	slog.Error("server error", "op", op, "status", status, "error", err,
+		"request_id", w.Header().Get("X-Request-ID"))
 	_, cause, hint, code := shapeError(err, http.StatusText(status))
 	headline := http.StatusText(status)
 	if status == http.StatusTooManyRequests {
@@ -3235,7 +3262,7 @@ func writeUpstreamError(w http.ResponseWriter, op string, err error) {
 //
 // Used by every handler that calls `s.credProvider() == nil` early-return.
 func writeMissingProviderError(w http.ResponseWriter) {
-	writeJSON(w, http.StatusServiceUnavailable, map[string]string{
+	writeUnavailable(w, map[string]string{
 		"error": "credentials provider is not configured",
 		"code":  "provider_not_configured",
 		"hint":  "choose a secrets backend in Settings → Secrets Provider (UI), or POST /api/v1/connections/ with provider config (API)",

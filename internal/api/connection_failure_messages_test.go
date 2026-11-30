@@ -74,6 +74,7 @@ func TestConnectionFailure_EveryVariantRendersItsSentence(t *testing.T) {
 		// The one extra pair (L7): an http address that only sends Sharko on
 		// to https. This is the form without the address — the catalog form.
 		{connectionKindArgoCD, connectionFailureCodeNeedsHTTPS, "ArgoCD answers only over https at this address. Change the ArgoCD address so it starts with https:// and test again."},
+		{connectionKindArgoCD, connectionFailureCodeAnsweredWithError, "ArgoCD answered the test with an error, so Sharko could not tell if the connection works. Check that ArgoCD is running and healthy, and that the ArgoCD address points at the ArgoCD server itself, then test again."},
 		{connectionKindArgoCD, connectionFailureCodeRedirectToHTTP, "ArgoCD tried to send Sharko from https to plain http. Sharko does not follow that, so the ArgoCD token is never sent unencrypted. Check the ArgoCD address and any proxy in front of ArgoCD, then test again."},
 
 		// ── vault ────────────────────────────────────────────────────────
@@ -222,6 +223,7 @@ func TestConnectionFailure_JoinPunctuation(t *testing.T) {
 		{kind: connectionKindArgoCD, code: verify.ERR_TLS},
 		{kind: connectionKindArgoCD, code: connectionFailureCodeNeedsHTTPS},
 		{kind: connectionKindArgoCD, code: connectionFailureCodeRedirectToHTTP},
+		{kind: connectionKindArgoCD, code: connectionFailureCodeAnsweredWithError},
 		// ep4, serious 6: AWS turned the login down, or never answered. The
 		// epic asked for one true sentence for each, pointing at the AWS
 		// login docs page. ep4 round R, R2 added the third: Sharko has no
@@ -483,10 +485,10 @@ func TestConnectionFailure_OtherKindsKeepTheirPermissionWording(t *testing.T) {
 		names = append(names, string(key.kind)+"/"+string(key.code))
 	}
 	sort.Strings(names)
-	if strings.Join(names, ",") != "argocd/ERR_NEEDS_HTTPS,argocd/ERR_REDIRECT_TO_HTTP,argocd/ERR_TLS,argocd/ERR_UPSTREAM_RATE_LIMIT,git/ERR_RBAC,git/ERR_UPSTREAM_RATE_LIMIT,"+
+	if strings.Join(names, ",") != "argocd/ERR_ANSWERED_WITH_ERROR,argocd/ERR_NEEDS_HTTPS,argocd/ERR_REDIRECT_TO_HTTP,argocd/ERR_TLS,argocd/ERR_UPSTREAM_RATE_LIMIT,git/ERR_RBAC,git/ERR_UPSTREAM_RATE_LIMIT,"+
 		"secrets/ERR_AWS_LOGIN_REFUSED,secrets/ERR_AWS_NO_LOGIN,secrets/ERR_AWS_UNREACHABLE,"+
 		"vault/ERR_AWS_LOGIN_REFUSED,vault/ERR_AWS_NO_LOGIN,vault/ERR_AWS_UNREACHABLE" {
-		t.Errorf("whole-sentence variants: %v — only argocd/ERR_NEEDS_HTTPS, argocd/ERR_REDIRECT_TO_HTTP, argocd/ERR_TLS, git/ERR_RBAC, git and argocd ERR_UPSTREAM_RATE_LIMIT (LO-88) "+
+		t.Errorf("whole-sentence variants: %v — only argocd/ERR_ANSWERED_WITH_ERROR (SERVER-10), argocd/ERR_NEEDS_HTTPS, argocd/ERR_REDIRECT_TO_HTTP, argocd/ERR_TLS, git/ERR_RBAC, git and argocd ERR_UPSTREAM_RATE_LIMIT (LO-88) "+
 			"and the six secrets/vault ERR_AWS_* pairs were ruled on. "+
 			"A new one is a product decision, not a refactor: name it in TestConnectionFailure_JoinPunctuation "+
 			"and write its literal out in TestConnectionFailure_EveryVariantRendersItsSentence.",
@@ -727,7 +729,7 @@ func TestConnectionFailure_CatalogCoversEveryPair(t *testing.T) {
 	// The extra pairs, written out as literals so the list is not checked
 	// against itself.
 	for _, id := range []string{
-		"connectionFailureArgoCDNeedsHTTPS", "connectionFailureArgoCDRedirectToHTTP",
+		"connectionFailureArgoCDNeedsHTTPS", "connectionFailureArgoCDRedirectToHTTP", "connectionFailureArgoCDAnsweredWithError",
 		"connectionFailureVaultAWSLoginRefused", "connectionFailureVaultAWSUnreachable",
 		"connectionFailureSecretsAWSLoginRefused", "connectionFailureSecretsAWSUnreachable",
 		"connectionFailureVaultAWSNoLogin", "connectionFailureSecretsAWSNoLogin",
@@ -738,7 +740,7 @@ func TestConnectionFailure_CatalogCoversEveryPair(t *testing.T) {
 			t.Errorf("%q is not in the catalog", id)
 		}
 	}
-	if len(connectionFailureExtraPairs) != 10 {
+	if len(connectionFailureExtraPairs) != 11 {
 		t.Errorf("connectionFailureExtraPairs has %d pairs; add the new one's identifier above", len(connectionFailureExtraPairs))
 	}
 	for id := range inCatalog {

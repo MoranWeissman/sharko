@@ -167,15 +167,20 @@ func TestHandleListPRs_ShowsFinishing_RoundS(t *testing.T) {
 		}
 		return resp.PRs
 	}
+	// SERVER-3 and I2-A: the default list also carries the given-up one
+	// (newest first), so the page can show "Not finished" on it.
 	got := list("")
-	if len(got) != 2 || got[0].PRID != 2 || got[1].PRID != 1 {
-		t.Fatalf("default list = %+v, want PR 2 (finishing) and PR 1 (open)", got)
+	if len(got) != 3 || got[0].PRID != 3 || got[1].PRID != 2 || got[2].PRID != 1 {
+		t.Fatalf("default list = %+v, want PR 3 (gave up), PR 2 (finishing) and PR 1 (open)", got)
 	}
-	if got[0].Status != "finishing" || got[0].LastStatus != "merged" {
-		t.Fatalf("PR 2 status=%q last_status=%q, want finishing/merged", got[0].Status, got[0].LastStatus)
+	if !got[0].FinishGaveUp || got[0].Status != "closed" {
+		t.Fatalf("PR 3 finish_gave_up=%v status=%q, want true/closed", got[0].FinishGaveUp, got[0].Status)
 	}
-	if got[1].Status != "open" {
-		t.Fatalf("PR 1 status=%q, want open", got[1].Status)
+	if got[1].Status != "finishing" || got[1].LastStatus != "merged" || got[1].FinishGaveUp {
+		t.Fatalf("PR 2 status=%q last_status=%q, want finishing/merged", got[1].Status, got[1].LastStatus)
+	}
+	if got[2].Status != "open" {
+		t.Fatalf("PR 1 status=%q, want open", got[2].Status)
 	}
 	if f := list("?status=finishing"); len(f) != 1 || f[0].PRID != 2 {
 		t.Fatalf("?status=finishing = %+v, want only PR 2", f)
@@ -243,8 +248,13 @@ func TestHandleListPRs_StatusValidationAndFinished(t *testing.T) {
 			t.Fatalf("%s: code %d prs %+v want only PR %d", q, code, resp.PRs, id)
 		}
 	}
+	// SERVER-3: the default list holds the open one and both given-up ones.
 	_, _, def := get("")
-	if len(def.PRs) != 1 || def.PRs[0].PRID != 1 {
-		t.Fatalf("default list should hold only the open PR, got %+v", def.PRs)
+	if len(def.PRs) != 3 || def.PRs[0].PRID != 1 || !def.PRs[1].FinishGaveUp || !def.PRs[2].FinishGaveUp {
+		t.Fatalf("default list should hold the open PR and the two given-up ones, got %+v", def.PRs)
+	}
+	// The internal "pending" status is not one a caller may ask for.
+	if code, body, _ := get("?status=pending"); code != http.StatusBadRequest || !strings.Contains(body, "status must be one of open, merged, closed or finishing") {
+		t.Fatalf("?status=pending: code %d body %s, want 400 with the allowed values", code, body)
 	}
 }

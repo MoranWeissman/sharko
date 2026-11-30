@@ -5192,6 +5192,13 @@ const docTemplate = `{
                             "$ref": "#/definitions/internal_api.testClusterResponse"
                         }
                     },
+                    "400": {
+                        "description": "The request body is not valid JSON",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
@@ -6439,6 +6446,13 @@ const docTemplate = `{
                     },
                     "202": {
                         "description": "Operation accepted — poll operation_id for progress",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "400": {
+                        "description": "The request body is not valid JSON",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -7762,7 +7776,7 @@ const docTemplate = `{
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Filter by status (open, merged, closed, finishing). Empty = open ones plus merged or closed ones Sharko is still finishing.",
+                        "description": "Filter by status (open, merged, closed, finishing). Empty = open ones, merged or closed ones Sharko is still finishing, and merged or closed ones where Sharko gave up (finish_gave_up is true; kept for 30 days).",
                         "name": "status",
                         "in": "query"
                     },
@@ -15665,6 +15679,10 @@ const docTemplate = `{
                 "reachable": {
                     "type": "boolean"
                 },
+                "request_id": {
+                    "description": "RequestID is set on a failed check. Several of its sentences send the\nperson to the server log \"for this request id\"; the check answers 200,\nso the id has to be in the body to be found (SERVER-1).",
+                    "type": "string"
+                },
                 "result": {
                     "$ref": "#/definitions/github_com_MoranWeissman_sharko_internal_verify.Result"
                 },
@@ -15714,6 +15732,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "name": {
+                    "type": "string"
+                },
+                "request_id": {
+                    "description": "RequestID is the id the server log carries for this call, handed over\non the 502 so \"look in the server log\" can be followed (SERVER-1).",
                     "type": "string"
                 },
                 "status": {

@@ -244,7 +244,12 @@ import (
 // puts in its error field from the kind of Kubernetes error (by type, never
 // by its words). It makes no log call and does not search for credential
 // characters.
-const wantSweptGoFiles = 467
+//
+// 468 since the must-fix server group (SERVER-8) added
+// internal/api/addon_dryrun_audit.go. It names the audit line of an add-on
+// preview as a preview, never as the real change. It makes no log call and
+// does not search for credential characters.
+const wantSweptGoFiles = 468
 
 // logGuardSites is THE LIST. Every slog call in the swept directories that
 // touches an error or an opaque payload appears here exactly once, keyed by

@@ -91,8 +91,8 @@ function bannerContent(reason?: RepoStatusReason): BannerContent {
       }
     case 'argocd_unreachable':
       return {
-        heading: "Sharko can't reach ArgoCD right now.",
-        body: "Sharko couldn't get an answer from ArgoCD, so it can't confirm whether the cluster is in sync.",
+        heading: "Sharko got no usable answer from ArgoCD right now.",
+        body: "Sharko couldn't get a usable answer from ArgoCD, so it can't confirm whether the cluster is in sync.",
         action: 'settings',
       }
     case 'bootstrap_unreachable':

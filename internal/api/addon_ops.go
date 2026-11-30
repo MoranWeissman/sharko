@@ -112,7 +112,11 @@ func (s *Server) handleEnableAddon(w http.ResponseWriter, r *http.Request) {
 		orch.SetArgoSecretManager(&argoManagerAdapter{mgr: s.argoSecretManager}, roleARN)
 	}
 
-	result, orchErr := orch.EnableAddon(r.Context(), req)
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	result, orchErr := orch.EnableAddon(opCtx, req)
 	if orchErr != nil {
 		// The v3 shape writes addon labels into the v3 cluster registry,
 		// which a v4 repo does not have — and creating one there costs the
@@ -146,6 +150,7 @@ func (s *Server) handleEnableAddon(w http.ResponseWriter, r *http.Request) {
 
 	// Dry-run: return preview without side effects.
 	if req.DryRun {
+		enrichDryRun(r.Context(), addonEnableCheckedEvent, addonOnClusterResource(clusterName, addonName), "checked turning this add-on on for this cluster without changing anything")
 		writeJSON(w, http.StatusOK, result)
 		return
 	}
@@ -257,7 +262,11 @@ func (s *Server) handleDisableAddon(w http.ResponseWriter, r *http.Request) {
 		orch.SetArgoSecretManager(&argoManagerAdapter{mgr: s.argoSecretManager}, roleARN)
 	}
 
-	result, orchErr := orch.DisableAddon(r.Context(), req)
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	result, orchErr := orch.DisableAddon(opCtx, req)
 	if orchErr != nil {
 		// Same v4-repo refusal as handleEnableAddon (review finding F6).
 		if orchestrator.IsV4RepoUnsupported(orchErr) {
@@ -274,6 +283,7 @@ func (s *Server) handleDisableAddon(w http.ResponseWriter, r *http.Request) {
 
 	// Dry-run: return preview without side effects.
 	if req.DryRun {
+		enrichDryRun(r.Context(), addonDisableCheckedEvent, addonOnClusterResource(clusterName, addonName), "checked turning this add-on off for this cluster without changing anything")
 		writeJSON(w, http.StatusOK, result)
 		return
 	}

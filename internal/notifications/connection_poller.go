@@ -35,7 +35,7 @@ const (
 	// token — e.g. a network blip). Distinct from TitleArgoRepoBroken:
 	// Sharko never established that anything is actually broken, only that
 	// it could not check.
-	TitleArgoUnreachable = "Sharko can't reach ArgoCD"
+	TitleArgoUnreachable = "Sharko got no usable answer from ArgoCD"
 	// TitleArgoForbidden is raised when ArgoCD rejects the LIST with a 403:
 	// the token is valid but lacks permission to read applications. This is
 	// a permission problem, not a repo-sync problem — distinct from
@@ -62,7 +62,7 @@ const (
 	// LeadArgoAuthFailed — ArgoCD rejected the token Sharko authenticates with.
 	LeadArgoAuthFailed = "ArgoCD rejected the token Sharko uses to check on the bootstrap app, so Sharko can't confirm the cluster is in sync."
 	// LeadArgoUnreachable — no usable answer from ArgoCD at all.
-	LeadArgoUnreachable = "Sharko couldn't get an answer from ArgoCD, so it can't confirm whether the cluster is in sync."
+	LeadArgoUnreachable = "Sharko couldn't get a usable answer from ArgoCD, so it can't confirm whether the cluster is in sync."
 	// LeadArgoForbidden — the token is valid but lacks permission.
 	LeadArgoForbidden = "ArgoCD refused Sharko's token permission to read applications, so Sharko can't confirm the cluster is in sync."
 )

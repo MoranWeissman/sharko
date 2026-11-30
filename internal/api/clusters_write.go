@@ -14,6 +14,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/argocd"
 	"github.com/MoranWeissman/sharko/internal/audit"
 	"github.com/MoranWeissman/sharko/internal/authz"
+	"github.com/MoranWeissman/sharko/internal/credsafe"
 	"github.com/MoranWeissman/sharko/internal/gitops"
 	"github.com/MoranWeissman/sharko/internal/logging"
 	"github.com/MoranWeissman/sharko/internal/metrics"
@@ -265,7 +266,10 @@ func (s *Server) handleRegisterCluster(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusConflict, err.Error())
 			return
 		}
-		writeError(w, http.StatusBadGateway, err.Error())
+		// credsafe.Sentence, never err.Error(): a Git or ArgoCD error that
+		// wraps an error from a credentials backend would carry the backend's
+		// words out in this answer (PRE-SV-2).
+		writeError(w, http.StatusBadGateway, credsafe.Sentence(err))
 		return
 	}
 
@@ -362,7 +366,11 @@ func (s *Server) handleDeregisterCluster(w http.ResponseWriter, r *http.Request)
 	}
 
 	// Tier 1: operational action — service token + co-author trailer.
-	ctx, git, _, err := s.GitProviderForTier(r.Context(), r, audit.Tier1)
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	ctx, git, _, err := s.GitProviderForTier(opCtx, r, audit.Tier1)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
@@ -411,7 +419,7 @@ func (s *Server) handleDeregisterCluster(w http.ResponseWriter, r *http.Request)
 			writeError(w, http.StatusBadRequest, orchErr.Error())
 			return
 		}
-		writeError(w, http.StatusBadGateway, orchErr.Error())
+		writeError(w, http.StatusBadGateway, credsafe.Sentence(orchErr))
 		return
 	}
 
@@ -487,7 +495,11 @@ func (s *Server) handleUpdateClusterAddons(w http.ResponseWriter, r *http.Reques
 	}
 
 	// Tier 1: operational action — service token + co-author trailer.
-	ctx, git, _, err := s.GitProviderForTier(r.Context(), r, audit.Tier1)
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	ctx, git, _, err := s.GitProviderForTier(opCtx, r, audit.Tier1)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
@@ -550,7 +562,7 @@ func (s *Server) handleUpdateClusterAddons(w http.ResponseWriter, r *http.Reques
 		}
 		mcData, err := git.GetFileContent(ctx, managedPath, s.gitopsConfig().BaseBranch)
 		if err != nil {
-			writeError(w, http.StatusBadGateway, "reading "+managedPath+": "+err.Error())
+			writeError(w, http.StatusBadGateway, "reading "+managedPath+": "+credsafe.Sentence(err))
 			return
 		}
 		updated, err := gitops.UpdateClusterSecretPath(mcData, name, *req.SecretPath)
@@ -597,7 +609,7 @@ func (s *Server) handleUpdateClusterAddons(w http.ResponseWriter, r *http.Reques
 				AutoMergeOverride: req.AutoMerge,
 			})
 		if prErr != nil {
-			writeError(w, http.StatusBadGateway, "creating PR: "+prErr.Error())
+			writeError(w, http.StatusBadGateway, "creating PR: "+credsafe.Sentence(prErr))
 			return
 		}
 
@@ -727,7 +739,10 @@ func (s *Server) handleRefreshClusterCredentials(w http.ResponseWriter, r *http.
 	orch := orchestrator.New(&s.gitMu, s.credProvider(), ac, nil, s.gitopsConfig(), s.repoPaths, nil)
 	s.attachPRTracker(orch)
 	if err := orch.RefreshClusterCredentials(r.Context(), name, serverURL); err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		// credsafe.Sentence, never err.Error(): a Git or ArgoCD error that
+		// wraps an error from a credentials backend would carry the backend's
+		// words out in this answer (PRE-SV-2).
+		writeError(w, http.StatusBadGateway, credsafe.Sentence(err))
 		return
 	}
 

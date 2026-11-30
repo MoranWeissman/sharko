@@ -199,16 +199,23 @@ const connectionFailureCodeNeedsHTTPS verify.ErrorCode = "ERR_NEEDS_HTTPS"
 // to internal/verify, and it is used for the ArgoCD kind only.
 const connectionFailureCodeRedirectToHTTP verify.ErrorCode = "ERR_REDIRECT_TO_HTTP"
 
+// connectionFailureCodeAnsweredWithError is the extra code for an ArgoCD that
+// did answer, but with an error status (404, 500 and so on). The general
+// ArgoCD sentence says "Sharko can't reach ArgoCD", which is false for that
+// case: Sharko reached it (SERVER-10). ArgoCD kind only.
+const connectionFailureCodeAnsweredWithError verify.ErrorCode = "ERR_ANSWERED_WITH_ERROR"
+
 // connectionFailureExtraCodeTokens gives the extra codes their identifier
 // tokens. Kept apart from connectionFailureCodeTokens, which must match
 // internal/verify exactly.
 var connectionFailureExtraCodeTokens = map[verify.ErrorCode]string{
-	connectionFailureCodeNeedsHTTPS:      "NeedsHTTPS",
-	connectionFailureCodeRedirectToHTTP:  "RedirectToHTTP",
-	connectionFailureCodeAWSLoginRefused: "AWSLoginRefused",
-	connectionFailureCodeAWSUnreachable:  "AWSUnreachable",
-	connectionFailureCodeAWSNoLogin:      "AWSNoLogin",
-	connectionFailureCodeRateLimited:     "RateLimited",
+	connectionFailureCodeNeedsHTTPS:        "NeedsHTTPS",
+	connectionFailureCodeRedirectToHTTP:    "RedirectToHTTP",
+	connectionFailureCodeAnsweredWithError: "AnsweredWithError",
+	connectionFailureCodeAWSLoginRefused:   "AWSLoginRefused",
+	connectionFailureCodeAWSUnreachable:    "AWSUnreachable",
+	connectionFailureCodeAWSNoLogin:        "AWSNoLogin",
+	connectionFailureCodeRateLimited:       "RateLimited",
 }
 
 // connectionFailureCodeAWSLoginRefused is the extra code for a secrets store
@@ -259,6 +266,7 @@ const (
 var connectionFailureExtraPairs = []connectionFailureKey{
 	{kind: connectionKindArgoCD, code: connectionFailureCodeNeedsHTTPS},
 	{kind: connectionKindArgoCD, code: connectionFailureCodeRedirectToHTTP},
+	{kind: connectionKindArgoCD, code: connectionFailureCodeAnsweredWithError},
 	// The secrets store goes by two kinds (vault and secrets are the same
 	// backend), so each AWS code is valid with both.
 	{kind: connectionKindGit, code: connectionFailureCodeRateLimited},
@@ -406,6 +414,12 @@ const argocdCertificateNotTrusted = "ArgoCD uses a certificate Sharko does not t
 const argocdNeedsHTTPS = "ArgoCD answers only over https at this address. " +
 	"Change the ArgoCD address so it starts with https:// and test again."
 
+// argocdAnsweredWithError is the sentence for an ArgoCD that answered the test
+// with an error status. Sharko reached ArgoCD, so it must not say it could not
+// (SERVER-10). Pinned by exact text in argocd_answered_error_sentence_test.go.
+const argocdAnsweredWithError = "ArgoCD answered the test with an error, so Sharko could not tell if the connection works. " +
+	"Check that ArgoCD is running and healthy, and that the ArgoCD address points at the ArgoCD server itself, then test again."
+
 // argocdNeedsHTTPSAtFmt is the same sentence when Sharko knows the https
 // address: the same host and port it was sent on to, plus the path of the
 // ArgoCD address the operator typed (http://host/argocd gives
@@ -506,18 +520,19 @@ const argocdNotTestedBadGitAddress = "ArgoCD was not tested, because Sharko coul
 // ConnectionFailureMessages slice, same generated browser file. Nothing about
 // the contract changes — only where the words come from.
 var connectionFailureWholeSentences = map[connectionFailureKey]string{
-	{kind: connectionKindGit, code: verify.ERR_RBAC}:                          gitPermissionRefusal + " " + gitPermissionNextStep,
-	{kind: connectionKindGit, code: connectionFailureCodeRateLimited}:         gitRateLimited,
-	{kind: connectionKindArgoCD, code: connectionFailureCodeRateLimited}:      argocdRateLimited,
-	{kind: connectionKindArgoCD, code: verify.ERR_TLS}:                        argocdCertificateNotTrusted,
-	{kind: connectionKindArgoCD, code: connectionFailureCodeNeedsHTTPS}:       argocdNeedsHTTPS,
-	{kind: connectionKindArgoCD, code: connectionFailureCodeRedirectToHTTP}:   argocdRedirectToHTTP,
-	{kind: connectionKindVault, code: connectionFailureCodeAWSLoginRefused}:   secretsAWSLoginRefused,
-	{kind: connectionKindVault, code: connectionFailureCodeAWSUnreachable}:    secretsAWSUnreachable,
-	{kind: connectionKindSecrets, code: connectionFailureCodeAWSLoginRefused}: secretsAWSLoginRefused,
-	{kind: connectionKindSecrets, code: connectionFailureCodeAWSUnreachable}:  secretsAWSUnreachable,
-	{kind: connectionKindVault, code: connectionFailureCodeAWSNoLogin}:        secretsAWSNoLogin,
-	{kind: connectionKindSecrets, code: connectionFailureCodeAWSNoLogin}:      secretsAWSNoLogin,
+	{kind: connectionKindGit, code: verify.ERR_RBAC}:                           gitPermissionRefusal + " " + gitPermissionNextStep,
+	{kind: connectionKindGit, code: connectionFailureCodeRateLimited}:          gitRateLimited,
+	{kind: connectionKindArgoCD, code: connectionFailureCodeRateLimited}:       argocdRateLimited,
+	{kind: connectionKindArgoCD, code: verify.ERR_TLS}:                         argocdCertificateNotTrusted,
+	{kind: connectionKindArgoCD, code: connectionFailureCodeNeedsHTTPS}:        argocdNeedsHTTPS,
+	{kind: connectionKindArgoCD, code: connectionFailureCodeRedirectToHTTP}:    argocdRedirectToHTTP,
+	{kind: connectionKindArgoCD, code: connectionFailureCodeAnsweredWithError}: argocdAnsweredWithError,
+	{kind: connectionKindVault, code: connectionFailureCodeAWSLoginRefused}:    secretsAWSLoginRefused,
+	{kind: connectionKindVault, code: connectionFailureCodeAWSUnreachable}:     secretsAWSUnreachable,
+	{kind: connectionKindSecrets, code: connectionFailureCodeAWSLoginRefused}:  secretsAWSLoginRefused,
+	{kind: connectionKindSecrets, code: connectionFailureCodeAWSUnreachable}:   secretsAWSUnreachable,
+	{kind: connectionKindVault, code: connectionFailureCodeAWSNoLogin}:         secretsAWSNoLogin,
+	{kind: connectionKindSecrets, code: connectionFailureCodeAWSNoLogin}:       secretsAWSNoLogin,
 }
 
 // connectionFailureWholeSentence looks a whole-sentence variant up. Both
@@ -635,6 +650,8 @@ func connectionFailureCodeFor(kind connectionKind, err error) verify.ErrorCode {
 			return connectionFailureCodeNeedsHTTPS
 		case errors.Is(err, argocd.ErrArgocdRedirectToHTTP):
 			return connectionFailureCodeRedirectToHTTP
+		case errors.Is(err, argocd.ErrAnsweredWithError):
+			return connectionFailureCodeAnsweredWithError
 		}
 	case connectionKindVault, connectionKindSecrets:
 		// AWS's own error code and the SDK's error types say whether Sharko

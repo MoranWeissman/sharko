@@ -23,6 +23,13 @@ func TestFriendlyBodyDecodeError_Sentences_LO81(t *testing.T) {
 		var b body
 		return d.Decode(&b)
 	}
+	decodeList := func(in string) error {
+		var b struct {
+			Clusters []string          `json:"clusters"`
+			Labels   map[string]string `json:"labels"`
+		}
+		return json.NewDecoder(strings.NewReader(in)).Decode(&b)
+	}
 	cases := []struct {
 		name string
 		err  error
@@ -30,8 +37,13 @@ func TestFriendlyBodyDecodeError_Sentences_LO81(t *testing.T) {
 	}{
 		{"empty", decode("", false), "request body is empty: send a JSON body"},
 		{"syntax", decode("{nope", false), "request body is not valid JSON"},
-		{"wrong type", decode(`{"name": 5}`, false), `the "name" field in the request body has the wrong kind of value: it must be text`},
-		{"wrong type number", decode(`{"n": "x"}`, false), `the "n" field in the request body has the wrong kind of value: it must be a number`},
+		{"wrong type", decode(`{"name": 5}`, false), `the "name" field in the request body has the wrong kind of value: Sharko needs text there and found a number`},
+		{"wrong type number", decode(`{"n": "x"}`, false), `the "n" field in the request body has the wrong kind of value: Sharko needs a number there and found text`},
+		{"not an object: list", decode(`[]`, false), `request body has the wrong shape: Sharko needs a set of key: value pairs and found a list`},
+		{"not an object: text", decode(`"x"`, false), `request body has the wrong shape: Sharko needs a set of key: value pairs and found text`},
+		{"not an object: number", decode(`5`, false), `request body has the wrong shape: Sharko needs a set of key: value pairs and found a number`},
+		{"item in a list", decodeList(`{"clusters":[1]}`), `the "clusters" field in the request body has the wrong kind of value: Sharko needs text there and found a number`},
+		{"item in a map", decodeList(`{"labels":{"a":1}}`), `the "labels" field in the request body has the wrong kind of value: Sharko needs text there and found a number`},
 		{"unknown field", decode(`{"zzz": 1}`, true), `request body has a field Sharko does not know: "zzz"`},
 		{"eof", io.ErrUnexpectedEOF, "request body is not valid JSON"},
 	}
@@ -42,6 +54,16 @@ func TestFriendlyBodyDecodeError_Sentences_LO81(t *testing.T) {
 		got := friendlyBodyDecodeError(c.err)
 		if got != c.want {
 			t.Errorf("%s: got %q want %q", c.name, got, c.want)
+		}
+		// SERVER-2: valid JSON of the wrong shape is never "not valid JSON",
+		// and an item of a list is never said to be the whole field.
+		for _, bad := range []string{"it must be text", "it must be a number", "it must be true or false"} {
+			if strings.Contains(got, bad) {
+				t.Errorf("%s: old wording %q in %q", c.name, bad, got)
+			}
+		}
+		if strings.HasPrefix(c.name, "not an object") && strings.Contains(got, "not valid JSON") {
+			t.Errorf("%s: valid JSON called invalid: %q", c.name, got)
 		}
 		for _, bad := range []string{"json:", "cannot unmarshal", "Go struct", "Go value", "unexpected end", "invalid character", "EOF", "map[string]"} {
 			if strings.Contains(got, bad) {

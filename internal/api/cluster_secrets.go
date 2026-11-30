@@ -182,7 +182,7 @@ func (s *Server) handleRefreshClusterSecrets(w http.ResponseWriter, r *http.Requ
 		// hint + error), with the code naming the real missing precondition:
 		// the git-backed secrets reconciler, which only exists once a
 		// secrets provider is configured.
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{
+		writeUnavailable(w, map[string]string{
 			"error": secretsEngineNotRunning,
 			"code":  secretsEngineNotConfiguredCode,
 			"hint":  secretsEngineNotRunningHint,
