@@ -168,8 +168,10 @@ kubectl exec -n sharko deployment/sharko -- sharko reset-admin
 
 This makes a new random password for `admin` and prints it. It also
 writes it into `sharko-initial-admin-secret`, unless you set
-`bootstrapAdmin.writeInitialSecret: false`. When you log in with it, Sharko
-asks you to pick a new password before it does anything else.
+`bootstrapAdmin.writeInitialSecret: false` or you made that Secret
+yourself: a Secret with this name that Sharko did not make is left as it
+is. When you log in with it, Sharko asks you to pick a new password before
+it does anything else.
 
 ### 2. Put your own in the values file (`bootstrapAdmin.password`)
 

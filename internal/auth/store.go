@@ -1606,6 +1606,13 @@ func isSharkoMadeInitialAdminSecret(secret *corev1Secret) bool {
 		secret.Labels["app.kubernetes.io/component"] == "bootstrap"
 }
 
+// IsSharkoMadeInitialAdminSecret is isSharkoMadeInitialAdminSecret for
+// `sharko reset-admin` in cmd/sharko, so the server and the command tell
+// Sharko's own Secret from a hand-made one the same way.
+func IsSharkoMadeInitialAdminSecret(secret *corev1.Secret) bool {
+	return isSharkoMadeInitialAdminSecret(secret)
+}
+
 // DeleteGeneratedInitialAdminSecretFor removes sharko-initial-admin-secret
 // once username has picked their own password (leftover LO-24). The password
 // in it no longer works, so keeping it only confuses: someone reads it, and
