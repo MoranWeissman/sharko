@@ -11,6 +11,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ConnectionSection } from '@/views/settings/ConnectionSection'
 import { GIT_PROVIDER_HELP } from '@/lib/gitHost'
+// The Save and Test buttons show only for operators and admins (LO-33).
+import { withRole } from '@/test/withRole'
 
 const updateConnectionMock = vi.fn()
 const createConnectionMock = vi.fn()
@@ -75,7 +77,7 @@ describe('ConnectionSection — the Git provider field (LO-128)', () => {
   })
 
   it('Settings has the same Git provider field as the wizard, with the same choices and words', () => {
-    render(<ConnectionSection />)
+    render(<ConnectionSection />, { wrapper: withRole('operator') })
     const options = Array.from(providerField().options).map((o) => [o.value, o.textContent])
     expect(options).toEqual([
       ['', 'Work it out from the address'],
@@ -92,7 +94,7 @@ describe('ConnectionSection — the Git provider field (LO-128)', () => {
   })
 
   it('a saved Gitea connection shows Gitea, and its save sends Gitea with the address typed', async () => {
-    render(<ConnectionSection />)
+    render(<ConnectionSection />, { wrapper: withRole('operator') })
     expect(providerField().value).toBe('gitea')
     fireEvent.change(addressField(), { target: { value: GITEA_URL } })
     fireEvent.click(screen.getByRole('button', { name: 'Update Connection' }))
@@ -102,7 +104,7 @@ describe('ConnectionSection — the Git provider field (LO-128)', () => {
   })
 
   it('Test Git sends the provider too, so the saved token is tested on its own Gitea address', async () => {
-    render(<ConnectionSection />)
+    render(<ConnectionSection />, { wrapper: withRole('operator') })
     fireEvent.change(addressField(), { target: { value: GITEA_URL } })
     fireEvent.click(screen.getByRole('button', { name: /Test Git/ }))
     await waitFor(() => expect(testCredentialsMock).toHaveBeenCalledTimes(1))
@@ -111,7 +113,7 @@ describe('ConnectionSection — the Git provider field (LO-128)', () => {
 
   it('a GitHub connection can be moved to Gitea from Settings', async () => {
     connections = [conn('github')]
-    render(<ConnectionSection />)
+    render(<ConnectionSection />, { wrapper: withRole('operator') })
     expect(providerField().value).toBe('github')
     fireEvent.change(providerField(), { target: { value: 'gitea' } })
     fireEvent.change(addressField(), { target: { value: GITEA_URL } })
@@ -122,7 +124,7 @@ describe('ConnectionSection — the Git provider field (LO-128)', () => {
 
   it('left on "Work it out from the address", a github.com address is sent as GitHub', async () => {
     connections = [conn('azuredevops', 'acme/platform/platform')]
-    render(<ConnectionSection />)
+    render(<ConnectionSection />, { wrapper: withRole('operator') })
     expect(providerField().value).toBe('')
     fireEvent.change(addressField(), { target: { value: 'https://github.com/acme/platform' } })
     fireEvent.click(screen.getByRole('button', { name: 'Update Connection' }))
@@ -132,7 +134,7 @@ describe('ConnectionSection — the Git provider field (LO-128)', () => {
 
   it('a new connection on a Gitea server is saved as Gitea', async () => {
     connections = []
-    render(<ConnectionSection />)
+    render(<ConnectionSection />, { wrapper: withRole('operator') })
     fireEvent.change(providerField(), { target: { value: 'gitea' } })
     fireEvent.change(addressField(), { target: { value: GITEA_URL } })
     fireEvent.click(screen.getByRole('button', { name: 'Save Connection' }))

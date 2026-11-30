@@ -557,6 +557,9 @@ describe('AdoptClustersDialog', () => {
     )
     await waitFor(() => expect(screen.getByText('Reachable')).toBeInTheDocument())
     expect(screen.queryByTestId('adopt-progress')).toBeNull()
+    // LO-94: Confirm opens only after a preview of the same clusters.
+    await previewFirst(['prod-cluster'])
+    expect(screen.queryByTestId('adopt-progress')).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: /confirm adoption/i }))
     const line = await screen.findByTestId('adopt-progress')
     expect(line).toHaveAttribute('role', 'status')

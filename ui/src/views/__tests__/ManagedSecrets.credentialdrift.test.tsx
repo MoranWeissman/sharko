@@ -456,7 +456,7 @@ describe('LO-53: when the cluster login was last read', () => {
         cluster_connection_secrets: [
           {
             cluster: 'prod-eu', secret_namespace: 'argocd', secret_name: 'prod-eu', state: 'in_sync', source: 'git',
-            self_heals: true, credential_check: 'clear', credential_checked_at: '2026-08-16T00:00:00Z',
+            puts_back_on_its_own: true, credential_check: 'clear', credential_checked_at: '2026-08-16T00:00:00Z',
           },
         ],
       }),
