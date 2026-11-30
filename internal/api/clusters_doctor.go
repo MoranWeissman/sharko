@@ -693,6 +693,16 @@ func (s *Server) getDoctorK8sClientFn() func(kubeconfig []byte) (kubernetes.Inte
 // trust it.
 // eksAccessEntryFix is the doctor's next step for a 401 on an EKS cluster
 // when the role check did not already pass (LO-100).
+// Fix texts the doctor tests compare whole, so a change of advice cannot pass.
+const (
+	doctorFixClusterRBAC      = "Check Sharko's RBAC permissions on this cluster (the Diagnose tool gives a namespace-level permission breakdown)."
+	doctorFixRoleNotTrusted   = "The role works in AWS, but the cluster doesn't trust it yet — add an EKS access entry (or aws-auth mapping) for this role."
+	doctorFixForeignHardFmt   = "In application %q's manifest, make sure it " + orchestrator.ForeignOwnerLabelAdvice + ", or they will fight over this secret. See %s."
+	doctorFixForeignSoftFmt   = "If an ArgoCD application named %q renders this secret from Git, make sure its manifest " + orchestrator.ForeignOwnerLabelAdvice + ". See %s."
+	doctorFixArgoRBACClusters = "Check Sharko's RBAC permissions on ArgoCD — the service account must be able to list clusters."
+	doctorFixArgoRBACApps     = "Check Sharko's RBAC permissions on ArgoCD — the service account must be able to list applications."
+)
+
 const eksAccessEntryFix = "Add an EKS access entry (or an aws-auth mapping) on this cluster for the AWS role Sharko uses, then run the check again."
 
 func (s *Server) doctorCheckClusterAccess(ctx context.Context, clusterName string, creds *providers.Kubeconfig, roleAssumeSucceeded bool) doctorCheck {
@@ -735,7 +745,7 @@ func (s *Server) doctorCheckClusterAccess(ctx context.Context, clusterName strin
 		}
 	}
 
-	fix := "Check Sharko's RBAC permissions on this cluster (the Diagnose tool gives a namespace-level permission breakdown)."
+	fix := doctorFixClusterRBAC
 	// A 401 on an EKS cluster is the cluster not letting the AWS role in,
 	// which is almost always a missing access entry, not a permission
 	// (RBAC is a 403) and not a stale token (LO-100).
@@ -744,7 +754,7 @@ func (s *Server) doctorCheckClusterAccess(ctx context.Context, clusterName strin
 		fix = eksAccessEntryFix
 	}
 	if roleAssumeSucceeded {
-		fix = "The role works in AWS, but the cluster doesn't trust it yet — add an EKS access entry (or aws-auth mapping) for this role."
+		fix = doctorFixRoleNotTrusted
 	}
 	return doctorCheck{
 		ID:     doctorCheckClusterAccess,
@@ -825,14 +835,14 @@ func (s *Server) doctorCheckSecretOwnership(ctx context.Context, clusterName str
 			ID:     doctorCheckSecretOwnership,
 			Status: doctorStatusFail,
 			Detail: fmt.Sprintf("Cluster %q's connection secret is rendered by ArgoCD application %q — that application can overwrite Sharko's addon labels on it.", clusterName, ownership.ForeignOwnerAppName),
-			Fix:    fmt.Sprintf("In application %q's manifest, make sure it doesn't define Sharko's addon labels and doesn't use the Replace sync option, or they will fight over this secret. See %s.", ownership.ForeignOwnerAppName, selfManagedConnectionsDocURL),
+			Fix:    fmt.Sprintf(doctorFixForeignHardFmt, ownership.ForeignOwnerAppName, selfManagedConnectionsDocURL),
 		}
 	}
 	return doctorCheck{
 		ID:     doctorCheckSecretOwnership,
 		Status: doctorStatusWarn,
 		Detail: fmt.Sprintf("Cluster %q's connection secret may be managed by ArgoCD application or Helm release %q — the signal isn't strong enough to be sure it's ArgoCD.", clusterName, ownership.ForeignOwnerAppName),
-		Fix:    fmt.Sprintf("If an ArgoCD application named %q renders this secret from Git, make sure its manifest doesn't define Sharko's addon labels and doesn't use the Replace sync option. See %s.", ownership.ForeignOwnerAppName, selfManagedConnectionsDocURL),
+		Fix:    fmt.Sprintf(doctorFixForeignSoftFmt, ownership.ForeignOwnerAppName, selfManagedConnectionsDocURL),
 	}
 }
 
@@ -958,7 +968,7 @@ func (s *Server) doctorCheckConnectivityApp(ctx context.Context, clusterName str
 			ID:     doctorCheckConnectivityApp,
 			Status: doctorStatusFail,
 			Detail: argoListFailureSentence(argoReadClusters, err),
-			Fix:    "Check Sharko's RBAC permissions on ArgoCD — the service account must be able to list clusters.",
+			Fix:    doctorFixArgoRBACClusters,
 		}
 	}
 	var clusterEntry *models.ArgocdCluster
@@ -1006,7 +1016,7 @@ func (s *Server) doctorCheckConnectivityApp(ctx context.Context, clusterName str
 			ID:     doctorCheckConnectivityApp,
 			Status: doctorStatusFail,
 			Detail: argoListFailureSentence(argoReadApplications, err),
-			Fix:    "Check Sharko's RBAC permissions on ArgoCD — the service account must be able to list applications.",
+			Fix:    doctorFixArgoRBACApps,
 		}
 	}
 
