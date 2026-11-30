@@ -31,6 +31,13 @@ import (
 // (LO-108). IT IS A WIRE VALUE the CLI reads (cmd/sharko/batch.go).
 const StepCredentialsUnreadable = "credentials_unreadable"
 
+// StepCredentialsNoStore is the register step that says no secrets store is
+// set up, so Sharko did not look for the cluster's login at all. It comes
+// with "skip_credentials" and tells that case apart from a login that was
+// looked for and is not there (LO-108). IT IS A WIRE VALUE the CLI reads
+// (cmd/sharko/batch.go).
+const StepCredentialsNoStore = "credentials_no_store"
+
 const registerPreviewReadFailedFmt = "could not read %s from the %s branch, so Sharko could not show what registering cluster %s would change: %w"
 
 // registerPreviewReadFailedMessage is the message of a RegisterCluster dry
@@ -265,6 +272,9 @@ func (o *Orchestrator) RegisterCluster(ctx context.Context, req RegisterClusterR
 	// credsUnreadable is set when the lookup failed for a reason other
 	// than "the login is not there" (LO-108).
 	credsUnreadable := false
+	// credsNoStore is set when no secrets store is set up, so the login
+	// was never looked for (LO-108).
+	credsNoStore := false
 	previewNotRead := false
 	if isInlineSource(credsSource) {
 		// TrimSpace (V2-cleanup-60 L5, generalized by V2-cleanup-88.3): a
@@ -290,6 +300,7 @@ func (o *Orchestrator) RegisterCluster(ctx context.Context, req RegisterClusterR
 	} else {
 		if o.credProvider == nil {
 			credsSkippedReason = "no credentials provider configured"
+			credsNoStore = true
 		} else {
 			// If an explicit secretPath is provided, use it directly (bypasses prefix logic).
 			credLookupName := req.Name
@@ -382,6 +393,12 @@ func (o *Orchestrator) RegisterCluster(ctx context.Context, req RegisterClusterR
 				// did not answer. Say so, so it is not reported as
 				// missing (LO-108).
 				steps = append(steps, StepCredentialsUnreadable)
+			}
+			if credsNoStore {
+				// No secrets store is set up, so nothing was looked
+				// for. Say so, so it is not reported as a login that
+				// is not there (LO-108).
+				steps = append(steps, StepCredentialsNoStore)
 			}
 			log.Info("registering without Sharko-side credentials — connection-only registration; credentials will be required later if a secret-bearing addon is enabled (V2-cleanup-88.3)",
 				"cluster", req.Name, "reason", credsSkippedReason)

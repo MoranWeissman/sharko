@@ -79,7 +79,8 @@ type batchResult struct {
 	// it found a login for the cluster, "skip_credentials" means it found
 	// none and carried on without one. "credentials_unreadable" comes with
 	// it when the store refused Sharko or did not answer, so the login may
-	// be stored (LO-108).
+	// be stored, and "credentials_no_store" when no secrets store is set
+	// up, so no login was looked for (LO-108).
 	CompletedSteps []string         `json:"completed_steps"`
 	DryRun         *cliDryRunResult `json:"dry_run"`
 }
@@ -106,11 +107,18 @@ const (
 	// loginUnreadable: Sharko could not read the login. The store refused
 	// it or did not answer, so the login may be stored (LO-108).
 	loginUnreadable
+	// loginNoStore: no secrets store is set up, so Sharko did not look for
+	// a login at all (LO-108).
+	loginNoStore
 )
 
 // stepCredentialsUnreadable is the server's step for a login it could not
 // read (orchestrator.StepCredentialsUnreadable).
 const stepCredentialsUnreadable = "credentials_unreadable"
+
+// stepCredentialsNoStore is the server's step for a register with no secrets
+// store set up (orchestrator.StepCredentialsNoStore).
+const stepCredentialsNoStore = "credentials_no_store"
 
 // loginStateOf reads it from the steps the server reports.
 func loginStateOf(r batchResult) loginState {
@@ -119,6 +127,8 @@ func loginStateOf(r batchResult) loginState {
 		switch step {
 		case stepCredentialsUnreadable:
 			return loginUnreadable
+		case stepCredentialsNoStore:
+			return loginNoStore
 		case "fetch_credentials":
 			if state == loginUnknown {
 				state = loginFound
@@ -136,6 +146,15 @@ const (
 	loginUnreadableWarningFmt   = "WARNING: Sharko could not read the login (secret) for: %s"
 	loginUnreadableWarningWhy   = "The login may be stored, but the secrets store refused Sharko or did not answer. These would be registered with no connection. Check that Sharko may read the secret, then run this again."
 	loginUnreadableResultSuffix = " — registered with no connection (Sharko could not read its login)"
+)
+
+// The words for a register with no secrets store set up, where Sharko did
+// not look for a login at all (LO-108).
+const (
+	loginNoStorePlanSuffix   = "no secrets store is set up, so Sharko did not look for a login"
+	loginNoStoreWarningFmt   = "WARNING: no secrets store is set up, so Sharko did not look for a login (secret) for: %s"
+	loginNoStoreWarningWhy   = "These would be registered with no connection. Sharko cannot reach them until a secrets store is set up and holds a login for each."
+	loginNoStoreResultSuffix = " — registered with no connection (no secrets store is set up)"
 )
 
 // alreadyRegisteredAsLine is what `add-clusters --from-provider` prints for
@@ -156,7 +175,8 @@ First it checks every name with the server, changing nothing, and shows you the
 list. If a cluster has no login (secret) stored for it, it tells you by name:
 that cluster would be registered with no connection. If Sharko could not read a
 cluster's login (the secrets store refused it or did not answer), it says that
-instead. Then it asks before it changes anything.
+instead. If no secrets store is set up, it says that, because then Sharko did
+not look for a login at all. Then it asks before it changes anything.
 
   --yes       do not ask, go ahead
   --dry-run   show what would happen and change nothing
@@ -421,7 +441,7 @@ func printBatchPlan(names []string, preview []batchResult) {
 
 	fmt.Println()
 	fmt.Printf("Clusters (%d):\n", len(names))
-	var noLogin, unreadable, wouldFail []string
+	var noLogin, unreadable, noStore, wouldFail []string
 	for _, n := range names {
 		r, ok := byName[n]
 		if !ok {
@@ -440,6 +460,9 @@ func printBatchPlan(names []string, preview []batchResult) {
 		case loginStateOf(r) == loginUnreadable:
 			fmt.Printf("  - %s  -- %s\n", n, loginUnreadablePlanSuffix)
 			unreadable = append(unreadable, n)
+		case loginStateOf(r) == loginNoStore:
+			fmt.Printf("  - %s  -- %s\n", n, loginNoStorePlanSuffix)
+			noStore = append(noStore, n)
 		case loginStateOf(r) == loginMissing:
 			fmt.Printf("  - %s  -- no login found\n", n)
 			noLogin = append(noLogin, n)
@@ -466,6 +489,11 @@ func printBatchPlan(names []string, preview []batchResult) {
 		fmt.Println()
 		fmt.Printf(loginUnreadableWarningFmt+"\n", strings.Join(unreadable, ", "))
 		fmt.Println(loginUnreadableWarningWhy)
+	}
+	if len(noStore) > 0 {
+		fmt.Println()
+		fmt.Printf(loginNoStoreWarningFmt+"\n", strings.Join(noStore, ", "))
+		fmt.Println(loginNoStoreWarningWhy)
 	}
 }
 
@@ -498,6 +526,8 @@ func printBatchResults(results []batchResult) {
 				line += " — registered with no connection (no login was found)"
 			case loginUnreadable:
 				line += loginUnreadableResultSuffix
+			case loginNoStore:
+				line += loginNoStoreResultSuffix
 			}
 			fmt.Println(line)
 		case "partial":
