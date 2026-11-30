@@ -404,7 +404,7 @@ func (s *Server) handleTestCredentials(w http.ResponseWriter, r *http.Request) {
 			"message_id": "gitProviderMissing",
 		}
 	} else if gitErr != nil {
-		result["git"] = connectionErrorFields(connectionKindGit, gitErr)
+		result["git"] = connectionErrorFieldsFor(w, connectionKindGit, gitErr)
 	} else if authInfo.GitSource != "" {
 		result["git"] = map[string]interface{}{"status": "ok", "auth": authInfo.GitSource}
 	}
@@ -417,7 +417,7 @@ func (s *Server) handleTestCredentials(w http.ResponseWriter, r *http.Request) {
 			"message": argocdNotTestedBadGitAddress,
 		}
 	} else if argocdErr != nil {
-		result["argocd"] = connectionErrorFields(connectionKindArgoCD, argocdErr)
+		result["argocd"] = connectionErrorFieldsFor(w, connectionKindArgoCD, argocdErr)
 	} else if authInfo.ArgocdSource != "" {
 		result["argocd"] = map[string]interface{}{"status": "ok", "auth": authInfo.ArgocdSource}
 	}
@@ -639,10 +639,10 @@ func (s *Server) handleTestConnection(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if gitErr != nil {
-		result["git"] = connectionErrorFields(connectionKindGit, gitErr)
+		result["git"] = connectionErrorFieldsFor(w, connectionKindGit, gitErr)
 	}
 	if argocdErr != nil {
-		result["argocd"] = connectionErrorFields(connectionKindArgoCD, argocdErr)
+		result["argocd"] = connectionErrorFieldsFor(w, connectionKindArgoCD, argocdErr)
 	}
 
 	audit.Enrich(r.Context(), audit.Fields{

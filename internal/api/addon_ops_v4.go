@@ -71,8 +71,15 @@ func friendlyBodyDecodeError(err error) string {
 			return `values must be a set of key: value pairs, e.g. {"installCRDs": true}`
 		}
 		if terr.Field != "" {
-			return fmt.Sprintf("the %q field in the request body has the wrong kind of value: it must be %s", terr.Field, jsonKindInWords(terr.Type))
+			// terr.Type is the type Go was filling when it gave up. For a
+			// list or a map that is the type of ONE item, not of the field,
+			// so the sentence names what was needed and what was found and
+			// does not claim what the whole field is (SERVER-2).
+			return fmt.Sprintf("the %q field in the request body has the wrong kind of value: Sharko needs %s there and found %s", terr.Field, jsonKindInWords(terr.Type), jsonValueInWords(terr.Value))
 		}
+		// A body that is valid JSON but the wrong shape ([], "x", 5) has no
+		// field to name. It is not "not valid JSON" (SERVER-2).
+		return fmt.Sprintf("request body has the wrong shape: Sharko needs %s and found %s", jsonKindInWords(terr.Type), jsonValueInWords(terr.Value))
 	}
 	var maxErr *http.MaxBytesError
 	if errors.As(err, &maxErr) {
@@ -85,6 +92,27 @@ func friendlyBodyDecodeError(err error) string {
 		return "request body has a field Sharko does not know: " + strings.TrimPrefix(msg, "json: unknown field ")
 	}
 	return "request body is not valid JSON"
+}
+
+// jsonValueInWords names the kind of JSON value encoding/json reports in
+// UnmarshalTypeError.Value ("string", "number", "number 1.5", "bool",
+// "array", "object") the way a person who writes JSON would.
+func jsonValueInWords(v string) string {
+	switch {
+	case v == "string":
+		return "text"
+	case v == "number" || strings.HasPrefix(v, "number "):
+		return "a number"
+	case v == "bool":
+		return "true or false"
+	case v == "array":
+		return "a list"
+	case v == "object":
+		return "a set of key: value pairs"
+	case v == "null":
+		return "nothing (null)"
+	}
+	return "a different kind of value"
 }
 
 // jsonKindInWords names a Go type the way a person who writes JSON would.

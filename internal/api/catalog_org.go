@@ -412,6 +412,9 @@ func writeCodedError(w http.ResponseWriter, status int, code, msg string, extra 
 	for k, v := range extra {
 		body[k] = v
 	}
+	if id := requestIDFor(w, status); id != "" {
+		body["request_id"] = id
+	}
 	writeJSON(w, status, body)
 }
 

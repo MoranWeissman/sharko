@@ -22,6 +22,8 @@ package api
 // comes back to this file.
 
 import (
+	"net/http"
+
 	"github.com/MoranWeissman/sharko/internal/credsafe"
 	"github.com/MoranWeissman/sharko/internal/verify"
 )
@@ -90,6 +92,20 @@ func connectionErrorFields(kind connectionKind, err error) map[string]interface{
 	}
 	if code != "" {
 		body["code"] = code
+	}
+	return body
+}
+
+// connectionErrorFieldsFor is connectionErrorFields for a handler that writes
+// the answer: a failed test answers 200, and its sentences can send the person
+// to the server log "for this request id", so the failed body carries the id
+// the log has (SERVER-1).
+func connectionErrorFieldsFor(w http.ResponseWriter, kind connectionKind, err error) map[string]interface{} {
+	body := connectionErrorFields(kind, err)
+	if err != nil {
+		if id := w.Header().Get("X-Request-ID"); id != "" {
+			body["request_id"] = id
+		}
 	}
 	return body
 }

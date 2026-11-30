@@ -20,7 +20,7 @@ func TestHandleResetPassword_BadBodyGetsThePlainSentence_LO81(t *testing.T) {
 		want string
 	}{
 		{"not JSON", "{nope", "request body is not valid JSON"},
-		{"wrong kind of value", `{"revoke_api_keys": "yes"}`, `the "revoke_api_keys" field in the request body has the wrong kind of value: it must be true or false`},
+		{"wrong kind of value", `{"revoke_api_keys": "yes"}`, `the "revoke_api_keys" field in the request body has the wrong kind of value: Sharko needs true or false there and found text`},
 	}
 	for _, c := range cases {
 		st, _ := newTestAuthStoreWithClient(t)

@@ -390,6 +390,9 @@ type unadoptFailedResponse struct {
 	Name    string `json:"name"`
 	Status  string `json:"status"`
 	Message string `json:"message,omitempty"`
+	// RequestID is the id the server log carries for this call, handed over
+	// on the 502 so "look in the server log" can be followed (SERVER-1).
+	RequestID string `json:"request_id,omitempty"`
 }
 
 // unadoptFailedHTTPStatus is 409 when another removal or un-adopt of the
@@ -408,12 +411,13 @@ func writeUnadoptFailed(w http.ResponseWriter, result *orchestrator.UnadoptClust
 		msg = result.Error
 	}
 	writeJSON(w, unadoptFailedHTTPStatus(result), unadoptFailedResponse{
-		Error:   msg,
-		Code:    result.Code,
-		Detail:  result.Error,
-		Name:    result.Name,
-		Status:  result.Status,
-		Message: result.Message,
+		Error:     msg,
+		Code:      result.Code,
+		Detail:    result.Error,
+		Name:      result.Name,
+		Status:    result.Status,
+		Message:   result.Message,
+		RequestID: requestIDFor(w, unadoptFailedHTTPStatus(result)),
 	})
 }
 
