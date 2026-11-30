@@ -8,6 +8,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/MoranWeissman/sharko/internal/security"
 )
 
 // address.go: which addresses Sharko will call for an AI provider.
@@ -28,6 +30,8 @@ import (
 //     range: 168.63.129.16 (Azure), 100.100.100.200 (Alibaba Cloud), and
 //     fd00:ec2::254 and fd00:ec2::23 (AWS over IPv6). Those exact addresses
 //     are never called either (leftover LO-18, 2026-11-29).
+//     An IPv6 address that carries an IPv4 address inside it (NAT64, 6to4,
+//     ::a.b.c.d) is judged by that IPv4 address (MF-LAST 2, 2026-11-30).
 //     The same goes for the "no address" address and multicast. This is
 //     checked on the typed address AND again at the moment of connecting, so
 //     a name that resolves there, or a redirect that points there, is
@@ -77,6 +81,15 @@ func neverCalled(ip net.IP) bool {
 		if ip.Equal(c) {
 			return true
 		}
+	}
+	// An IPv4 address written inside an IPv6 address (NAT64 64:ff9b::/96,
+	// 6to4 2002::/16, or ::a.b.c.d) gets the answer that IPv4 address gets,
+	// the same reading the other address checks use (MF-LAST 2). On a
+	// network with NAT64, 64:ff9b::a9fe:a9fe reaches 169.254.169.254. The
+	// local machine and private networks stay allowed in any form (rule 2),
+	// so 64:ff9b::7f00:1 is allowed like 127.0.0.1.
+	if v4 := security.EmbeddedIPv4(ip); v4 != nil && neverCalled(v4) {
+		return true
 	}
 	return ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
 		ip.IsInterfaceLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified()

@@ -64,6 +64,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/credsafe"
 	"github.com/MoranWeissman/sharko/internal/logging"
 	"github.com/MoranWeissman/sharko/internal/metrics"
+	"github.com/MoranWeissman/sharko/internal/security"
 )
 
 // SourceStatus is the coarse last-fetch outcome for a single URL.
@@ -1123,16 +1124,12 @@ func runtimeSSRFCheckResolvedIPs(rawURL string) ([]netip.Addr, error) {
 	return out, nil
 }
 
-// isPrivateAddr mirrors internal/config.isPrivateAddr — kept local so
-// the fetcher does not import a private helper from internal/config.
+// isPrivateAddr is security.BlockedAddress, the same rule the startup
+// check in internal/config uses (MF-LAST 2). It used to be its own copy
+// that did not read NAT64 or 6to4, so a name that resolved to
+// 64:ff9b::a9fe:a9fe (169.254.169.254) got through on every fetch.
 func isPrivateAddr(addr netip.Addr) bool {
-	if addr.Is4In6() {
-		addr = addr.Unmap()
-	}
-	return addr.IsPrivate() ||
-		addr.IsLoopback() ||
-		addr.IsLinkLocalUnicast() ||
-		addr.IsUnspecified()
+	return security.BlockedAddress(addr)
 }
 
 // metricLabelForURL is the one way a catalog source address becomes the
