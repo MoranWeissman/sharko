@@ -9,12 +9,10 @@ package orchestrator
 // server log on a line that carries the request id.
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"strings"
 	"testing"
 
@@ -92,14 +90,12 @@ func TestUnadopt_MarksStayOn_AnswerHasNoKubernetesWords(t *testing.T) {
 			orch.SetArgoSecretManager(asm, "")
 
 			ctx := logging.WithRequestID(context.Background(), "req-mf-last-unadopt")
-			var result *UnadoptClusterResult
-			logs := captureServeChainLogs(t, func() {
-				var err error
-				result, err = orch.UnadoptCluster(ctx, "cluster-a", UnadoptClusterRequest{Yes: true})
-				if err != nil {
-					t.Fatalf("unexpected error: %v", err)
-				}
-			})
+			logBuf := captureServeChainLogs(t)
+			result, err := orch.UnadoptCluster(ctx, "cluster-a", UnadoptClusterRequest{Yes: true})
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			logs := logBuf.String()
 
 			if (result.Git != nil) != tc.wantPR {
 				t.Fatalf("pull request = %v, want %v (the test did not reach the path it names)", result.Git != nil, tc.wantPR)
@@ -134,16 +130,4 @@ func TestUnadopt_MarksStayOn_AnswerHasNoKubernetesWords(t *testing.T) {
 			}
 		})
 	}
-}
-
-// captureServeChainLogs runs fn with slog going to a buffer through the
-// same handler chain `sharko serve` installs. Not safe under t.Parallel().
-func captureServeChainLogs(t *testing.T, fn func()) string {
-	t.Helper()
-	var buf bytes.Buffer
-	prev := slog.Default()
-	t.Cleanup(func() { slog.SetDefault(prev) })
-	slog.SetDefault(slog.New(logging.NewHandler(&buf, slog.LevelDebug)))
-	fn()
-	return buf.String()
 }

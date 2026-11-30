@@ -21,12 +21,15 @@ import (
 
 const upgradeLogRequestID = "req-upgrade-0123456789ab"
 
-func captureUpgradeLogs(t *testing.T) *bytes.Buffer {
+// captureServeChainLogs sends slog to a buffer, through the same handler
+// chain `sharko serve` installs, until the test ends. The one log capture for
+// this package's request-id tests. Not safe under t.Parallel().
+func captureServeChainLogs(t *testing.T) *bytes.Buffer {
 	t.Helper()
 	var buf bytes.Buffer
 	prev := slog.Default()
 	t.Cleanup(func() { slog.SetDefault(prev) })
-	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	slog.SetDefault(slog.New(logging.NewHandler(&buf, slog.LevelDebug)))
 	return &buf
 }
 
@@ -53,7 +56,7 @@ func TestUpgradeLogLinesCarryTheRequestID_SERVER1(t *testing.T) {
 	ctx := logging.WithRequestID(context.Background(), upgradeLogRequestID)
 
 	t.Run("one cluster, catalog cannot be read", func(t *testing.T) {
-		buf := captureUpgradeLogs(t)
+		buf := captureServeChainLogs(t)
 		git := newMockGitProvider()
 		_ = seedPodinfoV4Repo(t, git, "6.7.1")
 		seedClusterAddonsEntry(t, git, "spoke-1", "podinfo", models.ClusterAddonsAddon{Enabled: true})
@@ -65,7 +68,7 @@ func TestUpgradeLogLinesCarryTheRequestID_SERVER1(t *testing.T) {
 	})
 
 	t.Run("all clusters, catalog cannot be read", func(t *testing.T) {
-		buf := captureUpgradeLogs(t)
+		buf := captureServeChainLogs(t)
 		git := newMockGitProvider()
 		_ = seedPodinfoV4Repo(t, git, "6.7.1")
 		seedClusterAddonsEntry(t, git, "spoke-1", "podinfo", models.ClusterAddonsAddon{Enabled: true})
@@ -77,7 +80,7 @@ func TestUpgradeLogLinesCarryTheRequestID_SERVER1(t *testing.T) {
 	})
 
 	t.Run("all clusters, catalog does not parse", func(t *testing.T) {
-		buf := captureUpgradeLogs(t)
+		buf := captureServeChainLogs(t)
 		git := newMockGitProvider()
 		orch := seedPodinfoV4Repo(t, git, "6.7.1")
 		seedClusterAddonsEntry(t, git, "spoke-1", "podinfo", models.ClusterAddonsAddon{Enabled: true})
@@ -95,7 +98,7 @@ func TestUpgradeLogLinesCarryTheRequestID_SERVER1(t *testing.T) {
 		{"one cluster, its file is broken", "spoke-2", "cluster upgrade: a cluster file is not valid"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			buf := captureUpgradeLogs(t)
+			buf := captureServeChainLogs(t)
 			git := newMockGitProvider()
 			orch := seedPodinfoV4Repo(t, git, "6.7.1")
 			seedClusterAddonsEntry(t, git, "spoke-1", "podinfo", models.ClusterAddonsAddon{Enabled: true})
