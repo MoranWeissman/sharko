@@ -40,7 +40,6 @@ import (
 	"time"
 
 	"github.com/MoranWeissman/sharko/internal/catalog"
-	"github.com/MoranWeissman/sharko/internal/helm"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
 )
 
@@ -108,10 +107,12 @@ const b14NoVersionsSentenceMiddle = " lists no versions of "
 // TestUpgradeVersions_TokenisedChartRepo_NotEchoedOn200 drives the upgrade
 // versions endpoint against a repository that answers.
 func TestUpgradeVersions_TokenisedChartRepo_NotEchoedOn200(t *testing.T) {
+	usePlainCatalogFetchersForTest(t)
 	safeRepo := b14LiveChartRepo(t, "leaky", true)
 
 	t.Run("positive control: a clean address really is read", func(t *testing.T) {
 		srv := serverWithTokenisedCatalog(t, safeRepo)
+		srv.upgradeSvc.WithChartFetcher(plainChartFetcherForTest())
 		router := NewRouter(srv, nil)
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/upgrade/leaky/versions", nil)
 		w := httptest.NewRecorder()
@@ -145,6 +146,7 @@ func TestUpgradeVersions_TokenisedChartRepo_NotEchoedOn200(t *testing.T) {
 		defer restore()
 
 		srv := serverWithTokenisedCatalog(t, repoURL)
+		srv.upgradeSvc.WithChartFetcher(plainChartFetcherForTest())
 		router := NewRouter(srv, nil)
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/upgrade/leaky/versions", nil)
 		w := httptest.NewRecorder()
@@ -197,6 +199,7 @@ func marketplaceVersions(t *testing.T, srv *Server) *httptest.ResponseRecorder {
 // TestMarketplaceVersions_TokenisedChartRepo_NotEchoedOn200 drives the
 // on-demand fetch path (no freshness scheduler wired).
 func TestMarketplaceVersions_TokenisedChartRepo_NotEchoedOn200(t *testing.T) {
+	usePlainCatalogFetchersForTest(t)
 	safeRepo := b14LiveChartRepo(t, "leaky", true)
 
 	t.Run("positive control: a clean address really is read", func(t *testing.T) {
@@ -243,13 +246,14 @@ func TestMarketplaceVersions_TokenisedChartRepo_NotEchoedOn200(t *testing.T) {
 // snapshot rather than fetching. It is a different construction of the same
 // struct, so it needs its own proof.
 func TestMarketplaceVersions_SnapshotWithVersions_NotEchoedOn200(t *testing.T) {
+	usePlainCatalogFetchersForTest(t)
 	safeRepo := b14LiveChartRepo(t, "leaky", true)
 
 	t.Run("positive control: the snapshot branch really is taken", func(t *testing.T) {
 		resetCatalogVersionsCacheForTest()
 		c := b14CatalogWithRepo(t, safeRepo)
 		srv := serverWithCatalog(t, c)
-		sched := catalog.NewFreshnessScheduler(c, helm.NewFetcher(), nil, time.Hour)
+		sched := catalog.NewFreshnessScheduler(c, plainChartFetcherForTest(), nil, time.Hour)
 		sched.RefreshForTest()
 		srv.SetFreshness(sched)
 
@@ -281,7 +285,7 @@ func TestMarketplaceVersions_SnapshotWithVersions_NotEchoedOn200(t *testing.T) {
 
 		c := b14CatalogWithRepo(t, b14TokenisedRepoURL(safeRepo))
 		srv := serverWithCatalog(t, c)
-		sched := catalog.NewFreshnessScheduler(c, helm.NewFetcher(), nil, time.Hour)
+		sched := catalog.NewFreshnessScheduler(c, plainChartFetcherForTest(), nil, time.Hour)
 		sched.RefreshForTest()
 		srv.SetFreshness(sched)
 
@@ -304,13 +308,14 @@ func TestMarketplaceVersions_SnapshotWithVersions_NotEchoedOn200(t *testing.T) {
 // a sentence the browser renders verbatim, and it named the repository in
 // full.
 func TestMarketplaceVersions_NoDataReason_NotEchoedOn200(t *testing.T) {
+	usePlainCatalogFetchersForTest(t)
 	safeRepo := b14LiveChartRepo(t, "leaky", false)
 
 	t.Run("positive control: the repository answers with no versions", func(t *testing.T) {
 		resetCatalogVersionsCacheForTest()
 		c := b14CatalogWithRepo(t, safeRepo)
 		srv := serverWithCatalog(t, c)
-		sched := catalog.NewFreshnessScheduler(c, helm.NewFetcher(), nil, time.Hour)
+		sched := catalog.NewFreshnessScheduler(c, plainChartFetcherForTest(), nil, time.Hour)
 		sched.RefreshForTest()
 		srv.SetFreshness(sched)
 
@@ -346,7 +351,7 @@ func TestMarketplaceVersions_NoDataReason_NotEchoedOn200(t *testing.T) {
 
 		c := b14CatalogWithRepo(t, b14TokenisedRepoURL(safeRepo))
 		srv := serverWithCatalog(t, c)
-		sched := catalog.NewFreshnessScheduler(c, helm.NewFetcher(), nil, time.Hour)
+		sched := catalog.NewFreshnessScheduler(c, plainChartFetcherForTest(), nil, time.Hour)
 		sched.RefreshForTest()
 		srv.SetFreshness(sched)
 

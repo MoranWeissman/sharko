@@ -17,7 +17,10 @@
 // addresses, multicast and the "no address" address are never let through.
 //
 // Addresses that come from the catalog in Git (an upgrade, the changelog, the
-// values editor) are not typed by the caller and keep the plain fetcher.
+// values editor, the version list) are not typed by the caller, and they get
+// the same check (must-fix round AUTH-6): every fetch goes through
+// catalogChartFetcher, which is helm.NewFetcher with the guarded client.
+// Private networks are let through there only when the install allows them.
 package api
 
 import (
@@ -25,7 +28,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
 	"strings"
 	"sync/atomic"
 
@@ -37,9 +39,10 @@ import (
 )
 
 // chartReposAllowPrivateEnv is set by the Helm value
-// chartRepos.allowPrivateNetworks. "true" lets operators and admins use chart
-// repositories inside a private network.
-const chartReposAllowPrivateEnv = "SHARKO_CHART_REPOS_ALLOW_PRIVATE"
+// chartRepos.allowPrivateNetworks. "true" lets operators and admins type chart
+// repository addresses inside a private network, and lets Sharko fetch from
+// the ones in the catalog. internal/helm reads it.
+const chartReposAllowPrivateEnv = helm.ChartReposAllowPrivateEnv
 
 // CodeChartRepoAddressBlocked is the code of a 422 for a typed chart
 // repository address Sharko does not fetch from.
@@ -56,7 +59,7 @@ const (
 // chartReposAllowPrivateNetworks reports whether the install lets chart
 // repositories inside a private network through.
 func chartReposAllowPrivateNetworks() bool {
-	return strings.EqualFold(strings.TrimSpace(os.Getenv(chartReposAllowPrivateEnv)), "true")
+	return helm.ChartReposAllowPrivateNetworks()
 }
 
 // chartRepoPrivateAllowedFor reports whether this caller may use a chart
@@ -150,12 +153,33 @@ func refuseBlockedChartRepos(w http.ResponseWriter, r *http.Request, addresses .
 // and a request-sized fetcher keeps nothing a later caller could be served.
 func typedChartRepoFetcher(allowPrivate bool) *helm.Fetcher {
 	if thisMachineChartReposForTest.Load() {
-		return helm.NewFetcher()
+		return thisMachineChartFetcherForTest()
 	}
 	if allowPrivate {
 		return helm.NewFetcherWithClient(security.GuardedClientAllowingPrivateNetworks())
 	}
 	return helm.NewFetcherWithClient(security.GuardedClient())
+}
+
+// catalogChartFetcher is a fresh fetcher for a chart repository address that
+// comes from the catalog in Git, not from the caller: helm.NewFetcher, whose
+// client checks the address, every redirect and the real address at connect
+// time. Private networks are let through only when the install allows them,
+// for every caller, because nobody typed the address in this request.
+func catalogChartFetcher() *helm.Fetcher {
+	if thisMachineChartReposForTest.Load() {
+		return thisMachineChartFetcherForTest()
+	}
+	return helm.NewFetcher()
+}
+
+// thisMachineChartFetcherForTest is a fetcher with a plain client, for a test
+// that serves a chart repository from this machine. It is only reached when a
+// test set thisMachineChartReposForTest; internal/helm's
+// TestFetcherClients_ShippingCodeUsesGuardedClients allows it here and
+// nowhere else.
+func thisMachineChartFetcherForTest() *helm.Fetcher {
+	return helm.NewFetcherWithClient(&http.Client{})
 }
 
 // wireTypedChartChecks is wireChartChecks for a request whose chart

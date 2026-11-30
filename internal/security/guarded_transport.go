@@ -51,6 +51,31 @@ func GuardedClientAllowingPrivateNetworks() *http.Client {
 	}
 }
 
+// UntypedAddressClient is the HTTP client for a fetch from an address no
+// caller typed: a chart repository named in the catalog in Git (an upgrade,
+// the changelog, the values editor, the version list, the freshness check,
+// the advisories; must-fix round AUTH-6), and the fixed web search address
+// the AI assistant uses (PRE-AUTH-3).
+//
+// Every redirect and the real address at connect time get the same address
+// ranges as GuardedClient, and private networks are let through only when
+// allowPrivate is set. SHARKO_URL_ALLOWLIST does not apply: it is the list of
+// hosts a caller may type, and it never covered these addresses.
+func UntypedAddressClient(allowPrivate bool) *http.Client {
+	check := blockedDialAddress
+	if allowPrivate {
+		check = blockedDialAddressAllowingPrivateNetworks
+	}
+	return &http.Client{
+		Transport: guardedTransport(check),
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return checkRedirectWith(req, via, func(raw string) error {
+				return validateURL(raw, allowPrivate, false)
+			})
+		},
+	}
+}
+
 // checkGuardedRedirect runs the same check on every address a redirect names
 // that the typed address went through.
 func checkGuardedRedirect(req *http.Request, via []*http.Request) error {

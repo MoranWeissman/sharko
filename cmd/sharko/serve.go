@@ -326,7 +326,10 @@ var serveCmd = &cobra.Command{
 		addonSvc := service.NewAddonService(getEnvDefault("SHARKO_REPO_PATH_MANAGED_CLUSTERS", "configuration/managed-clusters.yaml"))
 		dashboardSvc := service.NewDashboardService(connSvc, getEnvDefault("SHARKO_REPO_PATH_MANAGED_CLUSTERS", "configuration/managed-clusters.yaml"))
 		observabilitySvc := service.NewObservabilityService(clusterSvc)
-		advSvc := advisories.NewService(nil) // nil = uses default http.Client with 5s timeout
+		// The advisories read index.yaml from the catalog's chart repository
+		// address, so they get the same address check as every chart fetch
+		// (must-fix round AUTH-6). Each source sets its own 5s timeout.
+		advSvc := advisories.NewService(helm.ChartRepoHTTPClient())
 		upgradeSvc := service.NewUpgradeService(aiClient, advSvc, getEnvDefault("SHARKO_REPO_PATH_MANAGED_CLUSTERS", "configuration/managed-clusters.yaml"))
 
 		// Build server

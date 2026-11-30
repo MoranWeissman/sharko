@@ -11239,8 +11239,15 @@ paths:
           description: List of merged PRs
           schema:
             $ref: '#/definitions/internal_api.MergedPRsResponse'
-        "500":
-          description: Internal error
+        "429":
+          description: The Git provider turned Sharko down for asking too often
+          schema:
+            additionalProperties: true
+            type: object
+        "502":
+          description: Sharko could not read the merged pull requests from the Git
+            provider. The message is one fixed Sharko sentence, never the Git provider's
+            own error text, which can carry the repository token.
           schema:
             additionalProperties: true
             type: object
@@ -12045,6 +12052,11 @@ paths:
           schema:
             additionalProperties: true
             type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties: true
+            type: object
         "404":
           description: Add-on is not in the catalog (code not_in_catalog)
           schema:
@@ -12088,6 +12100,11 @@ paths:
             type: object
         "400":
           description: Bad request
+          schema:
+            additionalProperties: true
+            type: object
+        "403":
+          description: Forbidden
           schema:
             additionalProperties: true
             type: object

@@ -233,7 +233,12 @@ import (
 // tracked pull requests cannot be read. Neither searches for credential
 // characters: remove_login.go only checks whether a secret name starts with
 // the store's name prefix.
-const wantSweptGoFiles = 465
+//
+// 466 since the must-fix round (AUTH-6) added internal/helm/chart_repo_client.go.
+// It picks the guarded HTTP client for every chart repository fetch from the
+// catalog, and reads whether private networks are allowed. It makes no log
+// call and does not search for credential characters.
+const wantSweptGoFiles = 466
 
 // logGuardSites is THE LIST. Every slog call in the swept directories that
 // touches an error or an opaque payload appears here exactly once, keyed by
@@ -299,6 +304,7 @@ var logGuardSites = []logGuardSite{
 	{file: "internal/api/init.go", fn: "runInitOperation", msg: "failed to delete branch after merge", carriers: "ident:delErr", verdict: "sink"},
 	{file: "internal/api/migration.go", fn: "CompleteMigrationHandoffOnMerge", msg: "error", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/migration.go", fn: "CompleteMigrationHandoffOnMerge", msg: "migration handoff", carriers: "ident:report.ApplicationSets", verdict: "safe", reason: "the slice holds ArgoCD ApplicationSet NAMES that the handoff retired. A resource name is the operator’s own, it is already visible in ArgoCD, and none of it comes from a credentials backend or a chart repository."},
+	{file: "internal/api/prs.go", fn: "handleListMergedPRs", msg: "[prs] could not read the merged pull requests from the Git host", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/prs.go", fn: "markTrackedMergedPRs", msg: "[prs] could not read the tracked pull requests, the merged list goes out without their marks", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/router.go", fn: "NewServer", msg: "could not apply operator-supplied bootstrap admin password", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/router.go", fn: "ReinitializeFromConnection", msg: "[startup] no active connection", carriers: "ident:err", verdict: "sink"},

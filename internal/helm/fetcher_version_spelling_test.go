@@ -353,7 +353,7 @@ func TestFetchValues_VersionSpelling(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			repo := startFakeRepo(t, tt.index)
-			f := NewFetcher()
+			f := newPlainFetcherForTest()
 
 			got, err := f.FetchValues(context.Background(), repo.url, spellingChartName, tt.requested)
 
@@ -427,7 +427,7 @@ func cacheKeys(m map[string]string) []string {
 // two keys.
 func TestFetchValues_BothSpellingsShareOneCacheEntry(t *testing.T) {
 	repo := startFakeRepo(t, []indexEntry{{"v1.2.3", "vprefixed"}})
-	f := NewFetcher()
+	f := newPlainFetcherForTest()
 	ctx := context.Background()
 
 	first, err := f.FetchValues(ctx, repo.url, spellingChartName, "v1.2.3")
@@ -465,7 +465,7 @@ func TestFetchValues_BothSpellingsShareOneCacheEntry(t *testing.T) {
 // returns its "not available" sentence without contacting api.github.com.
 func TestFetchChartYAML_ThroughFetchReleaseNotes_UsesTheSameResolver(t *testing.T) {
 	repo := startFakeRepo(t, []indexEntry{{"v1.2.3", "vprefixed"}})
-	f := NewFetcher()
+	f := newPlainFetcherForTest()
 
 	notes, err := f.FetchReleaseNotes(context.Background(), repo.url, spellingChartName, "1.2.3")
 	if err != nil {
@@ -501,7 +501,7 @@ func TestFetchChartYAML_ThroughFetchReleaseNotes_UsesTheSameResolver(t *testing.
 // second call site's refusal, which FetchReleaseNotes swallows on purpose.
 func TestFetchChartYAML_UnresolvableVersionKeepsTheErrorShape(t *testing.T) {
 	repo := startFakeRepo(t, []indexEntry{{"9.9.9", "other"}})
-	f := NewFetcher()
+	f := newPlainFetcherForTest()
 
 	_, err := f.fetchChartYAML(context.Background(), repo.url, spellingChartName, "1.2.3")
 	if err == nil {

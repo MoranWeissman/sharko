@@ -7822,8 +7822,15 @@ const docTemplate = `{
                             "$ref": "#/definitions/internal_api.MergedPRsResponse"
                         }
                     },
-                    "500": {
-                        "description": "Internal error",
+                    "429": {
+                        "description": "The Git provider turned Sharko down for asking too often",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "502": {
+                        "description": "Sharko could not read the merged pull requests from the Git provider. The message is one fixed Sharko sentence, never the Git provider's own error text, which can carry the repository token.",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -8985,6 +8992,13 @@ const docTemplate = `{
                             "additionalProperties": true
                         }
                     },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
                     "404": {
                         "description": "Add-on is not in the catalog (code not_in_catalog)",
                         "schema": {
@@ -9048,6 +9062,13 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true

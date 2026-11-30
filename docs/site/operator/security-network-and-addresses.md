@@ -141,6 +141,12 @@ places:
 The first two can be used by anyone who is logged in. The last three are for
 operators and admins, and they also download the chart itself.
 
+Sharko also fetches from the chart repository addresses in the catalog in
+Git: for an upgrade, the changelog, the values editor, the list of versions,
+the daily check for new versions, and the security and breaking-change notes
+on an upgrade. Nobody types those addresses into Sharko, but anyone who can
+change the catalog in Git can write one there. They get the same check.
+
 A logged-in user could try to use this to make Sharko fetch something inside
 your own network, like the Kubernetes API, ArgoCD, or the cloud provider's
 metadata service. This trick is called server-side request forgery (SSRF).
@@ -153,9 +159,15 @@ the fetch is refused:
 | Range | What it is |
 |---|---|
 | `127.0.0.0/8`, `::1` | This machine (loopback) |
-| `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7` | Private networks |
+| `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, `fc00::/7` | Private networks. Some clusters give pods and nodes addresses in `100.64.0.0/10`. |
 | `169.254.0.0/16`, `fe80::/10` | Link-local. Cloud metadata services live here. |
 | Multicast and unspecified addresses | Never a real chart repository |
+
+An IPv6 address that carries one of these IPv4 addresses inside it gets the
+same answer as the IPv4 address: NAT64 addresses (`64:ff9b::/96`), 6to4
+addresses (`2002::/16`) and the old `::a.b.c.d` form. For example
+`64:ff9b::7f00:1` is this machine. The local NAT64 range `64:ff9b:1::/48`
+counts as a private network.
 
 The fixed addresses where some clouds serve a machine's own settings are
 refused too: `168.63.129.16`, `100.100.100.200`, `fd00:ec2::254` and
@@ -173,7 +185,8 @@ at the moment Sharko connects, so a host name that gives a public address
 first and an inside address a moment later is refused too. On the check
 routes, a fetch stopped on the way answers with
 `error_code: "repo_unreachable"`. On an add or a change, it counts the same as
-a repository Sharko could not read.
+a repository Sharko could not read. For an address in the catalog, a refused
+fetch also counts the same as a repository Sharko could not read.
 
 If Sharko itself goes out through a proxy (`HTTP_PROXY` or `HTTPS_PROXY`), the
 proxy makes the last connection, so the check at connect time cannot see it.
@@ -190,10 +203,15 @@ chartRepos:
 ```
 
 Then an operator or an admin may use an address in a private network
-(`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`) when they add an
+(`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10`, `fc00::/7`) when they add an
 add-on, change its repository, or check a chart. A viewer's check still
 refuses those addresses. Everything else in the table above stays refused,
 always: this machine, link-local addresses and the cloud machine addresses.
+The same setting covers the chart repository addresses in the catalog, for
+every user. Without it, Sharko cannot read a chart repository inside your
+network or inside the cluster for an upgrade, the changelog, the values
+editor, the list of versions, the daily check for new versions, or the
+security and breaking-change notes.
 The setting is off unless it is `true`. It sets
 `SHARKO_CHART_REPOS_ALLOW_PRIVATE=true` on the Sharko pod.
 
@@ -215,7 +233,9 @@ extraEnv:
 
 When it is set, any host not on the list is refused with the reason
 `not_in_allowlist`. A host on the list still goes through the range check
-above. When it is not set, only the range check applies.
+above. When it is not set, only the range check applies. The list is only
+for addresses someone types: the chart repository addresses in the catalog
+get the range check without it.
 
 This guard does not replace a network policy. Use both.
 

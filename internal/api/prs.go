@@ -128,7 +128,8 @@ func (s *Server) handleListPRs(w http.ResponseWriter, r *http.Request) {
 
 	prs, err := s.prTracker.ListPRsFiltered(r.Context(), status, cluster, addon, user, operations)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		// PRE-SV-1: the reply never quotes the error's own words.
+		writeServerError(w, http.StatusInternalServerError, "list_prs", err)
 		return
 	}
 
@@ -201,7 +202,8 @@ func (s *Server) handleGetPR(w http.ResponseWriter, r *http.Request) {
 
 	pr, err := s.prTracker.GetPR(r.Context(), id)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		// PRE-SV-1: the reply never quotes the error's own words.
+		writeServerError(w, http.StatusInternalServerError, "get_pr", err)
 		return
 	}
 	if pr == nil {
@@ -377,7 +379,8 @@ func (s *Server) handleDeletePR(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := s.prTracker.StopTracking(r.Context(), id); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		// PRE-SV-1: the reply never quotes the error's own words.
+		writeServerError(w, http.StatusInternalServerError, "delete_pr", err)
 		return
 	}
 
@@ -451,6 +454,10 @@ var (
 	mergedPRsCacheVal = map[string]mergedPRsCacheEntry{}
 )
 
+// MergedPRsUnreadableMessage is what GET /prs/merged answers when the Git
+// provider would not give Sharko the merged pull requests (PRE-SV-1).
+const MergedPRsUnreadableMessage = "Sharko could not read the merged pull requests from your Git provider. Try again in a moment. If it keeps failing, check the Git connection in Settings."
+
 // handleListMergedPRs handles GET /api/v1/prs/merged
 //
 // @Summary List recently-merged pull requests
@@ -462,8 +469,9 @@ var (
 // @Param addon query string false "Filter by addon name (best-effort title/branch match)"
 // @Param limit query int false "Maximum entries (default 20, max 100)"
 // @Success 200 {object} MergedPRsResponse "List of merged PRs"
+// @Failure 429 {object} map[string]interface{} "The Git provider turned Sharko down for asking too often"
+// @Failure 502 {object} map[string]interface{} "Sharko could not read the merged pull requests from the Git provider. The message is one fixed Sharko sentence, never the Git provider's own error text, which can carry the repository token."
 // @Failure 503 {object} map[string]interface{} "No usable Git connection. The message is one fixed Sharko sentence pointing at Settings — never the underlying error's own text, which can carry the repository token (B1)."
-// @Failure 500 {object} map[string]interface{} "Internal error"
 // @Router /prs/merged [get]
 func (s *Server) handleListMergedPRs(w http.ResponseWriter, r *http.Request) {
 	if !authz.RequireWithResponse(w, r, "pr.list") {
@@ -496,7 +504,18 @@ func (s *Server) handleListMergedPRs(w http.ResponseWriter, r *http.Request) {
 		// The provider implementations set pr.Status = "merged" for those.
 		prs, err := gp.ListPullRequests(r.Context(), "closed")
 		if err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
+			// PRE-SV-1: an error from the Git host can carry the repository
+			// address with its token in it, so the reply never quotes it.
+			// A Git host that turned Sharko down for asking too often gets
+			// the usual sentence for that; anything else gets one fixed
+			// sentence, and the log gets the error through the redacting
+			// handler.
+			if classifyUpstreamError(err) == http.StatusTooManyRequests {
+				writeServerError(w, http.StatusTooManyRequests, "list_merged_prs", err)
+				return
+			}
+			slog.Warn("[prs] could not read the merged pull requests from the Git host", "error", err)
+			writeCodedError(w, http.StatusBadGateway, "pr_provider_unreachable", MergedPRsUnreadableMessage, nil)
 			return
 		}
 

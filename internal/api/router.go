@@ -1799,10 +1799,47 @@ func (rl *rateLimiter) Allow(key string) bool {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
 
+	_, ok := rl.reserveLocked(key)
+	return ok
+}
+
+// Reserve takes one place in the key's allowance before the work is done, and
+// says whether there was one. The check and the taking happen under one lock,
+// so requests that arrive at the same moment can never all see "one place
+// left" and all go through. The login limiter uses it with Release, so that
+// only failed logins keep their place.
+func (rl *rateLimiter) Reserve(key string) (time.Time, bool) {
+	rl.mu.Lock()
+	defer rl.mu.Unlock()
+	return rl.reserveLocked(key)
+}
+
+// Release gives back a place Reserve took, for work that turned out not to
+// count (a login that worked).
+func (rl *rateLimiter) Release(key string, slot time.Time) {
+	rl.mu.Lock()
+	defer rl.mu.Unlock()
+	times := rl.attempts[key]
+	for i, t := range times {
+		if t.Equal(slot) {
+			times = append(times[:i], times[i+1:]...)
+			break
+		}
+	}
+	if len(times) == 0 {
+		delete(rl.attempts, key)
+	} else {
+		rl.attempts[key] = times
+	}
+}
+
+// reserveLocked is Allow and Reserve with rl.mu held. It first forgets every
+// entry older than the window, for every key, and drops a key with nothing
+// left, so an address that stopped sending is forgotten.
+func (rl *rateLimiter) reserveLocked(key string) (time.Time, bool) {
 	now := time.Now()
 	cutoff := now.Add(-rl.window)
 
-	// Evict stale entries across all keys
 	for k, times := range rl.attempts {
 		filtered := times[:0]
 		for _, t := range times {
@@ -1818,32 +1855,17 @@ func (rl *rateLimiter) Allow(key string) bool {
 	}
 
 	if len(rl.attempts[key]) >= rl.limit {
-		return false
+		return time.Time{}, false
 	}
 	rl.attempts[key] = append(rl.attempts[key], now)
-	return true
+	return now, true
 }
 
-// Blocked says whether the key is already at the limit, without counting a
-// new attempt. The login limiter uses it so only failed logins count.
-func (rl *rateLimiter) Blocked(key string) bool {
+// keyCount is how many addresses the limiter remembers right now.
+func (rl *rateLimiter) keyCount() int {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
-	cutoff := time.Now().Add(-rl.window)
-	n := 0
-	for _, t := range rl.attempts[key] {
-		if t.After(cutoff) {
-			n++
-		}
-	}
-	return n >= rl.limit
-}
-
-// Record counts one attempt for the key.
-func (rl *rateLimiter) Record(key string) {
-	rl.mu.Lock()
-	defer rl.mu.Unlock()
-	rl.attempts[key] = append(rl.attempts[key], time.Now())
+	return len(rl.attempts)
 }
 
 // loginRateLimiter is an alias kept for readability at the call site.
@@ -1857,10 +1879,12 @@ func newLoginRateLimiter(limit int, window time.Duration) *loginRateLimiter {
 // window. It is separate from the write limit (LO-124).
 const readOnlyCheckLimit = 60
 
-// readOnlyCheckPaths are the POST endpoints that only look and never change
-// anything: the connection tests, the secrets-provider and AI tests, the
-// secret check and the upgrade check. The Diagnostics page runs several of
-// them each time it opens.
+// readOnlyCheckPaths are the POST endpoints that only check something and
+// change nothing Sharko keeps: the connection tests, the secrets-provider and
+// AI tests, the secret check and the upgrade check. The Diagnostics page runs
+// several of them each time it opens. The per-cluster diagnose and doctor
+// checks (see isReadOnlyCheckPath) are not purely looks: on the remote cluster
+// they make a short-lived test namespace or Secret and remove it again.
 var readOnlyCheckPaths = map[string]bool{
 	"/api/v1/connections/test":             true,
 	"/api/v1/connections/test-credentials": true,
@@ -1873,7 +1897,10 @@ var readOnlyCheckPaths = map[string]bool{
 }
 
 // isReadOnlyCheckPath says whether a POST path is one of the read-only checks,
-// including the per-cluster diagnose and doctor checks.
+// including the per-cluster diagnose and doctor checks. path is the path as it
+// was sent (r.URL.EscapedPath()), never the decoded one: a cluster named
+// "x/diagnose" is sent as /api/v1/clusters/x%2Fdiagnose, and decoded it would
+// look like a diagnose check.
 func isReadOnlyCheckPath(path string) bool {
 	if readOnlyCheckPaths[path] {
 		return true
@@ -1906,9 +1933,12 @@ func writeRateLimiter(limit int, window time.Duration, resolveIP func(*http.Requ
 				}
 				// LO-124: a check that only reads has its own, separate
 				// allowance, so opening the Diagnostics page never uses up
-				// the allowance for real changes.
+				// the allowance for real changes. Every check is a POST, so
+				// only a POST gets it: a DELETE or a PUT on a connection or
+				// a cluster that happens to be named "test" or
+				// "x/diagnose" is a real change.
 				limiter := rl
-				if isReadOnlyCheckPath(r.URL.Path) {
+				if r.Method == http.MethodPost && isReadOnlyCheckPath(r.URL.EscapedPath()) {
 					limiter = checkRL
 				}
 				if !limiter.Allow(resolveIP(r)) {
@@ -2276,6 +2306,11 @@ func (s *Server) basicAuthMiddleware(next http.Handler) http.Handler {
 		r.Header.Del("X-Sharko-Role")
 		// Same for the header that says "this caller is an API key".
 		r.Header.Del(authKindHeader)
+		// And for the user name. It is stripped here, before the paths
+		// that skip the login check, so a name the client sent never
+		// reaches the audit log on those paths either. Only a good login
+		// below sets it again.
+		r.Header.Del("X-Sharko-User")
 
 		path := r.URL.Path
 
@@ -2320,7 +2355,7 @@ func (s *Server) basicAuthMiddleware(next http.Handler) http.Handler {
 				if s.refuseUntilNewPassword(w, r) {
 					return
 				}
-				next.ServeHTTP(w, r)
+				next.ServeHTTP(w, withLoggedInActor(r))
 				return
 			}
 			refusal = reason
@@ -2339,7 +2374,7 @@ func (s *Server) basicAuthMiddleware(next http.Handler) http.Handler {
 					if s.refuseUntilNewPassword(w, r) {
 						return
 					}
-					next.ServeHTTP(w, r)
+					next.ServeHTTP(w, withLoggedInActor(r))
 					return
 				}
 				refusal = reason
@@ -2352,6 +2387,15 @@ func (s *Server) basicAuthMiddleware(next http.Handler) http.Handler {
 		}
 		writeError(w, http.StatusUnauthorized, "unauthorized")
 	})
+}
+
+// withLoggedInActor puts the logged-in user's name on the request's context,
+// where the orchestrator reads it for the "who did this" of a pull request
+// (audit.ActorFromContext). Without it, every change made through a path that
+// does not build its Git client with GitProviderForTier recorded the user as
+// "system".
+func withLoggedInActor(r *http.Request) *http.Request {
+	return r.WithContext(audit.WithActor(r.Context(), r.Header.Get("X-Sharko-User")))
 }
 
 // MustChangePasswordSentence is the refusal every call gets from a login

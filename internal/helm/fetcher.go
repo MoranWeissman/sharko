@@ -123,27 +123,31 @@ type Fetcher struct {
 	chartCache map[string]*chartMetadata // key: repoURL/chart/resolved-version
 }
 
-// NewFetcher creates a new Helm chart fetcher with caching.
+// NewFetcher creates a new Helm chart fetcher with caching. Every fetch it
+// makes goes through ChartRepoHTTPClient: the same address check a typed
+// address gets, with private networks let through only when the install
+// allows them (chartRepos.allowPrivateNetworks).
 func NewFetcher() *Fetcher {
+	return NewFetcherWithClient(ChartRepoHTTPClient())
+}
+
+// NewFetcherWithClient is NewFetcher with the HTTP client given by the caller.
+// Shipping code passes one of the guarded clients from internal/security: a
+// typed address from a viewer gets security.GuardedClient() even when the
+// install allows private networks. Tests pass a plain client to reach a
+// server on this machine; TestFetcherClients_ShippingCodeUsesGuardedClients
+// holds shipping code to the guarded ones. A nil client means the one
+// NewFetcher uses.
+func NewFetcherWithClient(client *http.Client) *Fetcher {
+	if client == nil {
+		client = ChartRepoHTTPClient()
+	}
 	return &Fetcher{
-		client:      &http.Client{},
+		client:      client,
 		indexCache:  make(map[string]*repoIndex),
 		valuesCache: make(map[string]string),
 		chartCache:  make(map[string]*chartMetadata),
 	}
-}
-
-// NewFetcherWithClient is NewFetcher with the HTTP client given by the caller.
-// It is for the calls where the repository address was typed by a caller with
-// a low role: those pass security.GuardedClient(), which checks every
-// redirect and the real address at connect time. A nil client means the plain
-// one.
-func NewFetcherWithClient(client *http.Client) *Fetcher {
-	f := NewFetcher()
-	if client != nil {
-		f.client = client
-	}
-	return f
 }
 
 // getIndex fetches and caches the repo index.
