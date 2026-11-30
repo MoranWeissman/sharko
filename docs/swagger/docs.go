@@ -73,6 +73,13 @@ const docTemplate = `{
                             "additionalProperties": true
                         }
                     },
+                    "422": {
+                        "description": "The chart repository address is not allowed (code chart_repo_address_blocked)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
                     "502": {
                         "description": "Gateway error",
                         "schema": {
@@ -1815,7 +1822,7 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "Session token, username, and role",
+                        "description": "Session token, username, role, and must_change_password (true when the user must pick a new password before anything else)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -2048,7 +2055,7 @@ const docTemplate = `{
                         }
                     },
                     "422": {
-                        "description": "The addons cannot be added or enabled as asked — see the code field",
+                        "description": "The addons cannot be added or enabled as asked — see the code field (code chart_repo_address_blocked when a typed chart repository address is not allowed)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -2287,7 +2294,7 @@ const docTemplate = `{
                         }
                     },
                     "422": {
-                        "description": "catalog.yaml exists but is blank (code empty_catalog_file), or the edit leaves the entry incomplete (code incomplete_entry, with a problems array)",
+                        "description": "catalog.yaml exists but is blank (code empty_catalog_file), the edit leaves the entry incomplete (code incomplete_entry, with a problems array), or the new chart repository address is not allowed (code chart_repo_address_blocked)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -8524,7 +8531,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Reports what Sharko has auto-detected about its own runtime: whether it is running with an AWS identity (EKS Pod Identity / IRSA / default credential chain) and, best-effort, whether the hub cluster looks like EKS. Detection is cached for the life of the process — sts:GetCallerIdentity is called at most once, never per-request. Any authenticated user may read this; the register-cluster screen needs it before the user has picked a role.",
+                "description": "Reports what Sharko has auto-detected about its own runtime: whether it is running with an AWS identity (EKS Pod Identity / IRSA / default credential chain) and, best-effort, whether the hub cluster looks like EKS. Detection is cached for the life of the process — sts:GetCallerIdentity is called at most once, never per-request. Any authenticated user may read this; the register-cluster screen needs it before the user has picked a role. The identity ARN (which holds the AWS account number) is sent to admins only: for a viewer or an operator, identity_arn is left out, while detected and method stay.",
                 "produces": [
                     "application/json"
                 ],
@@ -9442,6 +9449,13 @@ const docTemplate = `{
                             "additionalProperties": true
                         }
                     },
+                    "404": {
+                        "description": "No user has this name",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
                     "500": {
                         "description": "The user could not be saved",
                         "schema": {
@@ -9503,6 +9517,13 @@ const docTemplate = `{
                             "additionalProperties": true
                         }
                     },
+                    "404": {
+                        "description": "No user has this name",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
                     "500": {
                         "description": "The user could not be removed",
                         "schema": {
@@ -9520,7 +9541,10 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Resets a user's password and returns a new temporary password (admin only)",
+                "description": "Resets a user's password and returns a new temporary password (admin only). The API keys the user created are revoked too, unless the body says \"revoke_api_keys\": false. The body can be left out.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -9535,11 +9559,19 @@ const docTemplate = `{
                         "name": "username",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "description": "Whether the user's API keys are revoked too (default true)",
+                        "name": "body",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.ResetPasswordRequest"
+                        }
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "Temp password",
+                        "description": "Temp password, and the API keys that were revoked",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -9561,6 +9593,13 @@ const docTemplate = `{
                     },
                     "403": {
                         "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "404": {
+                        "description": "No user has this name",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -13407,6 +13446,15 @@ const docTemplate = `{
                 }
             }
         },
+        "internal_api.ResetPasswordRequest": {
+            "type": "object",
+            "properties": {
+                "revoke_api_keys": {
+                    "description": "RevokeAPIKeys says whether the API keys the user created are revoked\nwith the reset. Left out, they are revoked.",
+                    "type": "boolean"
+                }
+            }
+        },
         "internal_api.RestartSyncResult": {
             "type": "object",
             "properties": {
@@ -14969,6 +15017,10 @@ const docTemplate = `{
                     ]
                 },
                 "has_github_token": {
+                    "type": "boolean"
+                },
+                "must_change_password": {
+                    "description": "MustChangePassword is true when the user must pick a new password\nbefore Sharko does anything else for them. Always false for an API\nkey.",
                     "type": "boolean"
                 },
                 "role": {

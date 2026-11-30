@@ -37,8 +37,8 @@ type meResponse struct {
 	// password).
 	AuthType string `json:"auth_type" enums:"api_key,session"`
 	// MustChangePassword is true when the user must pick a new password
-	// before Sharko does anything else for them (leftover LO-24). Always
-	// false for an API key.
+	// before Sharko does anything else for them. Always false for an API
+	// key.
 	MustChangePassword bool `json:"must_change_password"`
 }
 

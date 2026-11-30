@@ -3154,6 +3154,14 @@ definitions:
       reason:
         type: string
     type: object
+  internal_api.ResetPasswordRequest:
+    properties:
+      revoke_api_keys:
+        description: |-
+          RevokeAPIKeys says whether the API keys the user created are revoked
+          with the reset. Left out, they are revoked.
+        type: boolean
+    type: object
   internal_api.RestartSyncResult:
     properties:
       synced:
@@ -4727,6 +4735,12 @@ definitions:
         type: string
       has_github_token:
         type: boolean
+      must_change_password:
+        description: |-
+          MustChangePassword is true when the user must pick a new password
+          before Sharko does anything else for them. Always false for an API
+          key.
+        type: boolean
       role:
         type: string
       username:
@@ -5260,6 +5274,11 @@ paths:
         "409":
           description: Addon already exists in catalog (code addon_already_exists),
             or the repo uses the v4 layout (code repo_layout)
+          schema:
+            additionalProperties: true
+            type: object
+        "422":
+          description: The chart repository address is not allowed (code chart_repo_address_blocked)
           schema:
             additionalProperties: true
             type: object
@@ -6515,7 +6534,8 @@ paths:
       - application/json
       responses:
         "200":
-          description: Session token, username, and role
+          description: Session token, username, role, and must_change_password (true
+            when the user must pick a new password before anything else)
           schema:
             additionalProperties: true
             type: object
@@ -6682,7 +6702,8 @@ paths:
             type: object
         "422":
           description: The addons cannot be added or enabled as asked — see the code
-            field
+            field (code chart_repo_address_blocked when a typed chart repository address
+            is not allowed)
           schema:
             additionalProperties: true
             type: object
@@ -6869,8 +6890,8 @@ paths:
             type: object
         "422":
           description: catalog.yaml exists but is blank (code empty_catalog_file),
-            or the edit leaves the entry incomplete (code incomplete_entry, with a
-            problems array)
+            the edit leaves the entry incomplete (code incomplete_entry, with a problems
+            array), or the new chart repository address is not allowed (code chart_repo_address_blocked)
           schema:
             additionalProperties: true
             type: object
@@ -11471,7 +11492,9 @@ paths:
         chain) and, best-effort, whether the hub cluster looks like EKS. Detection
         is cached for the life of the process — sts:GetCallerIdentity is called at
         most once, never per-request. Any authenticated user may read this; the register-cluster
-        screen needs it before the user has picked a role.'
+        screen needs it before the user has picked a role. The identity ARN (which
+        holds the AWS account number) is sent to admins only: for a viewer or an operator,
+        identity_arn is left out, while detected and method stay.'
       produces:
       - application/json
       responses:
@@ -11985,6 +12008,11 @@ paths:
           schema:
             additionalProperties: true
             type: object
+        "404":
+          description: No user has this name
+          schema:
+            additionalProperties: true
+            type: object
         "500":
           description: The user could not be removed
           schema:
@@ -12035,6 +12063,11 @@ paths:
           schema:
             additionalProperties: true
             type: object
+        "404":
+          description: No user has this name
+          schema:
+            additionalProperties: true
+            type: object
         "500":
           description: The user could not be saved
           schema:
@@ -12047,19 +12080,27 @@ paths:
       - auth
   /users/{username}/reset-password:
     post:
-      description: Resets a user's password and returns a new temporary password (admin
-        only)
+      consumes:
+      - application/json
+      description: 'Resets a user''s password and returns a new temporary password
+        (admin only). The API keys the user created are revoked too, unless the body
+        says "revoke_api_keys": false. The body can be left out.'
       parameters:
       - description: Username
         in: path
         name: username
         required: true
         type: string
+      - description: Whether the user's API keys are revoked too (default true)
+        in: body
+        name: body
+        schema:
+          $ref: '#/definitions/internal_api.ResetPasswordRequest'
       produces:
       - application/json
       responses:
         "200":
-          description: Temp password
+          description: Temp password, and the API keys that were revoked
           schema:
             additionalProperties: true
             type: object
@@ -12075,6 +12116,11 @@ paths:
             type: object
         "403":
           description: Forbidden
+          schema:
+            additionalProperties: true
+            type: object
+        "404":
+          description: No user has this name
           schema:
             additionalProperties: true
             type: object
