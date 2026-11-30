@@ -58,7 +58,7 @@ func TestDocsLoginRolesKeysPins(t *testing.T) {
 		{contract, "Response: `{\"token\": \"abc123...\", \"username\": \"admin\", \"role\": \"admin\", \"must_change_password\": false}`"},
 		{contract, "When `must_change_password` is `true`, every call from that login answers `403` with `code: \"must_change_password\"` until the user picks a new password with `POST /api/v1/auth/update-password`. Only that call, `POST /api/v1/auth/logout` and `GET /api/v1/users/me` still work."},
 		{install, "The first time you log in with this password, Sharko asks you to pick a new one before it does anything else."},
-		{install, "`bootstrapAdmin.writeInitialSecret: false`. When you log in with it, Sharko asks you to pick a new password before it does anything else."},
+		{install, "`bootstrapAdmin.writeInitialSecret: false` or you made that Secret yourself: a Secret with this name that Sharko did not make is left as it is. When you log in with it, Sharko asks you to pick a new password before it does anything else."},
 		{commands, "The next time you log in as `admin`, Sharko asks you to pick a new password."},
 		{commands, "When the user must pick a new password first, `sharko login` adds: \"You must pick a new password before Sharko does anything else for you. Run: sharko user passwd\". Until then every other command is refused."},
 		{userGuide, "Sharko then asks you to pick a new password before it does anything else. On the command line, run `sharko user passwd`."},
