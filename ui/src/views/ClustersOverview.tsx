@@ -641,8 +641,7 @@ export function ClustersOverview() {
 
   // Capability flag for the per-cluster Test button. Driven by
   // /api/v1/health.cluster_test_available (true when a secrets backend —
-  // Vault / AWS Secrets Manager / file-store / ArgoCDProvider auto-default
-  // — is configured on the active connection). When false, the backend
+  // a secrets provider (or the ArgoCD auto-default) is set up). When false, the backend
   // returns 503 + error_code=no_secrets_backend for POST
   // /clusters/{name}/test, so we render the button disabled with a
   // tooltip explaining how to enable it. Defaults to `true` so the first
@@ -650,7 +649,7 @@ export function ClustersOverview() {
   // installs that DO have a backend.
   const [clusterTestAvailable, setClusterTestAvailable] = useState(true);
   const TEST_BUTTON_DISABLED_TOOLTIP =
-    'Cluster connectivity test is unavailable: no secrets backend (Vault / AWS Secrets Manager / file-store) is configured on the active connection. Configure one in Settings → Connections to enable.';
+    'Cluster connectivity test is unavailable: no secrets provider is set up yet. Set one up in Settings, under Secrets Provider, to turn it on.';
 
   // Legacy escape hatch for the "Paste a kubeconfig" registration path
   // (V2-cleanup-89.6; default flipped off by the connection-reconciliation
@@ -2240,7 +2239,7 @@ export function ClustersOverview() {
                     type="text"
                     value={addClusterSecretPath}
                     onChange={(e) => setAddClusterSecretPath(e.target.value)}
-                    placeholder="e.g. k8s-my-cluster or secret/data/clusters/my-cluster"
+                    placeholder="e.g. k8s-my-cluster"
                     className="w-full rounded-md border border-[#5a9dd0] px-3 py-2 text-sm focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder-[#5a8aaa]"
                   />
                   <p className="mt-1 text-sm text-[#2a5a7a] dark:text-gray-500">

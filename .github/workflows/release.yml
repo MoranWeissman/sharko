@@ -704,6 +704,7 @@ jobs:
           build-args: |
             CACHE_BUST=${{ github.event.workflow_run.head_sha }}
             COMMIT=${{ github.event.workflow_run.head_sha }}
+            RELEASE_BUILD=true
             VERSION=${{ steps.version.outputs.VERSION }}
           cache-from: type=gha
           # ignore-error=true: on run 30956764008 (2026-08-04) the image

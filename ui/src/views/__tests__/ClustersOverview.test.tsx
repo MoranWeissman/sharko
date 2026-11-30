@@ -535,17 +535,20 @@ describe('ClustersOverview', () => {
 
     // Wait for the /health fetch to resolve and the gate to flip.
     await waitFor(() => {
-      const testButtons = screen.getAllByRole('button', { name: /no secrets backend/i });
+      const testButtons = screen.getAllByRole('button', { name: /no secrets provider/i });
       expect(testButtons.length).toBeGreaterThanOrEqual(1);
     });
 
-    const testButtons = screen.getAllByRole('button', { name: /no secrets backend/i });
+    const testButtons = screen.getAllByRole('button', { name: /no secrets provider/i });
     for (const btn of testButtons) {
       expect(btn).toBeDisabled();
       // The aria-label / title both contain the explanatory tooltip copy.
       const tooltipSource = btn.getAttribute('title') ?? btn.getAttribute('aria-label') ?? '';
-      expect(tooltipSource).toMatch(/secrets backend/i);
-      expect(tooltipSource).toMatch(/Settings\s*→\s*Connections/);
+      // LO-111: exact words, and the old Vault / file-store / Connections wording is banned.
+      expect(tooltipSource).toBe(
+        'Cluster connectivity test is unavailable: no secrets provider is set up yet. Set one up in Settings, under Secrets Provider, to turn it on.',
+      );
+      expect(tooltipSource).not.toMatch(/Vault|file-store|Settings\s*→\s*Connections/);
     }
   });
 

@@ -30,7 +30,7 @@ import (
 	clienttesting "k8s.io/client-go/testing"
 )
 
-// V2-cleanup-88.4 — the connection doctor: four real-attempt checks with a
+// V2-cleanup-88.4 — the connection doctor: six real-attempt checks with a
 // structured pass/fail/not-applicable verdict per check, and a plain-English
 // fix on failure. These tests cover each check's three statuses, the
 // check-3-pass-then-check-4-fail L6/L12 message, the overall roll-up, and
@@ -185,8 +185,9 @@ func TestDoctorCheckCredentials_Fail_TypedArgoCDError(t *testing.T) {
 	}
 	// The IAM-required fix must mention IRSA/Pod Identity — the actionable
 	// piece — not just repeat the raw error.
-	if !strings.Contains(check.Fix, "IRSA") {
-		t.Errorf("Fix = %q, want it to mention IRSA/Pod Identity", check.Fix)
+	const wantIAMFix = "Give Sharko's own AWS identity (IRSA / EKS Pod Identity) permission to mint a token for this cluster — sts:AssumeRole on the role this connection names, or direct EKS access if no role is set. If no AWS region could be found, set one on the ArgoCD cluster Secret or the cluster's region label."
+	if check.Fix != wantIAMFix {
+		t.Errorf("Fix = %q, want exactly %q", check.Fix, wantIAMFix)
 	}
 }
 
@@ -308,7 +309,7 @@ func TestDoctorCheckAddonSecretPaths_Fail_PathUnreadable(t *testing.T) {
 	if check.Status != doctorStatusFail {
 		t.Fatalf("Status = %q, want fail (detail=%s)", check.Status, check.Detail)
 	}
-	if !strings.Contains(check.Detail, "secrets/datadog/api-key") {
+	if !strings.Contains(check.Detail, "secrets/datadog/api-key") { // the path is the only fixed part; the rest carries the provider's own error
 		t.Errorf("Detail = %q, want it to name the failing path", check.Detail)
 	}
 	if check.Fix == "" {
@@ -377,8 +378,9 @@ func TestDoctorCheckAssumeRole_Fail_AssumeRoleDenied(t *testing.T) {
 	if check.Status != doctorStatusFail {
 		t.Fatalf("Status = %q, want fail", check.Status)
 	}
-	if check.Fix == "" || !strings.Contains(check.Fix, "trust") {
-		t.Errorf("Fix = %q, want it to mention the role's trust policy", check.Fix)
+	const wantTrust = "The role's trust policy does not allow Sharko's identity to assume it — update the role's trust policy to trust Sharko's IAM principal."
+	if check.Fix != wantTrust {
+		t.Errorf("Fix = %q, want exactly %q", check.Fix, wantTrust)
 	}
 }
 
@@ -389,25 +391,25 @@ func TestDoctorCheckAssumeRole_CauseSpecificFixes(t *testing.T) {
 	tests := []struct {
 		name         string
 		awsError     error
-		wantInFix    []string
+		wantFix      string
 		wantNotInFix []string
 	}{
 		{
 			name:         "trust policy rejection",
 			awsError:     errors.New("User: arn:aws:sts::123456789012:assumed-role/sharko-role/session is not authorized to assume arn:aws:iam::123456789012:role/target-role"),
-			wantInFix:    []string{"trust policy", "Sharko's identity"},
+			wantFix:      "The role's trust policy does not allow Sharko's identity to assume it — update the role's trust policy to trust Sharko's IAM principal.",
 			wantNotInFix: []string{"sts:TagSession"},
 		},
 		{
 			name:         "missing sts:TagSession",
 			awsError:     errors.New("User is not authorized to perform: sts:TagSession on resource"),
-			wantInFix:    []string{"sts:TagSession", "EKS Pod Identity"},
+			wantFix:      "Sharko's identity lacks sts:TagSession permission — EKS Pod Identity sessions carry session tags, so grant both sts:AssumeRole and sts:TagSession on this role.",
 			wantNotInFix: []string{"trust policy"},
 		},
 		{
 			name:         "generic failure falls back to combined hint",
 			awsError:     errors.New("timeout connecting to STS endpoint"),
-			wantInFix:    []string{"assume-role", "trust policy", "sts:AssumeRole", "sts:TagSession"},
+			wantFix:      "the assume-role attempt failed — check the role's trust policy, ensure Sharko's identity has sts:AssumeRole permission on it, and verify sts:TagSession is granted if using EKS Pod Identity.",
 			wantNotInFix: nil,
 		},
 	}
@@ -424,10 +426,8 @@ func TestDoctorCheckAssumeRole_CauseSpecificFixes(t *testing.T) {
 			if check.Status != doctorStatusFail {
 				t.Fatalf("Status = %q, want fail", check.Status)
 			}
-			for _, want := range tt.wantInFix {
-				if !strings.Contains(check.Fix, want) {
-					t.Errorf("Fix = %q, want it to contain %q", check.Fix, want)
-				}
+			if check.Fix != tt.wantFix {
+				t.Errorf("Fix = %q, want exactly %q", check.Fix, tt.wantFix)
 			}
 			for _, notWant := range tt.wantNotInFix {
 				if strings.Contains(check.Fix, notWant) {

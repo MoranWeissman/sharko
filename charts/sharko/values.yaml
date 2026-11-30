@@ -136,7 +136,7 @@ settings:
 # The same rule is applied to ai.baseURL and ai.ollama.url further down.
 connection:
   git:
-    provider: ""      # "github" | "azuredevops"
+    provider: ""      # "github" | "azuredevops" | "gitea"
     repoURL: ""       # full repo URL (parsed into owner/repo or org/project/repo)
     owner: ""         # GitHub owner
     repo: ""          # GitHub repo
@@ -330,6 +330,16 @@ autoRemediate:
 # views), and runs the v4 engine pin-bump check on the same cycle. Maps to
 # SHARKO_CATALOG_FRESHNESS_ENABLED / SHARKO_CATALOG_FRESHNESS_INTERVAL.
 catalog:
+  # Third-party catalog addresses (SHARKO_CATALOG_URLS in the pod). Comma
+  # separated, as in the docs. An address can carry a token in its path, so the
+  # chart never takes it as a plain value (the pod's settings are readable by
+  # anyone who can read the Deployment). Put the addresses in a Secret you make
+  # yourself and name it here:
+  #   kubectl create secret generic sharko-catalog-urls \
+  #     --from-literal=urls='https://example.com/catalog.yaml'
+  urlsSecret:
+    name: ""   # name of that Secret, in the same namespace as Sharko. "" = no third-party catalogs
+    key: urls  # the key in the Secret that holds the comma separated addresses
   freshness:
     enabled: true
     interval: ""  # "" → code default (24h, daily). Accepts any Go duration string, e.g. "12h", "6h".
@@ -383,6 +393,9 @@ clusterRegSource:
 ai:
   enabled: false
   # One of: ollama, claude, openai, gemini, custom-openai
+  # Checked when you install: a name that is not in this list, an empty name
+  # while enabled is true, or "custom-openai" with no baseURL stops the install
+  # (see values.schema.json).
   provider: ""
   apiKey: ""       # For claude/openai/gemini (stored in secret)
   cloudModel: ""   # e.g., claude-sonnet-4-20250514, gpt-4o, gemini-2.5-flash

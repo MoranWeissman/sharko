@@ -14,6 +14,21 @@ the PR. Append new releases at the TOP of the v2.x stream so the most
 recent release is the first thing readers see.
 -->
 
+## v4.1.0 — Fixes from the test walks
+
+**Sharko v4 is a technical preview. Do not use Sharko in production.**
+
+### Breaking changes
+
+- **`sharko add-clusters` now always asks before it registers, and a script
+  must say `--yes`.** Before, the command registered at once and asked nothing.
+  Now it asks "yes or no" first. If there is no terminal to ask on (a script, a
+  pipeline, or `echo y | sharko add-clusters ...`), it cannot ask, so it stops
+  with an error and changes nothing. Feeding it a `y` through a pipe does not
+  count as an answer. Add `--yes` to go ahead without asking, or `--dry-run` to
+  only check. A script that used to call the command with no flag must add
+  `--yes`.
+
 ## v4.0.8 — Clearer first-run steps, a kind walkthrough, and true text in the cluster screens
 
 **Status:** a patch in the v4 code line. Which versions have been

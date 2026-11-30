@@ -231,7 +231,8 @@ This is where the real power is:
   `create` to specific names, so this cannot be narrowed further.
 - Read, list, create, update and delete ConfigMaps — all of them in that
   namespace, not a named list.
-- Create Kubernetes Events.
+- Create Kubernetes Events, and patch them (a repeat of an Event is a patch,
+  not a new Event).
 
 **What you can do about this.** Give Sharko a namespace of its own and put
 nothing else in it. That is the whole fix, it costs nothing, and it turns

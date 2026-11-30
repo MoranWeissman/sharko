@@ -462,7 +462,7 @@ const secretsAWSLoginRefused = "AWS answered, but it turned down Sharko's login,
 	"The login may be wrong or switched off, or it may not be allowed to read these secrets. " +
 	"Check the AWS login Sharko runs with. " +
 	"If it is an access key, the key is in the Kubernetes Secret given to Sharko: update that Secret, then restart Sharko. " +
-	"The docs page " + awsLoginDocsPage + " shows how."
+	"The " + awsLoginDocsPage + " section of the Configuration docs page shows how."
 
 // secretsAWSUnreachable is the whole sentence for a secrets store test where
 // the request never got an answer from AWS.
@@ -470,7 +470,7 @@ const secretsAWSLoginRefused = "AWS answered, but it turned down Sharko's login,
 // Pinned by exact text in connection_aws_failure_sentence_test.go.
 const secretsAWSUnreachable = "Sharko could not get an answer from AWS, so it could not read your secrets store. " +
 	"Check that this server can reach AWS over the network, and check the region in Settings → Secrets Provider. " +
-	"The docs page " + awsLoginDocsPage + " shows how to set up Sharko's AWS login."
+	"The " + awsLoginDocsPage + " section of the Configuration docs page shows how to set up Sharko's AWS login."
 
 // secretsAWSNoLogin is the whole sentence for a secrets store test where Sharko
 // has no AWS login at all (ep4 round R, R2). Nothing was sent to AWS, so it
@@ -481,7 +481,7 @@ const secretsAWSNoLogin = "Sharko has no AWS login, so it could not read your se
 	"On EKS, give Sharko's service account an AWS role (the IRSA annotation), or use EKS Pod Identity. " +
 	"Anywhere else, give Sharko an AWS access key. " +
 	"Then restart Sharko. " +
-	"The docs page " + awsLoginDocsPage + " shows how."
+	"The " + awsLoginDocsPage + " section of the Configuration docs page shows how."
 
 // connectionTestStatusNotTested is the "status" of a connection-test result
 // for a test that never ran. Every other result is "ok" or "error".
