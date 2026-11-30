@@ -28,6 +28,8 @@ func TestReleaseNotesV410FinalJoinPins(t *testing.T) {
 		"- The check on the AI address refuses a link-local or cloud machine address written inside an IPv6 address, for example `64:ff9b::a9fe:a9fe`. Local and private addresses stay allowed in every form.",
 		// answers that changed (LO L3)
 		"- When removing a cluster, registering one, turning an add-on on or off for a cluster, adopting a cluster or un-adopting one fails in Git or on the cluster, the answer now names the step that failed and the kind of failure in Sharko's own words, for example that the Git host did not accept Sharko's Git token, or that Kubernetes did not let Sharko read the cluster's ArgoCD connection. The take over checks and the un-adopt `detail` field do the same. They used to send the Git host's or Kubernetes' own error text. That text is now in the server log. No field name or status code changed.",
+		// answers that changed (LO raw API answers)
+		"- Every other answer that sent the raw error of Git, Kubernetes, ArgoCD, a chart repository, the AI provider or the secrets store now says in Sharko's own words which step failed, and why where Sharko can tell. This covers, for example, the engine upgrade, the v3 to v4 migration, saving dashboards, the AI test, the observability overview and changing a cluster's secret path. When a file is not valid, the answer names the file but no longer quotes its lines. The raw error is in the server log with the `request_id`. The `cause` field no longer carries Kubernetes' own message. It names only the kind of refusal, for example `kubernetes rejected the request (reason: Forbidden)`. No field name or status code changed.",
 	}
 	for _, m := range must {
 		if !strings.Contains(section, flatDoc(m)) {
@@ -45,6 +47,7 @@ func TestReleaseNotesV410FinalJoinPins(t *testing.T) {
 		{"### Fixes", must[5]},
 		{"### Fixes", must[6]},
 		{"### Answers that changed", must[7]},
+		{"### Answers that changed", must[8]},
 	}
 	raw := readDocForKindPins(t, "docs/site/release-notes.md")
 	raw = raw[strings.Index(raw, "## v4.1.0"):strings.Index(raw, "## v4.0.8")]
