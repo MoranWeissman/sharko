@@ -871,7 +871,7 @@ sharko pr refresh <id>         # force-refresh a tracked PR's status
 sharko pr wait <id>            # wait for a PR to be merged or closed
 ```
 
-`sharko pr list` takes `--cluster <name>`, `--user <name>`, `--status open|merged|closed|finishing` and `-o table|json`. Without `--status` you see open pull requests and the ones Sharko is still finishing. Use `--status merged` or `--status closed` to see finished ones. When Sharko gave up on the work after a merge, the status reads "merged, but the work Sharko does after it kept failing, so Sharko stopped trying. Finish it by hand: look at the cluster and its ArgoCD connection." The API list shows the same as `finish_gave_up: true`.
+`sharko pr list` takes `--cluster <name>`, `--user <name>`, `--status open|merged|closed|finishing` and `-o table|json`. Without `--status` you see open pull requests, the ones Sharko is still finishing, and the merged or closed ones where Sharko gave up (it keeps those for 30 days). Use `--status merged` or `--status closed` to see finished ones. When Sharko gave up on the work after a merge, the status reads "merged, but the work Sharko does after it kept failing, so Sharko stopped trying. Finish it by hand: look at the cluster and its ArgoCD connection." The API list shows the same as `finish_gave_up: true`.
 
 `sharko pr wait <id>` keeps checking and exits `0` when the pull request is merged, `1` when it is closed without a merge, and `2` when the wait runs out. `--timeout` sets how long it waits.
 

@@ -82,7 +82,7 @@ const (
 // @Tags prs
 // @Produce json
 // @Security BearerAuth
-// @Param status query string false "Filter by status (open, merged, closed, finishing). Empty = open ones plus merged or closed ones Sharko is still finishing."
+// @Param status query string false "Filter by status (open, merged, closed, finishing). Empty = open ones, merged or closed ones Sharko is still finishing, and merged or closed ones where Sharko gave up (finish_gave_up is true; kept for 30 days)."
 // @Param cluster query string false "Filter by cluster name"
 // @Param addon query string false "Filter by addon name"
 // @Param user query string false "Filter by user"
@@ -126,7 +126,14 @@ func (s *Server) handleListPRs(w http.ResponseWriter, r *http.Request) {
 
 	limit := parseLimit(r, prsDefaultLimit, prsMaxLimit)
 
-	prs, err := s.prTracker.ListPRsFiltered(r.Context(), status, cluster, addon, user, operations)
+	// No status asked: the default list. It also carries a merged or
+	// closed pull request whose finish was given up, so the page can show
+	// the "Not finished" mark (SERVER-3, I2-A).
+	listStatus := status
+	if listStatus == "" {
+		listStatus = prtracker.StatusPending
+	}
+	prs, err := s.prTracker.ListPRsFiltered(r.Context(), listStatus, cluster, addon, user, operations)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return

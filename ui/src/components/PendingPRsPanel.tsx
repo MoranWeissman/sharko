@@ -9,7 +9,7 @@ import {
 import { fetchTrackedPRs, refreshPR } from '@/services/api'
 import type { TrackedPR } from '@/services/models'
 import { EmptyState } from '@/components/EmptyState'
-import { isFinishingPR, PR_FINISHING_LABEL } from '@/lib/prRef'
+import { isFinishingPR, isGaveUpPR, PR_FINISHING_LABEL, PR_GAVE_UP_HINT, PR_GAVE_UP_LABEL } from '@/lib/prRef'
 
 interface PendingPRsPanelProps {
   cluster?: string
@@ -253,6 +253,16 @@ export function PendingPRsPanel({ cluster, onMergeDetected, onDataChange }: Pend
                 </td>
                 <td className="py-2 pr-3">
                   {prStatusBadge(isFinishingPR(pr) ? 'finishing' : pr.last_status)}
+                  {isGaveUpPR(pr) && (
+                    <span
+                      data-testid="pr-gave-up"
+                      title={PR_GAVE_UP_HINT}
+                      className="ml-1.5 inline-flex items-center rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700 dark:bg-red-900/30 dark:text-red-300"
+                    >
+                      {PR_GAVE_UP_LABEL}
+                      <span className="sr-only">: {PR_GAVE_UP_HINT}</span>
+                    </span>
+                  )}
                 </td>
                 <td className="py-2 pr-3 text-[#3a6a8a] dark:text-gray-400 whitespace-nowrap">
                   <span className="flex items-center gap-1">
