@@ -1799,10 +1799,47 @@ func (rl *rateLimiter) Allow(key string) bool {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
 
+	_, ok := rl.reserveLocked(key)
+	return ok
+}
+
+// Reserve takes one place in the key's allowance before the work is done, and
+// says whether there was one. The check and the taking happen under one lock,
+// so requests that arrive at the same moment can never all see "one place
+// left" and all go through. The login limiter uses it with Release, so that
+// only failed logins keep their place.
+func (rl *rateLimiter) Reserve(key string) (time.Time, bool) {
+	rl.mu.Lock()
+	defer rl.mu.Unlock()
+	return rl.reserveLocked(key)
+}
+
+// Release gives back a place Reserve took, for work that turned out not to
+// count (a login that worked).
+func (rl *rateLimiter) Release(key string, slot time.Time) {
+	rl.mu.Lock()
+	defer rl.mu.Unlock()
+	times := rl.attempts[key]
+	for i, t := range times {
+		if t.Equal(slot) {
+			times = append(times[:i], times[i+1:]...)
+			break
+		}
+	}
+	if len(times) == 0 {
+		delete(rl.attempts, key)
+	} else {
+		rl.attempts[key] = times
+	}
+}
+
+// reserveLocked is Allow and Reserve with rl.mu held. It first forgets every
+// entry older than the window, for every key, and drops a key with nothing
+// left, so an address that stopped sending is forgotten.
+func (rl *rateLimiter) reserveLocked(key string) (time.Time, bool) {
 	now := time.Now()
 	cutoff := now.Add(-rl.window)
 
-	// Evict stale entries across all keys
 	for k, times := range rl.attempts {
 		filtered := times[:0]
 		for _, t := range times {
@@ -1818,32 +1855,17 @@ func (rl *rateLimiter) Allow(key string) bool {
 	}
 
 	if len(rl.attempts[key]) >= rl.limit {
-		return false
+		return time.Time{}, false
 	}
 	rl.attempts[key] = append(rl.attempts[key], now)
-	return true
+	return now, true
 }
 
-// Blocked says whether the key is already at the limit, without counting a
-// new attempt. The login limiter uses it so only failed logins count.
-func (rl *rateLimiter) Blocked(key string) bool {
+// keyCount is how many addresses the limiter remembers right now.
+func (rl *rateLimiter) keyCount() int {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
-	cutoff := time.Now().Add(-rl.window)
-	n := 0
-	for _, t := range rl.attempts[key] {
-		if t.After(cutoff) {
-			n++
-		}
-	}
-	return n >= rl.limit
-}
-
-// Record counts one attempt for the key.
-func (rl *rateLimiter) Record(key string) {
-	rl.mu.Lock()
-	defer rl.mu.Unlock()
-	rl.attempts[key] = append(rl.attempts[key], time.Now())
+	return len(rl.attempts)
 }
 
 // loginRateLimiter is an alias kept for readability at the call site.

@@ -24,15 +24,19 @@ func (s *Server) handleLoginRateLimited(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	ip := s.clientIP(r)
-	if s.loginRL.Blocked(ip) {
+	// The place is taken BEFORE the password is checked. Checking first and
+	// counting after let many guesses sent at the same moment all see "not
+	// at the limit yet" and all be checked.
+	slot, ok := s.loginRL.Reserve(ip)
+	if !ok {
 		writeError(w, http.StatusTooManyRequests, "too many failed login attempts, please try again later")
 		return
 	}
-	// Only a failed login counts. A good login never uses up the allowance,
-	// so a first login is never refused because of earlier good ones.
+	// Only a failed login counts. A good login gives its place back, so a
+	// first login is never refused because of earlier good ones.
 	rec := &statusRecorder{ResponseWriter: w}
 	s.handleLogin(rec, r)
-	if rec.statusCode >= 400 {
-		s.loginRL.Record(ip)
+	if rec.statusCode < 400 {
+		s.loginRL.Release(ip, slot)
 	}
 }
