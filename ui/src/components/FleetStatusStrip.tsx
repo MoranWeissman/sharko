@@ -9,6 +9,7 @@ import {
 } from '@/components/DistributionPie';
 import type { DashboardStats, VersionMatrixResponse } from '@/services/models';
 import { isBehindCatalog } from '@/lib/versionDrift';
+import { InfoHint } from '@/components/InfoHint';
 
 // --- Fleet Status Strip v2 (dashboard-purpose decision, WQ-1 → WQ-2) ---
 //
@@ -45,11 +46,23 @@ import { isBehindCatalog } from '@/lib/versionDrift';
 export interface BehindCatalogSummary {
   /** Deployments (addon@cluster cells) whose deployed version differs from the addon's catalog version. */
   behindCount: number;
+  /** Set when the version matrix has not been read: 'checking' until the first
+   * answer, 'failed' when the read did not work. Absent when it was read. In
+   * either case the tile must not say "all on version". */
+  status?: 'checking' | 'failed';
 }
 
+/** What the tile starts as, before the version matrix has answered. */
+export const BEHIND_CATALOG_CHECKING: BehindCatalogSummary = { behindCount: 0, status: 'checking' };
+
+/** The tile's words while the version matrix has not been read. */
+export const VERSIONS_CHECKING_TEXT = 'checking...';
+export const VERSIONS_NOT_CHECKED_TEXT = 'could not check';
+
 export function summarizeBehindCatalog(matrix: VersionMatrixResponse | null): BehindCatalogSummary {
+  if (matrix === null) return { behindCount: 0, status: 'failed' };
   let behindCount = 0;
-  for (const row of matrix?.addons ?? []) {
+  for (const row of matrix.addons ?? []) {
     for (const cell of Object.values(row.cells || {})) {
       if (isBehindCatalog(cell)) behindCount++;
     }
@@ -111,6 +124,10 @@ function appSlices(total: number, healthy: number): DistributionSlice[] {
   ];
 }
 
+// Shown instead of the add-on applications pie while ArgoCD cannot be asked:
+// the count the server sends then is 0, which is not a fact.
+export const ADDON_APPS_UNKNOWN_TEXT = 'status unknown';
+
 // LO-126: Sharko's own connection-check apps are not add-ons. Both the
 // Dashboard tile and Observability leave them out of the add-on app count.
 export const ADDON_APPS_HINT =
@@ -158,6 +175,9 @@ function Segment({ onClick, testId, ariaLabel, title, hint, children }: SegmentP
       tabIndex={0}
       onClick={onClick}
       onKeyDown={(e) => {
+        // Only the segment itself activates it. A key pressed on the info
+        // button or a legend link inside must do its own thing.
+        if (e.target !== e.currentTarget) return
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault()
           onClick()
@@ -168,12 +188,15 @@ function Segment({ onClick, testId, ariaLabel, title, hint, children }: SegmentP
       style={{ minHeight: PIE_CONTAINER_HEIGHT }}
       className="flex flex-1 min-w-[300px] cursor-pointer flex-col justify-center gap-1.5 border-b border-border px-5 py-3 text-left transition-colors hover:bg-muted/60 sm:border-b-0 sm:border-r sm:last:border-r-0"
     >
-      <span
-        data-testid={`${testId}-title`}
-        title={hint}
-        className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"
-      >
-        {title}
+      <span className="flex items-center gap-1.5">
+        <span
+          data-testid={`${testId}-title`}
+          title={hint}
+          className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"
+        >
+          {title}
+        </span>
+        {hint && <InfoHint text={hint} label="What does this count?" />}
       </span>
       <div className="flex items-center gap-3">{children}</div>
     </div>
@@ -192,7 +215,22 @@ function BehindCatalogSegmentContent({
   behindCatalog: BehindCatalogSummary;
   notLoadedCount: number;
 }) {
-  const { behindCount } = behindCatalog;
+  const { behindCount, status } = behindCatalog;
+  if (status) {
+    // The version matrix has not been read, so "all on version" would be a
+    // guess. Say so instead. A count of apps that could not load their
+    // version, if we have one, is still true and goes first.
+    const text = status === 'checking' ? VERSIONS_CHECKING_TEXT : VERSIONS_NOT_CHECKED_TEXT;
+    return (
+      <span
+        className="text-base font-medium text-muted-foreground"
+        data-testid="fleet-strip-versions-unchecked"
+      >
+        {notLoadedCount > 0 ? `${notLoadedCount} could not load, ` : ''}
+        {text}
+      </span>
+    );
+  }
   if (notLoadedCount > 0) {
     // LO-39: ArgoCD cannot load the version Git asks for, so "all on
     // version" would be false.
@@ -235,9 +273,11 @@ export interface FleetStatusStripProps {
   behindCatalog: BehindCatalogSummary;
   /** Apps whose asked-for version ArgoCD could not load (LO-39). */
   versionNotLoadedCount?: number;
+  /** True while ArgoCD cannot be asked: the app numbers are then not facts. */
+  appsStatusUnknown?: boolean;
 }
 
-export function FleetStatusStrip({ clusters, appsTotal, appsHealthy, behindCatalog, versionNotLoadedCount = 0 }: FleetStatusStripProps) {
+export function FleetStatusStrip({ clusters, appsTotal, appsHealthy, behindCatalog, versionNotLoadedCount = 0, appsStatusUnknown = false }: FleetStatusStripProps) {
   const navigate = useNavigate();
   const clusterData = clusterSlices(clusters);
   const appData = appSlices(appsTotal, appsHealthy);
@@ -269,17 +309,26 @@ export function FleetStatusStrip({ clusters, appsTotal, appsHealthy, behindCatal
         testId="fleet-strip-applications"
         title="Addon applications"
         hint={ADDON_APPS_HINT}
-        ariaLabel={breakdownSentence('Applications', appsTotal, appData)}
+        ariaLabel={appsStatusUnknown ? `Applications: ${ADDON_APPS_UNKNOWN_TEXT}` : breakdownSentence('Applications', appsTotal, appData)}
       >
-        <DistributionPie
-          slices={appData}
-          ariaPrefix="Applications"
-          size={PIE_SIZE}
-          showTotalRow
-          totalHref="/observability#addon-health"
-          testId="fleet-strip-pie"
-          legendTestId="fleet-strip-legend"
-        />
+        {appsStatusUnknown ? (
+          <span
+            className="text-base font-medium text-muted-foreground"
+            data-testid="fleet-strip-applications-unknown"
+          >
+            {ADDON_APPS_UNKNOWN_TEXT}
+          </span>
+        ) : (
+          <DistributionPie
+            slices={appData}
+            ariaPrefix="Applications"
+            size={PIE_SIZE}
+            showTotalRow
+            totalHref="/observability#addon-health"
+            testId="fleet-strip-pie"
+            legendTestId="fleet-strip-legend"
+          />
+        )}
       </Segment>
       <Segment
         onClick={() => navigate('/version-matrix?view=matrix&filter=behind-catalog')}

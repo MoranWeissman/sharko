@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -178,8 +179,9 @@ func (s *Server) handleGetAttentionItems(w http.ResponseWriter, r *http.Request)
 		// a closed enum, and so do the facts internal/credsafe will vouch for.
 		errMsg := ""
 		errType := ""
-		for _, c := range app.Conditions {
-			if errMsg == "" && c.Message != "" {
+		if c, ok := mostSeriousCondition(app.Conditions); ok {
+			errType = credsafe.SafeConditionType(c.Type)
+			if c.Message != "" {
 				errMsg = credsafe.SafeReportedDetail(true,
 					credsafe.ArgocdAppConditionMessage, credsafe.OperationFacts{
 						Phase:        app.OperationPhase,
@@ -187,7 +189,6 @@ func (s *Server) handleGetAttentionItems(w http.ResponseWriter, r *http.Request)
 						HealthStatus: app.HealthStatus,
 						RepoURL:      app.SourceRepoURL,
 					})
-				errType = credsafe.SafeConditionType(c.Type)
 			}
 		}
 
@@ -207,6 +208,31 @@ func (s *Server) handleGetAttentionItems(w http.ResponseWriter, r *http.Request)
 	}
 
 	writeJSON(w, http.StatusOK, items)
+}
+
+// mostSeriousCondition picks the one condition that names an app on the
+// attention feed. An app can carry several (for example a SharedResourceWarning
+// and a ComparisonError). Taking the first one with a message made the answer
+// depend on the order ArgoCD happened to list them in, so an app that could
+// not load its version could be counted as a mere warning. Any condition whose
+// type ends in "Error" wins over the others, whether or not it has a message;
+// among equals the first one listed wins. Failing that, the first condition
+// with a message, then the first one at all.
+func mostSeriousCondition(conds []models.AppCondition) (models.AppCondition, bool) {
+	for _, c := range conds {
+		if strings.HasSuffix(credsafe.SafeConditionType(c.Type), "Error") {
+			return c, true
+		}
+	}
+	for _, c := range conds {
+		if c.Message != "" {
+			return c, true
+		}
+	}
+	if len(conds) > 0 {
+		return conds[0], true
+	}
+	return models.AppCondition{}, false
 }
 
 // handleGetPullRequests godoc

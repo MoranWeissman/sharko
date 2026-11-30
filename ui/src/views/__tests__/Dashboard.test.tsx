@@ -36,6 +36,15 @@ vi.mock('recharts', () => {
 // pair. total_deployments (the old fake "N/N" ratio) is gone too.
 const zeroClusterStats = { total: 0, connected: 0, pending: 0, untested: 0, missing: 0, failed: 0 };
 
+// One add-on on the catalog version: the version tile reads "all on version"
+// from a matrix that was really read, never from a read that failed.
+const CLEAN_MATRIX = vi.hoisted(() => ({
+  clusters: ['prod'],
+  addons: [
+    { addon_name: 'podinfo', catalog_version: '6.5.0', chart: 'podinfo', cells: { prod: { version: '6.5.0', health: 'Healthy', drift_from_catalog: false } } },
+  ],
+}));
+
 vi.mock('@/services/api', () => ({
   fetchTrackedPRs: vi.fn().mockResolvedValue({ prs: [] }),
   fetchMergedPRs: vi.fn().mockResolvedValue({ prs: [], limit: 20 }),
@@ -43,7 +52,7 @@ vi.mock('@/services/api', () => ({
   fetchAuditLog: vi.fn().mockResolvedValue({ entries: [] }),
   api: {
     getObservability: vi.fn().mockResolvedValue(null),
-    getVersionMatrix: vi.fn().mockResolvedValue(null),
+    getVersionMatrix: vi.fn().mockResolvedValue(CLEAN_MATRIX),
     getAttentionItems: vi.fn().mockResolvedValue([]),
     getClusters: vi.fn().mockResolvedValue({ clusters: [] }),
     getDashboardStats: vi.fn().mockResolvedValue({
@@ -251,6 +260,8 @@ describe('Dashboard thin issues line (walk day 3, split into buckets S1)', () =>
   });
 
   it('shows the quiet "No open issues" line inside the Issues box when there are no confirmed problems', async () => {
+    // Earlier tests leave a degraded app in this mock; a quiet page has none.
+    (api.getAttentionItems as ReturnType<typeof vi.fn>).mockResolvedValue([]);
     (api.getDashboardStats as ReturnType<typeof vi.fn>).mockResolvedValue({
       ...baseStats,
       clusters: { total: 5, connected: 5, pending: 0, untested: 0, missing: 0, failed: 0 },
@@ -260,7 +271,7 @@ describe('Dashboard thin issues line (walk day 3, split into buckets S1)', () =>
     await waitFor(() => {
       expect(screen.getByTestId('fleet-strip-clusters')).toBeInTheDocument();
     });
-    expect(screen.getByText('No open issues')).toBeInTheDocument();
+    expect(await screen.findByText('No open issues')).toBeInTheDocument();
     expect(screen.queryByText(/\d+ apps? unhealthy/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/\d+ clusters? unreachable/i)).not.toBeInTheDocument();
     expect(screen.queryByText('All systems operational')).not.toBeInTheDocument();
@@ -357,6 +368,8 @@ describe('Dashboard — empty install (B1, no false-green)', () => {
   // healthy data (see 'Dashboard thin attention line (WQ-3)' below for the
   // renders-nothing-at-zero coverage).
   it('renders no banner text at all (quiet page) when there is real, healthy data', async () => {
+    // Earlier tests leave a degraded app in this mock; a quiet page has none.
+    (api.getAttentionItems as ReturnType<typeof vi.fn>).mockResolvedValue([]);
     (api.getDashboardStats as ReturnType<typeof vi.fn>).mockResolvedValue({
       ...baseStats,
       clusters: { total: 5, connected: 5, pending: 0, untested: 0, missing: 0, failed: 0 },
@@ -375,7 +388,7 @@ describe('Dashboard — empty install (B1, no false-green)', () => {
     expect(screen.queryByText('Nothing connected yet')).not.toBeInTheDocument();
     // Quiet, healthy data still shows the Issues box, just with its
     // no-problems line, not the old glued "N open issues" total.
-    expect(screen.getByText('No open issues')).toBeInTheDocument();
+    expect(await screen.findByText('No open issues')).toBeInTheDocument();
   });
 });
 
