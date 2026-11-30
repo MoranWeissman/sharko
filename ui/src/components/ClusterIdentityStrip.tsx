@@ -26,6 +26,10 @@ interface ClusterIdentityStripProps {
   loading: boolean;
 }
 
+// Sentence in the strip when Sharko has no AWS login of its own. Pinned by exact text.
+export const IDENTITY_NOT_DETECTED_TEXT =
+  'Sharko has no AWS login of its own here, so it will use the cluster login you enter below.'
+
 export function ClusterIdentityStrip({ capabilities, loading }: ClusterIdentityStripProps) {
   const detected = !loading && capabilities?.aws.detected === true;
   const notDetected = !loading && capabilities !== null && capabilities.aws.detected === false;
@@ -72,7 +76,7 @@ export function ClusterIdentityStrip({ capabilities, loading }: ClusterIdentityS
           data-testid="identity-strip-not-detected"
         >
           <AlertTriangle className="h-4 w-4 shrink-0" />
-          Sharko will connect with the credentials you provide. Running on EKS?{' '}
+          {IDENTITY_NOT_DETECTED_TEXT} Running on EKS?{' '}
           <a
             href={IDENTITY_DOCS_URL}
             target="_blank"

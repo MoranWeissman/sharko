@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { ClustersOverview, AVAILABLE_CHECK_FAILED, availableFailureKind, notePageRunServerTime } from '@/views/ClustersOverview';
+import { ClustersOverview, AVAILABLE_CHECK_FAILED, AVAILABLE_TOKEN_REFUSED, availableFailureKind, notePageRunServerTime } from '@/views/ClustersOverview';
 import { ApiError } from '@/services/api';
 import { AuthContext } from '@/hooks/useAuth';
 
@@ -109,6 +109,26 @@ describe('ClustersOverview - round S', () => {
     mockGetAvailable.mockRejectedValue(new ApiError(502, { error: 'Sharko could not read ArgoCD' }, 'x'));
     renderView();
     expect(await screen.findByTestId('argocd-known-failed')).toHaveTextContent(AVAILABLE_CHECK_FAILED);
+  });
+
+  // LO-58: a refused token cannot be fixed by a refresh, so the page must not say so.
+  it('LO-58: a refused ArgoCD token says what to change, never "Refresh to try again"', async () => {
+    const refused = "ArgoCD refused Sharko's token while listing the clusters it knows. The token may be expired or wrong — replace it on the ArgoCD connection in Settings and try again.";
+    mockGetClusters.mockResolvedValue(response());
+    mockGetAvailable.mockRejectedValue(new ApiError(502, { error: refused }, refused));
+    renderView();
+    const line = await screen.findByTestId('argocd-known-failed');
+    expect(line.textContent).toBe(
+      "ArgoCD refused Sharko's token, so Sharko could not check which other clusters it knows. Replace the ArgoCD token in Settings → Connection. Refreshing will not fix this.",
+    );
+    expect(AVAILABLE_TOKEN_REFUSED).toBe(line.textContent);
+    expect(line.textContent).not.toMatch(/Refresh to try again/);
+    expect(line.textContent).not.toMatch(/Connections/);
+  });
+
+  it('LO-58: a missing ArgoCD permission sorts as refused too', () => {
+    const m = "Sharko's ArgoCD account is not allowed to list the clusters it knows. Grant that account permission and try again.";
+    expect(availableFailureKind(new ApiError(502, { error: m }, m))).toBe('refused');
   });
 
   it('sorts each failure the right way', () => {

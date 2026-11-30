@@ -189,6 +189,17 @@ function relativeTime(isoString: string): string {
 const SYNC_POLL_MAX_ATTEMPTS = 4;
 const SYNC_POLL_INTERVAL_MS = 2000;
 
+// LO-41: a green "Synced" and a green "No differences" are only honest while
+// the check behind them is fresh. A label can be taken off by hand a second
+// after the check ran. Older than this, the pill and the tick turn neutral
+// (the words "as of the last check, ..." stay).
+export const SYNC_FRESH_WINDOW_MS = 10_000;
+export function isSyncCheckFresh(isoTime: string | undefined, nowMs: number = Date.now()): boolean {
+  if (!isoTime) return false;
+  const t = new Date(isoTime).getTime();
+  return !Number.isNaN(t) && nowMs - t < SYNC_FRESH_WINDOW_MS;
+}
+
 // Map GitOps sync states to severity levels and colors from clusterStatus.ts contract.
 // Synced → good (green), OutOfSync → attention (amber), Sync failed → problem (red),
 // Reconciling → pending (blue), Not synced yet → unknown (neutral/gray).
@@ -286,6 +297,10 @@ export const SECRETS_PROVIDER_SETTINGS_ROUTE = '/settings?section=secrets-provid
 export const DIAGNOSTICS_NOT_CHECKED_HEADING = "Sharko could not check its connections just now";
 /** Label of the status-row field that says when Sharko last looked. Pinned by exact text. */
 export const DRIFT_LAST_CHECK_LABEL = 'Last checked';
+// LO-59: this pill is about the add-on choices (labels) Git and the cluster
+// agree on. The connection page has its own "Out of sync" about the login, so
+// a bare "Sync status" read like the two pages disagreed.
+export const ADDON_CHOICE_LABEL = 'Add-on choice';
 /** Note beside the Synced / Out of sync pill: the pill is the last check's answer, not a live one. */
 export function syncAsOfNote(when: string): string {
   return `as of the last check, ${when}`;
@@ -307,6 +322,20 @@ export const DIAGNOSTICS_SECRETS_FIX_SENTENCE =
 export const AWS_LOGIN_DOCS_URL =
   'https://sharko.readthedocs.io/en/latest/operator/configuration/#aws-login';
 export const AWS_LOGIN_DOCS_LINK_TEXT = 'Give Sharko an AWS login';
+/** The docs page that moves a pasted kubeconfig into a secrets store. */
+export const KEEP_ARGO_CONNECTION_LABEL = "Keep this cluster's connection in ArgoCD"
+export const KEEP_ARGO_CONNECTION_HELP =
+  'Sharko stops managing the cluster, but ArgoCD keeps its login and anything it already runs there. Only the Sharko label comes off.'
+
+export const INLINE_MIGRATE_DOCS_URL =
+  'https://sharko.readthedocs.io/en/latest/operator/migrate-inline-credentials/';
+export const INLINE_MIGRATE_LINK_TEXT = 'Move it to a secrets store';
+/** Header line for a cluster whose login is a pasted kubeconfig. Pinned by exact text. */
+export const INLINE_CREDS_NOTE =
+  'This cluster uses a pasted kubeconfig that is kept only in ArgoCD. If that ArgoCD Secret is lost, so is the login.';
+/** Settings: what stands in for the secret name on a pasted-kubeconfig cluster. */
+export const INLINE_SETTINGS_LABEL = 'Cluster login';
+export const INLINE_SETTINGS_VALUE = 'Pasted kubeconfig, kept only in ArgoCD. It has no secret name.';
 export const NOT_MANAGED_TITLE = "Sharko doesn't manage this cluster yet";
 /** LO-12: says where a person changes the per-cluster values. */
 export const CONFIG_OVERRIDES_EDIT_SENTENCE =
@@ -451,6 +480,8 @@ export function ClusterDetail() {
   // button unlocks. Defaults to false so a freshly-opened modal always
   // starts locked, never briefly enabled before the panel reports in.
   const [consequencesReady, setConsequencesReady] = useState(false);
+  // LO-51: keep the cluster's ArgoCD connection when taking it out of Sharko.
+  const [keepArgoConnection, setKeepArgoConnection] = useState(false);
 
   // Brownfield takeover (v4 Wave 2, Epic 6). Both dialogs start on a
   // read — the preflight for the takeover, a dry run for the label drop —
@@ -821,14 +852,16 @@ export function ClusterDetail() {
     setRemovePreviewLoading(true);
     setRemovePreviewError(null);
     try {
-      const result = await deregisterCluster(name, undefined, true);
+      const result = await (keepArgoConnection
+        ? deregisterCluster(name, undefined, true, 'git')
+        : deregisterCluster(name, undefined, true));
       setRemovePreview(result);
     } catch (e: unknown) {
       setRemovePreviewError(e instanceof Error ? e.message : 'Failed to generate preview');
     } finally {
       setRemovePreviewLoading(false);
     }
-  }, [name]);
+  }, [name, keepArgoConnection]);
 
   const handleRemoveCluster = useCallback(async () => {
     if (!name) return;
@@ -836,7 +869,9 @@ export function ClusterDetail() {
     setRemoveError(null);
     try {
       // Let the global GitOps auto-merge setting decide — don't pass an override.
-      const result = await deregisterCluster(name);
+      const result = await (keepArgoConnection
+        ? deregisterCluster(name, undefined, false, 'git')
+        : deregisterCluster(name));
       // deregisterCluster wraps its PR fields under `git` — hand THAT to the
       // banner (extractPR reads pr_url/pr_id/merged off the object it's given).
       const git = result?.git ?? null;
@@ -871,7 +906,7 @@ export function ClusterDetail() {
       setRemoveError(e instanceof Error ? e.message : 'Failed to remove cluster');
       setRemoving(false);
     }
-  }, [name, navigate]);
+  }, [name, navigate, keepArgoConnection]);
 
   const hasToggleChanges = useMemo(() => {
     return Object.keys(addonToggles).some((k) => addonToggles[k] !== originalToggles[k]);
@@ -1591,8 +1626,16 @@ CLUSTER_NOT_FOUND_DESCRIPTION
             * can now turn off install-wide. A light nudge toward the
             * GitOps-clean alternative; not a warning or a blocker. */}
           {data?.cluster?.creds_source === 'inline-kubeconfig' && (
-            <p className="mt-1 text-sm text-[#5a8aaa] dark:text-gray-500">
-              Registered with pasted credentials — consider migrating to a secret-store pointer.
+            <p className="mt-1 text-sm text-[#5a8aaa] dark:text-gray-500" data-testid="inline-creds-note">
+              {INLINE_CREDS_NOTE}{' '}
+              <a
+                href={INLINE_MIGRATE_DOCS_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline hover:text-teal-600"
+              >
+                {INLINE_MIGRATE_LINK_TEXT}
+              </a>
             </p>
           )}
           {/* HD1 (V3) removed the bare refresh button, betting the 30s
@@ -1708,6 +1751,7 @@ CLUSTER_NOT_FOUND_DESCRIPTION
           setRemoveModalOpen(false);
           setRemovePreview(null);
           setRemovePreviewError(null);
+          setKeepArgoConnection(false);
         }}
         onConfirm={handleRemoveCluster}
         title={`Remove cluster "${name}"?`}
@@ -1731,6 +1775,22 @@ CLUSTER_NOT_FOUND_DESCRIPTION
                 onReadyChange={setConsequencesReady}
               />
             )}
+            <label className="flex items-start gap-2 text-sm text-[#0a3a5a] dark:text-gray-300">
+              <input
+                type="checkbox"
+                data-testid="keep-argo-connection"
+                className="mt-0.5"
+                checked={keepArgoConnection}
+                onChange={(e) => {
+                  setKeepArgoConnection(e.target.checked)
+                  setRemovePreview(null)
+                }}
+              />
+              <span>
+                <span className="font-medium">{KEEP_ARGO_CONNECTION_LABEL}</span>
+                <span className="block text-xs text-[#3a6a8a] dark:text-gray-400">{KEEP_ARGO_CONNECTION_HELP}</span>
+              </span>
+            </label>
             {!removePreview && !removePreviewLoading && (
               <button
                 type="button"
@@ -1995,7 +2055,12 @@ CLUSTER_NOT_FOUND_DESCRIPTION
           syncStatusLabel = 'Synced';
           syncState = 'synced';
         }
-        const { bgClass, textClass } = getSyncStatusStyle(syncState);
+        // LO-41: green only while the check is fresh; an older "Synced" is
+        // drawn neutral because the labels may have changed since.
+        const checkFresh = isSyncCheckFresh(lastRec?.time);
+        const { bgClass, textClass } = getSyncStatusStyle(
+          syncState === 'synced' && !checkFresh ? 'unknown' : syncState,
+        );
 
         return (
           <div className="space-y-3 rounded-lg ring-2 ring-[#6aade0] bg-[#f0f7ff] px-5 py-4 dark:ring-gray-700 dark:bg-gray-800">
@@ -2082,10 +2147,10 @@ CLUSTER_NOT_FOUND_DESCRIPTION
               </button>
             </div>
 
-            {/* Status row — Sync status, Last sync, Connection (ArgoCD's own report). */}
+            {/* Status row — Add-on choice, Last sync, Connection (ArgoCD's own report). */}
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-[#3a6a8a] dark:text-gray-400">
               <div className="flex items-center gap-1.5">
-                <span className="text-[10px] uppercase tracking-wide text-[#5a8aaa] dark:text-gray-500">Sync status</span>
+                <span className="text-[10px] uppercase tracking-wide text-[#5a8aaa] dark:text-gray-500" data-testid="addon-choice-label">{ADDON_CHOICE_LABEL}</span>
                 <span className={`inline-flex items-center rounded-full px-2 py-0.5 font-medium ${bgClass} ${textClass}`}>
                   {syncStatusLabel}
                 </span>
@@ -2146,8 +2211,16 @@ CLUSTER_NOT_FOUND_DESCRIPTION
                   </div>
                 ) : !hasDrift ? (
                   <div className="flex items-center gap-2">
-                    <CheckCircle className="h-4 w-4 shrink-0 text-green-600 dark:text-green-400" />
-                    <p className="text-sm font-medium text-green-700 dark:text-green-400">{DIFF_NO_DIFFERENCES}</p>
+                    <CheckCircle
+                      data-testid="diff-no-differences-icon"
+                      className={`h-4 w-4 shrink-0 ${checkFresh ? 'text-green-600 dark:text-green-400' : 'text-[#5a8aaa] dark:text-gray-500'}`}
+                    />
+                    <p
+                      data-testid="diff-no-differences-text"
+                      className={`text-sm font-medium ${checkFresh ? 'text-green-700 dark:text-green-400' : 'text-[#2a5a7a] dark:text-gray-300'}`}
+                    >
+                      {DIFF_NO_DIFFERENCES}
+                    </p>
                   </div>
                 ) : (
                   <div className="space-y-2.5">
@@ -2880,6 +2953,26 @@ CLUSTER_NOT_FOUND_DESCRIPTION
           {activeSection === 'settings' && (
             <div className="space-y-4">
               <h3 className="text-lg font-semibold text-[#0a2a4a] dark:text-gray-100">Cluster Settings</h3>
+              {data.cluster.creds_source === 'inline-kubeconfig' ? (
+                <div
+                  data-testid="inline-settings-row"
+                  className="flex items-center gap-2 rounded-lg ring-2 ring-[#6aade0] bg-[#f0f7ff] px-4 py-3 shadow-sm dark:ring-gray-700 dark:bg-gray-800"
+                >
+                  <KeyRound className="h-4 w-4 text-teal-500" />
+                  <div className="min-w-0 flex-1">
+                    <HelperText className="text-xs">{INLINE_SETTINGS_LABEL}</HelperText>
+                    <p className="text-sm font-semibold text-[#0a2a4a] dark:text-gray-100">{INLINE_SETTINGS_VALUE}</p>
+                    <a
+                      href={INLINE_MIGRATE_DOCS_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-xs text-teal-600 underline hover:text-teal-800 dark:text-teal-400"
+                    >
+                      {INLINE_MIGRATE_LINK_TEXT}
+                    </a>
+                  </div>
+                </div>
+              ) : (
               <div className="flex items-center gap-2 rounded-lg ring-2 ring-[#6aade0] bg-[#f0f7ff] px-4 py-3 shadow-sm dark:ring-gray-700 dark:bg-gray-800">
                 <KeyRound className="h-4 w-4 text-teal-500" />
                 <div className="min-w-0 flex-1">
@@ -2997,6 +3090,7 @@ CLUSTER_NOT_FOUND_DESCRIPTION
                   )}
                 </div>
               </div>
+              )}
             </div>
           )}
         </div>

@@ -101,7 +101,7 @@ func resolvePendingRegistrations(
 			// Cluster name = first whitespace-bounded token of `rest`.
 			// Examples:
 			//   "sharko: register cluster prod-eu"              -> "prod-eu"
-			//   "sharko: register cluster prod-eu (kubeconfig provider)"
+			//   "sharko: register cluster prod-eu (pasted kubeconfig)"
 			//                                                   -> "prod-eu"
 			name := rest
 			if sp := strings.IndexAny(rest, " \t"); sp != -1 {

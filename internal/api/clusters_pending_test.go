@@ -70,7 +70,7 @@ func TestResolvePendingRegistrations_MatchesRegisterPRs(t *testing.T) {
 			},
 			{
 				ID:           43,
-				Title:        "sharko: register cluster kind-local (kubeconfig provider)",
+				Title:        "sharko: register cluster kind-local (pasted kubeconfig)",
 				SourceBranch: "sharko/register-cluster-kind-local-efef5678",
 				URL:          "https://github.com/org/repo/pull/43",
 				CreatedAt:    "2026-05-02T08:30:00Z",

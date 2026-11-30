@@ -298,7 +298,7 @@ describe('ClustersOverview — V3-CC2: clearer connection-method names', () => {
     });
   });
 
-  it('renders the inline-kubeconfig option label as "Paste kubeconfig (stored)"', async () => {
+  it('renders the inline-kubeconfig option label as "Paste a kubeconfig" (LO-49)', async () => {
     renderView();
 
     await waitFor(() => {
@@ -310,8 +310,9 @@ describe('ClustersOverview — V3-CC2: clearer connection-method names', () => {
       expect(screen.getByText('Register New Cluster')).toBeInTheDocument();
     });
 
-    const inlineOption = screen.getByRole('option', { name: /Paste kubeconfig \(stored\)/i });
+    const inlineOption = screen.getByRole('option', { name: 'Paste a kubeconfig' });
     expect(inlineOption).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /Paste kubeconfig \(stored\)/i })).toBeNull();
   });
 
   it('renders the inline-kubeconfig hint stating token expiry', async () => {

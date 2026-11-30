@@ -1400,4 +1400,23 @@ describe('SecretsProviderSection — switching the backend', () => {
     expect(await screen.findByText(SWITCH_BACKEND_UNKNOWN_WARNING)).toBeInTheDocument()
     expect(updateConnectionMock).not.toHaveBeenCalled()
   })
+  it('reads the Status line again after Test Secrets Store, so it never says Connected above a failure', async () => {
+    getProvidersMock.mockResolvedValueOnce({
+      configured_provider: { type: 'aws-sm', region: 'eu-west-1', prefix: '', status: 'connected' },
+      available_types: [],
+    })
+    getProvidersMock.mockResolvedValue({
+      configured_provider: { type: 'aws-sm', region: 'eu-west-1', prefix: '', status: 'error', error: 'access denied' },
+      available_types: [],
+    })
+    testProviderMock.mockResolvedValue({ status: 'error', message: 'access denied' })
+    setupHook([awsConn])
+    const user = userEvent.setup()
+    render(<SecretsProviderSection />)
+    const card = await screen.findByTestId('current-configuration')
+    await waitFor(() => expect(within(card).getByText('Connected')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: /Test Secrets Store/i }))
+    await waitFor(() => expect(within(card).getByText('Error: access denied')).toBeInTheDocument())
+    expect(within(card).queryByText('Connected')).not.toBeInTheDocument()
+  })
 })

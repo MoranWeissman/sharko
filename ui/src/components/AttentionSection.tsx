@@ -99,6 +99,19 @@ export interface AddonAttentionBuckets {
   progressing: AddonState[];
 }
 
+/** True when ArgoCD reports the app as Unknown AND names an error condition
+ * (ComparisonError, SyncError, InvalidSpecError ...). */
+export function hasErrorCondition(s: AddonState): boolean {
+  return s.displayState === 'unknown' && /Error$/.test(s.errorType ?? '');
+}
+
+/** How many apps ArgoCD cannot load the asked-for version for. */
+export function countVersionNotLoaded(byApp: Map<string, AddonState>): number {
+  let n = 0;
+  for (const s of byApp.values()) if (s.errorType === 'ComparisonError') n++;
+  return n;
+}
+
 /**
  * splitAddonStates — the ONE place that turns the raw useAddonStates() map
  * into the severity buckets every consumer (Dashboard's thin line, the nav
@@ -108,10 +121,15 @@ export interface AddonAttentionBuckets {
 export function splitAddonStates(byApp: Map<string, AddonState>): AddonAttentionBuckets {
   const all = Array.from(byApp.values());
   const bad = all.filter((s) => s.displayState === 'degraded' || s.displayState === 'missing');
+  // An app ArgoCD reports as Unknown BECAUSE of an error (for example
+  // ComparisonError: it cannot load the version Git asks for) is not a calm
+  // "no status yet". It is a problem that is already confirmed, so it counts
+  // as an issue everywhere the confirmed count is read (LO-39).
+  const unknownWithError = all.filter(hasErrorCondition);
   return {
-    confirmed: bad.filter((s) => !isSettling(s)),
+    confirmed: [...bad.filter((s) => !isSettling(s)), ...unknownWithError],
     settling: bad.filter((s) => isSettling(s)),
-    unknown: all.filter((s) => s.displayState === 'unknown'),
+    unknown: all.filter((s) => s.displayState === 'unknown' && !hasErrorCondition(s)),
     progressing: all.filter((s) => s.displayState === 'progressing-advisory'),
   };
 }

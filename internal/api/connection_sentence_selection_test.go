@@ -241,7 +241,7 @@ func sentenceSelectionCases() []sentenceSelectionCase {
 			}),
 			healthState: healthStateConnected,
 			want: wantIDs{
-				headline:      "headlineOutOfSync",
+				headline:      "headlineConnectionSecretMissing",
 				reason:        "limitReasonSecretMissingDurable",
 				planAutomatic: "planAutomaticSecretCreate",
 			},
@@ -258,7 +258,7 @@ func sentenceSelectionCases() []sentenceSelectionCase {
 			}),
 			healthState: healthStateConnected,
 			want: wantIDs{
-				headline: "headlineOutOfSync",
+				headline: "headlineConnectionSecretMissing",
 				reason:   "limitReasonSecretMissingBackendUnreadable",
 				// Nothing is promised, because nothing would happen.
 				planAutomatic: "",

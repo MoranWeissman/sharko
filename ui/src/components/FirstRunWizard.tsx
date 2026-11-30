@@ -39,6 +39,7 @@ import {
   type ProviderType,
   PROVIDER_OPTIONS,
   REGION_PROVIDERS,
+  NAMESPACE_PROVIDERS,
   PREFIX_PROVIDERS,
   backendLabel,
   canonicalizeProviderType,
@@ -56,6 +57,15 @@ export const WIZARD_SETUP_MERGE_NOTE =
 /* ------------------------------------------------------------------ */
 /*  Shared styles                                                       */
 /* ------------------------------------------------------------------ */
+
+// Sentences in the wizard's token and Kubernetes Secrets fields. Pinned by
+// exact text in FirstRunWizard.lo.test.tsx.
+export const WIZARD_TOKEN_PLACEHOLDER = 'ArgoCD API token'
+export const WIZARD_TOKEN_EMPTY_HINT =
+  'You can leave this empty now and add the token later in Settings.'
+export const WIZARD_K8S_NAMESPACE_PLACEHOLDER = 'sharko'
+export const WIZARD_K8S_NAMESPACE_HELP =
+  'The namespace in the Sharko cluster where the cluster login Secrets are kept. If you leave it empty, Sharko uses sharko.'
 
 const labelCls = 'block text-sm font-medium text-[#0a3a5a] dark:text-gray-300'
 const inputCls =
@@ -91,6 +101,7 @@ interface WizardForm {
   provider_type: ProviderType
   provider_region: string
   provider_prefix: string
+  provider_namespace: string
 }
 
 const emptyForm: WizardForm = {
@@ -104,6 +115,7 @@ const emptyForm: WizardForm = {
   provider_type: '',
   provider_region: '',
   provider_prefix: '',
+  provider_namespace: '',
 }
 
 type TestState = 'idle' | 'testing' | 'ok' | 'error'
@@ -414,13 +426,13 @@ function StepArgoCD({
             placeholder={
               hasSavedToken
                 ? '•••••• (saved — leave blank to keep, or enter new value to replace)'
-                : 'ArgoCD API token (optional if in-cluster RBAC)'
+                : WIZARD_TOKEN_PLACEHOLDER
             }
           />
           <p className="mt-1 text-sm text-[#3a6a8a]">
             {hasSavedToken
               ? 'Submitting blank keeps your saved credential. Enter a new value to replace it.'
-              : 'Leave blank if you have no token yet.'}
+              : WIZARD_TOKEN_EMPTY_HINT}
           </p>
           <p className="mt-1 text-sm text-[#3a6a8a]">
             {ARGOCD_TOKEN_HELP}{' '}
@@ -524,6 +536,7 @@ function StepArgoCD({
                   onChange({
                     provider_type: next,
                     ...(REGION_PROVIDERS.has(next) ? {} : { provider_region: '' }),
+                    ...(NAMESPACE_PROVIDERS.has(next) ? {} : { provider_namespace: '' }),
                   })
                 }}
               >
@@ -560,6 +573,18 @@ function StepArgoCD({
                   onChange={(e) => onChange({ provider_prefix: e.target.value })}
                   placeholder="e.g. k8s- (added before the cluster name)"
                 />
+              </div>
+            )}
+            {NAMESPACE_PROVIDERS.has(form.provider_type) && (
+              <div>
+                <label className={labelCls}>Namespace (optional)</label>
+                <input
+                  className={inputCls}
+                  value={form.provider_namespace}
+                  onChange={(e) => onChange({ provider_namespace: e.target.value })}
+                  placeholder={WIZARD_K8S_NAMESPACE_PLACEHOLDER}
+                />
+                <p className="mt-1 text-xs text-[#3a6a8a] dark:text-gray-400">{WIZARD_K8S_NAMESPACE_HELP}</p>
               </div>
             )}
           </div>
@@ -1900,6 +1925,7 @@ export function FirstRunWizard({
         provider_type: wizardProviderType(existingConnection.provider?.type),
         provider_region: existingConnection.provider?.region || '',
         provider_prefix: existingConnection.provider?.prefix || '',
+        provider_namespace: existingConnection.provider?.namespace || '',
       }))
       setLoadedConnectionName(existingConnection.name)
       setSavedSettings({
@@ -1958,6 +1984,11 @@ export function FirstRunWizard({
           // over from switching away from it must not be sent.
           region: REGION_PROVIDERS.has(form.provider_type) ? form.provider_region || undefined : undefined,
           prefix: PREFIX_PROVIDERS.has(form.provider_type) ? form.provider_prefix || undefined : undefined,
+          // Only Kubernetes Secrets has a namespace. An empty box keeps the
+          // saved one, as before.
+          ...(NAMESPACE_PROVIDERS.has(form.provider_type) && form.provider_namespace.trim()
+            ? { namespace: form.provider_namespace.trim() }
+            : {}),
         }
       : wizardProviderType(savedSettings.provider?.type) !== ''
         ? // "None" over a saved backend means remove it. Leaving the block out

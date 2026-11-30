@@ -22,7 +22,7 @@
 //    own request is in flight, and nothing persists it.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor, fireEvent, within } from '@testing-library/react'
+import { render, screen, waitFor, fireEvent, within, act } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { AuthContext } from '@/hooks/useAuth'
 import type { AuditEntry, ConnectionReconciliation } from '@/services/models'
@@ -399,6 +399,7 @@ describe('page-state matrix v3 — headline, qualifier, offered action per row',
     // Routine success renders compactly (ruling 5).
     expect(screen.getByTestId('recon-conditions-compact')).toBeTruthy()
     expect(screen.getByTestId('recon-conditions-compact').textContent).toContain('All 6 checks passed.')
+    expect(within(screen.getByTestId('recon-conditions-compact')).queryByTestId('recon-routine-icon-ok')).not.toBeNull()
     // A healthy state has NO repair action, no sync action, no plan section.
     expect(screen.queryByTestId('recon-action-repair')).toBeNull()
     expect(screen.queryByTestId('recon-action-sync')).toBeNull()
@@ -461,7 +462,7 @@ describe('page-state matrix v3 — headline, qualifier, offered action per row',
         },
         plan: {
           action: 'repair_connection',
-          action_scopes: ['metadata.labels', 'data.name', 'data.server', 'data.config'],
+          action_scopes: ['data.server'],
           reviewed_commit: FULL_SHA,
           requires_approval: S.planApproval,
         },
@@ -488,7 +489,9 @@ describe('page-state matrix v3 — headline, qualifier, offered action per row',
     // The confirm shows the desired revision (short form) and the exact
     // non-sensitive scopes the action changes (ruling 3).
     expect(screen.getByText(new RegExp(`Desired revision: ${FULL_SHA.slice(0, 7)}`))).toBeTruthy()
-    expect(screen.getByText(/It changes: metadata\.labels, data\.name, data\.server, data\.config\./)).toBeTruthy()
+    // LO-57: only the field that differs is named, never all four.
+    expect(screen.getByText(/It changes: data\.server\./)).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/It changes:[^.]*data\.name/)
     const confirmButton = screen.getAllByRole('button').find((b) => b.textContent === 'Repair connection' && b !== repair)
     expect(confirmButton).toBeTruthy()
     fireEvent.click(confirmButton!)
@@ -581,7 +584,7 @@ describe('page-state matrix v3 — headline, qualifier, offered action per row',
         },
         plan: {
           action: 'repair_connection',
-          action_scopes: ['metadata.labels', 'data.name', 'data.server', 'data.config'],
+          action_scopes: ['data.server'],
           reviewed_commit: FULL_SHA,
           requires_approval: S.planApproval,
         },
@@ -619,7 +622,7 @@ describe('page-state matrix v3 — headline, qualifier, offered action per row',
         },
         plan: {
           action: 'repair_connection',
-          action_scopes: ['metadata.labels', 'data.name', 'data.server', 'data.config'],
+          action_scopes: ['data.server'],
           reviewed_commit: FULL_SHA,
           requires_approval: S.planApproval,
           automatic: S.planAutoLabels,
@@ -1731,6 +1734,13 @@ describe('P6 — foreign-owned: the boundary is stated once, and the takeover do
     expect(screen.getByTestId('recon-sync-headline').textContent).toBe(CONNECTION_SENTENCES.headlineUnknownCheckFailed)
     expect(screen.getByTestId('recon-sync-reason').textContent).toBe(S.failBackendRead)
 
+    // LO-63: the "other checks passed. The check did not finish." line must not
+    // carry a green tick. It carries the amber mark.
+    const routine = screen.getByTestId('recon-conditions-compact')
+    expect(routine.textContent).toContain(CONNECTION_SENTENCES.condCheckDidNotFinish)
+    expect(within(routine).queryByTestId('recon-routine-icon-unfinished')).not.toBeNull()
+    expect(within(routine).queryByTestId('recon-routine-icon-ok')).toBeNull()
+
     // The three facts the server now sends, and no ownership row among them.
     // BREAK TEST 8 aims here too.
     expect(renderedConditionIds()).toEqual(['argocd_connection', 'credential_reference', 'git_definition'])
@@ -2108,3 +2118,35 @@ describe('both surfaces read ONE health-word table', () => {
     expect(CONNECTION_HEALTH_WORDS.unknown).toBe('Unknown')
   })
 })
+
+// LO-53: the open connection page reads itself again, so a login that stops
+// working shows up without anyone pressing Check.
+describe('LO-53: the page reads itself again', () => {
+  it('asks for the connection again on its own timer, once a minute', async () => {
+    const spy = vi.spyOn(globalThis, 'setInterval')
+    try {
+      renderView(makeView())
+      await waitForView()
+      expect(mockGetConnectionReconciliation).toHaveBeenCalledTimes(1)
+      const timer = spy.mock.calls.find((c) => c[1] === 60_000)
+      expect(timer, 'a 60 second timer was set').toBeTruthy()
+      await act(async () => {
+        ;(timer![0] as () => void)()
+      })
+      await waitFor(() => expect(mockGetConnectionReconciliation).toHaveBeenCalledTimes(2))
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('a viewer, who cannot read the page, sets no timer', async () => {
+    const spy = vi.spyOn(globalThis, 'setInterval')
+    try {
+      renderView(makeView(), 'viewer')
+      expect(spy.mock.calls.find((c) => c[1] === 60_000)).toBeUndefined()
+    } finally {
+      spy.mockRestore()
+    }
+  })
+})
+

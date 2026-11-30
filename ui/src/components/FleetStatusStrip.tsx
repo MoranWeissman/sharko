@@ -76,6 +76,7 @@ const SLICE_COLORS = {
   waiting: 'text-[#7a3f9e] dark:text-[#7e4fb0]',
   notConnected: 'text-[#f59e0b] dark:text-[#d97706]',
   disconnected: 'text-[#b91c1c] dark:text-[#b91c1c]',
+  unknown: 'text-[#64748b] dark:text-[#94a3b8]',
   healthy: 'text-[#16a34a] dark:text-[#16a34a]',
   notHealthy: 'text-[#b91c1c] dark:text-[#b91c1c]',
 } as const;
@@ -93,6 +94,9 @@ function clusterSlices(c: DashboardStats['clusters']): DistributionSlice[] {
     { key: 'waiting', value: c.untested, label: 'waiting for first addon', colorClass: SLICE_COLORS.waiting },
     { key: 'not-connected', value: c.missing, label: 'not connected', colorClass: SLICE_COLORS.notConnected, href: '/clusters?status=disconnected' },
     { key: 'disconnected', value: c.failed, label: 'disconnected', colorClass: SLICE_COLORS.disconnected, href: '/clusters?status=disconnected' },
+    // LO-40: ArgoCD could not be asked, so these Git clusters have no known
+    // state. Without this slice the pie and its total read 0.
+    { key: 'unknown', value: c.unknown ?? 0, label: 'status unknown', colorClass: SLICE_COLORS.unknown, href: '/clusters' },
   ];
 }
 
@@ -106,6 +110,11 @@ function appSlices(total: number, healthy: number): DistributionSlice[] {
     { key: 'not-healthy', value: notHealthy, label: 'not healthy', colorClass: SLICE_COLORS.notHealthy, href: '/observability?health=issues#addon-health' },
   ];
 }
+
+// LO-126: Sharko's own connection-check apps are not add-ons. Both the
+// Dashboard tile and Observability leave them out of the add-on app count.
+export const ADDON_APPS_HINT =
+  "Counts the add-on applications on your clusters. Sharko's own connection checks are not counted.";
 
 // --- Pie (maintainer's middle-size lock, #685) ---
 //
@@ -130,6 +139,8 @@ interface SegmentProps {
   // what it measures — which ones are about managed CLUSTERS and which
   // are about ADDON applications/versions.
   title: string;
+  /** Hover text for the caption: what the segment does and does not count. */
+  hint?: string;
   children: ReactNode;
 }
 
@@ -140,7 +151,7 @@ interface SegmentProps {
 // native button, with the same click + Enter/Space activation. Row links
 // stop propagation on their own click (DistributionPie), so they navigate
 // on their own without also firing this whole-segment handler.
-function Segment({ onClick, testId, ariaLabel, title, children }: SegmentProps) {
+function Segment({ onClick, testId, ariaLabel, title, hint, children }: SegmentProps) {
   return (
     <div
       role="button"
@@ -159,6 +170,7 @@ function Segment({ onClick, testId, ariaLabel, title, children }: SegmentProps) 
     >
       <span
         data-testid={`${testId}-title`}
+        title={hint}
         className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"
       >
         {title}
@@ -173,8 +185,29 @@ function Segment({ onClick, testId, ariaLabel, title, children }: SegmentProps) 
 // opens the already-filtered matrix, not a longer sentence). Short form
 // here; the full sentence is the title attribute (hover) so the segment
 // stays a one-line read.
-function BehindCatalogSegmentContent({ behindCatalog }: { behindCatalog: BehindCatalogSummary }) {
+function BehindCatalogSegmentContent({
+  behindCatalog,
+  notLoadedCount,
+}: {
+  behindCatalog: BehindCatalogSummary;
+  notLoadedCount: number;
+}) {
   const { behindCount } = behindCatalog;
+  if (notLoadedCount > 0) {
+    // LO-39: ArgoCD cannot load the version Git asks for, so "all on
+    // version" would be false.
+    const behindPart = behindCount > 0 ? `${behindCount} behind, ` : '';
+    return (
+      <span
+        className="text-base font-semibold text-amber-700 dark:text-amber-400"
+        title={`${notLoadedCount} application${notLoadedCount === 1 ? '' : 's'} could not load the version Git asks for.`}
+        data-testid="fleet-strip-not-loaded"
+      >
+        {behindPart}
+        {notLoadedCount} could not load
+      </span>
+    );
+  }
   if (behindCount === 0) {
     return (
       <span
@@ -200,9 +233,11 @@ export interface FleetStatusStripProps {
   appsTotal: number;
   appsHealthy: number;
   behindCatalog: BehindCatalogSummary;
+  /** Apps whose asked-for version ArgoCD could not load (LO-39). */
+  versionNotLoadedCount?: number;
 }
 
-export function FleetStatusStrip({ clusters, appsTotal, appsHealthy, behindCatalog }: FleetStatusStripProps) {
+export function FleetStatusStrip({ clusters, appsTotal, appsHealthy, behindCatalog, versionNotLoadedCount = 0 }: FleetStatusStripProps) {
   const navigate = useNavigate();
   const clusterData = clusterSlices(clusters);
   const appData = appSlices(appsTotal, appsHealthy);
@@ -233,6 +268,7 @@ export function FleetStatusStrip({ clusters, appsTotal, appsHealthy, behindCatal
         onClick={() => navigate('/observability#addon-health')}
         testId="fleet-strip-applications"
         title="Addon applications"
+        hint={ADDON_APPS_HINT}
         ariaLabel={breakdownSentence('Applications', appsTotal, appData)}
       >
         <DistributionPie
@@ -254,7 +290,7 @@ export function FleetStatusStrip({ clusters, appsTotal, appsHealthy, behindCatal
         <span className="text-muted-foreground [&_svg]:h-4 [&_svg]:w-4">
           <ArrowUpCircle />
         </span>
-        <BehindCatalogSegmentContent behindCatalog={behindCatalog} />
+        <BehindCatalogSegmentContent behindCatalog={behindCatalog} notLoadedCount={versionNotLoadedCount} />
       </Segment>
     </div>
   );

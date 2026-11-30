@@ -14,7 +14,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
-import { FirstRunWizard, detectGitProvider, GIT_PROVIDER_HELP, WIZARD_SETUP_MERGE_NOTE } from '@/components/FirstRunWizard'
+import {
+  FirstRunWizard,
+  detectGitProvider,
+  GIT_PROVIDER_HELP,
+  WIZARD_SETUP_MERGE_NOTE,
+  WIZARD_TOKEN_PLACEHOLDER,
+  WIZARD_TOKEN_EMPTY_HINT,
+  WIZARD_K8S_NAMESPACE_HELP,
+} from '@/components/FirstRunWizard'
 import * as apiModule from '@/services/api'
 import { CONNECTION_FAILURE_MESSAGES } from '@/generated/connection-sentences'
 
@@ -2367,6 +2375,50 @@ describe('FirstRunWizard — secrets backend list (ep3 fix 10)', () => {
     expect(payload.provider.type).toBe('k8s-secrets')
     expect(payload.provider.region).toBeUndefined()
     expect(payload.provider.prefix).toBeUndefined()
+  })
+
+  // LO-43: Kubernetes Secrets has a namespace field, and the token sentences are plain.
+  it('shows a Namespace field for Kubernetes Secrets, with its exact help text, and sends it', async () => {
+    const select = await openProviderSection({ type: 'aws-sm', region: 'eu-west-1' })
+    expect(screen.queryByText('Namespace (optional)')).toBeNull()
+    fireEvent.change(select, { target: { value: 'k8s-secrets' } })
+    expect(screen.getByText('Namespace (optional)')).toBeInTheDocument()
+    expect(WIZARD_K8S_NAMESPACE_HELP).toBe(
+      'The namespace in the Sharko cluster where the cluster login Secrets are kept. If you leave it empty, Sharko uses sharko.',
+    )
+    expect(screen.getByText(WIZARD_K8S_NAMESPACE_HELP)).toBeInTheDocument()
+    fireEvent.change(screen.getByPlaceholderText('sharko'), { target: { value: 'team-secrets' } })
+    const payload = await saveAndGetPayload()
+    expect(payload.provider.type).toBe('k8s-secrets')
+    expect(payload.provider.namespace).toBe('team-secrets')
+  })
+
+  it('hides the Namespace field again for other backends and does not send an old one', async () => {
+    const select = await openProviderSection({ type: 'k8s-secrets', namespace: 'team-secrets' })
+    fireEvent.change(select, { target: { value: 'aws-sm' } })
+    expect(screen.queryByText('Namespace (optional)')).toBeNull()
+    fireEvent.change(screen.getByPlaceholderText(/eu-west-1/), { target: { value: 'eu-west-1' } })
+    const payload = await saveAndGetPayload()
+    expect(payload.provider.namespace).toBeUndefined()
+  })
+
+  it('says the token sentences in plain words and drops the old ones', async () => {
+    renderWizard()
+    fireEvent.click(screen.getByRole('button', { name: /Get Started/i }))
+    fireEvent.change(
+      await screen.findByPlaceholderText('https://github.com/your-org/your-repo'),
+      { target: { value: 'https://github.com/foo/bar' } },
+    )
+    fireEvent.click(screen.getByRole('button', { name: /Test Connection/i }))
+    await screen.findByText(/Connected/i)
+    fireEvent.click(screen.getByRole('button', { name: /Next/i }))
+    await screen.findByPlaceholderText('Auto-discovered from cluster')
+    expect(WIZARD_TOKEN_PLACEHOLDER).toBe('ArgoCD API token')
+    expect(WIZARD_TOKEN_EMPTY_HINT).toBe('You can leave this empty now and add the token later in Settings.')
+    expect(screen.getByPlaceholderText('ArgoCD API token')).toBeInTheDocument()
+    expect(screen.getByText(WIZARD_TOKEN_EMPTY_HINT)).toBeInTheDocument()
+    expect(document.body.innerHTML).not.toContain('in-cluster RBAC')
+    expect(document.body.innerHTML).not.toContain('Leave blank if you have no token yet')
   })
 
   it('has no "SM lookup" or "register-cluster" words in the section', async () => {

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { AdoptClustersDialog, ackIdsFor } from '../AdoptClustersDialog'
+import { AdoptClustersDialog, ackIdsFor, ADOPTING_PROGRESS_TEXT } from '../AdoptClustersDialog'
 import type { Cluster } from '@/services/models'
 import * as api from '@/services/api'
 import type { TestClusterUnavailable } from '@/services/api'
@@ -516,6 +516,36 @@ describe('AdoptClustersDialog', () => {
       expect(prLink).toBeInTheDocument()
       expect(prLink).toHaveAttribute('href', 'https://example.test/pr/1')
     })
+  })
+
+  // LO-46: while the adopt request runs, the dialog says plainly it is working.
+  it('shows a plain progress line with a spinner while adopting', async () => {
+    vi.mocked(api.isTestClusterUnavailable).mockReturnValue(false)
+    vi.mocked(api.testClusterConnection).mockResolvedValue({
+      success: true,
+      stage: 'connectivity',
+      duration_ms: 100,
+      reachable: true,
+      server_version: '1.29.3',
+    })
+    vi.mocked(api.adoptClusters).mockReturnValue(new Promise(() => {}) as never)
+    render(
+      <AdoptClustersDialog
+        open={true}
+        onClose={mockOnClose}
+        clusters={[mockCluster1]}
+        onSuccess={mockOnSuccess}
+        onDiagnose={mockOnDiagnose}
+      />,
+    )
+    await waitFor(() => expect(screen.getByText('Reachable')).toBeInTheDocument())
+    expect(screen.queryByTestId('adopt-progress')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: /confirm adoption/i }))
+    const line = await screen.findByTestId('adopt-progress')
+    expect(line).toHaveAttribute('role', 'status')
+    expect(line.textContent).toBe('Sharko is adopting the cluster. This takes a few seconds. Please wait.')
+    expect(ADOPTING_PROGRESS_TEXT).toBe('Sharko is adopting the cluster. This takes a few seconds. Please wait.')
+    expect(line.querySelector('svg.animate-spin')).not.toBeNull()
   })
 
   // V3-TX-A3 — Preview on every PR-opening operation. Surface 1: Adopt.

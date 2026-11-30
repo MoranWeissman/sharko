@@ -153,7 +153,7 @@ export function ConnectionErrorBanner({
             to="/settings?section=connections"
             className="mt-2 inline-flex items-center gap-1 rounded-md border border-amber-400 bg-amber-100 px-3 py-1 text-xs font-medium hover:bg-amber-200 dark:border-amber-700 dark:bg-amber-900 dark:hover:bg-amber-800"
           >
-            Open Settings → Connections
+            Open Settings → Connection
             <ArrowRight className="h-3 w-3" />
           </Link>
         )}

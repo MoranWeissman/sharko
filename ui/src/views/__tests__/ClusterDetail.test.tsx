@@ -1003,7 +1003,7 @@ describe('ClusterDetail', () => {
       expect(banner).toHaveTextContent('Cluster test unavailable');
       expect(banner).toHaveTextContent(/secrets backend/i);
 
-      const link = screen.getByRole('link', { name: /Open Settings → Connections/i });
+      const link = screen.getByRole('link', { name: /^Open Settings → Connection$/i });
       expect(link).toHaveAttribute('href', '/settings?section=connections');
     });
 
@@ -1291,6 +1291,41 @@ describe('ClusterDetail', () => {
   // panel has actually rendered something. The confirm button must stay
   // disabled while UnregisterConsequencesPanel is still loading, and
   // unlock once it has (data OR error — either counts as "shown").
+  // LO-51: the window offers the same choice the CLI has (--cleanup=git).
+  describe('LO-51: remove window can keep the ArgoCD connection', () => {
+    async function openRemove() {
+      mockDeregisterCluster.mockResolvedValue({ git: { merged: false, pr_id: 1 } });
+      renderView();
+      await waitFor(() => expect(screen.getByText('prod-eu')).toBeInTheDocument());
+      fireEvent.click(screen.getByRole('button', { name: /Remove Cluster/i }));
+      await waitFor(() => expect(screen.getByText(/Remove cluster "prod-eu"\?/i)).toBeInTheDocument());
+      await waitFor(() => expect(screen.getByRole('button', { name: /^Remove$/i })).not.toBeDisabled());
+    }
+
+    it('shows the exact choice text, unticked by default, and removes everything when left alone', async () => {
+      await openRemove();
+      expect(screen.getByText("Keep this cluster's connection in ArgoCD")).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          'Sharko stops managing the cluster, but ArgoCD keeps its login and anything it already runs there. Only the Sharko label comes off.',
+        ),
+      ).toBeInTheDocument();
+      const box = screen.getByTestId('keep-argo-connection') as HTMLInputElement;
+      expect(box.checked).toBe(false);
+      fireEvent.click(screen.getByRole('button', { name: /^Remove$/i }));
+      await waitFor(() => expect(mockDeregisterCluster).toHaveBeenCalledWith('prod-eu'));
+    });
+
+    it('ticking the box sends cleanup git (keep the connection)', async () => {
+      await openRemove();
+      fireEvent.click(screen.getByTestId('keep-argo-connection'));
+      fireEvent.click(screen.getByRole('button', { name: /^Remove$/i }));
+      await waitFor(() =>
+        expect(mockDeregisterCluster).toHaveBeenCalledWith('prod-eu', undefined, false, 'git'),
+      );
+    });
+  });
+
   describe('remove-cluster confirm gate — UnregisterConsequencesPanel must load first', () => {
     it('the confirm button starts disabled and stays disabled while the consequences are still loading', async () => {
       let resolveConsequences: (v: unknown) => void = () => {};

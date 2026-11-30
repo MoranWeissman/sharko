@@ -514,14 +514,14 @@ func (o *Orchestrator) RegisterCluster(ctx context.Context, req RegisterClusterR
 		}
 
 		// Provider-aware PR title:
-		//   - kubeconfig path:    "<commitPrefix> register cluster <name> (kubeconfig provider)"
+		//   - kubeconfig path:    "<commitPrefix> register cluster <name> (pasted kubeconfig)"
 		//   - eks/legacy path:    "<commitPrefix> register cluster <name>"
 		// Mirrors the audit-event split (cluster_registered vs
 		// cluster_registered_kubeconfig) so the preview tells the operator
 		// which credentials path will be used.
 		prTitle := fmt.Sprintf("%s register cluster %s", o.gitops.CommitPrefix, req.Name)
 		if isInlineSource(credsSource) {
-			prTitle = fmt.Sprintf("%s register cluster %s (kubeconfig provider)", o.gitops.CommitPrefix, req.Name)
+			prTitle = fmt.Sprintf("%s register cluster %s (pasted kubeconfig)", o.gitops.CommitPrefix, req.Name)
 		}
 
 		// listSecretsToCreate returns nil when no secret defs are configured

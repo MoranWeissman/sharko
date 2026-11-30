@@ -47,6 +47,7 @@ import (
 
 	"github.com/MoranWeissman/sharko/internal/argosecrets"
 	"github.com/MoranWeissman/sharko/internal/audit"
+	"github.com/MoranWeissman/sharko/internal/credsafe"
 	"github.com/MoranWeissman/sharko/internal/logging"
 	"github.com/MoranWeissman/sharko/internal/models"
 	"github.com/MoranWeissman/sharko/internal/providers"
@@ -75,6 +76,12 @@ const TokenRenewalFailedSentence = "Sharko could not get a new sign-in token for
 // a new token on an old connection fixes nothing (ep4 round R, R3).
 const TokenRenewalConnectionChangedSentence = "This cluster's details in your secrets store no longer match the connection ArgoCD has, so Sharko did not make a new sign-in token. ArgoCD will lose its connection to this cluster soon. Click Refresh EKS connection to write the new details and a new token."
 
+// TokenRenewalCredentialsGoneSentence is what the cluster says while a renewal
+// is failing because the cluster's sign-in details are no longer in the secrets
+// store at all (LO-60: the cluster itself may be gone). The button cannot fix
+// that, so the sentence does not send anyone to it.
+const TokenRenewalCredentialsGoneSentence = "Sharko cannot find this cluster's sign-in details in your secrets store any more, so it cannot make a new token, and ArgoCD will lose its connection to it soon. If the cluster still exists, put its details back in the store. If it is gone, remove it from Sharko."
+
 // tokenRenewalTroubleKind says why a renewal is failing. It picks the sentence.
 type tokenRenewalTroubleKind int
 
@@ -85,6 +92,9 @@ const (
 	// troubleConnectionChanged: the connection changed, so Sharko did not
 	// make a token. Repair fixes it.
 	troubleConnectionChanged
+	// troubleCredentialsGone: the cluster's details are not in the store at
+	// all. Refresh cannot fix it.
+	troubleCredentialsGone
 )
 
 // tokenRenewalState is one cluster's renewal trouble. It exists only while a
@@ -118,6 +128,9 @@ func (r *Reconciler) TokenRenewalTrouble(name string) (sentence string, failing 
 	if st.kind == troubleConnectionChanged {
 		return TokenRenewalConnectionChangedSentence, true
 	}
+	if st.kind == troubleCredentialsGone {
+		return TokenRenewalCredentialsGoneSentence, true
+	}
 	return TokenRenewalFailedSentence, true
 }
 
@@ -125,6 +138,19 @@ func (r *Reconciler) clearTokenRenewalTrouble(name string) {
 	r.tokenRenewalMu.Lock()
 	defer r.tokenRenewalMu.Unlock()
 	delete(r.tokenRenewal, name)
+}
+
+// pruneTokenRenewalTrouble forgets trouble for clusters that are no longer in
+// Git. Renewal only runs for clusters in Git, so without this a cluster that
+// was taken out would stay "failing" for ever in the counts.
+func (r *Reconciler) pruneTokenRenewalTrouble(inGit map[string]models.ManagedClusterEntry) {
+	r.tokenRenewalMu.Lock()
+	defer r.tokenRenewalMu.Unlock()
+	for name := range r.tokenRenewal {
+		if _, ok := inGit[name]; !ok {
+			delete(r.tokenRenewal, name)
+		}
+	}
 }
 
 // markTokenRenewalTrouble records a failed renewal and returns true when this
@@ -184,6 +210,9 @@ func (r *Reconciler) renewEKSTokenIfOld(ctx context.Context, entry models.Manage
 		if class == "connection_changed" {
 			kind = troubleConnectionChanged
 		}
+		if class == "credentials_gone" {
+			kind = troubleCredentialsGone
+		}
 		// class is a fixed word from this file. No error value is logged:
 		// the backend's words and anything parsed out of a token stay here.
 		log.Warn("[clusterreconciler] connection token renewal failed — nothing was written",
@@ -212,6 +241,9 @@ func (r *Reconciler) renewEKSTokenIfOld(ctx context.Context, entry models.Manage
 	case shapeChanged:
 		fail("connection_changed", audit.ReasonInvalidData)
 		return
+	case shapeGone:
+		fail("credentials_gone", audit.ReasonCredentials)
+		return
 	case shapeUnread:
 		fail("get_credentials", audit.ReasonCredentials)
 		return
@@ -220,6 +252,10 @@ func (r *Reconciler) renewEKSTokenIfOld(ctx context.Context, entry models.Manage
 	// The one mint.
 	spec, err := r.ConnectionCredentialSpecForWrite(entry)
 	if err != nil {
+		if credsafe.IsNotFound(err) {
+			fail("credentials_gone", audit.ReasonCredentials)
+			return
+		}
 		fail("get_credentials", audit.ReasonCredentials)
 		return
 	}
@@ -282,6 +318,8 @@ const (
 	// shapeUnread: the stored details could not be read. No mint either: the
 	// mint reads the same details and would fail the same way.
 	shapeUnread
+	// shapeGone: the store says the details are not there at all.
+	shapeGone
 )
 
 // storedShapeMatches reads the cluster's stored details WITHOUT minting
@@ -305,6 +343,9 @@ func (r *Reconciler) storedShapeMatches(entry models.ManagedClusterEntry, live *
 	}
 	facts, err := reader.StoredConnectionFacts(entry.CredentialLookupKey())
 	if err != nil {
+		if credsafe.IsNotFound(err) {
+			return shapeGone
+		}
 		return shapeUnread
 	}
 	if facts == nil {

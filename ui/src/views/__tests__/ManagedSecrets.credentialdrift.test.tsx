@@ -434,3 +434,43 @@ describe('Secrets architecture doc link (W3-5 discoverability)', () => {
     expect(link).toHaveAttribute('rel', 'noopener noreferrer')
   })
 })
+
+// LO-53: a connection page says when Sharko last read the cluster login.
+describe('LO-53: when the cluster login was last read', () => {
+  function renderDetail() {
+    return render(
+      <AuthContext.Provider value={adminAuth}>
+        <MemoryRouter initialEntries={['/secret-sync/connection-prod-eu']}>
+          <Routes>
+            <Route path="/secret-sync" element={<ManagedSecrets />} />
+            <Route path="/secret-sync/:rowKey" element={<SecretDetailPage />} />
+          </Routes>
+        </MemoryRouter>
+      </AuthContext.Provider>,
+    )
+  }
+
+  it('shows the time of the last read', async () => {
+    mockGetManagedSecrets.mockResolvedValue(
+      baseResponse({
+        cluster_connection_secrets: [
+          {
+            cluster: 'prod-eu', secret_namespace: 'argocd', secret_name: 'prod-eu', state: 'in_sync', source: 'git',
+            self_heals: true, credential_check: 'clear', credential_checked_at: '2026-08-16T00:00:00Z',
+          },
+        ],
+      }),
+    )
+    renderDetail()
+    const line = await screen.findByTestId('logins-read-line')
+    expect(line.textContent).toMatch(/^Cluster logins last read /)
+    expect(line.textContent).not.toMatch(/not read yet/)
+  })
+
+  it('says so plainly when the logins were never read', async () => {
+    mockGetManagedSecrets.mockResolvedValue(baseResponse())
+    renderDetail()
+    const line = await screen.findByTestId('logins-read-line')
+    expect(line).toHaveTextContent('Cluster logins not read yet.')
+  })
+})

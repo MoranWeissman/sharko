@@ -30,13 +30,20 @@ type DashboardConnectionStats struct {
 //     cluster secret) — mirrors ClusterService's "missing" status.
 //   - Failed: ArgoCD observed an explicit failure (ConnectionState
 //     "Failed" or anything else not covered above).
+//   - Unknown: ArgoCD could not be asked at all (it refused Sharko's token,
+//     or did not answer), so no cluster's state is known. Every Git cluster
+//     is counted here, so the total never reads 0 while clusters are in Git.
+//   - ArgocdOnly: clusters ArgoCD knows that Git does not list (Sharko does
+//     not manage them yet). Not part of Total.
 type DashboardClusterStats struct {
-	Total     int `json:"total"`
-	Connected int `json:"connected"`
-	Pending   int `json:"pending"`
-	Untested  int `json:"untested"`
-	Missing   int `json:"missing"`
-	Failed    int `json:"failed"`
+	Total      int `json:"total"`
+	Connected  int `json:"connected"`
+	Pending    int `json:"pending"`
+	Untested   int `json:"untested"`
+	Missing    int `json:"missing"`
+	Failed     int `json:"failed"`
+	Unknown    int `json:"unknown"`
+	ArgocdOnly int `json:"argocd_only"`
 }
 
 // DashboardSyncStatusStats holds sync status breakdown.

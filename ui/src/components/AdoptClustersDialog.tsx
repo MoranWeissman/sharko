@@ -143,6 +143,11 @@ interface ClusterVerification {
   selected: boolean
 }
 
+// Shown while the adopt request runs, which takes a few seconds. Pinned by
+// exact text.
+export const ADOPTING_PROGRESS_TEXT = 'Sharko is adopting the cluster. This takes a few seconds. Please wait.'
+export const ADOPTING_PROGRESS_TEXT_MANY = 'Sharko is adopting the clusters. This takes a few seconds. Please wait.'
+
 export function AdoptClustersDialog({
   open,
   onClose,
@@ -639,6 +644,17 @@ export function AdoptClustersDialog({
                   <p>{previewError}</p>
                 </div>
               )}
+            </div>
+          )}
+
+          {phase === 'adopting' && (
+            <div
+              role="status"
+              data-testid="adopt-progress"
+              className="flex items-center gap-2 rounded-md border border-[#6aade0] bg-[#e8f4ff] p-3 text-sm text-[#0a3a5a] dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
+            >
+              <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+              <p>{selectedClusters.length > 1 ? ADOPTING_PROGRESS_TEXT_MANY : ADOPTING_PROGRESS_TEXT}</p>
             </div>
           )}
 

@@ -202,6 +202,31 @@ const MODE_IS_CLASSIFIED: Record<ConnectionReconciliation['management_mode'], bo
 }
 
 /**
+ * The mark in front of the "N checks passed" line. A green tick says the page
+ * is fine. When the main check did not finish, that line also says so, so the
+ * mark is amber: a green tick next to "the check did not finish" contradicts
+ * itself (LO-63).
+ */
+function RoutineChecksIcon({ checkFailed }: { checkFailed: boolean }) {
+  if (checkFailed) {
+    return (
+      <AlertTriangle
+        className="h-4 w-4 text-amber-600 dark:text-amber-400"
+        aria-hidden="true"
+        data-testid="recon-routine-icon-unfinished"
+      />
+    )
+  }
+  return (
+    <CheckCircle
+      className="h-4 w-4 text-green-600 dark:text-green-500"
+      aria-hidden="true"
+      data-testid="recon-routine-icon-ok"
+    />
+  )
+}
+
+/**
  * The one line the folded routine successes render as.
  *
  * ONE FUNCTION FOR TWO PLACES. The collapsed button and the expanded button
@@ -434,6 +459,9 @@ function DriftTable({
 // The view
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** LO-53: how often the open connection page reads itself again. */
+export const RECON_AUTO_REFRESH_MS = 60_000
+
 export function ConnectionReconciliationView({
   cluster,
   onRequestSync,
@@ -514,6 +542,18 @@ export function ConnectionReconciliationView({
   }, [cluster, attempt, canRead])
 
   const recheck = () => setAttempt((a) => a + 1)
+
+  // LO-53: the page used to read once and never again, so a login that
+  // stopped working changed nothing on screen until someone pressed Check.
+  // Read again every minute while the page is open and in view.
+  useEffect(() => {
+    if (!canRead) return
+    const id = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+      setAttempt((a) => a + 1)
+    }, RECON_AUTO_REFRESH_MS)
+    return () => clearInterval(id)
+  }, [canRead])
 
   const handleRepairConfirm = async () => {
     if (!isAdmin || !view || !view.plan.reviewed_commit) return
@@ -852,7 +892,7 @@ export function ConnectionReconciliationView({
                 data-testid="recon-conditions-collapse"
                 className="inline-flex items-center gap-1.5 text-sm text-[#2a5a7a] hover:underline dark:text-gray-400"
               >
-                <CheckCircle className="h-4 w-4 text-green-600 dark:text-green-500" aria-hidden="true" />
+                <RoutineChecksIcon checkFailed={checkFailed} />
                 {routineChecksSummary(routineConditions.length, allConditionsOK, !checkFailed)}
                 <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -868,7 +908,7 @@ export function ConnectionReconciliationView({
               data-testid="recon-conditions-compact"
               className="inline-flex items-center gap-1.5 text-sm text-[#2a5a7a] hover:underline dark:text-gray-400"
             >
-              <CheckCircle className="h-4 w-4 text-green-600 dark:text-green-500" aria-hidden="true" />
+              <RoutineChecksIcon checkFailed={checkFailed} />
               {routineChecksSummary(routineConditions.length, allConditionsOK, !checkFailed)}
               <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
             </button>

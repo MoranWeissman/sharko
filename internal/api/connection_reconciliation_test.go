@@ -27,6 +27,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -1961,15 +1962,50 @@ func TestConnectionHealthWord_NeverOverridesARealProbeResult(t *testing.T) {
 			t.Errorf("connectionHealthWordFor(%q) = %q, want it left alone", word, got)
 		}
 	}
-	// And the correction does NOT fire for a Sharko-managed missing Secret,
-	// where the reconciler really will create one and ArgoCD really will
-	// probe it afterwards.
+	// LO-52: the correction fires for a Sharko-managed missing Secret too.
+	// A deleted connection Secret leaves ArgoCD with nothing to probe, so
+	// "not checked" would invite a wait for a check that cannot come.
 	durable := connectionCanonicalStateFor(reconView(func(v *connectionComparisonView) {
 		v.Status = string(connectioncompare.StatusMissing)
 	}))
-	if got := connectionHealthWordFor(healthStateNotChecked, durable); got != healthStateNotChecked {
+	if got := connectionHealthWordFor(healthStateNotChecked, durable); got != healthStateUnknown {
 		t.Errorf("connectionHealthWordFor on a Sharko-managed missing Secret = %q, want %q",
-			got, healthStateNotChecked)
+			got, healthStateUnknown)
+	}
+}
+
+// TestConnectionReconciliation_DeletedSecretOfSharkoManagedConnectionIsCalledMissing
+// pins LO-52 by exact text: a Sharko-managed connection whose Secret was
+// deleted says "Connection Secret missing" (never plain "Out of sync"), and
+// when ArgoCD could not be asked because the cluster is gone, the page says
+// there is no connection Secret for ArgoCD to use, never "Sharko could not
+// ask ArgoCD".
+func TestConnectionReconciliation_DeletedSecretOfSharkoManagedConnectionIsCalledMissing(t *testing.T) {
+	view := reconView(func(v *connectionComparisonView) {
+		v.Status = string(connectioncompare.StatusMissing)
+	})
+	out := buildConnectionReconciliationView(connectionReconciliationFacts{
+		view:            view,
+		healthState:     healthStateNotChecked,
+		argoUnreachable: true, // ArgoCD errors because it no longer knows the cluster
+	})
+	if out.Sync.Headline != "Connection Secret missing" {
+		t.Errorf("headline = %q, want %q", out.Sync.Headline, "Connection Secret missing")
+	}
+	if out.Sync.Headline == "Out of sync" {
+		t.Error("the old bare headline came back")
+	}
+	var detail string
+	for _, c := range out.Conditions {
+		if c.ID == conditionArgoCDConnection {
+			detail = c.Detail
+		}
+	}
+	if want := "There is no connection Secret for ArgoCD to use, so there is no health to report."; detail != want {
+		t.Errorf("argocd condition = %q, want %q", detail, want)
+	}
+	if strings.Contains(detail, "could not ask ArgoCD") {
+		t.Errorf("the wrong reason came back: %q", detail)
 	}
 }
 
@@ -2285,5 +2321,43 @@ func TestReconciliation_SelfManagedWithAnUncheckedLabelIsNotSynced(t *testing.T)
 	}
 	if sync.Reason != reasonVerificationIncomplete {
 		t.Errorf("reason = %q, want the verification-incomplete sentence", sync.Reason)
+	}
+}
+
+// LO-57: the repair confirm box reads plan.action_scopes. It used to name all
+// four fields even when only one differed, so the box promised changes that
+// would not happen.
+func TestRepairActionScopes_NamesOnlyTheFieldsThatDiffer(t *testing.T) {
+	cases := []struct {
+		name  string
+		diffs []connectionComparisonDifference
+		want  []string
+	}{
+		{"only server differs", []connectionComparisonDifference{reconSafeDiff("data.server")}, []string{"data.server"}},
+		{"only credentials differ", []connectionComparisonDifference{reconSensitiveDiff()}, []string{"data.config"}},
+		{"label and server differ, fixed order", []connectionComparisonDifference{reconSafeDiff("data.server"), reconSafeDiff("metadata.labels[addons.sharko.dev/datadog]"), reconSafeDiff("metadata.labels[argocd.argoproj.io/secret-type]")}, []string{"metadata.labels", "data.server"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			v := reconView(func(v *connectionComparisonView) {
+				v.Status = string(connectioncompare.StatusOutOfSync)
+				v.Differences = c.diffs
+			})
+			out := buildRecon(v, false)
+			if out.Plan.Action != planActionRepairConnection {
+				t.Fatalf("action = %q, want repair_connection", out.Plan.Action)
+			}
+			if !reflect.DeepEqual(out.Plan.ActionScopes, c.want) {
+				t.Errorf("action_scopes = %v, want %v", out.Plan.ActionScopes, c.want)
+			}
+		})
+	}
+}
+
+func TestRepairActionScopes_NoKnownDifferenceKeepsAllFour(t *testing.T) {
+	got := repairActionScopes(connectionComparisonView{})
+	want := []string{"metadata.labels", "data.name", "data.server", "data.config"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("scopes = %v, want %v", got, want)
 	}
 }

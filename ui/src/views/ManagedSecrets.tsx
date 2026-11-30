@@ -460,8 +460,12 @@ export const FOREIGN_OWNER_FACT = 'This secret was created by something other th
  * neither is written to; the repairs are the engines' own job on their own
  * schedule, which is what makes this safe to press.
  */
-const REFRESH_ALL_HINT =
-  "Asks Sharko to check every secret against its source — connection secrets against Git, addon values against your secrets store. Checking only: nothing is written. The engines' own loops do the repairs."
+export const REFRESH_ALL_HINT =
+  "Asks Sharko to check every connection secret's labels against Git and every addon value against your secrets store. Checking only: nothing is written. Sharko reads the cluster logins on its own schedule, about every 15 minutes. Each connection page shows when it last did."
+
+/** LO-53: the line on a connection page that says when Sharko last read the cluster login. */
+export const LOGINS_NOT_READ_YET = 'Cluster logins not read yet.'
+export const LOGINS_READ_PREFIX = 'Cluster logins last read'
 
 /** The toast "Check all now" raises. It says exactly what was started, so it never claims more than it did. */
 export function checkAllToast(hasConnections: boolean): string {
@@ -2320,6 +2324,15 @@ export function SecretDetailContent({
             {fightWarningSentence(row.fightCount ?? 0)}
           </p>
         )}
+        <p className="text-[13px] text-[#5a8aaa] dark:text-gray-500" data-testid="logins-read-line">
+          {row.credentialCheckedAt ? (
+            <>
+              {LOGINS_READ_PREFIX} <TimeChip iso={row.credentialCheckedAt} />
+            </>
+          ) : (
+            LOGINS_NOT_READ_YET
+          )}
+        </p>
         <ConnectionReconciliationView
           cluster={row.cluster}
           onRequestSync={() => onRequestSync(row)}

@@ -585,3 +585,22 @@ func TestGetStats_V4Repo_TotalAvailableCountsTheCatalogFile(t *testing.T) {
 		t.Errorf("Addons.TotalAvailable = %d, want 2 — the size of catalog.yaml, not the shipped list", resp.Addons.TotalAvailable)
 	}
 }
+
+// LO-62: ArgoCD says "Successful" because the old token still works, but the
+// token cannot be renewed. The dashboard must count that cluster as failed,
+// the same as the clusters list does.
+func TestGetStats_FailingTokenRenewalIsNotConnected(t *testing.T) {
+	connSvc := NewConnectionService(&inMemoryConnStore{})
+	svc := NewDashboardService(connSvc, "")
+	svc.SetRenewalFailingFn(func(name string) bool { return name == "with-addon" })
+	gp := dashboardClassificationFixture(t)
+	ac := argocdClustersStub(t, map[string]string{"no-addons": "Unknown", "with-addon": "Successful"})
+
+	resp, err := svc.GetStats(context.Background(), gp, ac)
+	if err != nil {
+		t.Fatalf("GetStats returned error: %v", err)
+	}
+	if resp.Clusters.Connected != 0 || resp.Clusters.Failed != 1 {
+		t.Errorf("Connected=%d Failed=%d, want 0 and 1", resp.Clusters.Connected, resp.Clusters.Failed)
+	}
+}

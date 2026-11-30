@@ -83,7 +83,12 @@ describe('ClustersOverview — V125-1.5 pending-PR registration surface', () => 
     });
     expect(screen.getByText('kind-local')).toBeInTheDocument();
     expect(screen.getByText('sharko/register-cluster-kind-local-abcd1234')).toBeInTheDocument();
-    expect(screen.getByText('2026-05-10T08:00:00Z')).toBeInTheDocument();
+    // LO-44: a time reads "5d ago", never the raw ISO string. The exact
+    // time stays in the hover text.
+    expect(screen.queryByText('2026-05-10T08:00:00Z')).toBeNull();
+    const chip = document.querySelector('span[title="2026-05-10T08:00:00Z"]') as HTMLElement;
+    expect(chip).not.toBeNull();
+    expect(chip.textContent).toMatch(/^\d+(s|m|h|d|mo) ago$/);
 
     const viewPRLink = screen.getByRole('link', { name: /View PR/i }) as HTMLAnchorElement;
     expect(viewPRLink.href).toBe('https://github.com/org/repo/pull/42');

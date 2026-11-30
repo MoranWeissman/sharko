@@ -635,8 +635,10 @@ func (s *ClusterService) GetClusterComparison(ctx context.Context, clusterName s
 		if trackedArgocdApps[appName] {
 			continue
 		}
-		// Skip known infrastructure apps that aren't addons
-		if isInfrastructureApp(appName) {
+		// Skip known infrastructure apps that aren't addons. Sharko's own
+		// connectivity-check app is let through: isInfrastructureApp counts it
+		// as a system app (LO-126), but this page lists it on purpose.
+		if isInfrastructureApp(appName) && appName != connectivityCheckAppName {
 			continue
 		}
 		// Sharko's own connectivity-check app: visible but distinct.
@@ -904,6 +906,12 @@ var infrastructureAppPrefixes = []string{
 }
 
 func isInfrastructureApp(appName string) bool {
+	// Sharko's own apps (the engine root and the per-cluster connection
+	// checks) are not add-ons: left out of every add-on app count, so the
+	// Dashboard and Observability give the same number (LO-126).
+	if orchestrator.IsSharkoSystemApp(appName) {
+		return true
+	}
 	lower := strings.ToLower(appName)
 	for _, prefix := range infrastructureAppPrefixes {
 		if strings.HasPrefix(lower, prefix) {

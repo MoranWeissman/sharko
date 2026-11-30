@@ -1011,15 +1011,18 @@ export function createAuditStream(): EventSource {
 // confirmation-required operations with HTTP 400 "confirmation required:
 // set yes: true in request body" when the body doesn't include
 // `{"yes": true}`. Include the confirmation flag in the DELETE body.
-export async function deregisterCluster(name: string, autoMerge: boolean | undefined, dryRun: true): Promise<DryRunResult>
-export async function deregisterCluster(name: string, autoMerge?: boolean, dryRun?: false): Promise<RemoveClusterResult>
-export async function deregisterCluster(name: string, autoMerge?: boolean, dryRun = false): Promise<RemoveClusterResult | DryRunResult> {
+export async function deregisterCluster(name: string, autoMerge: boolean | undefined, dryRun: true, cleanup?: 'git'): Promise<DryRunResult>
+export async function deregisterCluster(name: string, autoMerge?: boolean, dryRun?: false, cleanup?: 'git'): Promise<RemoveClusterResult>
+// cleanup 'git' keeps the cluster's ArgoCD connection: only Sharko's own
+// label comes off. Omitted = the default (remove everything).
+export async function deregisterCluster(name: string, autoMerge?: boolean, dryRun = false, cleanup?: 'git'): Promise<RemoveClusterResult | DryRunResult> {
   // auto_merge mirrors init/register: when set it overrides the connection's
   // PRAutoMerge default for this removal PR only; when omitted the backend
   // falls back to the connection default. Omitting the key (rather than
   // sending null) keeps the wire shape identical to the legacy call.
-  const body: { yes: boolean; auto_merge?: boolean; dry_run?: boolean } = { yes: true }
+  const body: { yes: boolean; auto_merge?: boolean; dry_run?: boolean; cleanup?: string } = { yes: true }
   if (autoMerge !== undefined) body.auto_merge = autoMerge
+  if (cleanup) body.cleanup = cleanup
   if (dryRun) body.dry_run = true
   const res = await fetch(`${BASE_URL}/clusters/${encodeURIComponent(name)}`, {
     method: 'DELETE',

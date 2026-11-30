@@ -189,6 +189,10 @@ export function SecretsProviderSection() {
       setVaultTest('error')
       setVaultTestMessage(err instanceof Error ? err.message : 'Test failed')
     }
+    // The Status line above is read once on load. Read it again after every
+    // test so a green "Connected" never sits above a red failure (or the
+    // other way round).
+    fetchProviderInfo()
   }
 
   // GET /providers feeds the STATUS card only (type / region / live
