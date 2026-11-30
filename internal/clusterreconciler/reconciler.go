@@ -999,6 +999,9 @@ func (r *Reconciler) reconcileDiff(ctx context.Context, gp gitprovider.GitProvid
 	}
 	// LO-104: kept for a later pass that cannot read Git.
 	r.rememberDesired(desired)
+	// A cluster taken out of Git is never renewed again, so forget its old
+	// token-renewal trouble here, or it would show as failing for ever.
+	r.pruneTokenRenewalTrouble(desired)
 
 	// List the actual set (in-argocd, sharko-labeled only).
 	existing, duplicateNames, err := r.listManagedSecretsWithDuplicates(ctx)
@@ -1046,7 +1049,6 @@ func (r *Reconciler) reconcileDiff(ctx context.Context, gp gitprovider.GitProvid
 	// need no create this tick — recorded as a succeeded reconcile below
 	// (V2-cleanup-89.4) so the read model doesn't go stale between the
 	// (rare) ticks that actually create or delete something.
-	r.pruneTokenRenewalTrouble(desired)
 	alreadyInSync := make([]string, 0, len(desired))
 	for name, entry := range desired {
 		if entry.UserManagedConnection() {
