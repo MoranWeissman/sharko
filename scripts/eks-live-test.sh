@@ -58,6 +58,10 @@
 #   EKS_TEST_K8S_VERSION         default: "" (let eksctl pick its current default)
 #   EKS_TEST_KUBECONFIG          default: ${TMPDIR:-/tmp}/<cluster-name>.kubeconfig
 #   EKS_TEST_HUB_KUBECONFIG      default: ${TMPDIR:-/tmp}/<hub-name>.kubeconfig
+#   EKS_TEST_HUB_PW_FILE         default: ~/.sharko-eks-hub-pw  (mode 0600) — the
+#                                hub Sharko admin password. At the first login
+#                                Sharko asks for a new one; the script picks it
+#                                and saves it here. Read before the Secret.
 #   SHARKO_EKS_TEST_ROLE_NAME    default: sharko-eks-live-test-role
 #   SHARKO_EKS_HUB_ROLE_NAME     default: sharko-eks-live-hub-role
 #   EKS_TEST_SHARKO_IMAGE_TAG    REQUIRED by hub-up/env-up. No default — the
@@ -98,6 +102,7 @@ NODEGROUP_NAME="ng-live-test"
 HUB_CLUSTER_NAME="${EKS_TEST_HUB_CLUSTER_NAME:-sharko-eks-live-hub}"
 HUB_NODE_TYPE="${EKS_TEST_HUB_NODE_TYPE:-t3.medium}"
 HUB_KUBECONFIG_PATH="${EKS_TEST_HUB_KUBECONFIG:-${TMPDIR:-/tmp}/${HUB_CLUSTER_NAME}.kubeconfig}"
+HUB_PW_FILE="${EKS_TEST_HUB_PW_FILE:-${HOME}/.sharko-eks-hub-pw}"
 HUB_ROLE_NAME="${SHARKO_EKS_HUB_ROLE_NAME:-sharko-eks-live-hub-role}"
 HUB_POLICY_NAME="sharko-eks-live-hub-policy"   # inline policy on the hub role
 HUB_NODEGROUP_NAME="ng-live-hub"
@@ -121,6 +126,11 @@ ARGOCD_MANIFEST_URL="https://raw.githubusercontent.com/argoproj/argo-cd/stable/m
 # Sharko is installed from the repo's OWN Helm chart at charts/sharko/).
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+
+# The admin login, including the new password Sharko asks for at the first
+# login (LO-24). Functions only; nothing runs when it is sourced.
+# shellcheck source=scripts/lib/sharko-login.sh disable=SC1091
+. "${SCRIPT_DIR}/lib/sharko-login.sh"
 
 # Rough, non-authoritative cost inputs — for the "this spends real money"
 # reminder and the `status` estimate only. Check AWS Billing for the truth.
@@ -458,7 +468,9 @@ hub_api() {
 # hub_admin_password: read the hub Sharko bootstrap admin password from the
 # dedicated sharko-initial-admin-secret (the chart's default writeInitialSecret
 # path — mirrors ArgoCD's argocd-initial-admin-secret). Polls up to 60s
-# because the pod writes it shortly after first boot.
+# because the pod writes it shortly after first boot. Sharko deletes this
+# Secret once the first password is changed (LO-24), so hub_sharko_login reads
+# $HUB_PW_FILE first.
 hub_admin_password() {
     local i pw
     for i in $(seq 1 12); do
@@ -502,26 +514,45 @@ hub_pf_start() {
 }
 
 # hub_sharko_login: sets $HUB_TOKEN from POST /api/v1/auth/login on the hub.
+# The password comes from $HUB_PW_FILE first, then from
+# sharko-initial-admin-secret. At the first login Sharko asks for a new
+# password; lib/sharko-login.sh picks one, changes it and saves it in
+# $HUB_PW_FILE (LO-24), the way the e2e harness does.
 HUB_TOKEN=""
 hub_sharko_login() {
-    local pw
+    local pw="" tried=""
+    HUB_TOKEN=""
+    if [ -r "$HUB_PW_FILE" ]; then
+        pw=$(cat "$HUB_PW_FILE" 2>/dev/null || true)
+    fi
+    if [ -n "$pw" ]; then
+        if sharko_admin_login "$HUB_HOST" "$pw" "$HUB_PW_FILE"; then
+            HUB_TOKEN="$SHARKO_LOGIN_TOKEN"
+            return 0
+        fi
+        if [ "$SHARKO_LOGIN_STATUS" != "401" ]; then
+            log_fail "hub Sharko login failed (no token). First 200 chars of response:"
+            printf '         %s\n' "$SHARKO_LOGIN_RESPONSE" >&2
+            return 1
+        fi
+        tried="$pw"
+        log_info "the password in ${HUB_PW_FILE} was refused (left from an older hub?); trying sharko-initial-admin-secret"
+    fi
     pw=$(hub_admin_password)
-    if [ -z "$pw" ]; then
-        log_fail "could not read the hub admin password (secret sharko-initial-admin-secret in namespace ${HUB_NAMESPACE})"
+    if [ -z "$pw" ] || [ "$pw" = "$tried" ]; then
+        log_fail "could not read the hub admin password (not in ${HUB_PW_FILE}, and no secret sharko-initial-admin-secret in namespace ${HUB_NAMESPACE})"
+        echo "       Sharko deletes that Secret once the first password is changed. If ${HUB_PW_FILE} is lost, set a new password:" >&2
+        echo "         KUBECONFIG=${HUB_KUBECONFIG_PATH} kubectl exec -n ${HUB_NAMESPACE} deployment/sharko -- sharko reset-admin --namespace ${HUB_NAMESPACE} --secret sharko" >&2
         return 1
     fi
-    local payload resp
-    payload=$(J_U=admin J_P="$pw" json_build username=J_U password=J_P)
-    resp=$(curl -sS --max-time 10 -X POST -H "Content-Type: application/json" \
-        -d "$payload" "${HUB_HOST}/api/v1/auth/login" 2>/dev/null || true)
-    HUB_TOKEN=$(printf '%s' "$resp" | python3 -c \
-        'import json,sys
-try: print(json.load(sys.stdin).get("token",""))
-except Exception: pass' 2>/dev/null || true)
-    if [ -z "$HUB_TOKEN" ]; then
+    if ! sharko_admin_login "$HUB_HOST" "$pw" "$HUB_PW_FILE"; then
         log_fail "hub Sharko login failed (no token). First 200 chars of response:"
-        printf '         %s\n' "$(printf '%s' "$resp" | head -c 200)" >&2
+        printf '         %s\n' "$SHARKO_LOGIN_RESPONSE" >&2
         return 1
+    fi
+    HUB_TOKEN="$SHARKO_LOGIN_TOKEN"
+    if [ "$SHARKO_LOGIN_CHANGED" != "1" ]; then
+        sharko_save_password "$HUB_PW_FILE" "$SHARKO_LOGIN_PASSWORD" || true
     fi
     return 0
 }
@@ -2160,7 +2191,7 @@ EOF
     echo
     log_ok "hub is up: Sharko + ArgoCD on '${HUB_CLUSTER_NAME}', zero stored AWS keys"
     echo "       Sharko UI:  ${HUB_HOST}  (port-forward already running)"
-    echo "       Admin pw:   KUBECONFIG=${HUB_KUBECONFIG_PATH} kubectl get secret sharko-initial-admin-secret -n ${HUB_NAMESPACE} -o jsonpath='{.data.password}' | base64 -d"
+    echo "       Admin pw:   cat ${HUB_PW_FILE}   (picked by this script at the first login)"
     echo "       Next:       $0 spoke-connect      (wire the phase-1 spoke into this hub)"
     return 0
 }
@@ -2684,7 +2715,7 @@ EOF
     echo "  ${BOLD}Sharko UI (hub)${RESET}"
     echo "    KUBECONFIG=${HUB_KUBECONFIG_PATH} kubectl port-forward -n ${HUB_NAMESPACE} svc/sharko ${HUB_LOCAL_PORT}:80"
     echo "    open ${HUB_HOST}   (login: admin)"
-    echo "    password: KUBECONFIG=${HUB_KUBECONFIG_PATH} kubectl get secret sharko-initial-admin-secret -n ${HUB_NAMESPACE} -o jsonpath='{.data.password}' | base64 -d"
+    echo "    password: cat ${HUB_PW_FILE}   (picked by this script at the first login)"
     echo
     echo "  ${BOLD}ArgoCD UI (hub)${RESET}"
     echo "    KUBECONFIG=${HUB_KUBECONFIG_PATH} kubectl port-forward -n argocd svc/argocd-server ${HUB_ARGOCD_LOCAL_PORT}:443"
@@ -2849,8 +2880,8 @@ EOF
     fi
 
     # ---- 5. local artifacts ----
-    log_info "removing hub kubeconfig + killing hub port-forwards"
-    rm -f "$HUB_KUBECONFIG_PATH"
+    log_info "removing hub kubeconfig + hub admin password file + killing hub port-forwards"
+    rm -f "$HUB_KUBECONFIG_PATH" "$HUB_PW_FILE" "${HUB_PW_FILE}.new"
     pkill -f "port-forward.*svc/sharko ${HUB_LOCAL_PORT}:" 2>/dev/null || true
     pkill -f "port-forward.*svc/argocd-server ${HUB_ARGOCD_LOCAL_PORT}:" 2>/dev/null || true
 
@@ -2983,6 +3014,7 @@ ${BOLD}Configuration${RESET} (env vars; defaults shown)
   EKS_TEST_HUB_NODE_TYPE      ${HUB_NODE_TYPE}
   EKS_TEST_KUBECONFIG         ${KUBECONFIG_PATH}
   EKS_TEST_HUB_KUBECONFIG     ${HUB_KUBECONFIG_PATH}
+  EKS_TEST_HUB_PW_FILE        ${HUB_PW_FILE}
   SHARKO_EKS_TEST_ROLE_NAME   ${ROLE_NAME}
   SHARKO_EKS_HUB_ROLE_NAME    ${HUB_ROLE_NAME}
   EKS_TEST_HUB_SHARKO_PORT    ${HUB_LOCAL_PORT}

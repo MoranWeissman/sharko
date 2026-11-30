@@ -19,6 +19,7 @@
 # ENV VARS
 #   SHARKO_URL              (required)  base URL of the Sharko instance, e.g. http://localhost:8080
 #   ADMIN_PW                (required)  admin password used to obtain a bearer token via /api/v1/auth/login
+#   SHARKO_DEV_PW_CACHE     (optional)  file for a new admin password; default ~/.sharko-dev-pw
 #   SHARKO_THIRDPARTY_URL   (required)  the EXACT third-party URL configured in SHARKO_CATALOG_URLS to assert against
 #   SHARKO_EXPECT_VERIFIED  (optional)  "true" to require verified=true (signed source); default "false"
 #   SHARKO_FORCE_REFRESH    (optional)  "true" to POST /catalog/sources/refresh before checking; default "false"
@@ -28,8 +29,14 @@
 #   1 — at least one assertion failed
 #   2 — usage error (missing env, bad args, prerequisites)
 #
+# FIRST LOGIN
+#   When Sharko asks for a new admin password (the first login after an
+#   install, or after `sharko reset-admin`), this script picks a new random
+#   password, changes it, and saves it in SHARKO_DEV_PW_CACHE. Use that
+#   password from then on.
+#
 # DEPENDENCIES
-#   curl, jq
+#   curl, jq, python3
 #
 # WHAT IT ASSERTS
 #   GET /api/v1/catalog/sources returns 200 with a JSON array.
@@ -84,7 +91,7 @@ record_info() {
 for arg in "$@"; do
     case "$arg" in
         -h|--help)
-            sed -n '2,40p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+            sed -n '2,48p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
             exit 0
             ;;
         *)
@@ -96,7 +103,7 @@ for arg in "$@"; do
 done
 
 # ---- prerequisite checks ----
-for cmd in curl jq; do
+for cmd in curl jq python3; do
     if ! command -v "$cmd" >/dev/null 2>&1; then
         echo "${FAIL_MARK} required command not found in PATH: $cmd" >&2
         exit 2
@@ -118,6 +125,12 @@ fi
 
 EXPECT_VERIFIED="${SHARKO_EXPECT_VERIFIED:-false}"
 FORCE_REFRESH="${SHARKO_FORCE_REFRESH:-false}"
+SHARKO_DEV_PW_CACHE="${SHARKO_DEV_PW_CACHE:-${HOME}/.sharko-dev-pw}"
+
+# The admin login, including the new password Sharko asks for at the first
+# login (LO-24).
+# shellcheck source=scripts/lib/sharko-login.sh disable=SC1091
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../lib/sharko-login.sh"
 
 # ---- header ----
 echo "${BOLD}Sharko third-party catalog smoke (V124-1.5)${RESET}"
@@ -130,17 +143,15 @@ echo
 
 # ---- step 1: login ----
 echo "${BOLD}[1/4] Login${RESET}"
-login_resp=$(curl -sS --max-time 10 -X POST "${SHARKO_URL}/api/v1/auth/login" \
-    -H "Content-Type: application/json" \
-    -d "{\"username\":\"admin\",\"password\":\"${ADMIN_PW}\"}" 2>/dev/null) || {
-    record_fail "POST /api/v1/auth/login failed (network/connectivity)"
-    exit 1
-}
-TOKEN=$(printf '%s' "$login_resp" | jq -r '.token // empty' 2>/dev/null || true)
-if [ -z "$TOKEN" ] || [ "$TOKEN" = "null" ]; then
-    record_fail "login returned no token" "response: $(printf '%s' "$login_resp" | head -c 200)"
+if ! sharko_admin_login "${SHARKO_URL}" "${ADMIN_PW}" "${SHARKO_DEV_PW_CACHE}"; then
+    if [ "$SHARKO_LOGIN_STATUS" = "000" ]; then
+        record_fail "POST /api/v1/auth/login failed (network/connectivity)"
+    else
+        record_fail "login returned no token" "response: ${SHARKO_LOGIN_RESPONSE}"
+    fi
     exit 1
 fi
+TOKEN="$SHARKO_LOGIN_TOKEN"
 record_pass "obtained admin bearer token"
 echo
 
