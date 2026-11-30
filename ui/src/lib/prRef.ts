@@ -45,5 +45,9 @@ export function isGaveUpPR(pr: { finish_gave_up?: boolean }): boolean {
   return pr.finish_gave_up === true
 }
 
-/** LO-36: the label for a take over. A take over keeps the adopt-cluster code. */
-export const PR_TAKEOVER_LABEL = 'Take over cluster'
+/**
+ * LO-36: the badge for a take over pull request, which keeps the
+ * adopt-cluster code. The page calls this action "Take ownership"
+ * everywhere (UI-4).
+ */
+export const PR_TAKEOVER_LABEL = 'Take ownership of cluster'

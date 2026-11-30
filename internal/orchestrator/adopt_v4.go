@@ -214,9 +214,9 @@ func (o *Orchestrator) adoptSingleClusterV4(ctx context.Context, name, serverURL
 	}
 
 	// The list already has everything an adopt writes: an earlier try was cut
-	// off after its pull request merged and before Sharko took over the
-	// connection. A new pull request would have no changes in it, so finish
-	// what is left instead: take over the ArgoCD connection.
+	// off after its pull request merged and before Sharko started managing
+	// the connection. A new pull request would have no changes in it, so finish
+	// what is left instead: start managing the ArgoCD connection.
 	if build.unchanged() && !in.AlreadyTakenOver {
 		if req.DryRun {
 			cr.Status = "success"
@@ -382,7 +382,7 @@ func adoptWaitingForMergeMessage(prID int, prURL string) string {
 		capitalizeFirst(PullRequestPhrase(prID)), prURL)
 }
 
-// finishAdoptOwnership takes over the ArgoCD connection and marks it adopted:
+// finishAdoptOwnership makes Sharko manage the ArgoCD connection and marks it adopted:
 // the part of an adopt that comes after the pull request has merged. nil
 // means it worked; otherwise the cluster's result, already filled in as a
 // partial one, comes back.
@@ -439,13 +439,14 @@ func AdoptAlreadyDoneMessage(name string) string {
 }
 
 // AdoptFinishesEarlierTryMessage is what a dry run says when an earlier
-// adopt was cut off after its pull request merged.
+// adopt was cut off after its pull request merged. Adopt words only: an
+// adopt does not "take over" anything (UI-7).
 func AdoptFinishesEarlierTryMessage(name string) string {
-	return fmt.Sprintf("Sharko already has %s in its list, from an earlier adopt that did not finish. Adopting it again takes over its ArgoCD connection. No pull request is opened.", name)
+	return fmt.Sprintf("Sharko already has %s in its list, from an earlier adopt that did not finish. Adopting it again makes Sharko start managing its ArgoCD connection. No pull request is opened.", name)
 }
 
 // AdoptFinishedEarlierTryMessage is what a real adopt says after it finished
 // an earlier try that was cut off.
 func AdoptFinishedEarlierTryMessage(name string) string {
-	return fmt.Sprintf("Sharko already had %s in its list, from an earlier adopt that did not finish. It has now taken over the ArgoCD connection and marked the cluster adopted. No pull request was needed.", name)
+	return fmt.Sprintf("Sharko already had %s in its list, from an earlier adopt that did not finish. It now manages the ArgoCD connection and has marked the cluster adopted. No pull request was needed.", name)
 }

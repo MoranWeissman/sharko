@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { TakeoverDialog, DropLegacyLabelsDialog, takeoverPRLinkText } from '@/components/TakeoverDialog';
+import { TakeoverDialog, DropLegacyLabelsDialog, takeoverPRLinkText, showsWhatToDo } from '@/components/TakeoverDialog';
 import type { TakeoverReport, DropLegacyLabelsResponse } from '@/services/models';
 
 const mockPreflight = vi.fn();
@@ -114,6 +114,44 @@ describe('TakeoverDialog', () => {
     expect(
       screen.getByText('No other tool says it owns this connection, so Sharko can take it over cleanly.'),
     ).toBeInTheDocument();
+  });
+
+  // I2-B: a green check can still ask something of the person. The line
+  // is hidden only when it says exactly "Nothing to do."
+  it('shows "What to do" on a green check that still asks something, and hides it when there is nothing to do', async () => {
+    const finishReport: TakeoverReport = {
+      ...okReport,
+      findings: okReport.findings.map((f) => {
+        if (f.id === 'name-collision') {
+          return { ...f, what_to_do: 'Nothing to do. Go ahead and take it over again to finish.' };
+        }
+        if (f.id === 'cluster-applications') {
+          return { ...f, what_to_do: 'Read the list and make sure you recognise everything on it.' };
+        }
+        return f;
+      }),
+    };
+    mockPreflight.mockResolvedValue(finishReport);
+    render(<TakeoverDialog clusterName="prod-eu" open onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByTestId('takeover-findings')).toBeInTheDocument());
+
+    expect(screen.getByTestId('takeover-todo-name-collision').textContent).toBe(
+      'What to do: Nothing to do. Go ahead and take it over again to finish.',
+    );
+    expect(screen.getByTestId('takeover-todo-cluster-applications').textContent).toBe(
+      'What to do: Read the list and make sure you recognise everything on it.',
+    );
+    expect(screen.queryByTestId('takeover-todo-secret-owner')).toBeNull();
+    expect(screen.queryByTestId('takeover-todo-appset-deletion-safety')).toBeNull();
+  });
+
+  it('showsWhatToDo: always for a check that is not green, and for a green one only when it asks something', () => {
+    const base = okReport.findings[0];
+    expect(showsWhatToDo({ ...base, status: 'ok', what_to_do: 'Nothing to do.' })).toBe(false);
+    expect(showsWhatToDo({ ...base, status: 'ok', what_to_do: '' })).toBe(false);
+    expect(showsWhatToDo({ ...base, status: 'ok', what_to_do: 'Nothing to do. Go ahead and take it over again to finish.' })).toBe(true);
+    expect(showsWhatToDo({ ...base, status: 'warning', what_to_do: 'Nothing to do.' })).toBe(true);
+    expect(showsWhatToDo({ ...base, status: 'blocked', what_to_do: 'Rename one of them.' })).toBe(true);
   });
 
   it('hides the button entirely when a check is blocking, and shows what to do', async () => {

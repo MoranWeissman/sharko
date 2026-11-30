@@ -71,3 +71,46 @@ func TestDocsMFClustersKeepConnectionPins(t *testing.T) {
 		t.Errorf("%s still says %q — Sharko takes its own label off a kept connection", playbook, bad)
 	}
 }
+
+// TestDocsMFClustersJoinWordsPins: UI-4 and UI-7. The page calls a take over
+// "Take ownership", and an adopt has its own words: it never takes anything
+// over.
+func TestDocsMFClustersJoinWordsPins(t *testing.T) {
+	const (
+		clusters = "docs/site/user-guide/clusters.md"
+		commands = "docs/site/cli/commands.md"
+	)
+	docs := map[string]string{}
+	for _, rel := range []string{clusters, commands} {
+		docs[rel] = flatDoc(readDocForKindPins(t, rel))
+	}
+	must := []struct{ doc, text string }{
+		{clusters, "When the pull request already merged, Sharko starts managing the ArgoCD connection without a new pull request."},
+		{clusters, `A dry run tells you which it is: "Sharko already has X in its list, from an earlier adopt that did not finish. Adopting it again makes Sharko start managing its ArgoCD connection. No pull request is opened."`},
+		{clusters, "When the pull request is merged, Sharko starts managing the ArgoCD connection (the old labels stay) and marks the cluster as adopted."},
+		{clusters, `For a take over it says "Taking ownership of this cluster did not finish" and has **Finish taking ownership**.`},
+		{clusters, `In the list of open pull requests, a take over shows as "Take ownership of cluster". In both pull request lists, a finish that gave up shows a **Not finished** mark.`},
+		{commands, "When the pull request is merged, Sharko starts managing the ArgoCD connection and marks it adopted."},
+		{commands, "or, when that pull request already merged, starts managing the ArgoCD connection without a new pull request."},
+	}
+	for _, m := range must {
+		if !strings.Contains(docs[m.doc], m.text) {
+			t.Errorf("%s must say, word for word: %q", m.doc, m.text)
+		}
+	}
+	banned := []struct{ doc, text string }{
+		{clusters, "Adopting it again takes over its ArgoCD connection."},
+		{clusters, "Sharko takes over the ArgoCD connection without a new pull request"},
+		{clusters, "Sharko takes over the ArgoCD connection (the old labels stay)"},
+		{clusters, "The take over of this cluster did not finish"},
+		{clusters, "**Finish take over**"},
+		{clusters, `a take over shows as "Take over cluster"`},
+		{commands, "Sharko takes over the ArgoCD connection and marks it adopted"},
+		{commands, "takes over the ArgoCD connection without a new pull request"},
+	}
+	for _, b := range banned {
+		if strings.Contains(docs[b.doc], b.text) {
+			t.Errorf("%s still says %q — the page and the server no longer say it", b.doc, b.text)
+		}
+	}
+}
