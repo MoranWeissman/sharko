@@ -150,7 +150,7 @@ func TestDocsMFLastUnreadableAddonFilePins(t *testing.T) {
 	}
 	must := []struct{ doc, text string }{
 		{reconc, sentence + " The reason in `last_reconcile` says so."},
-		{drift, sentence + " The **Diff** then says the last check did not compare the labels, with the reason under it."},
+		{drift, sentence + " The cluster page then shows **Skipped** beside **Add-on choice**, and **Last checked** gives the reason. The **Diff** says the last check did not compare the labels, with the reason under it."},
 	}
 	for _, m := range must {
 		if !strings.Contains(docs[m.doc], m.text) {
@@ -161,6 +161,9 @@ func TestDocsMFLastUnreadableAddonFilePins(t *testing.T) {
 		"leaving labels alone",
 		"self-heal takes the addon labels off when Sharko cannot read",
 		"records the check as `succeeded` when Sharko cannot read",
+		// LO L1: the page used to show a skipped check as Synced. The guide
+		// now says what the page shows; the old line said nothing about it.
+		"`skipped`. The **Diff** then says",
 	}
 	for rel, doc := range docs {
 		for _, b := range banned {

@@ -62,7 +62,7 @@ func assertSkippedUnreadable(t *testing.T, r *Reconciler) {
 	if rec.Outcome != OutcomeSkipped {
 		t.Errorf("outcome = %q, want %q", rec.Outcome, OutcomeSkipped)
 	}
-	const want = "Sharko couldn't read this cluster's addon assignment file in Git this tick, so it left the addon labels on your ArgoCD cluster secret exactly as they are."
+	const want = "Sharko couldn't read this cluster's addon assignment file in Git on the last check, so it left the addon labels on your ArgoCD cluster secret as they were."
 	if rec.Message != want {
 		t.Errorf("message:\n got %q\nwant %q", rec.Message, want)
 	}

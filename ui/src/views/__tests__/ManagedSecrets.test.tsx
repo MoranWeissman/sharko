@@ -1781,6 +1781,37 @@ describe('ManagedSecrets', () => {
     expect(screen.queryByText(/copies git's addon labels onto the cluster's ArgoCD secret/)).not.toBeInTheDocument()
   })
 
+  // LO L1: the server answers 200 for a sync that worked, was skipped or
+  // failed. This page showed every one as a green success toast, so a sync
+  // that wrote nothing looked like it worked. Green only when it worked.
+  for (const c of [
+    { outcome: 'skipped', want: 'info' },
+    { outcome: 'failed', want: 'error' },
+    { outcome: 'succeeded', want: 'success' },
+  ] as const) {
+    it(`a ${c.outcome} Sync addon labels shows the server's message as ${c.want}`, async () => {
+      const user = userEvent.setup()
+      const message = `cluster "staging-us" sync answer for ${c.outcome}`
+      mockResyncClusterLabels.mockResolvedValue({
+        status: 'resynced', cluster: 'staging-us', outcome: c.outcome, message,
+        label_diff: { added: [], removed: [], changed: [], unchanged: [] },
+      })
+      mockGetManagedSecrets.mockResolvedValue(baseResponse)
+      renderPage()
+
+      await waitFor(() => expect(screen.getByTestId('secret-row-connection-staging-us')).toBeInTheDocument())
+      await user.click(screen.getByRole('button', { name: 'Actions for staging-us' }))
+      await user.click(await screen.findByRole('menuitem', { name: /Sync addon labels/ }))
+      const dialog = await screen.findByRole('dialog')
+      await user.click(within(dialog).getByRole('button', { name: /^Sync addon labels$/ }))
+
+      await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith(message, c.want))
+      if (c.outcome !== 'succeeded') {
+        expect(mockShowToast).not.toHaveBeenCalledWith(message, 'success')
+      }
+    })
+  }
+
   // SSF-14 item 6 + S4-5: For connection rows, "Recent activity" is back
   // (the newest 5 audit entries, fetched on mount) with a "View full audit
   // log" link. The "View related events" link is also present.

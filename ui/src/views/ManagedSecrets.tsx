@@ -398,6 +398,7 @@ import {
   SYNC_ADDON_LABELS_HINT,
   SHARKO_REAPPLIES_ADDON_LABELS,
   syncAddonLabelsConfirmText,
+  resyncToastType,
 } from '@/components/ClusterActionHints'
 import { SecretsSubnav } from '@/components/SecretsSubnav'
 import { SecretTiles } from './SecretTiles'
@@ -3468,7 +3469,7 @@ export function ManagedSecrets({ area }: { area?: SecretsArea } = {}) {
     try {
       if (syncTarget.kind === 'connection') {
         const result = await resyncClusterLabels(syncTarget.cluster)
-        showToast(result.message, 'success')
+        showToast(result.message, resyncToastType(result.outcome))
       } else {
         const result = await syncAddonValuesSecret(syncTarget.cluster, syncTarget.addon!)
         showToast(result.message, 'success')

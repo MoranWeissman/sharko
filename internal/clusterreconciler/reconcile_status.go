@@ -447,7 +447,7 @@ const CredentialsFetchFailedMessage = "Sharko couldn't fetch this cluster's cred
 // has to say that it left them alone.
 const AssignmentFileUnreadableCheckMessage = "Sharko couldn't read this cluster's addon assignment file in Git, so it can't say whether the cluster secret matches."
 
-const AssignmentFileUnreadableTickMessage = "Sharko couldn't read this cluster's addon assignment file in Git this tick, so it left the addon labels on your ArgoCD cluster secret exactly as they are."
+const AssignmentFileUnreadableTickMessage = "Sharko couldn't read this cluster's addon assignment file in Git on the last check, so it left the addon labels on your ArgoCD cluster secret as they were."
 
 // pruneStaleReconcileRecords removes lastReconcile and fightState entries
 // for cluster names that were neither desired (in managed-clusters.yaml)

@@ -57,6 +57,7 @@ import {
   SYNC_ADDON_LABELS_NOTHING_TO_APPLY,
   SYNC_ADDON_LABELS_HINT,
   syncAddonLabelsConfirmText,
+  resyncToastType,
 } from '@/components/ClusterActionHints';
 import { InfoHint } from '@/components/InfoHint';
 import { LoadingState } from '@/components/LoadingState';
@@ -313,6 +314,13 @@ export const DIFF_NO_DIFFERENCES = "No differences found at the last check — t
 /** Diff panel, when the last check failed: it compared nothing, so "no differences" would be false. */
 export const DIFF_LAST_CHECK_FAILED =
   "The last check failed, so Sharko does not know whether this secret's addon labels match Git.";
+/**
+ * The Add-on choice pill when the last check was skipped. Nothing was
+ * compared, so the pill never says "Synced" then (LO L1).
+ */
+export const SYNC_SKIPPED_LABEL = 'Skipped';
+/** Last checked, after a skipped check that came with no reason. Never "OK". */
+export const LAST_CHECK_SKIPPED_NO_REASON = 'skipped, nothing was compared';
 /** Diff panel, when the last check was skipped (for example the Secret is not there yet). */
 export const DIFF_LAST_CHECK_SKIPPED =
   "The last check did not compare this secret's addon labels with Git.";
@@ -1101,7 +1109,7 @@ export function ClusterDetail() {
     setResyncing(true);
     try {
       const result = await resyncClusterLabels(name);
-      showToast(result.message, 'success');
+      showToast(result.message, resyncToastType(result.outcome));
       setResyncModalOpen(false);
       await fetchData(true);
     } catch (err) {
@@ -2199,8 +2207,12 @@ CLUSTER_NOT_FOUND_DESCRIPTION
           syncStatusLabel = 'Sync failed';
           syncState = 'failed';
         } else if (lastRec?.outcome === 'skipped') {
-          syncStatusLabel = 'Synced';
-          syncState = 'synced';
+          // A skipped check compared nothing and wrote nothing (for example
+          // Sharko could not read this cluster's addon file in Git), so it is
+          // never "Synced". Neutral, not green: nothing is known to be wrong
+          // and nothing is known to be right.
+          syncStatusLabel = SYNC_SKIPPED_LABEL;
+          syncState = 'unknown';
         }
         // LO-41: green only while the check is fresh; an older "Synced" is
         // drawn neutral because the labels may have changed since.
@@ -2298,7 +2310,7 @@ CLUSTER_NOT_FOUND_DESCRIPTION
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-[#3a6a8a] dark:text-gray-400">
               <div className="flex items-center gap-1.5">
                 <span className="text-[10px] uppercase tracking-wide text-[#5a8aaa] dark:text-gray-500" data-testid="addon-choice-label">{ADDON_CHOICE_LABEL}</span>
-                <span className={`inline-flex items-center rounded-full px-2 py-0.5 font-medium ${bgClass} ${textClass}`}>
+                <span data-testid="addon-choice-pill" className={`inline-flex items-center rounded-full px-2 py-0.5 font-medium ${bgClass} ${textClass}`}>
                   {syncStatusLabel}
                 </span>
                 {lastRec && (
@@ -2310,11 +2322,15 @@ CLUSTER_NOT_FOUND_DESCRIPTION
               <div className="flex items-center gap-1.5">
                 <span className="text-[10px] uppercase tracking-wide text-[#5a8aaa] dark:text-gray-500">{DRIFT_LAST_CHECK_LABEL}</span>
                 {lastRec ? (
-                  <span title={new Date(lastRec.time).toLocaleString()}>
+                  <span data-testid="last-checked-value" title={new Date(lastRec.time).toLocaleString()}>
                     {relativeTime(lastRec.time)}
                     {lastRec.outcome === 'failed'
                       ? ` — ${lastRec.message || 'failed'}`
-                      : ' — OK'}
+                      : lastRec.outcome === 'skipped'
+                        // The reason is the server's own sentence, shown as
+                        // sent. A skipped check is never "OK".
+                        ? ` — ${lastRec.message || LAST_CHECK_SKIPPED_NO_REASON}`
+                        : ' — OK'}
                   </span>
                 ) : (
                   <span>Not checked yet</span>
