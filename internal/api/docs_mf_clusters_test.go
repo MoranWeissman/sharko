@@ -7,6 +7,8 @@ package api
 import (
 	"strings"
 	"testing"
+
+	"github.com/MoranWeissman/sharko/internal/orchestrator"
 )
 
 // TestDocsMFClustersPins: CLUSTERS-2 / PRE-CL-5. Git is the truth for the
@@ -111,6 +113,22 @@ func TestDocsMFClustersJoinWordsPins(t *testing.T) {
 	for _, b := range banned {
 		if strings.Contains(docs[b.doc], b.text) {
 			t.Errorf("%s still says %q — the page and the server no longer say it", b.doc, b.text)
+		}
+	}
+}
+
+// TestDocsMFClustersAdoptErrorFieldPins: PRE-CL-4. The adopt runbook says
+// what the error field holds when the Secret could not be changed, with
+// the same words the server uses.
+func TestDocsMFClustersAdoptErrorFieldPins(t *testing.T) {
+	const runbook = "docs/site/operator/adopt-cluster-entry-write-failed.md"
+	doc := flatDoc(readDocForKindPins(t, runbook))
+	for _, want := range []string{
+		`When Sharko could not change the ArgoCD Secret, the ` + "`error`" + ` field says which kind of failure it was, for example "` + orchestrator.ConnectionWriteNotAllowedError + `"`,
+		"The words Kubernetes gave are only in the Sharko log line above, not in the answer.",
+	} {
+		if !strings.Contains(doc, want) {
+			t.Errorf("%s must say, word for word: %q", runbook, want)
 		}
 	}
 }

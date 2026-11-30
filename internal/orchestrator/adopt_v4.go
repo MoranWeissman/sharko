@@ -272,7 +272,7 @@ func (o *Orchestrator) adoptSingleClusterV4(ctx context.Context, name, serverURL
 			log.Warn("could not record the open adopt pull request again",
 				"cluster", name, "pr", existingPR.ID, "error", trackErr)
 			cr.Status = "partial"
-			cr.Error = trackErr.Error()
+			cr.Error = ErrPRNotRecorded.Error()
 			cr.Message = PRNotRecordedMessage("adopt", existingPR.URL)
 			return cr
 		}
@@ -281,7 +281,7 @@ func (o *Orchestrator) adoptSingleClusterV4(ctx context.Context, name, serverURL
 			log.Warn("could not put the adopt waiting mark back on the cluster's ArgoCD connection",
 				"cluster", name, "pr", existingPR.ID, "error", markErr)
 			cr.Status = "partial"
-			cr.Error = markErr.Error()
+			cr.Error = connectionWriteError(markErr)
 			cr.Message = MarkNotWrittenMessage("adopt", name, existingPR.URL)
 			return cr
 		}
@@ -305,12 +305,12 @@ func (o *Orchestrator) adoptSingleClusterV4(ctx context.Context, name, serverURL
 		switch {
 		case errors.Is(gitErr, ErrPRNotRecorded) && gitResult != nil:
 			cr.Status = "partial"
-			cr.Error = gitErr.Error()
+			cr.Error = joinBookkeepingError(gitErr)
 			cr.Message = PRNotRecordedMessage("adopt", gitResult.PRUrl)
 			cr.Git = gitResult
 		case errors.Is(gitErr, ErrMarkNotWritten) && gitResult != nil:
 			cr.Status = "partial"
-			cr.Error = gitErr.Error()
+			cr.Error = joinBookkeepingError(gitErr)
 			cr.Message = MarkNotWrittenMessage("adopt", name, gitResult.PRUrl)
 			cr.Git = gitResult
 		case gitResult != nil:
@@ -381,7 +381,7 @@ func (o *Orchestrator) finishAdoptOwnership(ctx context.Context, name string, cr
 		log.Error("failed to take ownership of the ArgoCD cluster secret during v4 adoption",
 			"cluster", name, "error", swapErr)
 		cr.Status = "partial"
-		cr.Error = swapErr.Error()
+		cr.Error = connectionWriteError(swapErr)
 		cr.Message = "Adoption PR merged but Sharko could not take ownership of the ArgoCD connection. Nothing was deleted; fix the problem and adopt again — it is safe to repeat."
 		return &cr
 	}
@@ -395,7 +395,7 @@ func (o *Orchestrator) finishAdoptOwnership(ctx context.Context, name string, cr
 		log.Error("failed to set adopted annotation on ArgoCD secret — reconciler will retry",
 			"cluster", name, "error", annotErr)
 		cr.Status = "partial"
-		cr.Error = annotErr.Error()
+		cr.Error = connectionWriteError(annotErr)
 		cr.Message = AdoptMarkFailedMessage
 		return &cr
 	}
