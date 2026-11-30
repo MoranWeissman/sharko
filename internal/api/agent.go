@@ -136,7 +136,7 @@ func (s *Server) handleAgentChat(w http.ResponseWriter, r *http.Request) {
 
 	response, err := sess.agent.Chat(r.Context(), message, callerRole(r))
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeStepFailure(w, r, http.StatusInternalServerError, "ai_chat", ai.FailureSentence(err), err)
 		return
 	}
 

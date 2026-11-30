@@ -12,6 +12,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/authz"
 	"github.com/MoranWeissman/sharko/internal/credsafe"
 	"github.com/MoranWeissman/sharko/internal/logging"
+	"github.com/MoranWeissman/sharko/internal/orchestrator"
 	"github.com/MoranWeissman/sharko/internal/remoteclient"
 )
 
@@ -49,7 +50,8 @@ func (s *Server) handleListClusterSecrets(w http.ResponseWriter, r *http.Request
 	creds, err := s.fetchClusterCredentials(r.Context(), name)
 	if err != nil {
 		logging.LoggerFromContext(r.Context()).Error("[cluster-secrets] listing failed", "cluster", name, "step", "fetch-credentials")
-		writeError(w, http.StatusBadGateway, "fetching cluster credentials: "+credsafe.Sentence(err))
+		writeStepFailure(w, r, http.StatusBadGateway, "cluster_secrets_credentials",
+			"fetching cluster credentials: "+credsafeOr(err, credsafe.Message), err)
 		return
 	}
 
@@ -62,7 +64,8 @@ func (s *Server) handleListClusterSecrets(w http.ResponseWriter, r *http.Request
 		// added there and this line starts leaking, with nothing here to
 		// notice. credsafe.Sentence makes the intent local and checkable, and
 		// matches what clusters_doctor.go already does for the same call.
-		writeError(w, http.StatusBadGateway, "connecting to cluster: "+credsafe.Sentence(err))
+		writeStepFailure(w, r, http.StatusBadGateway, "cluster_secrets_client",
+			"connecting to cluster: "+credsafeOr(err, orchestrator.ServerLogHasMoreReason), err)
 		return
 	}
 

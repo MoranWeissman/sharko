@@ -36,6 +36,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/appsets"
 	"github.com/MoranWeissman/sharko/internal/catalog"
 	"github.com/MoranWeissman/sharko/internal/config"
+	"github.com/MoranWeissman/sharko/internal/credsafe"
 	"github.com/MoranWeissman/sharko/internal/gitprovider"
 	"github.com/MoranWeissman/sharko/internal/models"
 )
@@ -215,8 +216,8 @@ type migrationBuild struct {
 // which is the state whose message tells the person to initialize the
 // repo. Following that advice on a running v3 repo seeds the whole v4
 // folder tree on top of it. A missing file is still the ordinary answer;
-// only a real transport failure is an error, and callers render it as
-// "can't reach your git host right now".
+// only a real transport failure is an error, and callers answer it in
+// Sharko's own words (LayoutProbeFailedError).
 func (o *Orchestrator) MigrationStatus(ctx context.Context) (*MigrationStatusResult, error) {
 	v4, err := o.isV4Repo(ctx)
 	if err != nil {
@@ -359,7 +360,7 @@ func (o *Orchestrator) MigrateV3ToV4(ctx context.Context, req MigrateRequest) (*
 		}, nil
 	}
 	if status.Format == RepoFormatEmpty {
-		return nil, errors.New(status.Message)
+		return nil, &ownWordsError{msg: status.Message}
 	}
 
 	// A real run refuses to open a second migration PR when one from a
@@ -383,7 +384,7 @@ func (o *Orchestrator) MigrateV3ToV4(ctx context.Context, req MigrateRequest) (*
 		return &MigrateResult{Status: "preview", Plan: plan}, nil
 	}
 	if !req.Yes {
-		return nil, fmt.Errorf("confirmation required: set yes: true in request body")
+		return nil, &ownWordsError{msg: "confirmation required: set yes: true in request body"}
 	}
 
 	// The RUNTIME half, and it runs BEFORE the branch exists (review
@@ -469,7 +470,8 @@ func (o *Orchestrator) buildMigration(ctx context.Context) (*migrationBuild, err
 	// one fails HERE, in plain English, rather than after the PR merges
 	// and the engine cannot render it.
 	if err := catalog.ValidateCatalogSpec(catalogSpec); err != nil {
-		return nil, fmt.Errorf("the new catalog file would not be usable: %w", err)
+		text := fmt.Sprintf("the new catalog file would not be usable: %v", err)
+		return nil, &stepError{sentence: text, text: text, err: err}
 	}
 
 	// 4 — managed-clusters.yaml + one cluster-addons/<name>.yaml per cluster.
@@ -514,7 +516,7 @@ func (o *Orchestrator) readV3Clusters(ctx context.Context, registryPath string) 
 	}
 	spec, err := models.LoadManagedClusters(body)
 	if err != nil {
-		return nil, fmt.Errorf("reading %s: %w", registryPath, err)
+		return nil, migrationFileNotValid(registryPath, err)
 	}
 	return spec.Clusters, nil
 }
@@ -540,10 +542,11 @@ func (o *Orchestrator) readV3Catalog(ctx context.Context, catalogPath string) ([
 	}
 	entries, err := parseAddonsCatalog(body)
 	if err != nil {
-		return nil, fmt.Errorf("reading %s: %w", catalogPath, err)
+		return nil, migrationFileNotValid(catalogPath, err)
 	}
 	if err := rejectDuplicateCatalogNames(entries); err != nil {
-		return nil, fmt.Errorf("reading %s: %w", catalogPath, err)
+		text := fmt.Sprintf("reading %s: %v", catalogPath, err)
+		return nil, &stepError{sentence: text, text: text, err: err}
 	}
 	return entries, nil
 }
@@ -582,7 +585,7 @@ func (o *Orchestrator) buildV4ClusterFiles(b *migrationBuild, clusters []models.
 
 	for _, entry := range clusters {
 		if err := checkV4PathSegment("cluster", entry.Name); err != nil {
-			return fmt.Errorf("cannot migrate this repo: %w", err)
+			return migrationRefused(err)
 		}
 
 		assignment := models.ClusterAddonsSpec{
@@ -723,9 +726,9 @@ func assertAddonSetUnchanged(v3 models.ManagedClusterEntry, v4 models.ClusterAdd
 	}
 	sort.Strings(added)
 	sort.Strings(removed)
-	return fmt.Errorf(
+	return &ownWordsError{msg: fmt.Sprintf(
 		"refusing to migrate: cluster %q would end up running a different set of addons (would start: %s; would stop: %s). Nothing was written",
-		v3.Name, listOrNone(added), listOrNone(removed))
+		v3.Name, listOrNone(added), listOrNone(removed))}
 }
 
 func listOrNone(items []string) string {
@@ -775,7 +778,7 @@ func (o *Orchestrator) rescueOrphanClusterValues(ctx context.Context, b *migrati
 		if errors.Is(err, gitprovider.ErrFileNotFound) {
 			return nil
 		}
-		return fmt.Errorf("listing %s: %w", paths.clusterValues, err)
+		return migrationReadFailed(fmt.Errorf("listing %s: %w", paths.clusterValues, err))
 	}
 
 	scaffold := map[string]bool{}
@@ -834,7 +837,7 @@ func (o *Orchestrator) splitV3ClusterValuesFile(ctx context.Context, b *migratio
 	}
 	doc, err := parseYAMLMap(body)
 	if err != nil {
-		return fmt.Errorf("reading %s: %w", oldPath, err)
+		return migrationFileNotValid(oldPath, err)
 	}
 
 	for _, addon := range sortedKeys(doc) {
@@ -863,7 +866,7 @@ func (o *Orchestrator) splitV3ClusterValuesFile(ctx context.Context, b *migratio
 		}
 		newPath, err := v4ClusterValuesPath(clusterName, addon)
 		if err != nil {
-			return fmt.Errorf("cannot migrate this repo: %w", err)
+			return migrationRefused(err)
 		}
 		rendered, err := marshalYAMLMap(values)
 		if err != nil {
@@ -894,7 +897,7 @@ func (o *Orchestrator) buildV4GlobalValues(ctx context.Context, b *migrationBuil
 		if errors.Is(err, gitprovider.ErrFileNotFound) {
 			return nil
 		}
-		return fmt.Errorf("listing %s: %w", paths.globalValues, err)
+		return migrationReadFailed(fmt.Errorf("listing %s: %w", paths.globalValues, err))
 	}
 
 	sort.Strings(names)
@@ -919,7 +922,7 @@ func (o *Orchestrator) buildV4GlobalValues(ctx context.Context, b *migrationBuil
 		}
 		newPath, err := v4GlobalValuesPath(addon)
 		if err != nil {
-			return fmt.Errorf("cannot migrate this repo: %w", err)
+			return migrationRefused(err)
 		}
 		b.files[newPath] = body
 		b.convertedFrom[newPath] = oldPath
@@ -997,7 +1000,7 @@ func (o *Orchestrator) collectMigrationDeletes(ctx context.Context, b *migration
 			if errors.Is(err, gitprovider.ErrFileNotFound) {
 				continue
 			}
-			return fmt.Errorf("listing %s: %w", dir, err)
+			return migrationReadFailed(fmt.Errorf("listing %s: %w", dir, err))
 		}
 		for _, name := range names {
 			candidates[path.Join(dir, name)] = true
@@ -1031,6 +1034,7 @@ func validateMigrationFiles(files map[string][]byte) error {
 	for _, p := range sortedFileKeys(files) {
 		body := files[p]
 		var err error
+		own := false
 		switch {
 		case p == V4ManagedClustersPath:
 			_, err = models.LoadManagedClusters(body)
@@ -1043,6 +1047,7 @@ func validateMigrationFiles(files map[string][]byte) error {
 				want := strings.TrimSuffix(path.Base(p), ".yaml")
 				if spec.Cluster != want {
 					err = fmt.Errorf("names cluster %q but lives at %s", spec.Cluster, p)
+					own = true
 				}
 			}
 		case underDir(p, V4GlobalValuesDir), underDir(p, V4ClusterValuesDir):
@@ -1050,7 +1055,14 @@ func validateMigrationFiles(files map[string][]byte) error {
 			err = yaml.Unmarshal(body, &node)
 		}
 		if err != nil {
-			return fmt.Errorf("refusing to migrate: the new %s would not be valid: %w. Nothing was written", p, err)
+			text := fmt.Sprintf("refusing to migrate: the new %s would not be valid: %v. Nothing was written", p, err)
+			// The checks above are Sharko's words; a parser's words quote
+			// lines of the new file, which hold the values carried across.
+			sentence := text
+			if !own {
+				sentence = MigrationFileWouldNotBeValidError(p)
+			}
+			return &stepError{sentence: sentence, text: text, err: err}
 		}
 	}
 	return nil
@@ -1163,7 +1175,7 @@ func migrationPRBody(b *migrationBuild) string {
 func (o *Orchestrator) findOpenMigrationPR(ctx context.Context) (*gitprovider.PullRequest, error) {
 	prs, err := o.git.ListPullRequests(ctx, "open")
 	if err != nil {
-		return nil, fmt.Errorf("listing open PRs: %w", err)
+		return nil, migrationReadFailed(fmt.Errorf("listing open PRs: %w", err))
 	}
 	prefix := o.gitops.BranchPrefix + "migrate-to-v4-"
 	for i := range prs {
@@ -1202,30 +1214,32 @@ func (o *Orchestrator) commitMigrationPR(ctx context.Context, b *migrationBuild,
 	branch := fmt.Sprintf("%smigrate-to-v4-%s", o.gitops.BranchPrefix, hex.EncodeToString(suffix))
 
 	if err := o.git.CreateBranch(ctx, branch, o.gitops.BaseBranch); err != nil {
-		return nil, nil, fmt.Errorf("creating branch %q: %w", branch, err)
+		return nil, nil, &gitStepError{step: gitStepBranch, branch: branch, err: fmt.Errorf("creating branch %q: %w", branch, err)}
 	}
 
 	commitMsg := migrationPRTitle(o.gitops.CommitPrefix)
-	abandon := func(step string, err error) (*GitResult, []string, error) {
+	// kind and path say which Git step failed, so the answer can name it in
+	// Sharko's words (GitErrorSentence); the text is as before.
+	abandon := func(kind gitStep, path, step string, err error) (*GitResult, []string, error) {
 		// Best-effort cleanup: the branch is the only thing that exists,
 		// and removing it is what makes a retry a clean start.
 		_ = o.git.DeleteBranch(ctx, branch)
-		return nil, nil, fmt.Errorf("migration stopped while %s — nothing was changed on %s: %w",
-			step, o.gitops.BaseBranch, err)
+		return nil, nil, &gitStepError{step: kind, branch: branch, path: path,
+			err: fmt.Errorf("migration stopped while %s — nothing was changed on %s: %w", step, o.gitops.BaseBranch, err)}
 	}
 
 	if err := o.git.BatchCreateFiles(ctx, b.files, branch, commitMsg); err != nil {
-		return abandon("writing the new files", err)
+		return abandon(gitStepWrite, "", "writing the new files", err)
 	}
 	for _, p := range b.deletes {
 		if err := o.git.DeleteFile(ctx, p, branch, commitMsg); err != nil {
-			return abandon(fmt.Sprintf("removing %s", p), err)
+			return abandon(gitStepDelete, p, fmt.Sprintf("removing %s", p), err)
 		}
 	}
 
 	pr, err := o.git.CreatePullRequest(ctx, commitMsg, migrationPRBody(b), branch, o.gitops.BaseBranch)
 	if err != nil {
-		return abandon("opening the pull request", err)
+		return abandon(gitStepPR, "", "opening the pull request", err)
 	}
 
 	result := &GitResult{PRUrl: pr.URL, PRID: pr.ID, Branch: branch}
@@ -1253,9 +1267,9 @@ func (o *Orchestrator) commitMigrationPR(ctx context.Context, b *migrationBuild,
 			// reviewable migration the person can merge by hand. And this
 			// comes back as a WARNING on a successful result, not an error
 			// that discards the PR link (review finding H-4).
-			warnings = append(warnings, fmt.Sprintf(
-				"The migration pull request is open and ready, but Sharko could not merge it for you (%v). "+
-					"Merge it yourself at %s — everything in it is correct.", mergeErr, pr.URL))
+			// The Git host's words go to the log, not into the warning.
+			LogAnswerFailure(ctx, "migration_auto_merge", "", mergeErr)
+			warnings = append(warnings, MigrationAutoMergeFailedWarning(gitHostReason(mergeErr, true), pr.URL))
 			return result, warnings, nil
 		}
 		result.Merged = true
@@ -1294,4 +1308,71 @@ func sortedFileKeys(m map[string][]byte) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// ── what a failed migration says ───────────────────────────────────────
+
+// MigrationReadFailedError is the error field when the migration could not
+// read the repository from the Git host. reason is the kind of failure
+// (GitHostReason). Exported so tests pin it by exact text.
+func MigrationReadFailedError(reason string) string {
+	return "Sharko could not read the repository from the Git host, so the migration stopped. " + reason
+}
+
+// migrationReadFailed is a failed Git read or listing during the migration.
+// Its text is the wrapped error's, as before.
+func migrationReadFailed(err error) error {
+	return &stepError{sentence: MigrationReadFailedError(GitHostReason(err)), text: err.Error(), err: err}
+}
+
+// MigrationFileNotValidError is the error field when a file the migration
+// reads from Git does not parse. The parser's words quote lines of the file,
+// so they go to the server log only. Exported so tests pin it.
+func MigrationFileNotValidError(path string) string {
+	return fmt.Sprintf("%s in Git is not valid, so Sharko could not migrate this repo. Fix the file, then try again.", path)
+}
+
+func migrationFileNotValid(path string, err error) error {
+	return &stepError{sentence: MigrationFileNotValidError(path), text: fmt.Sprintf("reading %s: %v", path, err), err: err}
+}
+
+// MigrationFileWouldNotBeValidError is the error field when a file the
+// migration built would not read back. Exported so tests pin it.
+func MigrationFileWouldNotBeValidError(path string) string {
+	return fmt.Sprintf("refusing to migrate: the new %s would not be valid. Nothing was written. %s", path, ServerLogHasMoreReason)
+}
+
+// migrationRefused is a cluster or addon name the new layout cannot hold.
+// checkV4PathSegment's words are Sharko's; the text is as before.
+func migrationRefused(err error) error {
+	text := fmt.Sprintf("cannot migrate this repo: %v", err)
+	return &stepError{sentence: text, text: text, err: err}
+}
+
+// MigrationAutoMergeFailedWarning is the warning when the migration pull
+// request is open but the merge Sharko tried at once did not go through.
+// reason is the kind of failure (gitHostReason). Exported so tests pin it.
+func MigrationAutoMergeFailedWarning(reason, prURL string) string {
+	return "The migration pull request is open and ready, but Sharko could not merge it for you. " + reason +
+		" Merge it yourself at " + prURL + " — everything in it is correct."
+}
+
+// MigrationStoppedError is the error field for a failed migration that none
+// of the sentences above names. Exported so tests pin it.
+const MigrationStoppedError = "Sharko could not build the migration, so it stopped and changed nothing. " + ServerLogHasMoreReason
+
+// MigrationErrorSentence is the error field for a failed migration: Sharko's
+// own sentence when the error carries one, the failed Git step when it was
+// one, else MigrationStoppedError. It never reads err.Error().
+func MigrationErrorSentence(err error) string {
+	if s, ok := OwnWords(err); ok {
+		return s
+	}
+	var step *gitStepError
+	var read *gitReadError
+	var probe *layoutProbeError
+	if credsafe.Is(err) || errors.As(err, &step) || errors.As(err, &read) || errors.As(err, &probe) {
+		return GitErrorSentence(err)
+	}
+	return MigrationStoppedError
 }

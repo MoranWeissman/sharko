@@ -76,11 +76,13 @@ func (o *Orchestrator) requireAddonsInCatalog(ctx context.Context, addonNames []
 	}
 	data, err := o.git.GetFileContent(ctx, catalogPath, o.gitops.BaseBranch)
 	if err != nil {
-		return nil, fmt.Errorf("reading addon catalog %q: %w", catalogPath, err)
+		return nil, &catalogReadError{path: catalogPath, branch: o.gitops.BaseBranch, err: err,
+			text: fmt.Sprintf("reading addon catalog %q: %v", catalogPath, err)}
 	}
 	entries, err := parseAddonsCatalog(data)
 	if err != nil {
-		return nil, fmt.Errorf("parsing addon catalog %q: %w", catalogPath, err)
+		return nil, &catalogReadError{path: catalogPath, branch: o.gitops.BaseBranch, parse: true, err: err,
+			text: fmt.Sprintf("parsing addon catalog %q: %v", catalogPath, err)}
 	}
 
 	present := make(map[string]struct{}, len(entries))

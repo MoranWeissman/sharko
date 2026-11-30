@@ -55,7 +55,7 @@ func connectionErrorFields(kind connectionKind, err error) map[string]interface{
 	_, cause, hint, code := shapeError(err, msg)
 	// PUBLIC BOUNDARY. "cause" is the one field here that can carry an
 	// underlying error's own text (classifyBoundaryError returns err.Error()
-	// for its service.ErrValidation and Kubernetes StatusError branches). A
+	// for its service.ErrValidation branch). A
 	// credentials-backend failure gets the fixed sentence instead; every other
 	// kind of cause is untouched, so a git or ArgoCD test keeps its diagnosis.
 	if cause != "" && credsafe.Is(err) {

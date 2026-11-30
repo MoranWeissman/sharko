@@ -84,7 +84,7 @@ const BootstrapRootAppPath = "sharko-engine.yaml"
 // bootstrapped" and the first-run wizard invites the user to Initialize —
 // which would seed the v4 folder tree on top of a live v3 repo. Recognising
 // this marker is what keeps that from happening (see repo_status.go,
-// init_status.go, and InitRepo's already-initialized refusal).
+// init_status.go, and v3_migration_gate.go).
 const V3BootstrapMarkerPath = "bootstrap/Chart.yaml"
 
 // V3SecondaryMarkerPath is the second v3 signal, checked when the primary

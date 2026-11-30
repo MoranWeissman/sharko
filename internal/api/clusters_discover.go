@@ -244,7 +244,8 @@ func (s *Server) handleListProviderClusters(w http.ResponseWriter, r *http.Reque
 	providerClusters, err := s.credProvider().ListClusters()
 	if err != nil {
 		logging.LoggerFromContext(r.Context()).Error("[provider-clusters] listing provider clusters failed", "step", "list-provider-clusters")
-		writeError(w, http.StatusBadGateway, "failed to list provider clusters: "+credsafe.Sentence(err))
+		writeStepFailure(w, r, http.StatusBadGateway, "list_provider_clusters",
+			"failed to list provider clusters: "+credsafeOr(err, orchestrator.ServerLogHasMoreReason), err)
 		return
 	}
 
@@ -473,7 +474,8 @@ func (s *Server) handleTestCluster(w http.ResponseWriter, r *http.Request) {
 		// returns the one fixed sentence for a credentials-backend failure
 		// (recognised by TYPE, through the %w chain) and leaves every other
 		// error's text alone.
-		safeMsg := credsafe.Sentence(err)
+		orchestrator.LogAnswerFailure(r.Context(), "cluster_test_credentials", name, err)
+		safeMsg := credsafeOr(err, credsafe.Message)
 		// On AWS, say the real cause, picked by the error's TYPES (ep4
 		// round T, T2): no AWS login, the login turned down, or no answer
 		// from AWS. These are the same sentences the Diagnostics page and

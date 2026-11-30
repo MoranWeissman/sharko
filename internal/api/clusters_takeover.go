@@ -509,7 +509,7 @@ func (s *Server) handleClusterTakeover(w http.ResponseWriter, r *http.Request) {
 			audit.Enrich(ctx, audit.Fields{Event: "cluster_takeover_partial", Resource: "cluster:" + name})
 			writeJSON(w, http.StatusMultiStatus, resp)
 		default:
-			writeError(w, http.StatusBadGateway, gitErr.Error())
+			writeStepFailure(w, r, http.StatusBadGateway, "takeover", orchestratorFailureSentence(gitErr), gitErr)
 		}
 		if !mergeFailed {
 			return
@@ -780,7 +780,7 @@ func (s *Server) handleClusterDropLegacyLabels(w http.ResponseWriter, r *http.Re
 	ctx := r.Context()
 	detail, err := s.argoSecretManager.GetClusterSecretDetail(ctx, name)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "drop_labels_read_connection", orchestrator.ConnectionReadErrorSentence(err), err)
 		return
 	}
 	if !detail.Found {
@@ -880,7 +880,14 @@ func (s *Server) handleClusterDropLegacyLabels(w http.ResponseWriter, r *http.Re
 
 	removed, found, dropErr := s.argoSecretManager.DropLabels(ctx, name, targets)
 	if dropErr != nil {
-		writeError(w, http.StatusBadGateway, dropErr.Error())
+		// Sharko's own refusal says what to do and keeps its words; any
+		// other failure is Kubernetes', whose words go to the server log.
+		var refused *argosecrets.DropRefusedError
+		if errors.As(dropErr, &refused) {
+			writeError(w, http.StatusBadGateway, refused.Error())
+			return
+		}
+		writeStepFailure(w, r, http.StatusBadGateway, "drop_labels", orchestrator.ConnectionWriteErrorSentence(dropErr), dropErr)
 		return
 	}
 	if !found {

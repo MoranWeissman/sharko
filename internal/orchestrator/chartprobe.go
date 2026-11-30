@@ -1,15 +1,14 @@
 // Package orchestrator — the init preflight chart probe (sprint-backlog-r1
 // Story A1).
 //
-// InitRepo and CollectBootstrapFiles both write sharko-engine.yaml (the
-// engine pin) pinning THIS build's engine chart version
-// (internal/engineversion.BundledVersion) at an OCI registry
-// (GitOpsConfig.EngineChartRepoURL, or DefaultEngineChartRepoURL). Neither
-// used to check that version was actually published before opening the
-// bootstrap PR. The live failure that motivated this file: the pin said
-// 0.2.0, the registry only had 0.1.0 published — the seed PR opened
-// anyway, and the user only found out something was wrong once
-// ArgoCD-side bootstrap failed with a confusing, disconnected error.
+// CollectBootstrapFiles writes sharko-engine.yaml (the engine pin) pinning
+// THIS build's engine chart version (internal/engineversion.BundledVersion)
+// at an OCI registry (GitOpsConfig.EngineChartRepoURL, or
+// DefaultEngineChartRepoURL). It used to write it without checking that the
+// version was actually published. The live failure that motivated this
+// file: the pin said 0.2.0, the registry only had 0.1.0 published — the
+// seed PR opened anyway, and the user only found out something was wrong
+// once ArgoCD-side bootstrap failed with a confusing, disconnected error.
 //
 // probeEnginePinChart closes that gap: it asks the OCI registry, before
 // any git write happens, "does this exact chart:version exist?" — using
@@ -43,13 +42,13 @@ type ChartProbeFunc func(ctx context.Context, registryURL, chart, version string
 
 // chartProbeTimeout bounds the whole probe (manifest request plus, when
 // needed, the anonymous token round trip) so an unreachable registry can
-// never hang InitRepo/CollectBootstrapFiles indefinitely. A few seconds is
+// never hang CollectBootstrapFiles indefinitely. A few seconds is
 // enough for a same-region OCI registry; this is a preflight check, not a
 // pull of the chart itself.
 const chartProbeTimeout = 8 * time.Second
 
-// probeEnginePinChart is the method InitRepo and CollectBootstrapFiles
-// call before writing anything: it resolves the same registry URL
+// probeEnginePinChart is the method CollectBootstrapFiles calls before
+// anything is written: it resolves the same registry URL
 // buildEnginePin would write into the pin (effectiveEngineChartRepoURL)
 // and the same chart name + version the pin would name
 // (internal/engineversion), and asks o.chartProbeFn to confirm that exact

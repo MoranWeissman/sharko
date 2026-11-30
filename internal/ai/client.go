@@ -144,7 +144,7 @@ func (c *Client) AnnotateOnSeedEnabled() bool {
 // Summarize sends a prompt to the LLM and returns the response text.
 func (c *Client) Summarize(ctx context.Context, prompt string) (string, error) {
 	if !c.IsEnabled() {
-		return "", fmt.Errorf("AI provider not configured")
+		return "", ownWordsf("AI provider not configured")
 	}
 
 	switch c.config.Provider {
@@ -159,7 +159,7 @@ func (c *Client) Summarize(ctx context.Context, prompt string) (string, error) {
 	case ProviderCustomOpenAI:
 		return c.customOpenAISummarize(ctx, prompt)
 	default:
-		return "", fmt.Errorf("unsupported AI provider: %s", c.config.Provider)
+		return "", ownWordsf("unsupported AI provider: %s", c.config.Provider)
 	}
 }
 
@@ -179,14 +179,14 @@ func (c *Client) ollamaSummarize(ctx context.Context, prompt string) (string, er
 	req, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(body))
 	if err != nil {
 		// Address-free: see "Addresses in errors" at the top of client.go.
-		return "", fmt.Errorf("the ollama request could not be built (%s)",
+		return "", ownWordsf("the ollama request could not be built (%s)",
 			credsafe.PlainFailureReason(err))
 	}
 	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("the ollama request did not complete (%s)",
+		return "", ownWordsf("the ollama request did not complete (%s)",
 			credsafe.PlainFailureReason(err))
 	}
 	defer resp.Body.Close()
@@ -221,7 +221,7 @@ func (c *Client) claudeSummarize(ctx context.Context, prompt string) (string, er
 	req, err := http.NewRequestWithContext(ctx, "POST", "https://api.anthropic.com/v1/messages", bytes.NewReader(body))
 	if err != nil {
 		// Address-free: see "Addresses in errors" at the top of client.go.
-		return "", fmt.Errorf("the claude request could not be built (%s)",
+		return "", ownWordsf("the claude request could not be built (%s)",
 			credsafe.PlainFailureReason(err))
 	}
 	req.Header.Set("Content-Type", "application/json")
@@ -230,7 +230,7 @@ func (c *Client) claudeSummarize(ctx context.Context, prompt string) (string, er
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("the claude request did not complete (%s)",
+		return "", ownWordsf("the claude request did not complete (%s)",
 			credsafe.PlainFailureReason(err))
 	}
 	defer resp.Body.Close()
@@ -253,7 +253,7 @@ func (c *Client) claudeSummarize(ctx context.Context, prompt string) (string, er
 	if len(result.Content) > 0 {
 		return result.Content[0].Text, nil
 	}
-	return "", fmt.Errorf("empty response from Claude")
+	return "", ownWordsf("empty response from Claude")
 }
 
 func (c *Client) openaiSummarize(ctx context.Context, prompt string) (string, error) {
@@ -271,7 +271,7 @@ func (c *Client) openaiSummarize(ctx context.Context, prompt string) (string, er
 	req, err := http.NewRequestWithContext(ctx, "POST", "https://api.openai.com/v1/chat/completions", bytes.NewReader(body))
 	if err != nil {
 		// Address-free: see "Addresses in errors" at the top of client.go.
-		return "", fmt.Errorf("the openai request could not be built (%s)",
+		return "", ownWordsf("the openai request could not be built (%s)",
 			credsafe.PlainFailureReason(err))
 	}
 	req.Header.Set("Content-Type", "application/json")
@@ -279,7 +279,7 @@ func (c *Client) openaiSummarize(ctx context.Context, prompt string) (string, er
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("the openai request did not complete (%s)",
+		return "", ownWordsf("the openai request did not complete (%s)",
 			credsafe.PlainFailureReason(err))
 	}
 	defer resp.Body.Close()
@@ -303,7 +303,7 @@ func (c *Client) openaiSummarize(ctx context.Context, prompt string) (string, er
 	if len(result.Choices) > 0 {
 		return result.Choices[0].Message.Content, nil
 	}
-	return "", fmt.Errorf("empty response from OpenAI")
+	return "", ownWordsf("empty response from OpenAI")
 }
 
 func (c *Client) geminiSummarize(ctx context.Context, prompt string) (string, error) {
@@ -330,7 +330,7 @@ func (c *Client) geminiSummarize(ctx context.Context, prompt string) (string, er
 	req, err := http.NewRequestWithContext(ctx, "POST", apiURL, bytes.NewReader(body))
 	if err != nil {
 		// Address-free: see "Addresses in errors" at the top of client.go.
-		return "", fmt.Errorf("the gemini request could not be built (%s)",
+		return "", ownWordsf("the gemini request could not be built (%s)",
 			credsafe.PlainFailureReason(err))
 	}
 	req.Header.Set("Content-Type", "application/json")
@@ -338,7 +338,7 @@ func (c *Client) geminiSummarize(ctx context.Context, prompt string) (string, er
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("the gemini request did not complete (%s)",
+		return "", ownWordsf("the gemini request did not complete (%s)",
 			credsafe.PlainFailureReason(err))
 	}
 	defer resp.Body.Close()
@@ -364,7 +364,7 @@ func (c *Client) geminiSummarize(ctx context.Context, prompt string) (string, er
 	if len(result.Candidates) > 0 && len(result.Candidates[0].Content.Parts) > 0 {
 		return result.Candidates[0].Content.Parts[0].Text, nil
 	}
-	return "", fmt.Errorf("empty response from Gemini")
+	return "", ownWordsf("empty response from Gemini")
 }
 
 // customOpenAIAuthHeader returns the header name and value for custom OpenAI-compatible auth.
@@ -398,7 +398,7 @@ func (c *Client) customOpenAISummarize(ctx context.Context, prompt string) (stri
 	req, err := http.NewRequestWithContext(ctx, "POST", apiURL, bytes.NewReader(body))
 	if err != nil {
 		// Address-free: see "Addresses in errors" at the top of client.go.
-		return "", fmt.Errorf("the custom-openai request could not be built (%s)",
+		return "", ownWordsf("the custom-openai request could not be built (%s)",
 			credsafe.PlainFailureReason(err))
 	}
 	req.Header.Set("Content-Type", "application/json")
@@ -407,7 +407,7 @@ func (c *Client) customOpenAISummarize(ctx context.Context, prompt string) (stri
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("the custom-openai request did not complete (%s)",
+		return "", ownWordsf("the custom-openai request did not complete (%s)",
 			credsafe.PlainFailureReason(err))
 	}
 	defer resp.Body.Close()
@@ -431,7 +431,7 @@ func (c *Client) customOpenAISummarize(ctx context.Context, prompt string) (stri
 	if len(result.Choices) > 0 {
 		return result.Choices[0].Message.Content, nil
 	}
-	return "", fmt.Errorf("empty response from custom OpenAI provider")
+	return "", ownWordsf("empty response from custom OpenAI provider")
 }
 
 // ChatWithTools sends messages to the LLM with tool definitions and returns the response.
@@ -449,7 +449,7 @@ func (c *Client) ChatWithTools(ctx context.Context, messages []ChatMessage, tool
 	case ProviderCustomOpenAI:
 		return c.chatCustomOpenAI(ctx, messages, tools)
 	default:
-		return nil, fmt.Errorf("unsupported provider: %s", c.config.Provider)
+		return nil, ownWordsf("unsupported provider: %s", c.config.Provider)
 	}
 }
 
@@ -470,14 +470,14 @@ func (c *Client) chatOllama(ctx context.Context, messages []ChatMessage, tools [
 	req, err := http.NewRequestWithContext(ctx, "POST", c.config.OllamaURL+"/api/chat", bytes.NewReader(body))
 	if err != nil {
 		// Address-free: see "Addresses in errors" at the top of client.go.
-		return nil, fmt.Errorf("the ollama chat request could not be built (%s)",
+		return nil, ownWordsf("the ollama chat request could not be built (%s)",
 			credsafe.PlainFailureReason(err))
 	}
 	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("the ollama chat request did not complete (%s)",
+		return nil, ownWordsf("the ollama chat request did not complete (%s)",
 			credsafe.PlainFailureReason(err))
 	}
 	defer resp.Body.Close()
@@ -527,7 +527,7 @@ func (c *Client) chatClaude(ctx context.Context, messages []ChatMessage, tools [
 	req, err := http.NewRequestWithContext(ctx, "POST", "https://api.anthropic.com/v1/messages", bytes.NewReader(body))
 	if err != nil {
 		// Address-free: see "Addresses in errors" at the top of client.go.
-		return nil, fmt.Errorf("the claude chat request could not be built (%s)",
+		return nil, ownWordsf("the claude chat request could not be built (%s)",
 			credsafe.PlainFailureReason(err))
 	}
 	req.Header.Set("Content-Type", "application/json")
@@ -536,7 +536,7 @@ func (c *Client) chatClaude(ctx context.Context, messages []ChatMessage, tools [
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("the claude chat request did not complete (%s)",
+		return nil, ownWordsf("the claude chat request did not complete (%s)",
 			credsafe.PlainFailureReason(err))
 	}
 	defer resp.Body.Close()
@@ -598,7 +598,7 @@ func (c *Client) chatOpenAI(ctx context.Context, messages []ChatMessage, tools [
 	req, err := http.NewRequestWithContext(ctx, "POST", "https://api.openai.com/v1/chat/completions", bytes.NewReader(body))
 	if err != nil {
 		// Address-free: see "Addresses in errors" at the top of client.go.
-		return nil, fmt.Errorf("the openai chat request could not be built (%s)",
+		return nil, ownWordsf("the openai chat request could not be built (%s)",
 			credsafe.PlainFailureReason(err))
 	}
 	req.Header.Set("Content-Type", "application/json")
@@ -606,7 +606,7 @@ func (c *Client) chatOpenAI(ctx context.Context, messages []ChatMessage, tools [
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("the openai chat request did not complete (%s)",
+		return nil, ownWordsf("the openai chat request did not complete (%s)",
 			credsafe.PlainFailureReason(err))
 	}
 	defer resp.Body.Close()
@@ -638,7 +638,7 @@ func (c *Client) chatOpenAI(ctx context.Context, messages []ChatMessage, tools [
 	}
 
 	if len(result.Choices) == 0 {
-		return nil, fmt.Errorf("empty response from OpenAI")
+		return nil, ownWordsf("empty response from OpenAI")
 	}
 
 	choice := result.Choices[0]
@@ -700,7 +700,7 @@ func (c *Client) chatGemini(ctx context.Context, messages []ChatMessage, tools [
 	req, err := http.NewRequestWithContext(ctx, "POST", apiURL, bytes.NewReader(body))
 	if err != nil {
 		// Address-free: see "Addresses in errors" at the top of client.go.
-		return nil, fmt.Errorf("the gemini chat request could not be built (%s)",
+		return nil, ownWordsf("the gemini chat request could not be built (%s)",
 			credsafe.PlainFailureReason(err))
 	}
 	req.Header.Set("Content-Type", "application/json")
@@ -708,7 +708,7 @@ func (c *Client) chatGemini(ctx context.Context, messages []ChatMessage, tools [
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("the gemini chat request did not complete (%s)",
+		return nil, ownWordsf("the gemini chat request did not complete (%s)",
 			credsafe.PlainFailureReason(err))
 	}
 	defer resp.Body.Close()
@@ -737,7 +737,7 @@ func (c *Client) chatGemini(ctx context.Context, messages []ChatMessage, tools [
 	}
 
 	if len(result.Candidates) == 0 {
-		return nil, fmt.Errorf("empty response from Gemini")
+		return nil, ownWordsf("empty response from Gemini")
 	}
 
 	chatResp := &ChatResponse{}
@@ -782,7 +782,7 @@ func (c *Client) chatCustomOpenAI(ctx context.Context, messages []ChatMessage, t
 	req, err := http.NewRequestWithContext(ctx, "POST", apiURL, bytes.NewReader(body))
 	if err != nil {
 		// Address-free: see "Addresses in errors" at the top of client.go.
-		return nil, fmt.Errorf("the custom-openai chat request could not be built (%s)",
+		return nil, ownWordsf("the custom-openai chat request could not be built (%s)",
 			credsafe.PlainFailureReason(err))
 	}
 	req.Header.Set("Content-Type", "application/json")
@@ -791,7 +791,7 @@ func (c *Client) chatCustomOpenAI(ctx context.Context, messages []ChatMessage, t
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("the custom-openai chat request did not complete (%s)",
+		return nil, ownWordsf("the custom-openai chat request did not complete (%s)",
 			credsafe.PlainFailureReason(err))
 	}
 	defer resp.Body.Close()
@@ -823,7 +823,7 @@ func (c *Client) chatCustomOpenAI(ctx context.Context, messages []ChatMessage, t
 	}
 
 	if len(result.Choices) == 0 {
-		return nil, fmt.Errorf("empty response from custom OpenAI provider")
+		return nil, ownWordsf("empty response from custom OpenAI provider")
 	}
 
 	choice := result.Choices[0]

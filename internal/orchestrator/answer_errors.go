@@ -17,6 +17,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/gitops"
 	"github.com/MoranWeissman/sharko/internal/gitprovider"
 	"github.com/MoranWeissman/sharko/internal/logging"
+	"github.com/MoranWeissman/sharko/internal/providers"
 	"github.com/MoranWeissman/sharko/internal/remoteclient"
 	"github.com/MoranWeissman/sharko/internal/verify"
 )
@@ -221,6 +222,17 @@ func GitErrorSentence(err error) string {
 	case errors.Is(err, ErrAutoMergeFailed):
 		return GitAutoMergeFailedError(gitHostReason(err, true))
 	}
+	var probe *layoutProbeError
+	if errors.As(err, &probe) {
+		return LayoutProbeFailedError(probe.branch, GitHostReason(probe.err))
+	}
+	var cat *catalogReadError
+	if errors.As(err, &cat) {
+		if cat.parse {
+			return CatalogNotValidError(cat.path)
+		}
+		return CatalogReadFailedError(cat.path, cat.branch, GitHostReason(cat.err))
+	}
 	var step *gitStepError
 	if errors.As(err, &step) {
 		reason := gitHostReason(step.err, false)
@@ -302,6 +314,177 @@ type ownWordsError struct{ msg string }
 
 func (e *ownWordsError) Error() string { return e.msg }
 
+// stepError is a failed step whose answer Sharko has already written: the
+// sentence names the step and the kind of failure, never the error's words.
+// Its Error() text is the one this error always had, so the log, errors.Is
+// and every other caller see the same error.
+type stepError struct {
+	sentence string
+	text     string
+	err      error
+}
+
+func (e *stepError) Error() string { return e.text }
+func (e *stepError) Unwrap() error { return e.err }
+
+// OwnWords returns the sentence an error carries that Sharko wrote itself,
+// with no other error's words inside it, and true. It returns "", false for
+// any other error: that one's words may be the Git host's, Kubernetes' or
+// ArgoCD's, and an answer must not carry them. It never reads err.Error().
+// Exported for the API layer.
+func OwnWords(err error) (string, bool) {
+	var step *stepError
+	if errors.As(err, &step) {
+		return step.sentence, true
+	}
+	var own *ownWordsError
+	if errors.As(err, &own) {
+		return own.msg, true
+	}
+	var user *userFacingError
+	if errors.As(err, &user) {
+		return user.msg, true
+	}
+	return "", false
+}
+
+// GitHostReason is gitHostReason for the API layer, for a failed Git READ:
+// credsafe's own fixed sentence when the error is one of credsafe's, else the
+// sentence for the kind of failure the Git host gave. It never reads
+// err.Error().
+func GitHostReason(err error) string {
+	if credsafe.Is(err) {
+		return credsafe.Sentence(err)
+	}
+	return gitHostReason(err, false)
+}
+
+// ── calls to Kubernetes where Sharko runs ──────────────────────────────
+
+// The reason sentences for a failed call to Kubernetes in the cluster Sharko
+// runs in (its own Secrets, ConfigMaps and nodes). Exported so tests pin them
+// by exact text.
+const (
+	KubernetesNotAllowedReason = "Kubernetes did not let Sharko do this. Check what Sharko's service account is allowed to do in its namespace."
+	KubernetesNotThereReason   = "Kubernetes says what Sharko asked for is not there."
+	KubernetesConflictReason   = "Something else changed it in Kubernetes at the same time. Try again."
+	KubernetesTimeoutReason    = "Kubernetes did not answer in time."
+)
+
+// KubernetesReason picks the reason sentence for a failed Kubernetes call by
+// the error's type, never its words. Exported for the API layer.
+func KubernetesReason(err error) string {
+	switch {
+	case apierrors.IsForbidden(err), apierrors.IsUnauthorized(err):
+		return KubernetesNotAllowedReason
+	case apierrors.IsNotFound(err):
+		return KubernetesNotThereReason
+	case apierrors.IsConflict(err):
+		return KubernetesConflictReason
+	case apierrors.IsTimeout(err), apierrors.IsServerTimeout(err), errors.Is(err, context.DeadlineExceeded):
+		return KubernetesTimeoutReason
+	}
+	return ServerLogHasMoreReason
+}
+
+// ── reading which layout the repository uses ───────────────────────────
+
+// layoutProbeError is isV4Repo failing: Sharko could not read the engine pin,
+// so it cannot tell which layout the repository uses. Its text is the one
+// isV4Repo always returned.
+type layoutProbeError struct {
+	branch string
+	err    error
+}
+
+func (e *layoutProbeError) Error() string {
+	return fmt.Sprintf("could not read %s from the %s branch, so Sharko cannot tell which layout this repo uses: %v",
+		EnginePinPath, e.branch, e.err)
+}
+func (e *layoutProbeError) Unwrap() error { return e.err }
+
+// LayoutProbeFailedError is the error field when Sharko stopped because it
+// could not read which layout the repository uses. Exported so tests pin it.
+func LayoutProbeFailedError(branch, reason string) string {
+	return fmt.Sprintf("Sharko could not read %s from %s, so it could not tell which layout the repository uses, and it stopped. %s",
+		EnginePinPath, branchPhrase(branch), reason)
+}
+
+// HandoffEnginePinReadFailedError is the error field when finishing the
+// migration could not read the engine pin it is about to hand to ArgoCD.
+// Exported so tests pin it by exact text.
+func HandoffEnginePinReadFailedError(branch, reason string) string {
+	return fmt.Sprintf("Sharko could not read %s from %s, so it could not start the new engine. %s",
+		EnginePinPath, branchPhrase(branch), reason)
+}
+
+// EnginePinNotValidError is the error field when sharko-engine.yaml is in
+// Git but is not in the shape Sharko writes, so Sharko cannot read the
+// engine version from it. Exported so tests pin it by exact text.
+const EnginePinNotValidError = "Sharko could not read the engine version from " + EnginePinPath +
+	" in Git, because the file is not in the shape Sharko writes. Fix the file, then try again."
+
+// ── reading the add-on catalog ─────────────────────────────────────────
+
+// catalogReadError is the add-on catalog file failing to come back from Git
+// (parse false) or coming back not valid (parse true). Its text is the one
+// the code had before.
+type catalogReadError struct {
+	path   string
+	branch string
+	parse  bool
+	text   string
+	err    error
+}
+
+func (e *catalogReadError) Error() string { return e.text }
+func (e *catalogReadError) Unwrap() error { return e.err }
+
+// CatalogReadFailedError and CatalogNotValidError are the error field when
+// Sharko could not read the add-on catalog, or the file in Git does not
+// parse. Exported so tests pin them by exact text.
+func CatalogReadFailedError(path, branch, reason string) string {
+	return fmt.Sprintf("Sharko could not read the add-on catalog %s from %s. %s", path, branchPhrase(branch), reason)
+}
+
+// CatalogNotValidError: see CatalogReadFailedError.
+func CatalogNotValidError(path string) string {
+	return fmt.Sprintf("The add-on catalog %s in Git is not valid. Fix the file, then try again.", path)
+}
+
+// catalogEditError wraps an error from gitops' catalog edits (add, remove,
+// change an entry). The file not parsing becomes a catalogReadError; every
+// other refusal those edits give ("already exists in catalog", "not found
+// in catalog", "updating name is not allowed", "unsupported field") is
+// Sharko's own sentence and is answered as it is. text is the error text
+// the caller always had.
+func catalogEditError(path, branch, text string, err error) error {
+	var parse *gitops.CatalogParseError
+	if errors.As(err, &parse) {
+		return &catalogReadError{path: path, branch: branch, parse: true, text: text, err: err}
+	}
+	return &stepError{sentence: text, text: text, err: err}
+}
+
+// ── listing clusters in ArgoCD ─────────────────────────────────────────
+
+// argoListError marks a failed list of ArgoCD's clusters. Its text is the
+// one the code had before.
+type argoListError struct {
+	text string
+	err  error
+}
+
+func (e *argoListError) Error() string { return e.text }
+func (e *argoListError) Unwrap() error { return e.err }
+
+// IsArgoCDListError says the error is a failed list of ArgoCD's clusters,
+// so the API layer answers with its ArgoCD list sentence.
+func IsArgoCDListError(err error) bool {
+	var list *argoListError
+	return errors.As(err, &list)
+}
+
 // ── calls to the cluster itself ────────────────────────────────────────
 
 // The reason sentences for a failed call to the cluster. Exported so tests
@@ -359,6 +542,28 @@ func (e *remoteSecretDeleteError) Unwrap() error { return e.err }
 // errNoClusterCredentials is Sharko's own error when the credentials lookup
 // came back with nothing and no error.
 var errNoClusterCredentials = errors.New("no credentials found")
+
+// KubeconfigNotValidError is the error field when a pasted kubeconfig could
+// not be read as a kubeconfig. Exported so tests pin it by exact text.
+func KubeconfigNotValidError(cluster string) string {
+	return fmt.Sprintf("Sharko could not read the kubeconfig given for cluster %q as a kubeconfig. "+
+		"Check that it is a whole, valid kubeconfig, then try again.", cluster)
+}
+
+// kubeconfigParseError is a pasted kubeconfig that could not be used. Its
+// text is the one the code always had. The parser's own sentences (no
+// current-context, a missing user, a refused sign-in) wrap no other error's
+// words, so they are the answer as they are. One that wraps the YAML
+// reader's or client-go's error gets KubeconfigNotValidError instead: that
+// error can quote lines of the file, sign-in details and all.
+func kubeconfigParseError(cluster string, err error) error {
+	text := fmt.Sprintf("parsing inline kubeconfig for cluster %q: %v", cluster, err)
+	sentence := text
+	if errors.Unwrap(err) != nil && !errors.Is(err, providers.ErrUnsupportedKubeconfigAuth) {
+		sentence = KubeconfigNotValidError(cluster)
+	}
+	return &stepError{sentence: sentence, text: text, err: err}
+}
 
 // ClusterConnectFailedError and the sentences below are the error field for
 // a failed call to the cluster. Exported so tests pin them by exact text.
@@ -533,16 +738,26 @@ func DropLabelsAppSetsUnreadableWarning(err error) string {
 // Exported so tests pin it by exact text.
 const ClusterListNotValidForLabelError = "managed-clusters.yaml in Git is not valid, so Sharko could not change the addon label in it. Fix the file, then try again."
 
-// labelEditError is the error field for a failed addon-label change in
-// managed-clusters.yaml. A cluster that is not in the file keeps its own
-// sentence (Sharko's words); a file that does not parse says so, without
-// the parser's words, which quote lines of the file.
-func labelEditError(err error) string {
+// ClusterListNotValidForSecretPathError is the error field when a cluster's
+// secret path could not be changed because managed-clusters.yaml does not
+// parse. Exported so tests pin it by exact text.
+const ClusterListNotValidForSecretPathError = "managed-clusters.yaml in Git is not valid, so Sharko could not change the secret path in it. Fix the file, then try again."
+
+// ClusterListEditError is the error field for a failed change to a
+// cluster's entry in managed-clusters.yaml. A cluster that is not in the
+// file keeps its own sentence (Sharko's words); a file that does not parse
+// says notValid, without the parser's words, which quote lines of the file.
+func ClusterListEditError(err error, notValid string) string {
 	var missing *gitops.ClusterNotInFileError
 	if errors.As(err, &missing) {
 		return missing.Error()
 	}
-	return ClusterListNotValidForLabelError
+	return notValid
+}
+
+// labelEditError is ClusterListEditError for the addon-label change.
+func labelEditError(err error) string {
+	return ClusterListEditError(err, ClusterListNotValidForLabelError)
 }
 
 // fileBuildError is a file an adopt or take over could not build from what

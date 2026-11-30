@@ -17,8 +17,10 @@ import (
 	"github.com/MoranWeissman/sharko/internal/audit"
 	"github.com/MoranWeissman/sharko/internal/auth"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/kubernetes/fake"
 	k8stesting "k8s.io/client-go/testing"
 )
@@ -72,10 +74,30 @@ func errorField(t *testing.T, w *httptest.ResponseRecorder) string {
 	return msg
 }
 
+// failUpdates makes every update of resource fail the way a real cluster
+// does when Sharko's service account lost its rights: a Forbidden that
+// names the object, the namespace and the service account.
 func failUpdates(cs *fake.Clientset, resource string) {
-	cs.PrependReactor("update", resource, func(k8stesting.Action) (bool, runtime.Object, error) {
-		return true, nil, errors.New("storage is down")
+	cs.PrependReactor("update", resource, func(a k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, apierrors.NewForbidden(schema.GroupResource{Resource: resource}, "sharko-users-zz7",
+			errors.New(`User "system:serviceaccount:sharko-ns-zz7:sharko" cannot update resource "`+resource+`" in API group "" in the namespace "sharko-ns-zz7"`))
 	})
+}
+
+// userStoreNotAllowed is the reason sentence the three storage failures
+// below end with: Kubernetes said no, in Sharko's words.
+const userStoreNotAllowed = "Kubernetes did not let Sharko do this. Check what Sharko's service account is allowed to do in its namespace."
+
+// assertNoUserStoreWords fails when an answer carries the store's own text
+// or Kubernetes' words (LO raw API answers).
+func assertNoUserStoreWords(t *testing.T, body string) {
+	t.Helper()
+	for _, banned := range []string{"updating Secret", "updating ConfigMap", "storage is down",
+		"zz7", "system:serviceaccount", "forbidden", "cannot update resource"} {
+		if strings.Contains(body, banned) {
+			t.Errorf("the answer carries %q, the store's or Kubernetes' own words: %s", banned, body)
+		}
+	}
 }
 
 func TestHandleCreateUser_StorageFailureIs500(t *testing.T) {
@@ -87,10 +109,11 @@ func TestHandleCreateUser_StorageFailureIs500(t *testing.T) {
 	if code != http.StatusInternalServerError {
 		t.Errorf("a storage failure must be 500, got %d (%q)", code, msg)
 	}
-	const want = "updating Secret: storage is down"
+	const want = "Sharko could not save the new user. " + userStoreNotAllowed
 	if msg != want {
 		t.Errorf("error = %q, want %q", msg, want)
 	}
+	assertNoUserStoreWords(t, msg)
 }
 
 func TestHandleCreateUser_AlreadyExistsIs400(t *testing.T) {
@@ -181,10 +204,11 @@ func TestHandleUpdateUser_StorageFailureIs500(t *testing.T) {
 	if code != http.StatusInternalServerError {
 		t.Errorf("a storage failure must be 500, got %d (%q)", code, msg)
 	}
-	const want = "updating ConfigMap: storage is down"
+	const want = "Sharko could not save the changes to this user. " + userStoreNotAllowed
 	if msg != want {
 		t.Errorf("error = %q, want %q", msg, want)
 	}
+	assertNoUserStoreWords(t, msg)
 }
 
 func TestHandleUpdateUser_NotFoundIs404(t *testing.T) {
@@ -281,10 +305,11 @@ func TestHandleUpdatePassword_StorageFailureIs500(t *testing.T) {
 	if code != http.StatusInternalServerError {
 		t.Errorf("a storage failure must be 500, got %d (%q)", code, msg)
 	}
-	const want = "updating Secret: storage is down"
+	const want = "Sharko could not save the new password. " + userStoreNotAllowed
 	if msg != want {
 		t.Errorf("error = %q, want %q", msg, want)
 	}
+	assertNoUserStoreWords(t, body)
 	if strings.Contains(body, next) || strings.Contains(body, pass) || strings.Contains(body, "$2a$") {
 		t.Errorf("a failed password change answer holds a password or hash: %s", body)
 	}

@@ -205,7 +205,7 @@ func (o *Orchestrator) UpgradeAddonClustersV4(ctx context.Context, req UpgradeAd
 	}
 
 	if !req.Yes {
-		return nil, fmt.Errorf("confirmation required: set yes: true in request body")
+		return nil, &ownWordsError{msg: "confirmation required: set yes: true in request body"}
 	}
 
 	files := make(map[string][]byte, len(writes))

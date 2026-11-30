@@ -33,7 +33,7 @@ func TestWriteEditCatalogEntryError_Codes(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rw := httptest.NewRecorder()
-			writeEditCatalogEntryError(rw, tc.err)
+			writeEditCatalogEntryError(rw, httptest.NewRequest(http.MethodPost, "/", nil), tc.err)
 			if rw.Code != tc.wantStatus {
 				t.Fatalf("status = %d, want %d; body = %s", rw.Code, tc.wantStatus, rw.Body.String())
 			}
@@ -63,7 +63,7 @@ func TestWriteEditCatalogEntryError_IncompleteEntryCarriesProblems(t *testing.T)
 	// MissingRequiredFieldError is returned by catalog.ValidateCatalogEntry
 	// directly (not wrapped by the orchestrator) — see EditCatalogEntry.
 	err := &catalog.MissingRequiredFieldError{Addon: "cert-manager", Field: "chart"}
-	writeEditCatalogEntryError(rw, err)
+	writeEditCatalogEntryError(rw, httptest.NewRequest(http.MethodPost, "/", nil), err)
 	if rw.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("status = %d, want 422; body = %s", rw.Code, rw.Body.String())
 	}
@@ -102,7 +102,7 @@ func TestWriteDeleteFromCatalogError_Codes(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rw := httptest.NewRecorder()
-			writeDeleteFromCatalogError(rw, tc.err)
+			writeDeleteFromCatalogError(rw, httptest.NewRequest(http.MethodPost, "/", nil), tc.err)
 			if rw.Code != tc.wantStatus {
 				t.Fatalf("status = %d, want %d; body = %s", rw.Code, tc.wantStatus, rw.Body.String())
 			}
@@ -124,7 +124,7 @@ func TestWriteDeleteFromCatalogError_Codes(t *testing.T) {
 func TestWriteDeleteFromCatalogError_BlockedNamesClusters(t *testing.T) {
 	t.Parallel()
 	rw := httptest.NewRecorder()
-	writeDeleteFromCatalogError(rw, &orchestrator.CatalogDeleteBlockedError{
+	writeDeleteFromCatalogError(rw, httptest.NewRequest(http.MethodPost, "/", nil), &orchestrator.CatalogDeleteBlockedError{
 		Addon:    "cert-manager",
 		Clusters: []string{"prod-eu", "staging-eu"},
 	})
@@ -158,7 +158,7 @@ func TestWriteDeleteFromCatalogError_BlockedNamesClusters(t *testing.T) {
 func TestWriteDeleteFromCatalogError_ConfirmationCarriesImpactReport(t *testing.T) {
 	t.Parallel()
 	rw := httptest.NewRecorder()
-	writeDeleteFromCatalogError(rw, &orchestrator.CatalogDeleteConfirmationError{
+	writeDeleteFromCatalogError(rw, httptest.NewRequest(http.MethodPost, "/", nil), &orchestrator.CatalogDeleteConfirmationError{
 		Addon:        "cert-manager",
 		FilesRemoved: []string{"catalog.yaml", "values/global/cert-manager.yaml"},
 	})
@@ -202,7 +202,7 @@ func TestWriteDeleteFromCatalogError_ConfirmationCarriesWarnings(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rw := httptest.NewRecorder()
-			writeDeleteFromCatalogError(rw, &orchestrator.CatalogDeleteConfirmationError{
+			writeDeleteFromCatalogError(rw, httptest.NewRequest(http.MethodPost, "/", nil), &orchestrator.CatalogDeleteConfirmationError{
 				Addon:        "podinfo",
 				FilesRemoved: []string{"catalog.yaml"},
 				Warnings:     tc.warnings,

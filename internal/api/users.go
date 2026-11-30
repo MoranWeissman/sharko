@@ -82,7 +82,7 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 		// What the caller asked for was wrong: 400. Anything else is a
 		// storage failure on our side: 500. The text holds no password or
 		// hash (see createUserK8s).
-		writeError(w, userErrorStatus(err), err.Error())
+		writeUserStoreError(w, r, "create_user", "save the new user", err)
 		return
 	}
 
@@ -148,7 +148,7 @@ func (s *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 	before := s.authStore.GetUser(username)
 
 	if err := s.authStore.UpdateUserFields(username, req.Enabled, req.Role); err != nil {
-		writeError(w, userErrorStatus(err), err.Error())
+		writeUserStoreError(w, r, "update_user", "save the changes to this user", err)
 		return
 	}
 
@@ -436,6 +436,20 @@ const CreateUserMessage = "User created. Share the temporary password with them.
 // ResetPasswordMessage is the sentence the reset-password answer carries.
 // The user must pick a new password at the next login (leftover LO-24).
 const ResetPasswordMessage = "Password reset. Share the new temporary password with the user. They must pick a new password when they log in."
+
+// writeUserStoreError answers a failed user change. What the caller asked
+// for was wrong (4xx): the store's own sentence, which says what to fix. A
+// storage failure on Sharko's side (5xx): Sharko's sentence for the step,
+// with Kubernetes' words in the server log only. what is the step, as in
+// "Sharko could not save the new user".
+func writeUserStoreError(w http.ResponseWriter, r *http.Request, step, what string, err error) {
+	status := userErrorStatus(err)
+	if status < http.StatusInternalServerError {
+		writeError(w, status, err.Error())
+		return
+	}
+	writeStepFailure(w, r, status, step, kubernetesFailedSentence(what, err), err)
+}
 
 // userErrorStatus picks the status for an error from CreateUser,
 // UpdateUser, DeleteUser or ResetPassword: 404 when the user does not exist,

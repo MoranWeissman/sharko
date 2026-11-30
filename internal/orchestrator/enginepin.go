@@ -95,7 +95,8 @@ func (o *Orchestrator) CheckEnginePin(ctx context.Context) (*EnginePinCheckResul
 
 	pinned, err := gitops.EnginePinVersion(content, engineversion.BundledChartName)
 	if err != nil {
-		return nil, fmt.Errorf("reading engine pin at %s: %w", EnginePinPath, err)
+		return nil, &stepError{sentence: EnginePinNotValidError,
+			text: fmt.Sprintf("reading engine pin at %s: %v", EnginePinPath, err), err: err}
 	}
 
 	bundled := engineversion.BundledVersion
@@ -130,22 +131,23 @@ func (o *Orchestrator) CheckEnginePin(ctx context.Context) (*EnginePinCheckResul
 func (o *Orchestrator) UpgradeEnginePin(ctx context.Context, autoMerge *bool, dryRun bool) (*GitResult, error) {
 	content, ok := o.readFileIfExists(ctx, EnginePinPath)
 	if !ok {
-		return nil, fmt.Errorf("no engine pin found at %s — not a v4 repo, or not yet bootstrapped", EnginePinPath)
+		return nil, &ownWordsError{msg: fmt.Sprintf("no engine pin found at %s — not a v4 repo, or not yet bootstrapped", EnginePinPath)}
 	}
 
 	pinned, err := gitops.EnginePinVersion(content, engineversion.BundledChartName)
 	if err != nil {
-		return nil, fmt.Errorf("reading engine pin at %s: %w", EnginePinPath, err)
+		return nil, &stepError{sentence: EnginePinNotValidError,
+			text: fmt.Sprintf("reading engine pin at %s: %v", EnginePinPath, err), err: err}
 	}
 
 	bundled := engineversion.BundledVersion
 	if pinned == bundled {
-		return nil, fmt.Errorf("engine pin is already at %s — nothing to upgrade", bundled)
+		return nil, &ownWordsError{msg: fmt.Sprintf("engine pin is already at %s — nothing to upgrade", bundled)}
 	}
 
 	updated, err := gitops.UpdateEnginePinVersion(content, engineversion.BundledChartName, bundled)
 	if err != nil {
-		return nil, fmt.Errorf("updating engine pin: %w", err)
+		return nil, &stepError{sentence: EnginePinNotValidError, text: fmt.Sprintf("updating engine pin: %v", err), err: err}
 	}
 
 	title := fmt.Sprintf("Upgrade sharko-engine to %s", bundled)

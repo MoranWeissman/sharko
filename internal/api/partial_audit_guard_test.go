@@ -354,8 +354,8 @@ var auditResultWriters = map[string]auditResultSite{
 	"runInitOperation": {
 		file: "init.go",
 		how: "SINGLE DEFINITE OUTCOME. Every failing step returns before this line, so the " +
-			"entry is only written when init finished. Orchestrator.InitRepo, which is the " +
-			"only thing on this endpoint's side that produces a \"partial\", has no caller.",
+			"entry is only written when init finished. Orchestrator.InitRepo, the old path " +
+			"that produced a \"partial\", is gone.",
 	},
 	"handleGitWebhook": {
 		file: "webhooks.go",

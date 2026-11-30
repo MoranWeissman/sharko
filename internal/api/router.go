@@ -2586,7 +2586,8 @@ func (s *Server) handleUpdatePassword(w http.ResponseWriter, r *http.Request) {
 		case auth.IsInputError(err):
 			writeError(w, http.StatusBadRequest, err.Error())
 		default:
-			writeError(w, http.StatusInternalServerError, err.Error())
+			writeStepFailure(w, r, http.StatusInternalServerError, "update_password",
+				kubernetesFailedSentence("save the new password", err), err)
 		}
 		return
 	}
@@ -2986,17 +2987,11 @@ func writeErrorWithCause(w http.ResponseWriter, status int, headline string, err
 //     Connections directly.
 //   - Git-provider sentinels (gitprovider.ErrFileNotFound /
 //     ErrPullRequestNotFound) — fixed sentence.
-//   - Kubernetes API errors (apierrors.StatusError) — Status().Message is a
-//     controlled, structured surface (e.g. `namespaces "x" not found`), not
-//     free-form file/user content, but ONLY for a bounded allowlist of
-//     Reason kinds (NotFound, Forbidden, Unauthorized, AlreadyExists,
-//     Conflict, Timeout). Review findings r1, M3: Invalid (NewInvalid,
-//     admission-webhook denials) and any message that mentions "admission
-//     webhook" can embed arbitrary third-party text — a denying webhook or a
-//     rejected field value gets echoed into Message verbatim by client-go.
-//     Those get a safe summary naming only the (bounded) Reason instead of
-//     the message text; so does every Reason not on the allowlist, since the
-//     allowlist is opt-in, not opt-out.
+//   - Kubernetes API errors (apierrors.StatusError) — a summary naming only
+//     the Reason kind, never Status().Message (see safeStatusErrorCause).
+//     The message is Kubernetes' own words: a Forbidden names the Secret, the
+//     namespace and the service account; an Invalid or a webhook denial can
+//     hold any text at all (review findings r1, M3; LO raw API answers).
 //   - Sharko input-validation errors (service.ErrValidation) — already a
 //     clean, Sharko-authored sentence (see internal/service/connection.go's
 //     validationError), so it's used as-is.
@@ -3058,36 +3053,44 @@ func classifyBoundaryError(err error) (cause, hint, code string) {
 	return cause, hint, code
 }
 
-// statusErrorBoundedReasons is the allowlist of apierrors.StatusError Reason
-// kinds whose Message is safe to echo verbatim into the error envelope's
-// `cause` field. These are controlled, structured surfaces (e.g. `namespaces
-// "x" not found`) — never free-form file/user content (review findings r1,
-// M3).
-var statusErrorBoundedReasons = map[metav1.StatusReason]bool{
-	metav1.StatusReasonNotFound:      true,
-	metav1.StatusReasonForbidden:     true,
-	metav1.StatusReasonUnauthorized:  true,
-	metav1.StatusReasonAlreadyExists: true,
-	metav1.StatusReasonConflict:      true,
-	metav1.StatusReasonTimeout:       true,
+// statusErrorKnownReasons is every Reason kind Kubernetes itself defines
+// (metav1.StatusReason*). safeStatusErrorCause names one of these in the
+// cause; a Reason outside this list (a webhook can set its own) is not named.
+var statusErrorKnownReasons = map[metav1.StatusReason]bool{
+	metav1.StatusReasonUnauthorized:          true,
+	metav1.StatusReasonForbidden:             true,
+	metav1.StatusReasonNotFound:              true,
+	metav1.StatusReasonAlreadyExists:         true,
+	metav1.StatusReasonConflict:              true,
+	metav1.StatusReasonGone:                  true,
+	metav1.StatusReasonInvalid:               true,
+	metav1.StatusReasonServerTimeout:         true,
+	metav1.StatusReasonStoreReadError:        true,
+	metav1.StatusReasonTimeout:               true,
+	metav1.StatusReasonTooManyRequests:       true,
+	metav1.StatusReasonBadRequest:            true,
+	metav1.StatusReasonMethodNotAllowed:      true,
+	metav1.StatusReasonNotAcceptable:         true,
+	metav1.StatusReasonRequestEntityTooLarge: true,
+	metav1.StatusReasonUnsupportedMediaType:  true,
+	metav1.StatusReasonInternalError:         true,
+	metav1.StatusReasonExpired:               true,
+	metav1.StatusReasonServiceUnavailable:    true,
 }
 
-// safeStatusErrorCause returns a cause string for a Kubernetes StatusError
-// that is safe to expose to the caller. Review findings r1, M3: the naive
-// "always copy Status().Message" approach leaked arbitrary third-party text
-// on every 5xx — an admission-webhook denial or a NewInvalid error can embed
-// the rejected field value, or an operator-authored denial message,
-// verbatim into Message. Only the bounded Reason kinds in
-// statusErrorBoundedReasons get their Message echoed; everything else
-// (Invalid, any message mentioning "admission webhook" regardless of
-// Reason, and any Reason not on the allowlist) gets a safe summary naming
-// only the Reason.
+// safeStatusErrorCause returns the cause for a Kubernetes StatusError: the
+// kind of refusal in Sharko's words, never the message. Review findings r1,
+// M3 first stopped Invalid and admission-webhook messages, which can hold any
+// text at all. The other messages were still echoed, and they are Kubernetes'
+// own words too: a Forbidden names the Secret, the namespace and the service
+// account Sharko runs as (LO raw API answers). The message goes to the server
+// log with the request id; the handler logs it.
 func safeStatusErrorCause(statusErr *apierrors.StatusError) string {
-	status := statusErr.Status()
-	if statusErrorBoundedReasons[status.Reason] && !strings.Contains(status.Message, "admission webhook") {
-		return status.Message
+	reason := statusErr.Status().Reason
+	if statusErrorKnownReasons[reason] {
+		return fmt.Sprintf("kubernetes rejected the request (reason: %s)", reason)
 	}
-	return fmt.Sprintf("kubernetes rejected the request (reason: %s)", status.Reason)
+	return "kubernetes rejected the request"
 }
 
 // writeServerError writes a sanitized 5xx response while logging the full

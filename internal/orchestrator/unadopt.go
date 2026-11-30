@@ -33,7 +33,7 @@ import (
 func (o *Orchestrator) UnadoptCluster(ctx context.Context, name string, req UnadoptClusterRequest) (*UnadoptClusterResult, error) {
 	log := logging.LoggerFromContext(ctx)
 	if name == "" {
-		return nil, fmt.Errorf("cluster name is required")
+		return nil, &ownWordsError{msg: "cluster name is required"}
 	}
 	// Fail closed: everything from here can write, and answering "not v4"
 	// wrongly recreates configuration/managed-clusters.yaml on a v4 repo —
@@ -66,7 +66,7 @@ func (o *Orchestrator) UnadoptCluster(ctx context.Context, name string, req Unad
 					return nil, fmt.Errorf("checking adopted annotation for cluster %q: %w", name, legacyErr)
 				}
 				if legacy != "true" {
-					return nil, fmt.Errorf("cluster %q was not adopted by Sharko, so there is nothing to give back. Use remove-cluster instead", name)
+					return nil, &ownWordsError{msg: fmt.Sprintf("cluster %q was not adopted by Sharko, so there is nothing to give back. Use remove-cluster instead", name)}
 				}
 			}
 		}

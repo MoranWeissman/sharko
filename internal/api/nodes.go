@@ -45,7 +45,7 @@ func (s *Server) handleGetNodeInfo(w http.ResponseWriter, r *http.Request) {
 
 	clientset, err := kubernetes.NewForConfig(config)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "failed to create Kubernetes client: "+err.Error())
+		writeStepFailure(w, r, http.StatusInternalServerError, "node_info", kubernetesFailedSentence("connect to Kubernetes in the cluster it runs in", err), err)
 		return
 	}
 
@@ -64,7 +64,7 @@ func (s *Server) handleGetNodeInfo(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
-		writeError(w, http.StatusInternalServerError, "failed to list nodes: "+err.Error())
+		writeStepFailure(w, r, http.StatusInternalServerError, "node_info", kubernetesFailedSentence("list the nodes of the cluster it runs in", err), err)
 		return
 	}
 

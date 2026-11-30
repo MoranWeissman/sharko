@@ -3,8 +3,11 @@ package api
 // PRE-SV-2: the 502 answers in clusters_write.go (register, remove, refresh)
 // wrote err.Error(). When a Git or ArgoCD error WRAPS an error that came out
 // of a credentials backend, the outer words come through with it. Every such
-// answer now goes through credsafe.Sentence. A scan, because the register
-// handler cannot be driven to this exit without a live Git host.
+// answer now says one of Sharko's own sentences: writeStepFailure with a
+// sentence picked by the error's type (orchestratorFailureSentence,
+// credsafeOr, gitReadFailedSentence), the error itself going to the log
+// (LO raw API answers). A scan, because the register handler cannot be
+// driven to this exit without a live Git host.
 
 import (
 	"errors"
@@ -21,6 +24,15 @@ import (
 	"github.com/MoranWeissman/sharko/internal/credsafe"
 )
 
+// answerWriters502 says, for each answer writer, where its status and its
+// text (what a person reads) are.
+var answerWriters502 = map[string]struct{ status, text int }{
+	"writeError":          {status: 1, text: 2},
+	"writeErrorWithCause": {status: 1, text: 2},
+	"writeCodedError":     {status: 1, text: 3},
+	"writeStepFailure":    {status: 2, text: 4},
+}
+
 func TestNo502InClustersWriteRepeatsErrError_PRESV2(t *testing.T) {
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, "clusters_write.go", nil, 0)
@@ -30,29 +42,38 @@ func TestNo502InClustersWriteRepeatsErrError_PRESV2(t *testing.T) {
 	seen502 := 0
 	ast.Inspect(f, func(n ast.Node) bool {
 		call, ok := n.(*ast.CallExpr)
-		if !ok || len(call.Args) < 3 {
+		if !ok {
 			return true
 		}
 		fn, ok := call.Fun.(*ast.Ident)
-		if !ok || fn.Name != "writeError" {
+		if !ok {
 			return true
 		}
-		sel, ok := call.Args[1].(*ast.SelectorExpr)
+		at, ok := answerWriters502[fn.Name]
+		if !ok || len(call.Args) <= at.text {
+			return true
+		}
+		sel, ok := call.Args[at.status].(*ast.SelectorExpr)
 		if !ok || sel.Sel.Name != "StatusBadGateway" {
 			return true
 		}
 		seen502++
-		ast.Inspect(call.Args[2], func(m ast.Node) bool {
+		ast.Inspect(call.Args[at.text], func(m ast.Node) bool {
 			if c, ok := m.(*ast.CallExpr); ok {
 				if s, ok := c.Fun.(*ast.SelectorExpr); ok && s.Sel.Name == "Error" && len(c.Args) == 0 {
-					t.Errorf("%s: a 502 answer repeats %s.Error(); use credsafe.Sentence", fset.Position(c.Pos()), errExprName502(s.X))
+					t.Errorf("%s: a 502 answer repeats %s.Error(); say which step failed in Sharko's words", fset.Position(c.Pos()), errExprName502(s.X))
+				}
+				if s, ok := c.Fun.(*ast.SelectorExpr); ok && s.Sel.Name == "Sentence" && errExprName502(s.X) == "credsafe" {
+					t.Errorf("%s: a 502 answer uses credsafe.Sentence alone, which hands any other error's words back; use credsafeOr", fset.Position(c.Pos()))
 				}
 			}
 			return true
 		})
 		return true
 	})
-	if seen502 < 6 {
+	// Eight today: register, remove, the two ArgoCD lists, the layout
+	// refusal, the secret-path read and pull request, and refresh.
+	if seen502 < 8 {
 		t.Errorf("found only %d 502 answers in clusters_write.go; the scan is not looking at the right thing", seen502)
 	}
 }

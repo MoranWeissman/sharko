@@ -144,7 +144,7 @@ func (s *Server) handleEnableAddon(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusUnprocessableEntity, orchErr.Error())
 			return
 		}
-		writeError(w, http.StatusBadGateway, orchErr.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "enable_addon", orchestratorFailureSentence(orchErr), orchErr)
 		return
 	}
 
@@ -277,7 +277,7 @@ func (s *Server) handleDisableAddon(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, orchErr.Error())
 			return
 		}
-		writeError(w, http.StatusBadGateway, orchErr.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "disable_addon", orchestratorFailureSentence(orchErr), orchErr)
 		return
 	}
 

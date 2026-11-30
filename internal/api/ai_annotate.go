@@ -139,7 +139,7 @@ func (s *Server) handleAnnotateAddonValues(w http.ResponseWriter, r *http.Reques
 
 	addon, gerr := s.addonSvc.GetAddonDetail(ctx, name, git, ac)
 	if gerr != nil {
-		writeError(w, http.StatusBadGateway, "looking up addon: "+gerr.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "look_up_addon", gitReadFailedSentence("the add-on catalog", gerr), gerr)
 		return
 	}
 	if addon == nil {
@@ -240,7 +240,7 @@ func (s *Server) handleAnnotateAddonValues(w http.ResponseWriter, r *http.Reques
 		)
 	}
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "ai_annotate_values", orchestratorFailureSentence(err), err)
 		return
 	}
 
@@ -374,7 +374,7 @@ func (s *Server) handleSetAddonAIOptOut(w http.ResponseWriter, r *http.Request) 
 		)
 	}
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "ai_opt_out", orchestratorFailureSentence(err), err)
 		return
 	}
 

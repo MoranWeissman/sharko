@@ -62,6 +62,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/lifecycleevents"
 	"github.com/MoranWeissman/sharko/internal/logging"
 	"github.com/MoranWeissman/sharko/internal/models"
+	"github.com/MoranWeissman/sharko/internal/orchestrator"
 )
 
 // connectionRepairTimeout caps the whole repair. A handful of reads and one
@@ -504,7 +505,8 @@ func (s *Server) repairFullConnection(
 		logging.LoggerFromContext(r.Context()).Warn("[connection-repair] could not read this cluster's sign-in details for the write",
 			"cluster", cluster)
 		s.auditRepairCredentialFailure(r, cluster, credErr)
-		writeError(w, http.StatusBadGateway, credsafe.Sentence(credErr))
+		orchestrator.LogAnswerFailure(r.Context(), "connection_repair_credentials", cluster, credErr)
+		writeError(w, http.StatusBadGateway, credsafeOr(credErr, credsafe.Message))
 		return
 	}
 

@@ -80,12 +80,19 @@ type MigrationCompleteRequest struct{}
 // person for their repo when the repo is fine. classifyUpstreamError knows
 // the difference; anything it can positively identify as an upstream
 // problem gets the upstream status code and plain words to match.
-func writeMigrationError(w http.ResponseWriter, err error) {
+func writeMigrationError(w http.ResponseWriter, r *http.Request, err error) {
 	if code := classifyUpstreamError(err); code != http.StatusInternalServerError {
-		writeError(w, code, "can't reach your git host right now: "+err.Error())
+		// Sharko's words, not the Git host's: the step, and the kind of
+		// failure picked by the error's type. The error goes to the log.
+		writeStepFailure(w, r, code, "migration_read", orchestrator.MigrationReadFailedError(orchestrator.GitHostReason(err)), err)
 		return
 	}
-	writeError(w, http.StatusBadRequest, err.Error())
+	// Still 400, and still Sharko's own refusal word for word when it is one
+	// (a name the new layout cannot hold, a duplicate addon). A file that
+	// does not parse, or a Git step that failed, is said in Sharko's words;
+	// the parser's or the Git host's words go to the log (LO raw API
+	// answers).
+	writeStepFailure(w, r, http.StatusBadRequest, "migration", orchestrator.MigrationErrorSentence(err), err)
 }
 
 // upstreamGitStatus is for errors that are ALREADY known to be git
@@ -168,7 +175,7 @@ func (s *Server) handleMigrationStatus(w http.ResponseWriter, r *http.Request) {
 		// format "empty", whose message tells the person to initialize the
 		// repo — advice that seeds a v4 folder tree on top of a live v3
 		// fleet.
-		writeError(w, upstreamGitStatus(err), "can't reach your git host right now: "+err.Error())
+		writeStepFailure(w, r, upstreamGitStatus(err), "migration_status", orchestratorFailureSentence(err), err)
 		return
 	}
 	writeJSON(w, http.StatusOK, status)
@@ -205,7 +212,7 @@ func (s *Server) handleMigrationPreview(w http.ResponseWriter, r *http.Request) 
 		// caller-fixable, so 400. But the same call reads a dozen files
 		// from the git host, and blaming the person's repo for the git
 		// host being down is a lie (review finding M-6).
-		writeMigrationError(w, err)
+		writeMigrationError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, plan)
@@ -292,7 +299,7 @@ func (s *Server) handleMigrateRepo(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
-		writeMigrationError(w, err)
+		writeMigrationError(w, r, err)
 		return
 	}
 
@@ -353,7 +360,7 @@ func (s *Server) handleMigrationComplete(w http.ResponseWriter, r *http.Request)
 
 	report, err := s.migrationOrchestrator(git).CompleteRuntimeHandoff(r.Context())
 	if err != nil {
-		writeError(w, upstreamGitStatus(err), err.Error())
+		writeStepFailure(w, r, upstreamGitStatus(err), "migration_complete", orchestratorFailureSentence(err), err)
 		return
 	}
 	audit.Enrich(r.Context(), audit.Fields{

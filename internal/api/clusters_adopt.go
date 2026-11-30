@@ -120,7 +120,7 @@ func (s *Server) handleAdoptClusters(w http.ResponseWriter, r *http.Request) {
 			writeCodedError(w, http.StatusConflict, CodeRepoLayout, err.Error(), nil)
 			return
 		}
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "adopt_clusters", orchestratorFailureSentence(err), err)
 		return
 	}
 

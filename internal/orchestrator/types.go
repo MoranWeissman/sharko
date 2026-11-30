@@ -562,28 +562,3 @@ type InitRepoRequest struct {
 	GitUsername     string `json:"git_username,omitempty"`
 	GitToken        string `json:"git_token,omitempty"`
 }
-
-// InitRepoResult is the output of a successful repo initialization.
-type InitRepoResult struct {
-	Status string          `json:"status"`
-	Repo   *InitRepoInfo   `json:"repo,omitempty"`
-	ArgoCD *InitArgocdInfo `json:"argocd,omitempty"`
-}
-
-// InitRepoInfo holds Git repo details in the init response.
-type InitRepoInfo struct {
-	URL          string   `json:"url,omitempty"`
-	Branch       string   `json:"branch,omitempty"`
-	FilesCreated []string `json:"files_created"`
-	PRUrl        string   `json:"pr_url,omitempty"`
-	PRID         int      `json:"pr_id,omitempty"`
-	Merged       bool     `json:"merged"`
-}
-
-// InitArgocdInfo holds ArgoCD bootstrap details in the init response.
-type InitArgocdInfo struct {
-	Bootstrapped bool   `json:"bootstrapped"`
-	RootApp      string `json:"root_app,omitempty"`
-	SyncStatus   string `json:"sync_status,omitempty"`
-	SyncError    string `json:"sync_error,omitempty"`
-}

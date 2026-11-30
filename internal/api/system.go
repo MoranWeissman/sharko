@@ -9,8 +9,8 @@ import (
 
 	"github.com/MoranWeissman/sharko/internal/audit"
 	"github.com/MoranWeissman/sharko/internal/authz"
-	"github.com/MoranWeissman/sharko/internal/credsafe"
 	"github.com/MoranWeissman/sharko/internal/logging"
+	"github.com/MoranWeissman/sharko/internal/orchestrator"
 	"github.com/MoranWeissman/sharko/internal/providers"
 )
 
@@ -49,7 +49,8 @@ func (s *Server) handleGetProviders(w http.ResponseWriter, r *http.Request) {
 			// PUBLIC BOUNDARY. statusError lands in the GET /providers response
 			// body and the log line was writing the same text into the pod log.
 			status = "error"
-			statusError = credsafe.Sentence(err)
+			orchestrator.LogAnswerFailure(r.Context(), "provider_health_check", "", err)
+			statusError = credsafeOr(err, ProviderHealthCheckFailedSentence)
 			logging.LoggerFromContext(r.Context()).Warn("[provider] HealthCheck failed", "type", displayType, "region", displayRegion, "prefix", displayPrefix, "error", statusError)
 		}
 	}

@@ -155,7 +155,7 @@ func (s *Server) handleGetAddonChangelog(w http.ResponseWriter, r *http.Request)
 			writeCodedError(w, http.StatusUnprocessableEntity, CodeEmptyCatalogFile, orchestrator.CatalogFileEmptyMessage, nil)
 			return
 		}
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeStepFailure(w, r, http.StatusInternalServerError, "addon_changelog", gitReadFailedSentence("the add-on catalog", err), err)
 		return
 	}
 	if chartName == "" {

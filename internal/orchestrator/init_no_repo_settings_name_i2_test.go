@@ -14,11 +14,7 @@ func TestInitWithNoRepoURL_NamesSettingsConnection_I2(t *testing.T) {
 	cfg.RepoURL = ""
 	orch := New(nil, defaultCreds(), newMockArgocd(), newMockGitProvider(), cfg, defaultPaths(), testTemplateFS())
 
-	_, err := orch.InitRepo(context.Background(), InitRepoRequest{})
-	if err == nil || err.Error() != want {
-		t.Fatalf("InitRepo error = %v, want exactly %q", err, want)
-	}
-	_, err = orch.CollectBootstrapFiles(context.Background())
+	_, err := orch.CollectBootstrapFiles(context.Background())
 	if err == nil || err.Error() != want {
 		t.Fatalf("CollectBootstrapFiles error = %v, want exactly %q", err, want)
 	}

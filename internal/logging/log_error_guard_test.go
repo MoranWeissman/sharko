@@ -254,7 +254,13 @@ import (
 // the sentence an answer's error field carries from the kind of failure (by
 // type, never by its words). It makes one log call (LogAnswerFailure, with
 // the error as a VALUE) and does not search for credential characters.
-const wantSweptGoFiles = 469
+//
+// 470 since the raw API answers work added internal/api/answer_failures.go.
+// It picks the sentence a handler answers with when a call to the Git host,
+// Kubernetes or ArgoCD failed (by type, never by its words). Its one log line
+// goes through LogAnswerFailure, with the error as a VALUE, and it does not
+// search for credential characters.
+const wantSweptGoFiles = 470
 
 // logGuardSites is THE LIST. Every slog call in the swept directories that
 // touches an error or an opaque payload appears here exactly once, keyed by

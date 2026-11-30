@@ -145,7 +145,8 @@ func (o *Orchestrator) EditCatalogEntry(ctx context.Context, req EditCatalogEntr
 	}
 	spec, err := parseCatalogBody(existingCatalog)
 	if err != nil {
-		return nil, fmt.Errorf("reading %s: %w", config.AddonCatalogPath, err)
+		return nil, &catalogReadError{path: config.AddonCatalogPath, branch: o.gitops.BaseBranch, parse: true, err: err,
+			text: fmt.Sprintf("reading %s: %v", config.AddonCatalogPath, err)}
 	}
 
 	entry, ok := spec.Addons[req.Name]

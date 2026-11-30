@@ -269,7 +269,7 @@ func (s *Server) handleRegisterCluster(w http.ResponseWriter, r *http.Request) {
 		// credsafe.Sentence, never err.Error(): a Git or ArgoCD error that
 		// wraps an error from a credentials backend would carry the backend's
 		// words out in this answer (PRE-SV-2).
-		writeError(w, http.StatusBadGateway, credsafe.Sentence(err))
+		writeStepFailure(w, r, http.StatusBadGateway, "register_cluster", orchestratorFailureSentence(err), err)
 		return
 	}
 
@@ -419,7 +419,7 @@ func (s *Server) handleDeregisterCluster(w http.ResponseWriter, r *http.Request)
 			writeError(w, http.StatusBadRequest, orchErr.Error())
 			return
 		}
-		writeError(w, http.StatusBadGateway, credsafe.Sentence(orchErr))
+		writeStepFailure(w, r, http.StatusBadGateway, "remove_cluster", orchestratorFailureSentence(orchErr), orchErr)
 		return
 	}
 
@@ -549,8 +549,9 @@ func (s *Server) handleUpdateClusterAddons(w http.ResponseWriter, r *http.Reques
 		// ArgoCD connection Secret. Costing a retry beats that.
 		v4Repo, v4ProbeErr := orch.IsV4Repo(ctx)
 		if v4ProbeErr != nil {
+			orchestrator.LogAnswerFailure(ctx, "update_secret_path_layout", name, v4ProbeErr)
 			writeCodedError(w, http.StatusBadGateway, CodeRepoLayout,
-				"Sharko stopped before updating secret_path: "+v4ProbeErr.Error(), nil)
+				"Sharko stopped before updating secret_path: "+orchestrator.GitErrorSentence(v4ProbeErr), nil)
 			return
 		}
 		managedPath := orchestrator.V4ManagedClustersPath
@@ -562,12 +563,16 @@ func (s *Server) handleUpdateClusterAddons(w http.ResponseWriter, r *http.Reques
 		}
 		mcData, err := git.GetFileContent(ctx, managedPath, s.gitopsConfig().BaseBranch)
 		if err != nil {
-			writeError(w, http.StatusBadGateway, "reading "+managedPath+": "+credsafe.Sentence(err))
+			writeStepFailure(w, r, http.StatusBadGateway, "update_secret_path_read", gitReadFailedSentence(managedPath, err), err)
 			return
 		}
 		updated, err := gitops.UpdateClusterSecretPath(mcData, name, *req.SecretPath)
 		if err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
+			// Still 400. A cluster that is not in the file keeps its own
+			// sentence; a file that does not parse says so, and the
+			// parser's words, which quote lines of the file, go to the log.
+			writeStepFailure(w, r, http.StatusBadRequest, "update_secret_path_edit",
+				orchestrator.ClusterListEditError(err, orchestrator.ClusterListNotValidForSecretPathError), err)
 			return
 		}
 
@@ -609,7 +614,7 @@ func (s *Server) handleUpdateClusterAddons(w http.ResponseWriter, r *http.Reques
 				AutoMergeOverride: req.AutoMerge,
 			})
 		if prErr != nil {
-			writeError(w, http.StatusBadGateway, "creating PR: "+credsafe.Sentence(prErr))
+			writeStepFailure(w, r, http.StatusBadGateway, "update_secret_path_pr", orchestrator.GitErrorSentence(prErr), prErr)
 			return
 		}
 
@@ -644,7 +649,7 @@ func (s *Server) handleUpdateClusterAddons(w http.ResponseWriter, r *http.Reques
 		// (404), ErrV4AddonNotInCatalog (422, code not_in_catalog),
 		// ErrMixedRepoLayout / IsV4RepoUnsupported (409, code repo_layout)
 		// — shares the same coded mapping addon_ops_v4.go's handlers use.
-		writeV4OrchestratorError(w, err)
+		writeV4OrchestratorError(w, r, err)
 		return
 	}
 
@@ -742,7 +747,7 @@ func (s *Server) handleRefreshClusterCredentials(w http.ResponseWriter, r *http.
 		// credsafe.Sentence, never err.Error(): a Git or ArgoCD error that
 		// wraps an error from a credentials backend would carry the backend's
 		// words out in this answer (PRE-SV-2).
-		writeError(w, http.StatusBadGateway, credsafe.Sentence(err))
+		writeStepFailure(w, r, http.StatusBadGateway, "refresh_credentials", credsafeOr(err, credsafe.Message), err)
 		return
 	}
 

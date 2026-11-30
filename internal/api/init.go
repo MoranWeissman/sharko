@@ -299,8 +299,7 @@ func (s *Server) runInitOperation(
 	// present) as initialized too, so the async runner takes the same
 	// "already set up, do not re-bootstrap" branch a v4 repo does — rather
 	// than falling through and seeding the v4 folder tree over a live v3
-	// repo. InitRepo refuses that case as well; this is the earlier, nicer
-	// stop.
+	// repo.
 	//
 	// w2-q2: RepoStatePartial used to be a blanket Fail — the wizard's
 	// banner said "Re-run initialize to repair it" but the backend refused
@@ -403,8 +402,13 @@ func (s *Server) runInitOperation(
 	// Step 2: Pushing to branch — handled inside CommitBootstrapFiles (creates branch + commits).
 	branch, pushErr := orch.CommitBootstrapFiles(ctx, files)
 	if pushErr != nil {
-		s.opsStore.UpdateStep(sessionID, operations.StatusFailed, pushErr.Error())
-		s.opsStore.Fail(sessionID, "failed to push bootstrap files: "+pushErr.Error())
+		// The operation's step detail and error are read back by the wizard
+		// (GET /operations/{id}), so they are Sharko's sentences; the Git
+		// host's own words go to the log (LO raw API answers).
+		orchestrator.LogAnswerFailure(ctx, "init_push_files", "", pushErr)
+		sentence := orchestrator.GitErrorSentence(pushErr)
+		s.opsStore.UpdateStep(sessionID, operations.StatusFailed, sentence)
+		s.opsStore.Fail(sessionID, "failed to push bootstrap files: "+sentence)
 		return
 	}
 	s.opsStore.UpdateStep(sessionID, operations.StatusCompleted, "branch: "+branch)
@@ -412,8 +416,10 @@ func (s *Server) runInitOperation(
 	// Step 3: Creating pull request.
 	gitResult, prErr := orch.CreateInitPR(ctx, branch)
 	if prErr != nil {
-		s.opsStore.UpdateStep(sessionID, operations.StatusFailed, prErr.Error())
-		s.opsStore.Fail(sessionID, "failed to create pull request: "+prErr.Error())
+		orchestrator.LogAnswerFailure(ctx, "init_open_pr", "", prErr)
+		sentence := orchestrator.GitErrorSentence(prErr)
+		s.opsStore.UpdateStep(sessionID, operations.StatusFailed, sentence)
+		s.opsStore.Fail(sessionID, "failed to create pull request: "+sentence)
 		return
 	}
 	s.opsStore.UpdateStep(sessionID, operations.StatusCompleted, gitResult.PRUrl)
@@ -423,8 +429,10 @@ func (s *Server) runInitOperation(
 	shouldAutoMerge := orchestrator.ResolveAutoMerge(req.AutoMerge, gitopsCfg.PRAutoMerge)
 	if shouldAutoMerge {
 		if mergeErr := gp.MergePullRequest(ctx, gitResult.PRID); mergeErr != nil {
-			s.opsStore.UpdateStep(sessionID, operations.StatusFailed, mergeErr.Error())
-			s.opsStore.Fail(sessionID, "PR auto-merge failed: "+mergeErr.Error())
+			orchestrator.LogAnswerFailure(ctx, "init_merge_pr", "", mergeErr)
+			sentence := orchestrator.GitErrorSentence(fmt.Errorf("%w: %w", orchestrator.ErrAutoMergeFailed, mergeErr))
+			s.opsStore.UpdateStep(sessionID, operations.StatusFailed, sentence)
+			s.opsStore.Fail(sessionID, "PR auto-merge failed: "+sentence)
 			return
 		}
 		s.opsStore.UpdateStep(sessionID, operations.StatusCompleted, "PR merged (auto)")
@@ -506,14 +514,18 @@ func (s *Server) runBootstrapSteps(
 
 	rootAppContent, readErr := orch.ReadRootAppTemplate(ctx)
 	if readErr != nil {
-		s.opsStore.UpdateStep(sessionID, operations.StatusFailed, readErr.Error())
-		s.opsStore.Fail(sessionID, "failed to read root-app template: "+readErr.Error())
+		orchestrator.LogAnswerFailure(ctx, "init_read_engine_pin", "", readErr)
+		sentence := gitReadFailedSentence(orchestrator.BootstrapRootAppPath, readErr)
+		s.opsStore.UpdateStep(sessionID, operations.StatusFailed, sentence)
+		s.opsStore.Fail(sessionID, "failed to read root-app template: "+sentence)
 		return false
 	}
 
 	if bootstrapErr := orch.BootstrapArgoCD(ctx, rootAppContent); bootstrapErr != nil {
-		s.opsStore.UpdateStep(sessionID, operations.StatusFailed, bootstrapErr.Error())
-		s.opsStore.Fail(sessionID, "ArgoCD bootstrap failed: "+bootstrapErr.Error())
+		orchestrator.LogAnswerFailure(ctx, "init_bootstrap_argocd", "", bootstrapErr)
+		sentence := orchestrator.BootstrapArgoCDErrorSentence(bootstrapErr)
+		s.opsStore.UpdateStep(sessionID, operations.StatusFailed, sentence)
+		s.opsStore.Fail(sessionID, "ArgoCD bootstrap failed: "+sentence)
 		return false
 	}
 	s.opsStore.UpdateStep(sessionID, operations.StatusCompleted, "ArgoCD bootstrapped")

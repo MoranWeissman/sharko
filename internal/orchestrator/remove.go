@@ -103,7 +103,7 @@ const sharkoManagedByValue = "sharko"
 func (o *Orchestrator) RemoveCluster(ctx context.Context, req RemoveClusterRequest) (*RemoveClusterResult, error) {
 	log := logging.LoggerFromContext(ctx)
 	if req.Name == "" {
-		return nil, fmt.Errorf("cluster name is required")
+		return nil, &ownWordsError{msg: "cluster name is required"}
 	}
 	// Fail closed: everything from here can write, and answering "not v4"
 	// wrongly recreates configuration/managed-clusters.yaml on a v4 repo —
@@ -120,7 +120,7 @@ func (o *Orchestrator) RemoveCluster(ctx context.Context, req RemoveClusterReque
 		cleanup = "all"
 	}
 	if cleanup != "all" && cleanup != "git" && cleanup != "none" {
-		return nil, fmt.Errorf("invalid cleanup scope %q: must be all, git, or none", cleanup)
+		return nil, &ownWordsError{msg: fmt.Sprintf("invalid cleanup scope %q: must be all, git, or none", cleanup)}
 	}
 
 	result := &RemoveClusterResult{
@@ -264,7 +264,7 @@ func (o *Orchestrator) RemoveCluster(ctx context.Context, req RemoveClusterReque
 
 	// Require confirmation.
 	if !req.Yes {
-		return nil, fmt.Errorf("confirmation required: set yes: true in request body")
+		return nil, &ownWordsError{msg: "confirmation required: set yes: true in request body"}
 	}
 
 	var steps []string
@@ -818,7 +818,7 @@ func (o *Orchestrator) followUpCredentials(name string, followUp ClusterFollowUp
 		return o.credsRouter.Fetch(name, lookupKey, followUp.CredentialsSource, followUp.CredentialRoleARN)
 	}
 	if o.credProvider == nil {
-		return nil, fmt.Errorf("no credentials provider configured")
+		return nil, &ownWordsError{msg: "no credentials provider configured"}
 	}
 	return providers.GetCredentialsWithOptionalRole(o.credProvider, lookupKey, followUp.CredentialRoleARN)
 }

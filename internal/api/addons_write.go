@@ -188,7 +188,7 @@ func (s *Server) handleAddAddon(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "add_addon", orchestratorFailureSentence(err), err)
 		return
 	}
 
@@ -327,7 +327,7 @@ func (s *Server) handleRemoveAddon(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("confirm") != "true" && !reqBody.DryRun {
 		catalog, err := s.addonSvc.GetCatalog(ctx, git, ac)
 		if err != nil {
-			writeError(w, http.StatusBadGateway, "failed to fetch addon catalog: "+err.Error())
+			writeStepFailure(w, r, http.StatusBadGateway, "remove_addon_impact", gitReadFailedSentence("the add-on catalog", err), err)
 			return
 		}
 
@@ -371,7 +371,7 @@ func (s *Server) handleRemoveAddon(w http.ResponseWriter, r *http.Request) {
 			writeCodedError(w, http.StatusConflict, CodeRepoLayout, err.Error(), nil)
 			return
 		}
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "remove_addon", orchestratorFailureSentence(err), err)
 		return
 	}
 
@@ -452,11 +452,14 @@ func (s *Server) handleConfigureAddon(w http.ResponseWriter, r *http.Request) {
 			writeCodedError(w, http.StatusConflict, CodeRepoLayout, err.Error(), nil)
 			return
 		}
+		// The 404 is kept for anything "not found", but the answer is
+		// Sharko's sentence: the catalog read failing says so in Sharko's
+		// words (CatalogReadFailedError), never the Git host's.
 		if strings.Contains(err.Error(), "not found") {
-			writeError(w, http.StatusNotFound, err.Error())
+			writeStepFailure(w, r, http.StatusNotFound, "configure_addon", orchestratorFailureSentence(err), err)
 			return
 		}
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "configure_addon", orchestratorFailureSentence(err), err)
 		return
 	}
 

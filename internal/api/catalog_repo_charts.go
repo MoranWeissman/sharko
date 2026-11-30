@@ -18,11 +18,12 @@ package api
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/MoranWeissman/sharko/internal/orchestrator"
 
 	"github.com/MoranWeissman/sharko/internal/credsafe"
 )
@@ -111,6 +112,7 @@ func (s *Server) handleListRepoCharts(w http.ResponseWriter, r *http.Request) {
 
 	charts, err := fetcher.ListCharts(ctx, normalisedRepo)
 	if err != nil {
+		orchestrator.LogAnswerFailure(r.Context(), "list_repo_charts", "", err)
 		writeJSON(w, http.StatusOK, classifyRepoChartsError(err, normalisedRepo))
 		return
 	}
@@ -125,24 +127,12 @@ func (s *Server) handleListRepoCharts(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
-// classifyRepoChartsError reuses the validate error taxonomy so the UI can
-// branch on a single error_code switch.
+// classifyRepoChartsError reuses the validate error taxonomy, and its
+// sentences (chartIndexFailure), so the UI can branch on a single error_code
+// switch.
 func classifyRepoChartsError(err error, repo string) repoChartsResponse {
-	out := repoChartsResponse{Valid: false, Repo: repo, Message: err.Error()}
-	switch {
-	case errors.Is(err, context.DeadlineExceeded):
-		out.ErrorCode = validateErrTimeout
-		out.Message = "timed out fetching index.yaml from " + repo
-	case strings.Contains(err.Error(), "parsing index"):
-		out.ErrorCode = validateErrIndexParseError
-		out.Message = "index.yaml at " + repo + " is malformed"
-	case strings.Contains(err.Error(), "fetching index"),
-		strings.Contains(err.Error(), "reading index"):
-		out.ErrorCode = validateErrRepoUnreachable
-		out.Message = "could not fetch index.yaml from " + repo
-	default:
-		out.ErrorCode = validateErrRepoUnreachable
-	}
+	out := repoChartsResponse{Valid: false, Repo: repo}
+	out.ErrorCode, out.Message = chartIndexFailure(err, repo)
 	return out
 }
 

@@ -62,6 +62,15 @@ func IsConnectionOwnedByAnotherTool(err error) bool {
 	return errors.As(err, &target)
 }
 
+// ConnectionOwnerUnreadableError is the error field when Sharko could not
+// read who owns a cluster's ArgoCD connection before writing it. reason is
+// one of the sentences for a failed read of that connection
+// (connectionReadError). Exported so tests pin it by exact text.
+func ConnectionOwnerUnreadableError(cluster, reason string) string {
+	return fmt.Sprintf("Cluster %q may already have an ArgoCD connection, but Sharko could not read who owns it, "+
+		"so it did not write over it. %s", cluster, reason)
+}
+
 // refuseWhenSecretOwnedByAnotherTool is the pre-write ownership check the
 // inline-credentials registration path runs before its direct Ensure write.
 // One GetClusterSecretDetail call answers everything at once (found /
@@ -78,9 +87,16 @@ func IsConnectionOwnedByAnotherTool(err error) bool {
 func (o *Orchestrator) refuseWhenSecretOwnedByAnotherTool(ctx context.Context, name string) error {
 	detail, err := o.argoSecretManager.GetClusterSecretDetail(ctx, name)
 	if err != nil {
-		return fmt.Errorf(
-			"cluster %q may already have an ArgoCD connection, but Sharko could not read who owns it: %w. Sharko will not write over a connection whose owner it cannot confirm — fix the read problem and try again",
-			name, err)
+		// The text is the one this error always had; the answer is
+		// ConnectionOwnerUnreadableError, which never carries the read
+		// error's words (a Secret's name and namespace, the service account).
+		return &stepError{
+			sentence: ConnectionOwnerUnreadableError(name, connectionReadError(err)),
+			text: fmt.Sprintf(
+				"cluster %q may already have an ArgoCD connection, but Sharko could not read who owns it: %v. Sharko will not write over a connection whose owner it cannot confirm — fix the read problem and try again",
+				name, err),
+			err: err,
+		}
 	}
 	if !detail.Found {
 		return nil

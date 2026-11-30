@@ -174,7 +174,8 @@ func (o *Orchestrator) catalogAddonForV4(ctx context.Context, addonName string) 
 		if errors.Is(err, ErrCatalogFileEmpty) {
 			return catalog.CatalogAddon{}, err
 		}
-		return catalog.CatalogAddon{}, fmt.Errorf("reading %s: %w", config.AddonCatalogPath, err)
+		return catalog.CatalogAddon{}, &catalogReadError{path: config.AddonCatalogPath, branch: o.gitops.BaseBranch, err: err,
+			text: fmt.Sprintf("reading %s: %v", config.AddonCatalogPath, err)}
 	}
 	entry, ok := catalog.BuildCatalogView(o.curated, spec)[addonName]
 	if !ok {
@@ -292,10 +293,10 @@ func (o *Orchestrator) validateV4AddonInputs(addon catalog.CatalogAddon, mergedV
 // even a branch.
 func (o *Orchestrator) EnableAddonV4(ctx context.Context, req EnableAddonV4Request) (*GitResult, error) {
 	if req.Cluster == "" {
-		return nil, fmt.Errorf("cluster name is required")
+		return nil, &ownWordsError{msg: "cluster name is required"}
 	}
 	if req.Addon == "" {
-		return nil, fmt.Errorf("addon name is required")
+		return nil, &ownWordsError{msg: "addon name is required"}
 	}
 
 	// A repo carrying both layouts writes into the half nothing reads —
@@ -460,7 +461,7 @@ func (o *Orchestrator) EnableAddonV4(ctx context.Context, req EnableAddonV4Reque
 	}
 
 	if !req.Yes {
-		return nil, fmt.Errorf("confirmation required: set yes: true in request body")
+		return nil, &ownWordsError{msg: "confirmation required: set yes: true in request body"}
 	}
 
 	files := map[string][]byte{clusterPath: updatedClusterAddons}
@@ -493,10 +494,10 @@ func (o *Orchestrator) EnableAddonV4(ctx context.Context, req EnableAddonV4Reque
 // secrets, it only stops deployment.
 func (o *Orchestrator) DisableAddonV4(ctx context.Context, req DisableAddonV4Request) (*GitResult, error) {
 	if req.Cluster == "" {
-		return nil, fmt.Errorf("cluster name is required")
+		return nil, &ownWordsError{msg: "cluster name is required"}
 	}
 	if req.Addon == "" {
-		return nil, fmt.Errorf("addon name is required")
+		return nil, &ownWordsError{msg: "addon name is required"}
 	}
 
 	// Same half-converted-repo refusal as EnableAddonV4.
@@ -576,7 +577,7 @@ func (o *Orchestrator) DisableAddonV4(ctx context.Context, req DisableAddonV4Req
 	}
 
 	if !req.Yes {
-		return nil, fmt.Errorf("confirmation required: set yes: true in request body")
+		return nil, &ownWordsError{msg: "confirmation required: set yes: true in request body"}
 	}
 
 	// Same reasoning as EnableAddonV4: reuse the v3 "addon-disable" literal

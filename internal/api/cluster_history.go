@@ -37,7 +37,7 @@ func (s *Server) handleGetClusterHistory(w http.ResponseWriter, r *http.Request)
 
 	overview, err := s.observabilitySvc.GetOverview(r.Context(), ac, gp)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeStepFailure(w, r, http.StatusInternalServerError, "cluster_history", argoListFailureSentence(argoReadOverview, err), err)
 		return
 	}
 

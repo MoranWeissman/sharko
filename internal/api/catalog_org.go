@@ -325,7 +325,7 @@ func (s *Server) handleAddToCatalog(w http.ResponseWriter, r *http.Request) {
 	})
 	result, err := orch.AddToCatalog(ctx, req)
 	if err != nil {
-		writeAddToCatalogError(w, err)
+		writeAddToCatalogError(w, r, err)
 		return
 	}
 	if req.DryRun {
@@ -431,7 +431,7 @@ func writeCodedError(w http.ResponseWriter, status int, code, msg string, extra 
 // version, no chart location, an addon the Marketplace does not carry —
 // fell through to the 502 default, and the wizard's Marketplace pick dead
 // ended on "gateway error" with nothing to act on (review finding B-1).
-func writeAddToCatalogError(w http.ResponseWriter, err error) {
+func writeAddToCatalogError(w http.ResponseWriter, r *http.Request, err error) {
 	var semantic *orchestrator.V4SemanticValidationError
 	var missing *catalog.MissingRequiredFieldError
 	var unsupportedRepo *credsafe.UnsupportedRepoURLError
@@ -476,7 +476,7 @@ func writeAddToCatalogError(w http.ResponseWriter, err error) {
 		writeCodedError(w, http.StatusUnprocessableEntity, CodeIncompleteEntry, err.Error(),
 			map[string]interface{}{"problems": []string{err.Error()}})
 	default:
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "add_to_catalog", orchestratorFailureSentence(err), err)
 	}
 }
 
@@ -553,7 +553,7 @@ func (s *Server) handleEditOrgCatalogAddon(w http.ResponseWriter, r *http.Reques
 	}
 	result, err := orch.EditCatalogEntry(ctx, req)
 	if err != nil {
-		writeEditCatalogEntryError(w, err)
+		writeEditCatalogEntryError(w, r, err)
 		return
 	}
 
@@ -575,7 +575,7 @@ func (s *Server) handleEditOrgCatalogAddon(w http.ResponseWriter, r *http.Reques
 // not in the catalog yet, 409 for a repo in a shape this does not write,
 // 422 for "the edit cannot work as asked", and 502 only for a genuine
 // upstream failure.
-func writeEditCatalogEntryError(w http.ResponseWriter, err error) {
+func writeEditCatalogEntryError(w http.ResponseWriter, r *http.Request, err error) {
 	var missing *catalog.MissingRequiredFieldError
 	var unsupportedRepo *credsafe.UnsupportedRepoURLError
 	switch {
@@ -604,7 +604,7 @@ func writeEditCatalogEntryError(w http.ResponseWriter, err error) {
 		writeCodedError(w, http.StatusUnprocessableEntity, CodeIncompleteEntry, missing.Error(),
 			map[string]interface{}{"addon": missing.Addon, "problems": []string{missing.Error()}})
 	default:
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "edit_catalog_entry", orchestratorFailureSentence(err), err)
 	}
 }
 
@@ -689,7 +689,7 @@ func (s *Server) handleDeleteOrgCatalogAddon(w http.ResponseWriter, r *http.Requ
 		AutoMerge: reqBody.AutoMerge,
 	})
 	if err != nil {
-		writeDeleteFromCatalogError(w, err)
+		writeDeleteFromCatalogError(w, r, err)
 		return
 	}
 
@@ -712,7 +712,7 @@ func (s *Server) handleDeleteOrgCatalogAddon(w http.ResponseWriter, r *http.Requ
 // `clusters` array) and *CatalogDeleteConfirmationError (400, plus an
 // `impact` object — deliberately the v3 RemoveAddon status code, not the
 // 422 every other catalog-write confirmation gate in this package uses).
-func writeDeleteFromCatalogError(w http.ResponseWriter, err error) {
+func writeDeleteFromCatalogError(w http.ResponseWriter, r *http.Request, err error) {
 	var blocked *orchestrator.CatalogDeleteBlockedError
 	var confirmErr *orchestrator.CatalogDeleteConfirmationError
 	switch {
@@ -742,7 +742,7 @@ func writeDeleteFromCatalogError(w http.ResponseWriter, err error) {
 		}
 		writeJSON(w, http.StatusBadRequest, body)
 	default:
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "delete_from_catalog", orchestratorFailureSentence(err), err)
 	}
 }
 

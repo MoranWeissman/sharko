@@ -375,6 +375,14 @@ func (m *Manager) repairPreservedLabelsRecord(ctx context.Context, existing *cor
 	return legacy, nil
 }
 
+// DropRefusedError is DropLabels saying no in Sharko's own words: a label
+// Sharko must never remove, or a connection that is not Sharko's. Its text
+// names what to do, so an answer may carry it as it is. Any other DropLabels
+// error is Kubernetes' and must not.
+type DropRefusedError struct{ msg string }
+
+func (e *DropRefusedError) Error() string { return e.msg }
+
 // DropLabels removes the named label keys from a cluster Secret Sharko owns
 // and returns the keys it actually removed.
 //
@@ -398,7 +406,7 @@ func (m *Manager) repairPreservedLabelsRecord(ctx context.Context, existing *cor
 func (m *Manager) DropLabels(ctx context.Context, name string, keys []string) (removed []string, found bool, err error) {
 	for _, k := range keys {
 		if reason := refuseDropReason(k); reason != "" {
-			return nil, false, fmt.Errorf("refusing to remove label %q from cluster %q: %s", k, name, reason)
+			return nil, false, &DropRefusedError{msg: fmt.Sprintf("refusing to remove label %q from cluster %q: %s", k, name, reason)}
 		}
 	}
 
@@ -411,9 +419,9 @@ func (m *Manager) DropLabels(ctx context.Context, name string, keys []string) (r
 	}
 
 	if existing.Labels[LabelManagedBy] != ManagedByValue {
-		return nil, true, fmt.Errorf(
+		return nil, true, &DropRefusedError{msg: fmt.Sprintf(
 			"cluster %q is not managed by Sharko (its connection is marked %q) — take it over first",
-			name, existing.Labels[LabelManagedBy])
+			name, existing.Labels[LabelManagedBy])}
 	}
 
 	updated := existing.DeepCopy()

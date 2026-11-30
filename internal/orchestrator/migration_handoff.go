@@ -101,6 +101,8 @@ import (
 	"sort"
 	"strings"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+
 	"github.com/MoranWeissman/sharko/internal/appsets"
 	"github.com/MoranWeissman/sharko/internal/config"
 )
@@ -189,20 +191,19 @@ func (o *Orchestrator) prepareRuntimeHandoff(ctx context.Context, mode string, c
 	}
 
 	if o.appSets == nil {
-		return nil, fmt.Errorf(
+		return nil, &ownWordsError{msg: fmt.Sprintf(
 			"refusing to migrate: this repo has %s registered, and the ApplicationSets that keep their addons running "+
 				"live in ArgoCD, not in the repo. This pull request would take away everything those ApplicationSets read, "+
 				"and they would remove every addon they installed. Sharko cannot reach ArgoCD from here to make them safe first. "+
 				"Connect Sharko to the ArgoCD that runs this fleet and try again. If nothing is actually running any more, "+
 				"send runtime_handoff: \"skip\" to migrate the files only. Nothing was written",
-			plainCount(clusterCount, "cluster", "clusters"))
+			plainCount(clusterCount, "cluster", "clusters"))}
 	}
 
 	all, err := o.appSets.List(ctx)
 	if err != nil {
-		return nil, fmt.Errorf(
-			"refusing to migrate: Sharko could not read the ApplicationSets that keep this fleet's addons running, "+
-				"so it cannot make them safe before this pull request takes away what they read (%w). Nothing was written", err)
+		return nil, handoffRefused("Sharko could not read the ApplicationSets that keep this fleet's addons running, "+
+			"so it cannot make them safe before this pull request takes away what they read", err)
 	}
 
 	legacy := legacyAddonAppSets(all, addonNames)
@@ -217,17 +218,13 @@ func (o *Orchestrator) prepareRuntimeHandoff(ctx context.Context, mode string, c
 	report := &RuntimeHandoffReport{State: HandoffStatePrepared}
 	for _, as := range legacy {
 		if err := o.appSets.Preserve(ctx, as.Name); err != nil {
-			return nil, fmt.Errorf(
-				"refusing to migrate: Sharko could not make the ApplicationSet %q safe to retire, and merging this "+
-					"pull request while it is still able to delete things would remove the addons it installed (%w). "+
-					"Nothing was written", as.Name, err)
+			return nil, handoffRefused(fmt.Sprintf("Sharko could not make the ApplicationSet %q safe to retire, and merging this "+
+				"pull request while it is still able to delete things would remove the addons it installed", as.Name), err)
 		}
 		released, err := o.appSets.ReleaseGeneratedApplications(ctx, as.Name)
 		if err != nil {
-			return nil, fmt.Errorf(
-				"refusing to migrate: Sharko could not take the delete-everything marker off the Applications that %q "+
-					"created, so merging this pull request could still remove what they installed (%w). Nothing was written",
-				as.Name, err)
+			return nil, handoffRefused(fmt.Sprintf("Sharko could not take the delete-everything marker off the Applications that %q "+
+				"created, so merging this pull request could still remove what they installed", as.Name), err)
 		}
 		report.ApplicationSets = append(report.ApplicationSets, as.Name)
 		report.ReleasedApplications = append(report.ReleasedApplications, released...)
@@ -278,8 +275,11 @@ func (o *Orchestrator) CompleteRuntimeHandoff(ctx context.Context) (*RuntimeHand
 		}
 		all, listErr := o.appSets.List(ctx)
 		if listErr != nil {
-			return nil, fmt.Errorf(
-				"could not read the ApplicationSets in ArgoCD, so Sharko stopped before retiring the old ones: %w", listErr)
+			return nil, &stepError{
+				sentence: "Sharko could not read the ApplicationSets (" + ApplicationSetsErrorClause(listErr) + "), so it stopped before retiring the old ones.",
+				text:     fmt.Sprintf("could not read the ApplicationSets in ArgoCD, so Sharko stopped before retiring the old ones: %v", listErr),
+				err:      listErr,
+			}
 		}
 		for _, as := range legacyAddonAppSets(all, addonNames) {
 			// Never delete one that is still able to prune. Either prepare
@@ -296,7 +296,11 @@ func (o *Orchestrator) CompleteRuntimeHandoff(ctx context.Context) (*RuntimeHand
 				return report, nil
 			}
 			if err := o.appSets.Delete(ctx, as.Name); err != nil {
-				return nil, fmt.Errorf("removing the old ApplicationSet %q: %w", as.Name, err)
+				return nil, &stepError{
+					sentence: fmt.Sprintf("Sharko could not remove the old ApplicationSet %q. ", as.Name) + applicationSetsReason(err),
+					text:     fmt.Sprintf("removing the old ApplicationSet %q: %v", as.Name, err),
+					err:      err,
+				}
 			}
 			report.ApplicationSets = append(report.ApplicationSets, as.Name)
 		}
@@ -315,10 +319,18 @@ func (o *Orchestrator) CompleteRuntimeHandoff(ctx context.Context) (*RuntimeHand
 	}
 	pin, err := o.ReadRootAppTemplate(ctx)
 	if err != nil {
-		return nil, err
+		return nil, &stepError{
+			sentence: HandoffEnginePinReadFailedError(o.gitops.BaseBranch, GitHostReason(err)),
+			text:     err.Error(),
+			err:      err,
+		}
 	}
 	if err := o.BootstrapArgoCD(ctx, pin); err != nil {
-		return nil, fmt.Errorf("starting the new engine from %s: %w", EnginePinPath, err)
+		return nil, &stepError{
+			sentence: "Sharko could not start the new engine from " + EnginePinPath + ". " + argocdWriteError(err),
+			text:     fmt.Sprintf("starting the new engine from %s: %v", EnginePinPath, err),
+			err:      err,
+		}
 	}
 	report.EngineApplied = true
 	report.Message = "The old setup is retired and the new engine is running. Your addons keep the same names, " +
@@ -343,7 +355,8 @@ func (o *Orchestrator) mergedAddonNames(ctx context.Context) ([]string, error) {
 	if body, ok := o.readFileIfExists(ctx, config.AddonCatalogPath); ok && len(strings.TrimSpace(string(body))) > 0 {
 		approved, err := config.LoadAddonCatalog(body)
 		if err != nil {
-			return nil, fmt.Errorf("reading %s: %w", config.AddonCatalogPath, err)
+			return nil, &catalogReadError{path: config.AddonCatalogPath, branch: o.gitops.BaseBranch, parse: true, err: err,
+				text: fmt.Sprintf("reading %s: %v", config.AddonCatalogPath, err)}
 		}
 		for name := range approved.Addons {
 			if name != "" {
@@ -395,4 +408,30 @@ func pluralIt(n int) string {
 		return "it"
 	}
 	return "them"
+}
+
+// handoffRefused is a refusal to migrate because a call to the ApplicationSets
+// failed. The sentence says the kind of failure in Sharko's words
+// (applicationSetsReason); the error itself goes to the server log. The text
+// is as before, with the error in it.
+func handoffRefused(what string, err error) error {
+	return &stepError{
+		sentence: "refusing to migrate: " + what + ". " + applicationSetsReason(err) + " Nothing was written",
+		text:     fmt.Sprintf("refusing to migrate: %s (%v). Nothing was written", what, err),
+		err:      err,
+	}
+}
+
+// ApplicationSetsNotAllowedReason is the reason when Kubernetes did not let
+// Sharko read or change the ApplicationSets. They live in ArgoCD's
+// namespace, which need not be the one Sharko runs in, so the sentence says
+// which namespace to check. Exported so tests pin it by exact text.
+const ApplicationSetsNotAllowedReason = "Kubernetes did not let Sharko do this. Check what Sharko's service account is allowed to do with ApplicationSets in the ArgoCD namespace."
+
+// applicationSetsReason is KubernetesReason for a call to the ApplicationSets.
+func applicationSetsReason(err error) string {
+	if apierrors.IsForbidden(err) || apierrors.IsUnauthorized(err) {
+		return ApplicationSetsNotAllowedReason
+	}
+	return KubernetesReason(err)
 }

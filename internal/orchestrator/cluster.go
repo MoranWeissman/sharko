@@ -48,7 +48,15 @@ const registerPreviewReadFailedMessage = "Sharko could not read the cluster regi
 // updateAddonsReadFailedFmt is the error when UpdateClusterAddons cannot read
 // the cluster list for a reason other than "file not found".
 // Arguments: file path, branch, cluster name, the Git error.
-const updateAddonsReadFailedFmt = "could not read %s from the %s branch, so Sharko stopped before changing the addons of cluster %s: %w"
+const updateAddonsReadFailedFmt = "could not read %s from the %s branch, so Sharko stopped before changing the addons of cluster %s: %v"
+
+// UpdateAddonsReadFailedError is the error field for the same failure: the
+// step, in Sharko's words, and the kind of failure, never the Git host's
+// words. Exported so tests pin it by exact text.
+func UpdateAddonsReadFailedError(path, branch, cluster, reason string) string {
+	return fmt.Sprintf("Sharko could not read %s from %s, so it stopped before changing the add-ons of cluster %s. %s",
+		path, branchPhrase(branch), cluster, reason)
+}
 
 // supportedProviders enumerates the cluster-provider values RegisterCluster
 // accepts. "kubeconfig" is the inline-kubeconfig path used by the wizard's
@@ -103,17 +111,17 @@ func (o *Orchestrator) RegisterCluster(ctx context.Context, req RegisterClusterR
 	log := logging.LoggerFromContext(ctx)
 	// Step 1: Validate input.
 	if req.Name == "" {
-		return nil, fmt.Errorf("cluster name is required")
+		return nil, &ownWordsError{msg: "cluster name is required"}
 	}
 	if !validClusterName.MatchString(req.Name) {
-		return nil, fmt.Errorf("invalid cluster name %q: must be alphanumeric with hyphens, starting with an alphanumeric character", req.Name)
+		return nil, &ownWordsError{msg: fmt.Sprintf("invalid cluster name %q: must be alphanumeric with hyphens, starting with an alphanumeric character", req.Name)}
 	}
 
 	// Step 1a: Validate provider against the supported set.
 	// "kubeconfig" and "eks" are accepted; empty provider is treated as
 	// the EKS path via credProvider for backward compat.
 	if req.Provider != "" && !supportedProviders[req.Provider] {
-		return nil, fmt.Errorf("provider %q not yet implemented; supported: eks, kubeconfig", req.Provider)
+		return nil, &ownWordsError{msg: fmt.Sprintf("provider %q not yet implemented; supported: eks, kubeconfig", req.Provider)}
 	}
 
 	// Step 1a': Resolve the effective creds source (creds-reframe-1).
@@ -204,7 +212,7 @@ func (o *Orchestrator) RegisterCluster(ctx context.Context, req RegisterClusterR
 	// If it does, we adopt it (skip ArgoCD registration) instead of returning an error.
 	clusters, err := o.argocd.ListClusters(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("checking for existing cluster %q: %w", req.Name, err)
+		return nil, &argoListError{text: fmt.Sprintf("checking for existing cluster %q: %v", req.Name, err), err: err}
 	}
 	alreadyInArgoCD := false
 	for _, c := range clusters {
@@ -287,7 +295,7 @@ func (o *Orchestrator) RegisterCluster(ctx context.Context, req RegisterClusterR
 				// silently ignoring it would hide a typo the caller clearly
 				// wanted validated. Only a genuinely ABSENT kubeconfig is
 				// treated as "connection-only, no credentials".
-				return nil, fmt.Errorf("parsing inline kubeconfig for cluster %q: %w", req.Name, parseErr)
+				return nil, kubeconfigParseError(req.Name, parseErr)
 			}
 			steps = append(steps, "parse_kubeconfig")
 		}
@@ -410,7 +418,11 @@ func (o *Orchestrator) RegisterCluster(ctx context.Context, req RegisterClusterR
 	if o.remoteClientFn != nil && creds != nil && creds.Raw != nil {
 		remoteClient, clientErr := o.remoteClientFn(creds.Raw)
 		if clientErr != nil {
-			return nil, fmt.Errorf("building remote client for verification of cluster %q: %w", req.Name, clientErr)
+			return nil, &stepError{
+				sentence: ClusterConnectFailedError(clusterReason(clientErr)),
+				text:     fmt.Sprintf("building remote client for verification of cluster %q: %v", req.Name, clientErr),
+				err:      clientErr,
+			}
 		}
 		stage1 := verify.Stage1
 		if req.DryRun {
@@ -436,8 +448,8 @@ func (o *Orchestrator) RegisterCluster(ctx context.Context, req RegisterClusterR
 				"cluster", req.Name,
 				"code", verifyResult.ErrorCode,
 				"diagnostic", verifyResult.Diagnostic())
-			return nil, fmt.Errorf("cluster %q connectivity verification failed: %s",
-				req.Name, verify.FriendlyMessageFor(verifyResult.ErrorCode, eks))
+			return nil, &ownWordsError{msg: fmt.Sprintf("cluster %q connectivity verification failed: %s",
+				req.Name, verify.FriendlyMessageFor(verifyResult.ErrorCode, eks))}
 		}
 		steps = append(steps, "verify_stage1")
 		log.Info("Stage 1 verification passed", "cluster", req.Name, "version", verifyResult.ServerVersion)
@@ -1068,7 +1080,13 @@ func (o *Orchestrator) UpdateClusterAddons(ctx context.Context, name string, ser
 	if len(addons) > 0 {
 		clusterAddonsData, mcErr := o.git.GetFileContent(ctx, clusterAddonsPath, o.gitops.BaseBranch)
 		if mcErr != nil && !errors.Is(mcErr, gitprovider.ErrFileNotFound) {
-			return nil, fmt.Errorf(updateAddonsReadFailedFmt, clusterAddonsPath, o.gitops.BaseBranch, name, mcErr)
+			// The text keeps the Git error for the log; the answer says only
+			// UpdateAddonsReadFailedError (LO raw API answers).
+			return nil, &stepError{
+				sentence: UpdateAddonsReadFailedError(clusterAddonsPath, o.gitops.BaseBranch, name, GitHostReason(mcErr)),
+				text:     fmt.Sprintf(updateAddonsReadFailedFmt, clusterAddonsPath, o.gitops.BaseBranch, name, mcErr),
+				err:      mcErr,
+			}
 		}
 		if mcErr != nil || clusterAddonsData == nil {
 			result.Status = "failed"
@@ -1178,7 +1196,11 @@ func (o *Orchestrator) UpdateClusterAddons(ctx context.Context, name string, ser
 		}
 		secretRes, secretErr := o.createAddonSecrets(ctx, rawKubeconfig, enabledAddons)
 		if secretErr != nil {
-			return nil, fmt.Errorf("creating secrets for enabled addons on cluster %q: %w", name, secretErr)
+			return nil, &stepError{
+				sentence: clusterCallError(secretErr),
+				text:     fmt.Sprintf("creating secrets for enabled addons on cluster %q: %v", name, secretErr),
+				err:      secretErr,
+			}
 		}
 		result.Secrets = secretRes.Created
 		result.FailedSecrets = secretRes.Failed

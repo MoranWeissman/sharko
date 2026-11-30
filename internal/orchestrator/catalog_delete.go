@@ -179,7 +179,8 @@ func (o *Orchestrator) DeleteFromCatalog(ctx context.Context, req DeleteFromCata
 	}
 	spec, err := parseCatalogBody(existingCatalog)
 	if err != nil {
-		return nil, fmt.Errorf("reading %s: %w", config.AddonCatalogPath, err)
+		return nil, &catalogReadError{path: config.AddonCatalogPath, branch: o.gitops.BaseBranch, parse: true, err: err,
+			text: fmt.Sprintf("reading %s: %v", config.AddonCatalogPath, err)}
 	}
 	if _, ok := spec.Addons[req.Name]; !ok {
 		return nil, fmt.Errorf("%w: %s is not in your catalog", ErrV4AddonNotInCatalog, req.Name)

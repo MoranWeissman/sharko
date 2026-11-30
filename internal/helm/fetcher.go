@@ -52,6 +52,27 @@ func (e *IndexStatusError) Is(target error) bool {
 		(e.StatusCode == http.StatusUnauthorized || e.StatusCode == http.StatusForbidden)
 }
 
+// IndexParseError is a chart repository's index.yaml that is not valid YAML.
+// Its text is the one this error always had ("parsing index: " and the YAML
+// error), which quotes the index itself, so an answer names the kind of
+// failure by this TYPE and never repeats the text.
+type IndexParseError struct {
+	Err error
+}
+
+func (e *IndexParseError) Error() string { return "parsing index: " + e.Err.Error() }
+func (e *IndexParseError) Unwrap() error { return e.Err }
+
+// IndexRequestError is a request for a chart repository's index.yaml that
+// could not be built or did not complete. Its text is Sharko's own words with
+// credsafe.PlainFailureReason's plain reason, never the address, so an answer
+// may repeat it.
+type IndexRequestError struct {
+	msg string
+}
+
+func (e *IndexRequestError) Error() string { return e.msg }
+
 // ErrVersionNotFound matches (errors.Is) the error FetchValues and
 // FetchChart return when the chart repository was read and does not list the
 // version asked for. It is the caller's mistake, not a repository failure.
@@ -209,14 +230,14 @@ func (f *Fetcher) getIndex(ctx context.Context, repoURL string) (*repoIndex, err
 		// written https://<token>@host/org/repo — and these errors do not
 		// stay inside the process: several handlers put them straight into
 		// an API reply with writeError(err.Error()).
-		return nil, fmt.Errorf("the chart index request could not be built (%s)",
-			credsafe.PlainFailureReason(err))
+		return nil, &IndexRequestError{msg: fmt.Sprintf("the chart index request could not be built (%s)",
+			credsafe.PlainFailureReason(err))}
 	}
 
 	resp, err := f.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("the chart index request did not complete (%s)",
-			credsafe.PlainFailureReason(err))
+		return nil, &IndexRequestError{msg: fmt.Sprintf("the chart index request did not complete (%s)",
+			credsafe.PlainFailureReason(err))}
 	}
 	defer resp.Body.Close()
 
@@ -240,7 +261,7 @@ func (f *Fetcher) getIndex(ctx context.Context, repoURL string) (*repoIndex, err
 
 	var parsed repoIndex
 	if err := yaml.Unmarshal(body, &parsed); err != nil {
-		return nil, fmt.Errorf("parsing index: %w", err)
+		return nil, &IndexParseError{Err: err}
 	}
 
 	// The parsed index is filled in completely BEFORE it is published here,

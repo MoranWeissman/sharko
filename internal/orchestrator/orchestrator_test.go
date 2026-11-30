@@ -9,7 +9,6 @@ import (
 	"sync"
 	"testing"
 	"testing/fstest"
-	"time"
 
 	"github.com/MoranWeissman/sharko/internal/gitprovider"
 	"github.com/MoranWeissman/sharko/internal/models"
@@ -418,7 +417,7 @@ func defaultCreds() *mockCredProvider {
 
 // ---------- tests ----------
 
-// ---------- test template FS for InitRepo ----------
+// ---------- test template FS for the init flow ----------
 
 func testTemplateFS() fs.FS {
 	return fstest.MapFS{
@@ -451,224 +450,47 @@ spec:
 	}
 }
 
-// ---------- InitRepo tests ----------
+// ---------- init flow tests ----------
 
 // fakeChartProbeOK is the Story A1 preflight test seam (chartprobe.go) —
-// unit tests must never make a real network call, so every InitRepo test
-// that reaches the preflight (i.e. proceeds past the already-initialized
-// and v3-marker refusals) wires this via orch.SetChartProbe.
+// unit tests must never make a real network call, so every test that
+// reaches the preflight (CollectBootstrapFiles) wires this via
+// orch.SetChartProbe.
 func fakeChartProbeOK(_ context.Context, _, _, _ string) error {
 	return nil
 }
 
-func TestInitRepo_CommitsViaPR(t *testing.T) {
-	argocd := newMockArgocd()
-	git := newMockGitProvider()
-	cfg := autoMergeGitOps()
-	cfg.RepoURL = "https://github.com/example/addons"
-	orch := New(nil, defaultCreds(), argocd, git, cfg, defaultPaths(), testTemplateFS())
-	orch.SetChartProbe(fakeChartProbeOK)
-
-	result, err := orch.InitRepo(context.Background(), InitRepoRequest{BootstrapArgoCD: false})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if result.Status != "success" {
-		t.Errorf("expected status 'success', got %q", result.Status)
-	}
-	// Should have created a branch (PR mode, not direct commits).
-	if len(git.branches) == 0 {
-		t.Fatal("expected a branch to be created (PR mode)")
-	}
-	// Should have created a PR.
-	if len(git.prs) == 0 {
-		t.Fatal("expected a PR to be created")
-	}
-	if result.Repo == nil {
-		t.Fatal("expected Repo in result")
-	}
-	if result.Repo.PRUrl == "" {
-		t.Error("expected PR URL in result")
-	}
-	// Should have committed multiple files.
-	if len(result.Repo.FilesCreated) < 2 {
-		t.Errorf("expected at least 2 files created, got %d: %v", len(result.Repo.FilesCreated), result.Repo.FilesCreated)
-	}
-	// All files should be in git.
-	for _, f := range result.Repo.FilesCreated {
-		if _, ok := git.files[f]; !ok {
-			t.Errorf("file %q not found in git", f)
-		}
-	}
-}
-
-func TestInitRepo_AlreadyInitialized(t *testing.T) {
-	git := newMockGitProvider()
-	// Pre-populate the engine pin so it looks initialized (v4 Wave 1 Story
-	// 4.2 — the bootstrap-already-done marker is BootstrapRootAppPath, not
-	// the old v3 "bootstrap/Chart.yaml").
-	git.files[BootstrapRootAppPath] = []byte("existing")
-
-	cfg := defaultGitOps()
-	cfg.RepoURL = "https://github.com/example/addons"
-	orch := New(nil, defaultCreds(), newMockArgocd(), git, cfg, defaultPaths(), testTemplateFS())
-
-	_, err := orch.InitRepo(context.Background(), InitRepoRequest{BootstrapArgoCD: false})
-	if err == nil {
-		t.Fatal("expected error for already-initialized repo")
-	}
-	if !strings.Contains(err.Error(), "already initialized") {
-		t.Errorf("unexpected error: %v", err)
-	}
-}
-
-func TestInitRepo_SyncTimeout(t *testing.T) {
-	// V124-14 / BUG-032: sync timeout must surface as a non-nil error so the
-	// operations framework marks the op as failed and the wizard renders the
-	// real cause instead of "Repository initialized successfully." The
-	// orchestrator still attaches the partial `result` so callers (or
-	// upstream layers that preserve result-on-error) can show progress.
-	argocd := newMockArgocd()
-	// GetApplication always returns "not found" — triggers timeout.
-	argocd.getAppErr = fmt.Errorf("not found")
-
-	git := newMockGitProvider()
-	cfg := autoMergeGitOps()
-	cfg.RepoURL = "https://github.com/example/addons"
-	orch := New(nil, defaultCreds(), argocd, git, cfg, defaultPaths(), testTemplateFS())
-	orch.SetChartProbe(fakeChartProbeOK)
-
-	// Use a context with a short deadline to avoid waiting 2 minutes.
-	ctx, cancel := context.WithTimeout(context.Background(), 1*time.Second)
-	defer cancel()
-
-	result, err := orch.InitRepo(ctx, InitRepoRequest{
-		BootstrapArgoCD: true,
-		GitUsername:     "x-access-token",
-		GitToken:        "test-token",
-	})
-	if err == nil {
-		t.Fatalf("expected non-nil error on sync timeout, got nil")
-	}
-	if !strings.Contains(err.Error(), "did not reach synced state") {
-		t.Errorf("error message should reference sync state, got: %v", err)
-	}
-	if !strings.Contains(err.Error(), BootstrapRootAppName) {
-		t.Errorf("error message should reference app %q, got: %v", BootstrapRootAppName, err)
-	}
-	if result == nil {
-		t.Fatal("expected partial result alongside non-nil error")
-	}
-	if result.ArgoCD == nil {
-		t.Fatal("expected ArgoCD info in result")
-	}
-	if result.ArgoCD.SyncStatus != "timeout" {
-		t.Errorf("expected sync status 'timeout', got %q", result.ArgoCD.SyncStatus)
-	}
-	if result.Status != "syncing" {
-		t.Errorf("expected status 'syncing', got %q", result.Status)
-	}
-}
-
-func TestInitRepo_WithBootstrapAndSync(t *testing.T) {
-	argocd := newMockArgocd()
-	argocd.applications = map[string]*models.ArgocdApplication{
-		BootstrapRootAppName: {
-			Name:         BootstrapRootAppName,
-			SyncStatus:   "Synced",
-			HealthStatus: "Healthy",
-		},
-	}
-
-	git := newMockGitProvider()
-	cfg := autoMergeGitOps()
-	cfg.RepoURL = "https://github.com/example/addons"
-	orch := New(nil, defaultCreds(), argocd, git, cfg, defaultPaths(), testTemplateFS())
-	orch.SetChartProbe(fakeChartProbeOK)
-
-	result, err := orch.InitRepo(context.Background(), InitRepoRequest{
-		BootstrapArgoCD: true,
-		GitUsername:     "x-access-token",
-		GitToken:        "test-token",
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if result.ArgoCD == nil {
-		t.Fatal("expected ArgoCD info in result")
-	}
-	if !result.ArgoCD.Bootstrapped {
-		t.Error("expected Bootstrapped=true")
-	}
-	if result.ArgoCD.SyncStatus != "synced" {
-		t.Errorf("expected sync status 'synced', got %q", result.ArgoCD.SyncStatus)
-	}
-	if result.Status != "success" {
-		t.Errorf("expected status 'success', got %q", result.Status)
-	}
-	// Should have added the repo to ArgoCD.
-	if len(argocd.addedRepos) != 1 {
-		t.Errorf("expected 1 repo added to ArgoCD, got %d", len(argocd.addedRepos))
-	}
-}
-
-func TestInitRepo_AddRepositoryFails_PartialSuccess(t *testing.T) {
-	argocd := newMockArgocd()
-	argocd.addRepoErr = fmt.Errorf("ArgoCD returned 409")
-	git := newMockGitProvider()
-	cfg := autoMergeGitOps()
-	cfg.RepoURL = "https://github.com/example/addons"
-	orch := New(nil, defaultCreds(), argocd, git, cfg, defaultPaths(), testTemplateFS())
-	orch.SetChartProbe(fakeChartProbeOK)
-
-	result, err := orch.InitRepo(context.Background(), InitRepoRequest{
-		BootstrapArgoCD: true,
-		GitUsername:     "x-access-token",
-		GitToken:        "test-token",
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if result.Status != "partial" {
-		t.Errorf("expected 'partial', got %q", result.Status)
-	}
-	if result.ArgoCD == nil || result.ArgoCD.Bootstrapped {
-		t.Error("expected Bootstrapped=false on AddRepository failure")
-	}
-	// PR should still have been created.
-	if result.Repo == nil || result.Repo.PRUrl == "" {
-		t.Error("expected PR URL in partial result")
-	}
-}
-
-// TestInitRepo_ChartProbeFails_RefusesBeforePR is the Story A1 regression:
-// when the sharko-engine chart pin can't be confirmed published, InitRepo
-// must return the probe's error and must NOT open (or even branch toward)
-// a seed PR — mirrors the shape of TestInitRepo_RefusesV3Repo.
-func TestInitRepo_ChartProbeFails_RefusesBeforePR(t *testing.T) {
+// TestCollectBootstrapFiles_ChartProbeFails_RefusesBeforeAnyWrite is the
+// Story A1 regression: when the sharko-engine chart pin can't be confirmed
+// published, the init flow's first step must return the probe's error, so
+// no branch is pushed and no seed PR is opened.
+func TestCollectBootstrapFiles_ChartProbeFails_RefusesBeforeAnyWrite(t *testing.T) {
 	git := newMockGitProvider()
 	cfg := autoMergeGitOps()
 	cfg.RepoURL = "https://github.com/example/addons"
 	orch := New(nil, defaultCreds(), newMockArgocd(), git, cfg, defaultPaths(), testTemplateFS())
 
-	probeErr := fmt.Errorf("version 0.2.0 of the sharko-engine chart is not published at ghcr.io/moranweissman/sharko — publish it or pin a published version")
+	probeErr := fmt.Errorf("version 0.2.0 of the sharko-engine chart is not published at registry.example.com/charts/sharko-engine — publish it or pin a published version")
 	orch.SetChartProbe(func(_ context.Context, _, _, _ string) error {
 		return probeErr
 	})
 
 	before := len(git.files)
-	_, err := orch.InitRepo(context.Background(), InitRepoRequest{})
+	files, err := orch.CollectBootstrapFiles(context.Background())
 	if err == nil {
-		t.Fatal("InitRepo returned nil despite a failing chart probe")
+		t.Fatal("CollectBootstrapFiles returned nil despite a failing chart probe")
 	}
 	if !strings.Contains(err.Error(), "not published") {
 		t.Errorf("error = %v, want the probe's plain-English refusal", err)
 	}
+	if files != nil {
+		t.Errorf("CollectBootstrapFiles returned %d seed file(s) despite the probe refusing", len(files))
+	}
 	if len(git.files) != before {
-		t.Errorf("InitRepo wrote %d file(s) despite the probe refusing", len(git.files)-before)
+		t.Errorf("CollectBootstrapFiles wrote %d file(s) despite the probe refusing", len(git.files)-before)
 	}
 	if len(git.branches) != 0 || len(git.prs) != 0 {
-		t.Errorf("InitRepo created branches=%v prs=%d despite the probe refusing", git.branches, len(git.prs))
+		t.Errorf("CollectBootstrapFiles created branches=%v prs=%d despite the probe refusing", git.branches, len(git.prs))
 	}
 }
 

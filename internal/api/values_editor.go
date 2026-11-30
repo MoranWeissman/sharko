@@ -161,7 +161,7 @@ func (s *Server) handleSetAddonValues(w http.ResponseWriter, r *http.Request) {
 	// Existence check: surface a 404 instead of a confusing PR-against-an-unknown-addon.
 	addon, gerr := s.addonSvc.GetAddonDetail(ctx, name, git, ac)
 	if gerr != nil {
-		writeError(w, http.StatusBadGateway, "looking up addon: "+gerr.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "look_up_addon", gitReadFailedSentence("the add-on catalog", gerr), gerr)
 		return
 	}
 	if addon == nil {
@@ -258,7 +258,7 @@ func (s *Server) handleSetAddonValues(w http.ResponseWriter, r *http.Request) {
 	// refresh) rather than the generic values-edit default.
 	result, err := orch.SetGlobalAddonValuesWithOp(ctx, name, yamlPayload, prOperation, prTitle, req.AutoMerge, req.DryRun)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "set_addon_values", orchestratorFailureSentence(err), err)
 		return
 	}
 
@@ -360,7 +360,7 @@ func (s *Server) handleSetClusterAddonValues(w http.ResponseWriter, r *http.Requ
 			writeError(w, http.StatusUnprocessableEntity, err.Error())
 			return
 		}
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "set_cluster_addon_values", orchestratorFailureSentence(err), err)
 		return
 	}
 
@@ -414,7 +414,7 @@ func (s *Server) handleGetAddonValuesSchema(w http.ResponseWriter, r *http.Reque
 	// shows the file and says where to change it.
 	resp, err := s.addonSvc.GetAddonValuesAndSchema(r.Context(), name, gp)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "get_addon_values", gitReadFailedSentence("the add-on's values", err), err)
 		return
 	}
 
@@ -505,7 +505,7 @@ func (s *Server) handleGetClusterAddonValues(w http.ResponseWriter, r *http.Requ
 	// values/clusters/<cluster>/<addon>.yaml, marked read_only.
 	resp, err := s.clusterSvc.GetClusterAddonValues(r.Context(), cluster, addonName, gp)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "get_cluster_addon_values", gitReadFailedSentence("the cluster's values for this add-on", err), err)
 		return
 	}
 

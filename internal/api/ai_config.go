@@ -9,6 +9,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/ai"
 	"github.com/MoranWeissman/sharko/internal/audit"
 	"github.com/MoranWeissman/sharko/internal/authz"
+	"github.com/MoranWeissman/sharko/internal/orchestrator"
 )
 
 type aiProviderInfo struct {
@@ -205,7 +206,7 @@ func (s *Server) handleSaveAIConfig(w http.ResponseWriter, r *http.Request) {
 	if s.aiConfigStore != nil {
 		cfgJSON, _ := json.Marshal(newCfg) // #nosec G117 -- this JSON goes only into AIConfigStore.SaveJSON, which AES-encrypts it into the sharko-ai-config K8s Secret; persisting the API key is the store's purpose and it never reaches a log or response
 		if err := s.aiConfigStore.SaveJSON(cfgJSON); err != nil {
-			writeError(w, http.StatusInternalServerError, "failed to persist AI config: "+err.Error())
+			writeStepFailure(w, r, http.StatusInternalServerError, "save_ai_config", kubernetesFailedSentence("save the AI settings", err), err)
 			return
 		}
 	}
@@ -417,9 +418,12 @@ func (s *Server) handleTestAIConfig(w http.ResponseWriter, r *http.Request) {
 	result, err := testClient.Summarize(r.Context(), "Say 'AI connection successful' in one short sentence.")
 	if err != nil {
 		audit.Enrich(r.Context(), audit.Fields{Result: "failure"})
+		// Sharko's own sentence for the provider's answer; anything else
+		// (an answer Sharko could not read) goes to the log only.
+		orchestrator.LogAnswerFailure(r.Context(), "ai_config_test", "", err)
 		writeJSON(w, http.StatusOK, map[string]interface{}{
 			"status":  "error",
-			"message": err.Error(),
+			"message": ai.FailureSentence(err),
 		})
 		return
 	}
@@ -503,7 +507,7 @@ func (s *Server) handleTestAI(w http.ResponseWriter, r *http.Request) {
 
 	result, err := s.aiClient.Summarize(r.Context(), "Say 'AI connection successful' in one short sentence.")
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeStepFailure(w, r, http.StatusInternalServerError, "ai_test", ai.FailureSentence(err), err)
 		return
 	}
 

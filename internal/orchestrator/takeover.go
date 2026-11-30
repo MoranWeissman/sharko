@@ -98,7 +98,7 @@ var ErrTakeoverNeedsV4Repo = fmt.Errorf(
 // addition to the ownership swap).
 func (o *Orchestrator) TakeoverClusterGit(ctx context.Context, req TakeoverClusterRequest) (*TakeoverGitResult, error) {
 	if req.Name == "" {
-		return nil, fmt.Errorf("cluster name is required")
+		return nil, &ownWordsError{msg: "cluster name is required"}
 	}
 	// Resolve the commit path before anything else, so a name that could
 	// climb out of the cluster-addons/ folder fails with a plain-English message
@@ -170,7 +170,7 @@ func (o *Orchestrator) TakeoverClusterGit(ctx context.Context, req TakeoverClust
 	}
 
 	if !req.Yes {
-		return nil, fmt.Errorf("confirmation required: set yes: true in request body")
+		return nil, &ownWordsError{msg: "confirmation required: set yes: true in request body"}
 	}
 
 	if result.NothingToWrite {
@@ -346,7 +346,7 @@ func (e *ClusterPRWaitingError) Error() string {
 // OpenPRsUnreadableError is the answer when the open pull requests cannot be
 // read before an adopt or a take over.
 func OpenPRsUnreadableError(name string) error {
-	return fmt.Errorf("Sharko could not read the open pull requests, so it cannot tell whether %s is already waiting in one. Nothing has changed. Try again.", name)
+	return &ownWordsError{msg: fmt.Sprintf("Sharko could not read the open pull requests, so it cannot tell whether %s is already waiting in one. Nothing has changed. Try again.", name)}
 }
 
 // files returns the map ready for commitChangesWithMeta / BatchCreateFiles.

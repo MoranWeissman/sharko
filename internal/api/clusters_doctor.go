@@ -336,10 +336,11 @@ func (s *Server) doctorCheckCredentials(ctx context.Context, name string) (docto
 		}
 		// PUBLIC BOUNDARY. A doctor check's Detail goes straight into the API
 		// response, so a credentials-backend error gets the fixed sentence.
+		orchestrator.LogAnswerFailure(ctx, "doctor_credentials", name, err)
 		return doctorCheck{
 			ID:     doctorCheckConnectionCredentials,
 			Status: doctorStatusFail,
-			Detail: fmt.Sprintf("Sharko could not read connection credentials for cluster %q: %s", name, credsafe.Sentence(err)),
+			Detail: fmt.Sprintf("Sharko could not read connection credentials for cluster %q: %s", name, credsafeOr(err, orchestrator.ServerLogHasMoreReason)),
 			Fix:    "Check that the cluster is registered and its credentials still exist at the configured source (secret path or ArgoCD cluster Secret), then try again.",
 		}, nil
 	}
@@ -602,10 +603,11 @@ func (s *Server) doctorCheckAssumeRole(ctx context.Context, clusterName string) 
 		// Fix still comes from verify.AssumeRoleHint, which reads the real
 		// message to CHOOSE between Sharko's own pre-written hints and never
 		// echoes any part of it — so the operator keeps the useful advice.
+		orchestrator.LogAnswerFailure(ctx, "doctor_assume_role", clusterName, err)
 		return doctorCheck{
 			ID:     doctorCheckAssumeRole,
 			Status: doctorStatusFail,
-			Detail: fmt.Sprintf("Sharko could not assume role %q: %s", roleARN, credsafe.Sentence(err)),
+			Detail: fmt.Sprintf("Sharko could not assume role %q: %s", roleARN, credsafeOr(err, orchestrator.ServerLogHasMoreReason)),
 			Fix:    verify.AssumeRoleHint(err),
 		}
 	}
@@ -720,12 +722,13 @@ func (s *Server) doctorCheckClusterAccess(ctx context.Context, clusterName strin
 
 	client, err := s.getDoctorK8sClientFn()(creds.Raw)
 	if err != nil {
+		orchestrator.LogAnswerFailure(ctx, "doctor_cluster_client", clusterName, err)
 		return doctorCheck{
 			ID:     doctorCheckClusterAccess,
 			Status: doctorStatusFail,
 			// PUBLIC BOUNDARY. client-go builds this error FROM the credential
 			// material it was handed, so its text can quote part of it back.
-			Detail: "Sharko could not build a Kubernetes client from this cluster's credentials: " + credsafe.Sentence(err),
+			Detail: "Sharko could not build a Kubernetes client from this cluster's credentials: " + credsafeOr(err, orchestrator.ServerLogHasMoreReason),
 			Fix:    "Check that the cluster's stored credentials still point at a reachable API server.",
 		}
 	}

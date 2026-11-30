@@ -9,6 +9,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/credsafe"
 	"github.com/MoranWeissman/sharko/internal/diagnose"
 	"github.com/MoranWeissman/sharko/internal/logging"
+	"github.com/MoranWeissman/sharko/internal/orchestrator"
 	"github.com/MoranWeissman/sharko/internal/remoteclient"
 	"github.com/MoranWeissman/sharko/internal/verify"
 )
@@ -51,7 +52,8 @@ func (s *Server) handleDiagnoseCluster(w http.ResponseWriter, r *http.Request) {
 	// credentials-backend error's own text any more.
 	creds, err := s.fetchClusterCredentials(r.Context(), name)
 	if err != nil {
-		safeMsg := credsafe.Sentence(err)
+		orchestrator.LogAnswerFailure(r.Context(), "diagnose_credentials", name, err)
+		safeMsg := credsafeOr(err, credsafe.Message)
 		log.Error("[cluster-diagnose] failed to fetch credentials", "name", name, "step", "fetch-credentials", "error", safeMsg)
 		// The secret is simply not there: say so, with the secret names
 		// Sharko tried, picked by the error's TYPE (ep4 round S, S3).
@@ -71,7 +73,8 @@ func (s *Server) handleDiagnoseCluster(w http.ResponseWriter, r *http.Request) {
 		// away from leaking. Made explicit, and note the log line was
 		// asymmetric too: nine lines up it logs the safe sentence, here it
 		// logged the raw error value.
-		safeMsg := credsafe.Sentence(err)
+		orchestrator.LogAnswerFailure(r.Context(), "diagnose_client", name, err)
+		safeMsg := credsafeOr(err, orchestrator.ServerLogHasMoreReason)
 		log.Error("[cluster-diagnose] failed to build client", "name", name, "step", "build-client", "error", safeMsg)
 		writeError(w, http.StatusBadGateway, "failed to build k8s client: "+safeMsg)
 		return

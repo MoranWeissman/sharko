@@ -52,6 +52,20 @@ import (
 // instance is fine and avoids a per-call allocation.
 var catalogParser = config.NewParser()
 
+// CatalogParseError is the catalog file Sharko read from Git not parsing.
+// Its text is the one these functions always returned ("<Op>: <parse
+// error>"); the type lets a caller say "the catalog file is not valid" in
+// Sharko's own words instead of passing the parser's words on, and tell
+// this apart from the "already exists" and "not found" refusals, which are
+// Sharko's own sentences.
+type CatalogParseError struct {
+	Op  string
+	Err error
+}
+
+func (e *CatalogParseError) Error() string { return e.Op + ": " + e.Err.Error() }
+func (e *CatalogParseError) Unwrap() error { return e.Err }
+
 // loadCatalogOrBootstrap parses an existing addons-catalog.yaml body or
 // returns an empty entries slice when the body is empty / whitespace-only.
 // Mirrors loadOrBootstrap in yaml_mutator_cluster.go.
@@ -69,7 +83,7 @@ func loadCatalogOrBootstrap(data []byte) ([]models.AddonCatalogEntry, error) {
 func AddCatalogEntry(data []byte, entry CatalogEntryInput) ([]byte, error) {
 	entries, err := loadCatalogOrBootstrap(data)
 	if err != nil {
-		return nil, fmt.Errorf("AddCatalogEntry: %w", err)
+		return nil, &CatalogParseError{Op: "AddCatalogEntry", Err: err}
 	}
 
 	for _, e := range entries {
@@ -96,7 +110,7 @@ func AddCatalogEntry(data []byte, entry CatalogEntryInput) ([]byte, error) {
 func RemoveCatalogEntry(data []byte, addonName string) ([]byte, error) {
 	entries, err := catalogParser.ParseAddonsCatalog(data)
 	if err != nil {
-		return nil, fmt.Errorf("RemoveCatalogEntry: %w", err)
+		return nil, &CatalogParseError{Op: "RemoveCatalogEntry", Err: err}
 	}
 
 	filtered := entries[:0]
@@ -131,7 +145,7 @@ func UpdateCatalogEntry(data []byte, addonName string, updates map[string]string
 
 	entries, err := catalogParser.ParseAddonsCatalog(data)
 	if err != nil {
-		return nil, fmt.Errorf("UpdateCatalogEntry: %w", err)
+		return nil, &CatalogParseError{Op: "UpdateCatalogEntry", Err: err}
 	}
 
 	// Iterate keys in sorted order so error reporting is deterministic

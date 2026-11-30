@@ -147,14 +147,16 @@ func jsonKindInWords(t reflect.Type) string {
 //   - orchestrator.ErrCatalogFileEmpty        -> 422, code empty_catalog_file
 //   - orchestrator.ErrMixedRepoLayout         -> 409, code repo_layout
 //   - orchestrator.ErrV4ClusterNotFound       -> 404
-//   - anything else                           -> 502 (a real upstream/git failure)
+//   - anything else                           -> 502 (a real upstream/git failure),
+//     in Sharko's own words: the step that failed and the kind of failure.
+//     The error itself goes to the server log with the request id.
 //
 // The 422s carry a `code` as well as the message. The add-to-catalog-then-
 // enable flow has to tell "this addon is not approved yet" apart from
 // "this entry is half-written" apart from "this cluster is missing a
 // value", and it was doing that by matching English in the message — which
 // fired on the wrong ones and missed the right one (review finding B-2).
-func writeV4OrchestratorError(w http.ResponseWriter, err error) {
+func writeV4OrchestratorError(w http.ResponseWriter, r *http.Request, err error) {
 	if err.Error() == "confirmation required: set yes: true in request body" {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -175,7 +177,7 @@ func writeV4OrchestratorError(w http.ResponseWriter, err error) {
 		writeCodedError(w, http.StatusUnprocessableEntity, CodeEmptyCatalogFile, err.Error(), nil)
 		return
 	}
-	writeError(w, http.StatusBadGateway, err.Error())
+	writeStepFailure(w, r, http.StatusBadGateway, "v4_addon_change", orchestratorFailureSentence(err), err)
 }
 
 // handleEnableAddonV4 godoc
@@ -250,7 +252,7 @@ func (s *Server) handleEnableAddonV4(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
-		writeV4OrchestratorError(w, orchErr)
+		writeV4OrchestratorError(w, r, orchErr)
 		return
 	}
 
@@ -330,7 +332,7 @@ func (s *Server) handleDisableAddonV4(w http.ResponseWriter, r *http.Request) {
 	defer cancelOp()
 	result, orchErr := orch.DisableAddonV4(opCtx, req)
 	if orchErr != nil {
-		writeV4OrchestratorError(w, orchErr)
+		writeV4OrchestratorError(w, r, orchErr)
 		return
 	}
 

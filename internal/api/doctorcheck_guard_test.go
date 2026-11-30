@@ -59,8 +59,12 @@ import (
 // A LIST, written here, rather than a rule about name shapes: "anything
 // starting with safe" would let the next person launder a leak by naming it
 // safeThing.
+//
+// credsafe.Sentence is NOT on it: for an error that is not one of credsafe's
+// it hands that error's own words back. credsafeOr is its safe form, credsafe's
+// fixed sentence or one of Sharko's own (LO raw API answers).
 var doctorSafeConverters = []string{
-	"credsafe.Sentence",
+	"credsafeOr",
 	"connectionSecretReadDetail",
 	"connectionSecretReadFix",
 	"argoListFailureSentence",
@@ -101,7 +105,7 @@ var doctorSafeErrorFields = []string{
 // If a restructure stops the parser seeing these literals, the guard is
 // covering nothing and says so instead of passing quietly.
 var wantDoctorConverterUse = []string{
-	"credsafe.Sentence",
+	"credsafeOr",
 	"connectionSecretReadDetail",
 	"connectionSecretReadFix",
 	"argoListFailureSentence",

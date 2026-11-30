@@ -280,7 +280,8 @@ func (o *Orchestrator) AddToCatalog(ctx context.Context, req AddToCatalogRequest
 	if err != nil {
 		// A file that will not parse at all IS a hard stop — Sharko cannot
 		// rewrite what it cannot read without losing somebody's entries.
-		return nil, fmt.Errorf("reading %s: %w", config.AddonCatalogPath, err)
+		return nil, &catalogReadError{path: config.AddonCatalogPath, branch: o.gitops.BaseBranch, parse: true, err: err,
+			text: fmt.Sprintf("reading %s: %v", config.AddonCatalogPath, err)}
 	}
 	if spec.Addons == nil {
 		spec.Addons = make(map[string]config.AddonCatalogEntry)

@@ -135,7 +135,7 @@ func (s *Server) handlePreviewMergeAddonValues(w http.ResponseWriter, r *http.Re
 
 	addon, gerr := s.addonSvc.GetAddonDetail(r.Context(), name, gp, ac)
 	if gerr != nil {
-		writeError(w, http.StatusBadGateway, "looking up addon: "+gerr.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "look_up_addon", gitReadFailedSentence("the add-on catalog", gerr), gerr)
 		return
 	}
 	if addon == nil {

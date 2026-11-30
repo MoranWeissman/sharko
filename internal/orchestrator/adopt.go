@@ -87,7 +87,7 @@ const pendingMarkValue = "pending"
 func (o *Orchestrator) AdoptClusters(ctx context.Context, req AdoptClustersRequest) (*AdoptClustersResult, error) {
 	log := logging.LoggerFromContext(ctx)
 	if len(req.Clusters) == 0 {
-		return nil, fmt.Errorf("at least one cluster name is required")
+		return nil, &ownWordsError{msg: "at least one cluster name is required"}
 	}
 
 	// Fail closed: everything below this line can write, and getting the
@@ -107,7 +107,7 @@ func (o *Orchestrator) AdoptClusters(ctx context.Context, req AdoptClustersReque
 	// Resolve ArgoCD cluster list once for server URL lookups.
 	argoClusters, err := o.argocd.ListClusters(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("listing ArgoCD clusters: %w", err)
+		return nil, &argoListError{text: fmt.Sprintf("listing ArgoCD clusters: %v", err), err: err}
 	}
 	clusterServerMap := make(map[string]string, len(argoClusters))
 	for _, c := range argoClusters {

@@ -258,7 +258,7 @@ func (a *Agent) initContext() {
 func (a *Agent) Chat(ctx context.Context, userMessage string, callerRole authz.Role) (string, error) {
 	log := logging.LoggerFromContext(ctx)
 	if !a.client.IsEnabled() {
-		return "", fmt.Errorf("AI not configured")
+		return "", ownWordsf("AI not configured")
 	}
 
 	a.messages = append(a.messages, ChatMessage{Role: "user", Content: userMessage})
@@ -373,7 +373,7 @@ func (a *Agent) callLLM(ctx context.Context) (*ChatResponse, error) {
 	case ProviderCustomOpenAI:
 		return a.callCustomOpenAIChat(ctx)
 	default:
-		return nil, fmt.Errorf("unsupported provider: %s", a.client.config.Provider)
+		return nil, ownWordsf("unsupported provider: %s", a.client.config.Provider)
 	}
 }
 
@@ -394,14 +394,14 @@ func (a *Agent) callOllamaChat(ctx context.Context) (*ChatResponse, error) {
 	req, err := http.NewRequestWithContext(ctx, "POST", a.client.config.OllamaURL+"/api/chat", bytes.NewReader(body))
 	if err != nil {
 		// Address-free: see "Addresses in errors" at the top of client.go.
-		return nil, fmt.Errorf("the ollama chat request could not be built (%s)",
+		return nil, ownWordsf("the ollama chat request could not be built (%s)",
 			credsafe.PlainFailureReason(err))
 	}
 	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := a.client.http.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("the ollama chat request did not complete (%s)",
+		return nil, ownWordsf("the ollama chat request did not complete (%s)",
 			credsafe.PlainFailureReason(err))
 	}
 	defer resp.Body.Close()
@@ -446,7 +446,7 @@ func (a *Agent) callClaudeChat(ctx context.Context) (*ChatResponse, error) {
 	req, err := http.NewRequestWithContext(ctx, "POST", "https://api.anthropic.com/v1/messages", bytes.NewReader(body))
 	if err != nil {
 		// Address-free: see "Addresses in errors" at the top of client.go.
-		return nil, fmt.Errorf("the claude chat request could not be built (%s)",
+		return nil, ownWordsf("the claude chat request could not be built (%s)",
 			credsafe.PlainFailureReason(err))
 	}
 	req.Header.Set("Content-Type", "application/json")
@@ -455,7 +455,7 @@ func (a *Agent) callClaudeChat(ctx context.Context) (*ChatResponse, error) {
 
 	resp, err := a.client.http.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("the claude chat request did not complete (%s)",
+		return nil, ownWordsf("the claude chat request did not complete (%s)",
 			credsafe.PlainFailureReason(err))
 	}
 	defer resp.Body.Close()
@@ -522,7 +522,7 @@ func (a *Agent) callOpenAIChat(ctx context.Context) (*ChatResponse, error) {
 	req, err := http.NewRequestWithContext(ctx, "POST", "https://api.openai.com/v1/chat/completions", bytes.NewReader(body))
 	if err != nil {
 		// Address-free: see "Addresses in errors" at the top of client.go.
-		return nil, fmt.Errorf("the openai chat request could not be built (%s)",
+		return nil, ownWordsf("the openai chat request could not be built (%s)",
 			credsafe.PlainFailureReason(err))
 	}
 	req.Header.Set("Content-Type", "application/json")
@@ -530,7 +530,7 @@ func (a *Agent) callOpenAIChat(ctx context.Context) (*ChatResponse, error) {
 
 	resp, err := a.client.http.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("the openai chat request did not complete (%s)",
+		return nil, ownWordsf("the openai chat request did not complete (%s)",
 			credsafe.PlainFailureReason(err))
 	}
 	defer resp.Body.Close()
@@ -562,7 +562,7 @@ func (a *Agent) callOpenAIChat(ctx context.Context) (*ChatResponse, error) {
 	}
 
 	if len(result.Choices) == 0 {
-		return nil, fmt.Errorf("empty response from OpenAI")
+		return nil, ownWordsf("empty response from OpenAI")
 	}
 
 	choice := result.Choices[0]
@@ -610,7 +610,7 @@ func (a *Agent) callCustomOpenAIChat(ctx context.Context) (*ChatResponse, error)
 	req, err := http.NewRequestWithContext(ctx, "POST", apiURL, bytes.NewReader(body))
 	if err != nil {
 		// Address-free: see "Addresses in errors" at the top of client.go.
-		return nil, fmt.Errorf("the custom-openai chat request could not be built (%s)",
+		return nil, ownWordsf("the custom-openai chat request could not be built (%s)",
 			credsafe.PlainFailureReason(err))
 	}
 	req.Header.Set("Content-Type", "application/json")
@@ -619,7 +619,7 @@ func (a *Agent) callCustomOpenAIChat(ctx context.Context) (*ChatResponse, error)
 
 	resp, err := a.client.http.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("the custom-openai chat request did not complete (%s)",
+		return nil, ownWordsf("the custom-openai chat request did not complete (%s)",
 			credsafe.PlainFailureReason(err))
 	}
 	defer resp.Body.Close()
@@ -651,7 +651,7 @@ func (a *Agent) callCustomOpenAIChat(ctx context.Context) (*ChatResponse, error)
 	}
 
 	if len(result.Choices) == 0 {
-		return nil, fmt.Errorf("empty response from custom OpenAI provider")
+		return nil, ownWordsf("empty response from custom OpenAI provider")
 	}
 
 	choice := result.Choices[0]
@@ -849,7 +849,7 @@ func (a *Agent) callGeminiChat(ctx context.Context) (*ChatResponse, error) {
 	req, err := http.NewRequestWithContext(ctx, "POST", apiURL, bytes.NewReader(body))
 	if err != nil {
 		// Address-free: see "Addresses in errors" at the top of client.go.
-		return nil, fmt.Errorf("the gemini chat request could not be built (%s)",
+		return nil, ownWordsf("the gemini chat request could not be built (%s)",
 			credsafe.PlainFailureReason(err))
 	}
 	req.Header.Set("Content-Type", "application/json")
@@ -857,7 +857,7 @@ func (a *Agent) callGeminiChat(ctx context.Context) (*ChatResponse, error) {
 
 	resp, err := a.client.http.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("the gemini chat request did not complete (%s)",
+		return nil, ownWordsf("the gemini chat request did not complete (%s)",
 			credsafe.PlainFailureReason(err))
 	}
 	defer resp.Body.Close()
@@ -886,7 +886,7 @@ func (a *Agent) callGeminiChat(ctx context.Context) (*ChatResponse, error) {
 	}
 
 	if len(result.Candidates) == 0 {
-		return nil, fmt.Errorf("empty response from Gemini")
+		return nil, ownWordsf("empty response from Gemini")
 	}
 
 	chatResp := &ChatResponse{}

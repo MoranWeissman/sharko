@@ -104,7 +104,9 @@ func (s *Server) handleCheckEnginePin(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		writeError(w, http.StatusBadGateway, err.Error())
+		// Sharko's own words: no Git connection, or the engine pin file not
+		// in the shape Sharko writes. The error goes to the log.
+		writeStepFailure(w, r, http.StatusBadGateway, "engine_pin_check", orchestratorFailureSentence(err), err)
 		return
 	}
 
@@ -159,8 +161,10 @@ func (s *Server) handleUpgradeEnginePin(w http.ResponseWriter, r *http.Request) 
 	result, err := orch.UpgradeEnginePin(ctx, req.AutoMerge, req.DryRun)
 	if err != nil {
 		// "no engine pin" / "already up to date" are caller-fixable
-		// conditions, not upstream failures — surface as 400.
-		writeError(w, http.StatusBadRequest, err.Error())
+		// conditions, not upstream failures — surface as 400. Those two are
+		// Sharko's own words; a pin file that does not parse, or a Git step
+		// that failed, is said in Sharko's words, the error in the log.
+		writeStepFailure(w, r, http.StatusBadRequest, "engine_pin_upgrade", orchestratorFailureSentence(err), err)
 		return
 	}
 

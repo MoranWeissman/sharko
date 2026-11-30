@@ -141,7 +141,7 @@ func (s *Server) handleSaveDashboards(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := saveDashboardsToK8s(r.Context(), dashboards); err != nil {
-		writeError(w, http.StatusInternalServerError, "failed to save dashboards: "+err.Error())
+		writeStepFailure(w, r, http.StatusInternalServerError, "save_dashboards", kubernetesFailedSentence("save the dashboards", err), err)
 		return
 	}
 	audit.Enrich(r.Context(), audit.Fields{
