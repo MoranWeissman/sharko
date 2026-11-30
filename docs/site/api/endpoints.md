@@ -210,10 +210,14 @@ The answer can carry `warnings`, a list of plain sentences (for example a cluste
 | `version_not_found` | 400 | The version is not in the addon's chart repository. Nothing was changed. |
 | `nothing_to_change` | 400 | The addon is already on that version. |
 | `chart_repo_unreadable` | 502 | Sharko could not check the version, because the chart repository could not be reached, asks for a sign-in, or has a list of versions bigger than 10 MB (the most Sharko reads). Nothing was changed. For the last two, trying again will not help. |
-| `catalog_unreadable` | 502 | Sharko could not read `catalog.yaml`, so it could not check the version (upgrade of one cluster). Nothing was changed. |
+| `catalog_unreadable` | 502 | Sharko could not read `catalog.yaml`, so it could not check or change the version. Nothing was changed. |
+| `empty_catalog_file` | 422 | `catalog.yaml` is in the repo but has nothing in it. Nothing was changed. |
+| `cluster_file_invalid` | 422 | A cluster file in `cluster-addons/` is not valid. The message names the file. Nothing was changed. |
 | (none) | 404 | The addon is not in the catalog. |
 
 `POST /api/v1/addons/upgrade-batch` and `POST /api/v1/addons/{name}/upgrade-clusters` use the same codes.
+
+Any other failure (most often Git turning the change down) answers `502` with no code and no details. The reason is in the Sharko server log.
 
 `GET /api/v1/upgrade/{addonName}/versions`, `GET /api/v1/upgrade/{addonName}/recommendations`, `POST /api/v1/upgrade/check` and `POST /api/v1/upgrade/ai-summary` answer `404` with code `not_in_catalog` for an addon that is not in the catalog: "<addon> is not in your catalog. Check the name, or add it to the catalog first." `POST /api/v1/upgrade/ai-summary` answers `409` with code `ai_not_configured` while AI is off: "AI is off, so Sharko cannot write a summary of this upgrade. An admin can set it up in Settings, AI Provider." Both used to answer `500`.
 

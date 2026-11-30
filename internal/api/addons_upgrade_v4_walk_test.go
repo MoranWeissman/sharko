@@ -428,6 +428,8 @@ func TestWriteUpgradeError_Codes(t *testing.T) {
 		{"not in catalog", fmt.Errorf("x: %w", orchestrator.ErrV4AddonNotInCatalog), http.StatusNotFound, CodeNotInCatalog},
 		{"half converted repo", fmt.Errorf("x: %w", orchestrator.ErrMixedRepoLayout), http.StatusConflict, CodeRepoLayout},
 		{"catalog unreadable", fmt.Errorf("x: %w", orchestrator.ErrUpgradeCatalogUnreadable), http.StatusBadGateway, CodeCatalogUnreadable},
+		{"cluster file not valid", fmt.Errorf("x: %w", orchestrator.ErrUpgradeClusterFileInvalid), http.StatusUnprocessableEntity, CodeClusterFileInvalid},
+		{"blank catalog", orchestrator.CatalogFileEmptyError(), http.StatusUnprocessableEntity, CodeEmptyCatalogFile},
 		{"git host broke", errors.New("the git host returned 500"), http.StatusBadGateway, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

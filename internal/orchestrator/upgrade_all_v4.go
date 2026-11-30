@@ -34,6 +34,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"path"
 	"sort"
 	"strings"
@@ -171,7 +172,7 @@ func (o *Orchestrator) UpgradeAddonsV4(ctx context.Context, reqs []UpgradeAddonV
 		return nil, err
 	}
 
-	state, err := o.loadUpgradeV4State(ctx)
+	state, err := o.loadUpgradeV4State(ctx, reqs)
 	if err != nil {
 		return nil, err
 	}
@@ -247,17 +248,23 @@ func (o *Orchestrator) UpgradeAddonsV4(ctx context.Context, reqs []UpgradeAddonV
 // loadUpgradeV4State reads catalog.yaml and every cluster-addons file. Fail
 // closed: these files are rewritten, so a read that fails stops the upgrade
 // rather than rewriting a file from nothing.
-func (o *Orchestrator) loadUpgradeV4State(ctx context.Context) (*upgradeV4State, error) {
+//
+// A catalog.yaml that Git did not hand over, or that does not parse, stops
+// the upgrade with one plain sentence and 502 catalog_unreadable, the same
+// as the one-cluster upgrade (PRE-UP-5). The real reason goes to the log.
+func (o *Orchestrator) loadUpgradeV4State(ctx context.Context, reqs []UpgradeAddonV4Request) (*upgradeV4State, error) {
 	existingCatalog, catalogExists, err := o.readFileForRewrite(ctx, config.AddonCatalogPath)
 	if err != nil {
-		return nil, err
+		slog.Warn("all-clusters upgrade: could not read the catalog from Git", "error", err)
+		return nil, newUserFacingError(ErrUpgradeCatalogUnreadable, UpgradeAllCatalogUnreadableMessage(reqs))
 	}
 	if catalogExists && len(bytes.TrimSpace(existingCatalog)) == 0 {
 		return nil, CatalogFileEmptyError()
 	}
 	spec, err := parseCatalogBody(existingCatalog)
 	if err != nil {
-		return nil, fmt.Errorf("reading %s: %w", config.AddonCatalogPath, err)
+		slog.Warn("all-clusters upgrade: the catalog does not parse", "error", err)
+		return nil, newUserFacingError(ErrUpgradeCatalogUnreadable, UpgradeAllCatalogUnreadableMessage(reqs))
 	}
 	if spec.Addons == nil {
 		spec.Addons = make(map[string]config.AddonCatalogEntry)
@@ -327,7 +334,8 @@ func (o *Orchestrator) planUpgradeAddonV4(ctx context.Context, state *upgradeV4S
 		}
 		spec, err := models.LoadClusterAddons(state.clusterCurrent[p])
 		if err != nil {
-			return fmt.Errorf("reading %s: %w", p, err)
+			slog.Warn("all-clusters upgrade: a cluster file is not valid", "addon", addon, "path", p, "error", err)
+			return newUserFacingError(ErrUpgradeClusterFileInvalid, UpgradeClusterFileInvalidMessage(p, addon))
 		}
 		a, has := spec.Addons[addon]
 		if !has || !a.Enabled || a.Version == "" {

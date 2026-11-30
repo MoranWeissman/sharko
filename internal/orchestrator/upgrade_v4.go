@@ -121,7 +121,8 @@ func (o *Orchestrator) UpgradeAddonClustersV4(ctx context.Context, req UpgradeAd
 		}
 		spec, err := models.LoadClusterAddons(existing)
 		if err != nil {
-			return nil, fmt.Errorf("reading %s: %w", clusterPath, err)
+			slog.Warn("cluster upgrade: a cluster file is not valid", "addon", req.Addon, "path", clusterPath, "error", err)
+			return nil, newUserFacingError(ErrUpgradeClusterFileInvalid, UpgradeClusterFileInvalidMessage(clusterPath, req.Addon))
 		}
 		addonEntry, hasAddon := spec.Addons[req.Addon]
 		if !hasAddon || !addonEntry.Enabled {
@@ -229,16 +230,45 @@ func (o *Orchestrator) UpgradeAddonClustersV4(ctx context.Context, req UpgradeAd
 	return gitResult, nil
 }
 
-// ErrUpgradeCatalogUnreadable marks a some-clusters upgrade stopped because
-// catalog.yaml could not be read, so the version could not be checked.
+// ErrUpgradeCatalogUnreadable marks an upgrade stopped because catalog.yaml
+// could not be read (Git did not answer, or the file is broken). On a
+// some-clusters upgrade the version could not be checked; on an all-clusters
+// upgrade the version to change is in that file.
 var ErrUpgradeCatalogUnreadable = errors.New("catalog could not be read")
 
 // UpgradeCatalogUnreadableMessage is the sentence for
-// ErrUpgradeCatalogUnreadable.
+// ErrUpgradeCatalogUnreadable on a some-clusters upgrade.
 func UpgradeCatalogUnreadableMessage(addon, version string) string {
 	return fmt.Sprintf(
 		"Sharko could not read catalog.yaml, so it could not check that version %s of %s exists. Nothing was changed. Check that catalog.yaml is in Git and is valid, and that Sharko can reach your Git host, then try again.",
 		version, addon)
+}
+
+// UpgradeAllCatalogUnreadableMessage is the sentence for
+// ErrUpgradeCatalogUnreadable on an all-clusters upgrade, which changes the
+// version in catalog.yaml itself (PRE-UP-5). It used to answer with the raw
+// "reading catalog.yaml: <parser error>".
+func UpgradeAllCatalogUnreadableMessage(upgrades []UpgradeAddonV4Request) string {
+	items := make([]string, 0, len(upgrades))
+	for _, u := range upgrades {
+		items = append(items, fmt.Sprintf("%s to %s", u.Addon, strings.TrimSpace(u.Version)))
+	}
+	return fmt.Sprintf(
+		"Sharko could not read catalog.yaml, so it did not upgrade %s. Nothing was changed. Check that catalog.yaml is in Git and is valid, and that Sharko can reach your Git host, then try again.",
+		joinWithAnd(items))
+}
+
+// ErrUpgradeClusterFileInvalid marks an upgrade stopped because one of the
+// cluster files it has to read is not a valid cluster file. The person has
+// to fix that file in Git; the parser's own words stay in the log.
+var ErrUpgradeClusterFileInvalid = errors.New("a cluster file is not valid")
+
+// UpgradeClusterFileInvalidMessage is the sentence for
+// ErrUpgradeClusterFileInvalid.
+func UpgradeClusterFileInvalidMessage(path, addon string) string {
+	return fmt.Sprintf(
+		"%s is not a valid cluster file, so Sharko did not upgrade %s. Nothing was changed. Fix that file in Git, then try again.",
+		path, addon)
 }
 
 // UpgradeClustersNothingToDoMessage is said when every chosen cluster already

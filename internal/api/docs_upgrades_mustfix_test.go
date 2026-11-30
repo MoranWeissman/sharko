@@ -43,6 +43,19 @@ func TestDocsUpgradesMustFixPins(t *testing.T) {
 		// PRE-UP-4: a target version the chart repository does not list.
 		{endpoints, "`POST /api/v1/upgrade/check` and `POST /api/v1/upgrade/ai-summary` answer `400` with code `version_not_found` for a `target_version` that the chart repository does not list: \"" +
 			service.UpgradeTargetVersionNotFoundMessage("<addon>", "<version>", "<repository>") + "\" That used to answer `500` too."},
+		// PRE-UP-5: a catalog.yaml Sharko cannot read stops the all-clusters
+		// upgrade too, and a cluster file that is not valid is named.
+		{upgrades, "When Sharko cannot read `catalog.yaml`, it stops the same way and the answer is `502 catalog_unreadable`. When you upgrade one cluster:"},
+		{upgrades, orchestrator.UpgradeCatalogUnreadableMessage("podinfo", "99.0.0")},
+		{upgrades, "When you upgrade all clusters:"},
+		{upgrades, orchestrator.UpgradeAllCatalogUnreadableMessage([]orchestrator.UpgradeAddonV4Request{{Addon: "podinfo", Version: "6.8.0"}})},
+		{upgrades, "When a cluster file that the upgrade has to read is not valid, it stops too, and the answer is `422 cluster_file_invalid`:"},
+		{upgrades, orchestrator.UpgradeClusterFileInvalidMessage("cluster-addons/spoke-2.yaml", "podinfo")},
+		{endpoints, "| `catalog_unreadable` | 502 | Sharko could not read `catalog.yaml`, so it could not check or change the version. Nothing was changed. |"},
+		{endpoints, "| `empty_catalog_file` | 422 | `catalog.yaml` is in the repo but has nothing in it. Nothing was changed. |"},
+		{endpoints, "| `cluster_file_invalid` | 422 | A cluster file in `cluster-addons/` is not valid. The message names the file. Nothing was changed. |"},
+		// PRE-UP-6: anything else is the cleaned 502.
+		{endpoints, "Any other failure (most often Git turning the change down) answers `502` with no code and no details. The reason is in the Sharko server log."},
 	}
 	for _, m := range must {
 		if !strings.Contains(docs[m.doc], flatDoc(m.text)) {
@@ -53,6 +66,9 @@ func TestDocsUpgradesMustFixPins(t *testing.T) {
 	banned := []struct{ doc, text string }{
 		// UPGRADES-1: Sharko never sends a cluster name without its version.
 		{upgrades, "every cluster except spoke-2, which runs"},
+		// PRE-UP-5: the catalog sentence is no longer for one cluster only.
+		{upgrades, "When you upgrade one cluster and Sharko cannot read `catalog.yaml`, it stops the same way"},
+		{endpoints, "so it could not check the version (upgrade of one cluster)"},
 	}
 	for _, b := range banned {
 		if strings.Contains(docs[b.doc], flatDoc(b.text)) {

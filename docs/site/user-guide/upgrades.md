@@ -130,10 +130,22 @@ The chart repository of podinfo (<address>) asks for a sign-in, and Sharko canno
 The list of versions in the chart repository of podinfo (<address>) is bigger than 10 MB, the most Sharko reads. So Sharko could not check that version 6.8.0 exists. Nothing was changed. Trying again will not help. To change the version anyway, change it in Git yourself.
 ```
 
-When you upgrade one cluster and Sharko cannot read `catalog.yaml`, it stops the same way and the answer is `502 catalog_unreadable`:
+When Sharko cannot read `catalog.yaml`, it stops the same way and the answer is `502 catalog_unreadable`. When you upgrade one cluster:
 
 ```text
 Sharko could not read catalog.yaml, so it could not check that version 99.0.0 of podinfo exists. Nothing was changed. Check that catalog.yaml is in Git and is valid, and that Sharko can reach your Git host, then try again.
+```
+
+When you upgrade all clusters:
+
+```text
+Sharko could not read catalog.yaml, so it did not upgrade podinfo to 6.8.0. Nothing was changed. Check that catalog.yaml is in Git and is valid, and that Sharko can reach your Git host, then try again.
+```
+
+When a cluster file that the upgrade has to read is not valid, it stops too, and the answer is `422 cluster_file_invalid`:
+
+```text
+cluster-addons/spoke-2.yaml is not a valid cluster file, so Sharko did not upgrade podinfo. Nothing was changed. Fix that file in Git, then try again.
 ```
 
 Sharko writes the version the way the chart repository lists it. If you type `v6.8.0` for a chart that lists `6.8.0`, Sharko writes `6.8.0`. A chart that lists `v1.16.3` keeps its `v`. If you type `v6.8.0` while the addon is already on `6.8.0`, there is nothing to change.
