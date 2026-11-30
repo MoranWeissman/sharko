@@ -385,6 +385,7 @@ func newTestClusterResponse(name string, result verify.Result) testClusterRespon
 // @Param name path string true "Cluster name"
 // @Param body body testClusterRequest false "Optional test options"
 // @Success 200 {object} testClusterResponse "Connectivity result"
+// @Failure 400 {object} map[string]interface{} "The request body is not valid JSON"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 503 {object} map[string]interface{} "Service unavailable. error_code one of: no_secrets_backend, argocd_provider_iam_required, argocd_provider_exec_unsupported, argocd_provider_unsupported_auth"
 // @Router /clusters/{name}/test [post]
@@ -411,7 +412,13 @@ func (s *Server) handleTestCluster(w http.ResponseWriter, r *http.Request) {
 	// Parse optional request body.
 	var req testClusterRequest
 	if r.Body != nil && r.ContentLength > 0 {
-		_ = json.NewDecoder(r.Body).Decode(&req)
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			// A body Sharko cannot read is a bad request, not a test with
+			// default options (PRE-SV-4). The row is still a cluster test.
+			audit.Enrich(r.Context(), clusterTestAuditFields(name, false))
+			writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
+			return
+		}
 	}
 
 	if s.credProvider() == nil {

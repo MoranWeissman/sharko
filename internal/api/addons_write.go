@@ -310,7 +310,12 @@ func (s *Server) handleRemoveAddon(w http.ResponseWriter, r *http.Request) {
 		DryRun    bool  `json:"dry_run,omitempty"`
 	}
 	if r.Body != nil && r.ContentLength > 0 {
-		_ = json.NewDecoder(r.Body).Decode(&reqBody)
+		if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+			// A body Sharko cannot read is a bad request, not a removal with
+			// default options (PRE-SV-4).
+			writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
+			return
+		}
 	}
 
 	// Support dry_run via query param as well (common for DELETE).
