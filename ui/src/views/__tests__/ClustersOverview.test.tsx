@@ -711,6 +711,26 @@ describe('ClustersOverview', () => {
       expect(note).toHaveTextContent(line);
     });
 
+    // LO-103, the Kubernetes Secrets backend: the same note, with the
+    // Secret's name and namespace, and nothing about AWS.
+    it('says where the login stays in a Kubernetes Secret after a removal', async () => {
+      const line =
+        'Sharko does not delete this cluster\'s login. It stays in the Kubernetes Secret "prod-eu" in namespace cluster-logins. Delete it there if you no longer need it. While it is there, Test Secrets Store can still count it, and adding clusters from the secrets store can offer this cluster again.';
+      mockLocationState.state = {
+        removalPR: {
+          cluster: 'prod-eu',
+          pr_url: 'https://github.com/example/repo/pull/42',
+          pr_id: 42,
+          merged: true,
+          login_kept: line,
+        },
+      };
+      renderView();
+      const note = await screen.findByRole('note');
+      expect(note).toHaveTextContent(line);
+      expect(note).not.toHaveTextContent(/AWS|Secrets Manager/);
+    });
+
     it('shows no login line when the login is not in AWS', async () => {
       mockLocationState.state = {
         removalPR: {

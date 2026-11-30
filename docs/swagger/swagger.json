@@ -3090,7 +3090,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Removes a cluster with configurable cleanup scope.\nPass cleanup=all (default) to remove Git config and clean up ArgoCD + remote secrets.\nPass cleanup=git to remove Git config only. Pass cleanup=none for managed-clusters entry only.\nRequires yes=true for confirmation. Pass dry_run=true to preview.\nSharko never deletes a cluster's login from the secrets backend. When the login is kept in AWS Secrets Manager, login_kept says so and gives the secret name and region.\nOn a v4 repo, the Git side removes the cluster from the root managed-clusters.yaml and deletes cluster-addons/{name}.yaml plus every Helm values file under values/clusters/{name}/ (cleanup=all/git); cleanup=none only removes the managed-clusters.yaml entry. ArgoCD-side behavior (remote secret cleanup, the ArgoCD cluster Secret delete/skip decision) is the same on every repo layout.",
+                "description": "Removes a cluster with configurable cleanup scope.\nPass cleanup=all (default) to remove Git config and clean up ArgoCD + remote secrets.\nPass cleanup=git to remove Git config only. Pass cleanup=none for managed-clusters entry only.\nRequires yes=true for confirmation. Pass dry_run=true to preview.\nSharko never deletes a cluster's login from the secrets backend. When the login is kept in AWS Secrets Manager, login_kept says so and gives the secret name and region; when it is kept in a Kubernetes Secret, the Secret's name and namespace.\nOn a v4 repo, the Git side removes the cluster from the root managed-clusters.yaml and deletes cluster-addons/{name}.yaml plus every Helm values file under values/clusters/{name}/ (cleanup=all/git); cleanup=none only removes the managed-clusters.yaml entry. ArgoCD-side behavior (remote secret cleanup, the ArgoCD cluster Secret delete/skip decision) is the same on every repo layout.",
                 "consumes": [
                     "application/json"
                 ],
@@ -5266,7 +5266,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Reads out, one by one, what unregistering this cluster will do — what leaves the repo, what happens to its ArgoCD connection, what is deployed there today, where its login stays when it is kept in AWS Secrets Manager (id login-in-aws: Sharko never deletes it), and which ApplicationSets may react to the labels a takeover carried over.\nWrites nothing and deletes nothing. It is the read that comes before the removal.",
+                "description": "Reads out, one by one, what unregistering this cluster will do — what leaves the repo, what happens to its ArgoCD connection, what is deployed there today, where its login stays when it is kept in AWS Secrets Manager (id login-in-aws) or in a Kubernetes Secret (id login-in-k8s-secret): Sharko never deletes it, and which ApplicationSets may react to the labels a takeover carried over.\nWrites nothing and deletes nothing. It is the read that comes before the removal.",
                 "produces": [
                     "application/json"
                 ],
@@ -12777,7 +12777,7 @@
                     "$ref": "#/definitions/github_com_MoranWeissman_sharko_internal_orchestrator.GitResult"
                 },
                 "login_kept": {
-                    "description": "LoginKept is set when the cluster's login is kept in AWS Secrets\nManager: Sharko never deletes it, and this says where it stays\n(LO-103). Empty when the login is not there.",
+                    "description": "LoginKept is set when the cluster's login is kept in AWS Secrets\nManager or in a Kubernetes Secret: Sharko never deletes it, and this\nsays where it stays (LO-103). Empty when the login is not there.",
                     "type": "string"
                 },
                 "message": {

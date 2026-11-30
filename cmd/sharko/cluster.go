@@ -386,7 +386,8 @@ const (
 )
 
 // printLoginKept prints where the cluster's login stays in AWS Secrets
-// Manager. Sharko never deletes it (LO-103); the server says where it is.
+// Manager or in a Kubernetes Secret. Sharko never deletes it (LO-103); the
+// server says where it is.
 func printLoginKept(line string) {
 	if line != "" {
 		fmt.Printf("  %s\n", line)

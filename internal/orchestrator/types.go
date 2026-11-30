@@ -492,8 +492,8 @@ type RemoveClusterResult struct {
 	Message        string        `json:"message,omitempty"`
 	DryRun         *DryRunResult `json:"dry_run,omitempty"`
 	// LoginKept is set when the cluster's login is kept in AWS Secrets
-	// Manager: Sharko never deletes it, and this says where it stays
-	// (LO-103). Empty when the login is not there.
+	// Manager or in a Kubernetes Secret: Sharko never deletes it, and this
+	// says where it stays (LO-103). Empty when the login is not there.
 	LoginKept string `json:"login_kept,omitempty"`
 }
 
