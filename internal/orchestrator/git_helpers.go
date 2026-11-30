@@ -60,9 +60,9 @@ func (o *Orchestrator) readFileForRewrite(ctx context.Context, filePath string) 
 	if errors.Is(err, gitprovider.ErrFileNotFound) {
 		return nil, false, nil
 	}
-	return nil, false, fmt.Errorf(
+	return nil, false, &gitReadError{path: filePath, branch: o.gitops.BaseBranch, err: fmt.Errorf(
 		"could not read %s from the %s branch, so Sharko stopped instead of rewriting that file from scratch and losing whatever is in it: %w",
-		filePath, o.gitops.BaseBranch, err)
+		filePath, o.gitops.BaseBranch, err)}
 }
 
 // fileAction returns "update" if the file exists on the base branch, "create" otherwise.
@@ -261,7 +261,7 @@ func (o *Orchestrator) commitChangesWithMeta(ctx context.Context, files map[stri
 	branchName := fmt.Sprintf("%s%s-%s", o.gitops.BranchPrefix, sanitized, suffix)
 
 	if err := o.git.CreateBranch(ctx, branchName, o.gitops.BaseBranch); err != nil {
-		return nil, fmt.Errorf("creating branch %q: %w", branchName, err)
+		return nil, &gitStepError{step: gitStepBranch, branch: branchName, err: fmt.Errorf("creating branch %q: %w", branchName, err)}
 	}
 
 	commitMsg := fmt.Sprintf("%s %s", o.gitops.CommitPrefix, operation)
@@ -269,14 +269,14 @@ func (o *Orchestrator) commitChangesWithMeta(ctx context.Context, files map[stri
 	if len(files) > 0 {
 		if err := o.git.BatchCreateFiles(ctx, files, branchName, commitMsg); err != nil {
 			o.dropStrayBranch(ctx, branchName)
-			return nil, fmt.Errorf("writing files on branch %q: %w", branchName, err)
+			return nil, &gitStepError{step: gitStepWrite, branch: branchName, err: fmt.Errorf("writing files on branch %q: %w", branchName, err)}
 		}
 	}
 
 	for _, path := range deletePaths {
 		if err := o.git.DeleteFile(ctx, path, branchName, commitMsg); err != nil {
 			o.dropStrayBranch(ctx, branchName)
-			return nil, fmt.Errorf("deleting file %q on branch %q: %w", path, branchName, err)
+			return nil, &gitStepError{step: gitStepDelete, branch: branchName, path: path, err: fmt.Errorf("deleting file %q on branch %q: %w", path, branchName, err)}
 		}
 	}
 
@@ -289,7 +289,7 @@ func (o *Orchestrator) commitChangesWithMeta(ctx context.Context, files map[stri
 		o.emitWarning(events.ReasonPROpenFailed,
 			fmt.Sprintf("Failed to open a pull request for operation %q: the Git provider rejected the request.", operation))
 		o.dropStrayBranch(ctx, branchName)
-		return nil, fmt.Errorf("creating pull request: %w", err)
+		return nil, &gitStepError{step: gitStepPR, branch: branchName, err: fmt.Errorf("creating pull request: %w", err)}
 	}
 
 	// A provider that left the number out still gives the address, so the

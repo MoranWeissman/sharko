@@ -249,7 +249,12 @@ import (
 // internal/api/addon_dryrun_audit.go. It names the audit line of an add-on
 // preview as a preview, never as the real change. It makes no log call and
 // does not search for credential characters.
-const wantSweptGoFiles = 468
+//
+// 469 since leftover L3 added internal/orchestrator/answer_errors.go. It picks
+// the sentence an answer's error field carries from the kind of failure (by
+// type, never by its words). It makes one log call (LogAnswerFailure, with
+// the error as a VALUE) and does not search for credential characters.
+const wantSweptGoFiles = 469
 
 // logGuardSites is THE LIST. Every slog call in the swept directories that
 // touches an error or an opaque payload appears here exactly once, keyed by
@@ -423,6 +428,7 @@ var logGuardSites = []logGuardSite{
 	{file: "internal/notifications/store.go", fn: "extractNotifications", msg: "failed to unmarshal notifications from state", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/notifications/store.go", fn: "loadFromCMStore", msg: "could not save the notifications that were kept — the dropped ones are still stored and will be dropped again on the next start", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/observations/store.go", fn: "ListObservations", msg: "skipping malformed observation", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/orchestrator/answer_errors.go", fn: "LogAnswerFailure", msg: "a step failed; the answer names the kind of failure", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/orchestrator/addon_ops.go", fn: "DisableAddon", msg: "could not fetch credentials for remote secret cleanup", carriers: "ident:credErr", verdict: "sink"},
 	{file: "internal/orchestrator/addon_ops.go", fn: "DisableAddon", msg: "failed to disable addon label in managed-clusters.yaml — aborting before PR (no half-write)", carriers: "ident:labelErr", verdict: "sink"},
 	{file: "internal/orchestrator/addon_ops.go", fn: "EnableAddon", msg: "could not fetch credentials for remote secret creation", carriers: "ident:credErr", verdict: "sink"},

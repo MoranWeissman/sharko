@@ -212,8 +212,9 @@ func (o *Orchestrator) AdoptClusters(ctx context.Context, req AdoptClustersReque
 			} else if creds.Raw != nil {
 				remoteClient, clientErr := o.remoteClientFn(creds.Raw)
 				if clientErr != nil {
+					LogAnswerFailure(ctx, "adopt_connect", clusterName, clientErr)
 					cr.Status = "failed"
-					cr.Error = fmt.Sprintf("building remote client for cluster %q: %v", clusterName, clientErr)
+					cr.Error = clusterCallError(&remoteConnectError{err: clientErr})
 					result.Results = append(result.Results, cr)
 					continue
 				}
@@ -422,14 +423,15 @@ func (o *Orchestrator) adoptSingleCluster(ctx context.Context, name, serverURL s
 		o.prMeta(autoMergeOverride, "adopt-cluster", fmt.Sprintf("Adopt cluster %s", name), name, ""))
 
 	if gitErr != nil {
+		LogAnswerFailure(ctx, "adopt_git", name, gitErr)
 		if gitResult != nil {
 			cr.Status = "partial"
-			cr.Error = gitErr.Error()
+			cr.Error = GitErrorSentence(gitErr)
 			cr.Message = fmt.Sprintf("PR created but merge failed for cluster %s: %s", name, gitResult.PRUrl)
 			cr.Git = gitResult
 		} else {
 			cr.Status = "failed"
-			cr.Error = gitErr.Error()
+			cr.Error = GitErrorSentence(gitErr)
 			cr.Message = "Git commit failed during adoption"
 		}
 		return cr

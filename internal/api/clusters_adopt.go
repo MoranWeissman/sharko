@@ -407,7 +407,9 @@ func (s *Server) handleUnadoptCluster(w http.ResponseWriter, r *http.Request) {
 
 // unadoptFailedResponse is the body of an un-adopt that did not happen. It
 // keeps every result field; "error" is the plain sentence the CLI and the
-// UI show, and "detail" is the technical reason behind it.
+// UI show, and "detail" says which step failed and what kind of failure it
+// was, in Sharko's own words (LO L3: never the Git host's or Kubernetes'
+// own words; those are in the server log).
 type unadoptFailedResponse struct {
 	Error   string `json:"error"`
 	Code    string `json:"code,omitempty"`

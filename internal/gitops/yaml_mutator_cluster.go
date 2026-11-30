@@ -134,11 +134,23 @@ func RemoveClusterEntry(data []byte, name string) ([]byte, error) {
 		filtered = append(filtered, c)
 	}
 	if !found {
-		return nil, fmt.Errorf("cluster %q not found in managed-clusters.yaml", name)
+		return nil, &ClusterNotInFileError{Name: name}
 	}
 	spec.Clusters = filtered
 
 	return saveKeepingHeader(data, spec)
+}
+
+// ClusterNotInFileError means the cluster has no entry in
+// managed-clusters.yaml. Its text is Sharko's own, so an answer may carry
+// it as it is; the type lets a caller tell it from a file that does not
+// parse, whose error quotes lines of the file.
+type ClusterNotInFileError struct {
+	Name string
+}
+
+func (e *ClusterNotInFileError) Error() string {
+	return fmt.Sprintf("cluster %q not found in managed-clusters.yaml", e.Name)
 }
 
 // EnableAddonLabel sets addonName to the canonical "enabled" value
@@ -175,7 +187,7 @@ func setClusterAddonLabel(data []byte, clusterName, addonName, value string) ([]
 		break
 	}
 	if !found {
-		return nil, fmt.Errorf("cluster %q not found in managed-clusters.yaml", clusterName)
+		return nil, &ClusterNotInFileError{Name: clusterName}
 	}
 
 	return saveKeepingHeader(data, spec)
@@ -201,7 +213,7 @@ func UpdateClusterSecretPath(data []byte, clusterName, secretPath string) ([]byt
 		break
 	}
 	if !found {
-		return nil, fmt.Errorf("cluster %q not found in managed-clusters.yaml", clusterName)
+		return nil, &ClusterNotInFileError{Name: clusterName}
 	}
 
 	return saveKeepingHeader(data, spec)

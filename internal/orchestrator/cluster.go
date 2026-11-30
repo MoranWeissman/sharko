@@ -20,10 +20,6 @@ import (
 	"github.com/MoranWeissman/sharko/internal/verify"
 )
 
-// registerPreviewReadFailedFmt is the "error" of a RegisterCluster dry run
-// that cannot read the cluster list for a reason other than "file not
-// found" (the detail; the message is registerPreviewReadFailedMessage).
-// Arguments: file path, branch, cluster name, the Git error.
 // StepCredentialsUnreadable is the register step that says Sharko could not
 // read the cluster's login: the secrets store refused it or did not answer.
 // It comes with "skip_credentials" (the cluster is registered with no
@@ -37,8 +33,6 @@ const StepCredentialsUnreadable = "credentials_unreadable"
 // looked for and is not there (LO-108). IT IS A WIRE VALUE the CLI reads
 // (cmd/sharko/batch.go).
 const StepCredentialsNoStore = "credentials_no_store"
-
-const registerPreviewReadFailedFmt = "could not read %s from the %s branch, so Sharko could not show what registering cluster %s would change: %w"
 
 // registerPreviewReadFailedMessage is the message of a RegisterCluster dry
 // run that cannot read the cluster registry for a reason other than "file
@@ -511,7 +505,10 @@ func (o *Orchestrator) RegisterCluster(ctx context.Context, req RegisterClusterR
 			result.Status = "partial"
 			result.CompletedSteps = steps
 			result.FailedStep = "read_cluster_registry"
-			result.Error = fmt.Errorf(registerPreviewReadFailedFmt, clusterAddonsPath, o.gitops.BaseBranch, req.Name, clusterAddonsErr).Error()
+			// The error is the RegisterPreviewReadFailedError sentence:
+			// the file, the branch and the kind of Git failure, never the
+			// Git host's own words (LO L3).
+			result.Error = RegisterPreviewReadFailedError(clusterAddonsPath, o.gitops.BaseBranch, req.Name, gitHostReason(clusterAddonsErr, false))
 			result.Message = registerPreviewReadFailedMessage
 			return result, nil
 		}
@@ -672,7 +669,7 @@ func (o *Orchestrator) RegisterCluster(ctx context.Context, req RegisterClusterR
 			result.Status = "partial"
 			result.CompletedSteps = steps
 			result.FailedStep = stepWriteArgoSecret
-			result.Error = ensureErr.Error()
+			result.Error = registerConnectionWriteError(ensureErr)
 			result.Message = registerArgoWriteFailedMessage()
 			return result, nil
 		}
@@ -690,10 +687,11 @@ func (o *Orchestrator) RegisterCluster(ctx context.Context, req RegisterClusterR
 		secretResult, secretErr := o.createAddonSecrets(ctx, creds.Raw, req.Addons)
 		if secretErr != nil {
 			// Fatal error (e.g. can't connect to remote cluster at all).
+			LogAnswerFailure(ctx, "create_secrets", req.Name, secretErr)
 			result.Status = "partial"
 			result.CompletedSteps = steps
 			result.FailedStep = "create_secrets"
-			result.Error = secretErr.Error()
+			result.Error = clusterCallError(secretErr)
 			result.Message = registerConnectFailedMessage(registerOutcome{steps: steps})
 			return result, nil
 		}
@@ -792,7 +790,7 @@ func (o *Orchestrator) RegisterCluster(ctx context.Context, req RegisterClusterR
 		result.Status = "partial"
 		result.CompletedSteps = steps
 		result.FailedStep = "read_cluster_registry"
-		result.Error = clusterAddonsErr.Error()
+		result.Error = GitErrorSentence(clusterAddonsErr)
 		result.Message = registerRegistryReadFailedMessage(registerOutcome{steps: steps, secretsCreated: len(result.Secrets), secretsFailed: len(result.FailedSecrets)})
 		return result, nil
 	}
@@ -832,20 +830,21 @@ func (o *Orchestrator) RegisterCluster(ctx context.Context, req RegisterClusterR
 			result.Status = "partial"
 			result.CompletedSteps = steps
 			result.FailedStep = "pr_merge"
-			result.Error = err.Error()
+			result.Error = GitErrorSentence(err)
 			result.Message = registerMergeFailedMessage(registerOutcome{steps: steps, secretsCreated: len(result.Secrets), secretsFailed: len(result.FailedSecrets)})
 			result.Git = gitResult
 			return result, nil
 		}
-		// Complete Git failure (couldn't even create PR). Surface the
-		// underlying error so operators can distinguish branch-create /
-		// batch-write / PR-create failures without a debug build.
+		// Complete Git failure (couldn't even create PR). The error names
+		// the step (branch, files or pull request), the branch and the kind
+		// of Git failure, so operators can tell them apart without the Git
+		// host's own words (LO L3).
 		log.Error("RegisterCluster: git commit failed",
 			"cluster", req.Name, "error", err)
 		result.Status = "partial"
 		result.CompletedSteps = steps
 		result.FailedStep = "git_commit"
-		result.Error = err.Error()
+		result.Error = GitErrorSentence(err)
 		result.Message = registerCommitFailedMessage(registerOutcome{steps: steps, secretsCreated: len(result.Secrets), secretsFailed: len(result.FailedSecrets)})
 		return result, nil
 	}
@@ -963,12 +962,13 @@ func (o *Orchestrator) DeregisterCluster(ctx context.Context, name string, serve
 	gitResult, err := o.commitChangesWithMeta(ctx, nil, []string{valuesPath}, fmt.Sprintf("deregister cluster %s", name),
 		o.prMeta(nil, "remove-cluster", fmt.Sprintf("Deregister cluster %s", name), name, ""))
 	if err != nil {
+		LogAnswerFailure(ctx, "deregister_git", name, err)
 		if gitResult != nil {
 			// PR created but merge failed — partial success with PR info.
 			result.Status = "partial"
 			result.CompletedSteps = []string{"remove_argocd_labels", "delete_from_argocd"}
 			result.FailedStep = "pr_merge"
-			result.Error = err.Error()
+			result.Error = GitErrorSentence(err)
 			result.Message = fmt.Sprintf("Cluster %s removed from ArgoCD and PR created, but auto-merge failed. Merge manually: %s", name, gitResult.PRUrl)
 			result.Git = gitResult
 			return result, nil
@@ -977,7 +977,7 @@ func (o *Orchestrator) DeregisterCluster(ctx context.Context, name string, serve
 		result.Status = "partial"
 		result.CompletedSteps = []string{"remove_argocd_labels", "delete_from_argocd"}
 		result.FailedStep = "git_commit"
-		result.Error = err.Error()
+		result.Error = GitErrorSentence(err)
 		result.Message = fmt.Sprintf("Cluster %s removed from ArgoCD but values file deletion failed. The values file at %s may need manual cleanup.", name, valuesPath)
 		return result, nil
 	}
@@ -1089,10 +1089,11 @@ func (o *Orchestrator) UpdateClusterAddons(ctx context.Context, name string, ser
 				mutated, labelErr = gitops.DisableAddonLabel(updatedMC, name, addon)
 			}
 			if labelErr != nil {
+				LogAnswerFailure(ctx, "update_addon_label", name, labelErr)
 				result.Status = "failed"
 				result.CompletedSteps = []string{}
 				result.FailedStep = "update_addon_label"
-				result.Error = labelErr.Error()
+				result.Error = labelEditError(labelErr)
 				result.Message = fmt.Sprintf("Could not update the addon label for %s on cluster %s; no change was committed. Make sure the cluster is registered in managed-clusters.yaml, then retry.", addon, name)
 				return result, nil
 			}
@@ -1216,12 +1217,13 @@ func (o *Orchestrator) UpdateClusterAddons(ctx context.Context, name string, ser
 	gitResult, err := o.commitChangesWithMeta(ctx, files, nil, fmt.Sprintf("update addons for cluster %s", name),
 		o.prMeta(autoMergeOverride, "update-cluster", fmt.Sprintf("Update addons for cluster %s", name), name, ""))
 	if err != nil {
+		LogAnswerFailure(ctx, "update_addons_git", name, err)
 		if gitResult != nil {
 			// PR created but merge failed — partial success with PR info.
 			result.Status = "partial"
 			result.CompletedSteps = []string{"create_secrets", "delete_secrets"}
 			result.FailedStep = "pr_merge"
-			result.Error = err.Error()
+			result.Error = GitErrorSentence(err)
 			result.Message = fmt.Sprintf("Secrets updated for cluster %s and PR created, but auto-merge failed. Merge manually then update ArgoCD labels: %s", name, gitResult.PRUrl)
 			result.Git = gitResult
 			return result, nil
@@ -1230,7 +1232,7 @@ func (o *Orchestrator) UpdateClusterAddons(ctx context.Context, name string, ser
 		result.Status = "partial"
 		result.CompletedSteps = []string{"create_secrets", "delete_secrets"}
 		result.FailedStep = "git_commit"
-		result.Error = err.Error()
+		result.Error = GitErrorSentence(err)
 		result.Message = fmt.Sprintf("Secrets updated for cluster %s but Git commit failed. ArgoCD labels not updated. Values file at %s may be stale.", name, valuesPath)
 		return result, nil
 	}
@@ -1244,10 +1246,11 @@ func (o *Orchestrator) UpdateClusterAddons(ctx context.Context, name string, ser
 	}
 
 	if err := o.argocd.UpdateClusterLabels(ctx, serverURL, labels); err != nil {
+		LogAnswerFailure(ctx, "update_argocd_labels", name, err)
 		result.Status = "partial"
 		result.CompletedSteps = append(result.CompletedSteps, "git_commit")
 		result.FailedStep = "update_argocd_labels"
-		result.Error = err.Error()
+		result.Error = argocdWriteError(err)
 		result.Message = fmt.Sprintf("Secrets updated and values PR merged for cluster %s, but ArgoCD label update failed. Labels may be stale.", name)
 		result.Git = gitResult
 		return result, nil

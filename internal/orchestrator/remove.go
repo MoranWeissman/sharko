@@ -334,9 +334,10 @@ func (o *Orchestrator) RemoveCluster(ctx context.Context, req RemoveClusterReque
 		// loses the pull request (EP3 dry run round R, R1).
 		markedKeep, markErr := o.markKeptConnection(ctx, req.Name, followUp)
 		if markErr != nil {
+			LogAnswerFailure(ctx, "protect_kept_connection", req.Name, markErr)
 			result.Status = "failed"
 			result.FailedStep = "protect_kept_connection"
-			result.Error = markErr.Error()
+			result.Error = keepMarkError(markErr)
 			result.Message = RemoveKeepMarkFailedMessage(req.Name)
 			var other *OtherRemovalWaitingError
 			if errors.As(markErr, &other) {
@@ -360,11 +361,14 @@ func (o *Orchestrator) RemoveCluster(ctx context.Context, req RemoveClusterReque
 					"cluster", req.Name, "pr_id", gitResult.PRID, "error", setErr)
 			}
 		}
+		if gitErr != nil {
+			LogAnswerFailure(ctx, "remove_git", req.Name, gitErr)
+		}
 		if gitErr != nil && gitResult != nil && errors.Is(gitErr, ErrPRNotRecorded) {
 			result.Status = "partial"
 			result.CompletedSteps = steps
 			result.FailedStep = "track_pr"
-			result.Error = gitErr.Error()
+			result.Error = GitErrorSentence(gitErr)
 			result.Message = PRNotRecordedMessage("removal", gitResult.PRUrl)
 			result.Git = gitResult
 			return result, nil
@@ -374,7 +378,7 @@ func (o *Orchestrator) RemoveCluster(ctx context.Context, req RemoveClusterReque
 				result.Status = "partial"
 				result.CompletedSteps = steps
 				result.FailedStep = "pr_merge"
-				result.Error = gitErr.Error()
+				result.Error = GitErrorSentence(gitErr)
 				result.Message = fmt.Sprintf("PR created but merge failed: %s. Nothing on the cluster's ArgoCD connection was changed — Sharko finishes the removal after the PR is merged.", gitResult.PRUrl)
 				result.Git = gitResult
 				return result, nil
@@ -382,7 +386,7 @@ func (o *Orchestrator) RemoveCluster(ctx context.Context, req RemoveClusterReque
 			result.Status = "failed"
 			result.CompletedSteps = steps
 			result.FailedStep = "git_commit"
-			result.Error = gitErr.Error()
+			result.Error = GitErrorSentence(gitErr)
 			result.Message = "Git commit failed during cluster removal"
 			return result, nil
 		}
@@ -457,7 +461,7 @@ func (o *Orchestrator) markKeptConnectionFor(ctx context.Context, name string, f
 	}
 	detail, err := o.argoSecretManager.GetClusterSecretDetail(ctx, name)
 	if err != nil {
-		return false, fmt.Errorf("reading the ArgoCD connection of cluster %q: %w", name, err)
+		return false, &connectionReadFailed{err: fmt.Errorf("reading the ArgoCD connection of cluster %q: %w", name, err)}
 	}
 	if !detail.Found || detail.ManagedBy != sharkoManagedByValue {
 		return false, nil
@@ -466,7 +470,7 @@ func (o *Orchestrator) markKeptConnectionFor(ctx context.Context, name string, f
 	// request still has to finish with it (EP3 dry run round S, S4).
 	cur, err := o.argoSecretManager.GetAnnotation(ctx, name, AnnotationRemoveKeepPendingPR)
 	if err != nil {
-		return false, fmt.Errorf("reading the keep mark on the ArgoCD connection of cluster %q: %w", name, err)
+		return false, &connectionReadFailed{err: fmt.Errorf("reading the keep mark on the ArgoCD connection of cluster %q: %w", name, err)}
 	}
 	if cur != "" {
 		other, _ := models.ParsePendingPRMark(cur)
@@ -570,11 +574,11 @@ func (o *Orchestrator) finishRemove(ctx context.Context, name string, followUp C
 		creds, credErr := o.followUpCredentials(name, followUp)
 		if credErr != nil || creds == nil {
 			if credErr == nil {
-				credErr = errors.New("no credentials found")
+				credErr = errNoClusterCredentials
 			}
 			log.Warn("could not fetch credentials for remote secret cleanup",
 				"cluster", name, "error", credErr)
-			removeAddonSecretsFailed(name, credErr, result)
+			removeAddonSecretsFailed(name, clusterCredentialsError(credErr), result)
 			return
 		}
 		deleted, delErr := o.deleteAllAddonSecrets(ctx, name, creds.Raw)
@@ -584,7 +588,7 @@ func (o *Orchestrator) finishRemove(ctx context.Context, name string, followUp C
 		if delErr != nil {
 			log.Warn("could not remove every addon secret from the cluster; Sharko tries again",
 				"cluster", name, "error", delErr)
-			removeAddonSecretsFailed(name, delErr, result)
+			removeAddonSecretsFailed(name, clusterCallError(delErr), result)
 			return
 		}
 	}
@@ -619,7 +623,7 @@ func (o *Orchestrator) finishRemove(ctx context.Context, name string, followUp C
 				"cluster", name, "error", releaseErr)
 			result.Status = "partial"
 			result.FailedStep = "strip_sharko_ownership_label"
-			result.Error = releaseErr.Error()
+			result.Error = connectionWriteError(releaseErr)
 			result.Message = fmt.Sprintf("Cluster %s was removed from Git, but Sharko could not yet hand its ArgoCD connection back. The connection is kept and nothing deletes it. Sharko tries again by itself.", name)
 		case released:
 			*steps = append(*steps, "strip_sharko_ownership_label")
@@ -687,7 +691,7 @@ func (o *Orchestrator) finishRemove(ctx context.Context, name string, followUp C
 						"cluster", name, "error", delErr)
 					result.Status = "partial"
 					result.FailedStep = "delete_argocd_cluster"
-					result.Error = delErr.Error()
+					result.Error = argocdWriteError(delErr)
 					result.Message = "Git changes committed but ArgoCD cluster deletion failed"
 					return
 				}
@@ -700,10 +704,10 @@ func (o *Orchestrator) finishRemove(ctx context.Context, name string, followUp C
 
 // removeAddonSecretsFailed turns the result partial when the addon secrets
 // Sharko put on the cluster could not all be removed yet.
-func removeAddonSecretsFailed(name string, err error, result *RemoveClusterResult) {
+func removeAddonSecretsFailed(name, errSentence string, result *RemoveClusterResult) {
 	result.Status = "partial"
 	result.FailedStep = "delete_remote_secrets"
-	result.Error = err.Error()
+	result.Error = errSentence
 	result.Message = RemoveAddonSecretsNotYetMessage(name)
 }
 
@@ -733,7 +737,7 @@ func (o *Orchestrator) deleteOwnedClusterSecret(ctx context.Context, deleter clu
 		log.Error("could not read the ArgoCD cluster Secret during removal", "cluster", name, "error", err)
 		result.Status = "partial"
 		result.FailedStep = "delete_argocd_cluster"
-		result.Error = err.Error()
+		result.Error = connectionReadError(err)
 		result.Message = "Git changes committed but ArgoCD cluster deletion failed"
 		return
 	}
@@ -755,7 +759,7 @@ func (o *Orchestrator) deleteOwnedClusterSecret(ctx context.Context, deleter clu
 			"cluster", name, "error", delErr)
 		result.Status = "partial"
 		result.FailedStep = "delete_argocd_cluster"
-		result.Error = delErr.Error()
+		result.Error = connectionWriteError(delErr)
 		result.Message = "Git changes committed but ArgoCD cluster deletion failed"
 		return
 	}
@@ -781,7 +785,7 @@ func (o *Orchestrator) noWaitingMarkOn(ctx context.Context, name string, result 
 				"cluster", name, "annotation", key, "error", err)
 			result.Status = "partial"
 			result.FailedStep = "delete_argocd_cluster"
-			result.Error = err.Error()
+			result.Error = connectionReadError(err)
 			result.Message = "Git changes committed but ArgoCD cluster deletion failed"
 			return false
 		}

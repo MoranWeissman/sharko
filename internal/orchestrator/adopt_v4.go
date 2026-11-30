@@ -50,14 +50,14 @@ func (o *Orchestrator) v4RegisteredAndJoinedClusters(ctx context.Context) (names
 		if errors.Is(err, gitprovider.ErrFileNotFound) {
 			return nil, nil, nil, nil
 		}
-		return nil, nil, nil, fmt.Errorf("could not read Sharko's own list of clusters from %s: %w", V4ManagedClustersPath, err)
+		return nil, nil, nil, &ClusterListError{Path: V4ManagedClustersPath, Branch: o.gitops.BaseBranch, Err: fmt.Errorf("could not read Sharko's own list of clusters from %s: %w", V4ManagedClustersPath, err)}
 	}
 	if len(data) == 0 {
 		return nil, nil, nil, nil
 	}
 	spec, err := models.LoadManagedClusters(data)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("could not make sense of Sharko's own list of clusters in %s: %w", V4ManagedClustersPath, err)
+		return nil, nil, nil, &ClusterListError{Path: V4ManagedClustersPath, Branch: o.gitops.BaseBranch, Parse: true, Err: fmt.Errorf("could not make sense of Sharko's own list of clusters in %s: %w", V4ManagedClustersPath, err)}
 	}
 	out := make([]string, 0, len(spec.Clusters))
 	for _, c := range spec.Clusters {
@@ -86,13 +86,13 @@ func (o *Orchestrator) gatherAdoptPreflightInputs(ctx context.Context, clusterNa
 	// requires — without it there is no way to answer "is this cluster
 	// ready", so the cluster fails rather than being adopted blind.
 	if o.argoSecretManager == nil {
-		return in, fmt.Errorf(
+		return in, &ownWordsError{msg: fmt.Sprintf(
 			"Sharko is not connected to the cluster it runs in, so it cannot check whether %q is ready to adopt — adopting on this repo needs an in-cluster install",
-			clusterName)
+			clusterName)}
 	}
 	detail, err := o.argoSecretManager.GetClusterSecretDetail(ctx, clusterName)
 	if err != nil {
-		return in, err
+		return in, &connectionReadFailed{err: err}
 	}
 	in.SecretFound = detail.Found
 	in.Server = detail.Server
@@ -105,10 +105,13 @@ func (o *Orchestrator) gatherAdoptPreflightInputs(ctx context.Context, clusterNa
 	in.AlreadyTakenOver = detail.ManagedBy == "sharko"
 
 	// (b) the ApplicationSets and how they behave on deletion.
+	// The error is a short clause in plain words for the kind of failure,
+	// never Kubernetes' own words (LO L3).
 	if o.appSets == nil {
-		in.ApplicationSetsError = "Sharko has no read access to ApplicationSets in this install"
+		in.ApplicationSetsError = ApplicationSetsNoReaderClause
 	} else if list, listErr := o.appSets.List(ctx); listErr != nil {
-		in.ApplicationSetsError = listErr.Error()
+		LogAnswerFailure(ctx, "read_applicationsets", clusterName, listErr)
+		in.ApplicationSetsError = ApplicationSetsErrorClause(listErr)
 	} else {
 		in.ApplicationSets = list
 	}
@@ -132,7 +135,8 @@ func (o *Orchestrator) gatherAdoptPreflightInputs(ctx context.Context, clusterNa
 	// (d) a name clash with a cluster Sharko already has.
 	names, joined, olderShaped, namesErr := o.v4RegisteredAndJoinedClusters(ctx)
 	if namesErr != nil {
-		in.RegisteredClustersError = namesErr.Error()
+		LogAnswerFailure(ctx, "read_cluster_list", clusterName, namesErr)
+		in.RegisteredClustersError = ClusterListErrorClause(namesErr)
 	}
 	in.RegisteredClusters = names
 	in.JoinedClusters = joined
@@ -153,8 +157,9 @@ func (o *Orchestrator) adoptSingleClusterV4(ctx context.Context, name, serverURL
 
 	in, err := o.gatherAdoptPreflightInputs(ctx, name, serverURL)
 	if err != nil {
+		LogAnswerFailure(ctx, "adopt_check", name, err)
 		cr.Status = "failed"
-		cr.Error = err.Error()
+		cr.Error = adoptCheckError(err)
 		cr.Blockers = []AdoptBlocker{{ID: AdoptBlockerCannotCheck, Message: cr.Error}}
 		return cr
 	}
@@ -193,8 +198,9 @@ func (o *Orchestrator) adoptSingleClusterV4(ctx context.Context, name, serverURL
 
 	build, err := o.buildTakeoverFiles(ctx, name, "", models.EntryAddedByAdopt)
 	if err != nil {
+		LogAnswerFailure(ctx, "adopt_build_files", name, err)
 		cr.Status = "failed"
-		cr.Error = err.Error()
+		cr.Error = takeoverFilesError(err)
 		return cr
 	}
 
@@ -314,13 +320,15 @@ func (o *Orchestrator) adoptSingleClusterV4(ctx context.Context, name, serverURL
 			cr.Message = MarkNotWrittenMessage("adopt", name, gitResult.PRUrl)
 			cr.Git = gitResult
 		case gitResult != nil:
+			LogAnswerFailure(ctx, "adopt_git", name, gitErr)
 			cr.Status = "partial"
-			cr.Error = gitErr.Error()
+			cr.Error = GitErrorSentence(gitErr)
 			cr.Message = fmt.Sprintf("PR created but merge failed for cluster %s: %s", name, gitResult.PRUrl)
 			cr.Git = gitResult
 		default:
+			LogAnswerFailure(ctx, "adopt_git", name, gitErr)
 			cr.Status = "failed"
-			cr.Error = gitErr.Error()
+			cr.Error = GitErrorSentence(gitErr)
 			cr.Message = "Git commit failed during adoption"
 		}
 		return cr

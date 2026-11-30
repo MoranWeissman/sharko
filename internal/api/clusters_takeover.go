@@ -202,7 +202,10 @@ func (s *Server) gatherPreflightInputs(r *http.Request, name string) (takeover.I
 	}
 	detail, err := s.argoSecretManager.GetClusterSecretDetail(ctx, name)
 	if err != nil {
-		return in, err
+		// The answer says what kind of failure it was, never Kubernetes'
+		// own words; those go to the server log (LO L3).
+		orchestrator.LogAnswerFailure(ctx, "takeover_read_connection", name, err)
+		return in, errors.New(orchestrator.ConnectionReadErrorSentence(err))
 	}
 	in.SecretFound = detail.Found
 	in.Server = detail.Server
@@ -214,10 +217,13 @@ func (s *Server) gatherPreflightInputs(r *http.Request, name string) (takeover.I
 	in.ForeignOwnerFound = detail.ForeignOwnerFound
 
 	// (b) the ApplicationSets and how they behave on deletion.
+	// A short clause for the kind of failure, never Kubernetes' own words
+	// (LO L3).
 	if s.appSetReader == nil {
-		in.ApplicationSetsError = "Sharko has no read access to ApplicationSets in this install"
+		in.ApplicationSetsError = orchestrator.ApplicationSetsNoReaderClause
 	} else if list, listErr := s.appSetReader.List(ctx); listErr != nil {
-		in.ApplicationSetsError = listErr.Error()
+		orchestrator.LogAnswerFailure(ctx, "read_applicationsets", name, listErr)
+		in.ApplicationSetsError = orchestrator.ApplicationSetsErrorClause(listErr)
 	} else {
 		in.ApplicationSets = list
 	}
@@ -234,7 +240,8 @@ func (s *Server) gatherPreflightInputs(r *http.Request, name string) (takeover.I
 	// (d) a name clash with a cluster Sharko already has.
 	names, joined, olderShaped, namesErr := s.registeredClusterNames(r)
 	if namesErr != nil {
-		in.RegisteredClustersError = namesErr.Error()
+		orchestrator.LogAnswerFailure(ctx, "read_cluster_list", name, namesErr)
+		in.RegisteredClustersError = orchestrator.ClusterListErrorClause(namesErr)
 	}
 	in.RegisteredClusters = names
 	in.JoinedClusters = joined
@@ -278,16 +285,18 @@ func (s *Server) registeredClusterNames(r *http.Request) (names, joined, olderSh
 			// No fleet record yet — Sharko genuinely has no clusters.
 			return nil, nil, nil, nil
 		}
-		return nil, nil, nil, fmt.Errorf("Sharko could not read its own list of clusters from %s on the %s branch: %w",
-			orchestrator.V4ManagedClustersPath, branch, err)
+		return nil, nil, nil, &orchestrator.ClusterListError{Path: orchestrator.V4ManagedClustersPath, Branch: branch,
+			Err: fmt.Errorf("Sharko could not read its own list of clusters from %s on the %s branch: %w",
+				orchestrator.V4ManagedClustersPath, branch, err)}
 	}
 	if len(data) == 0 {
 		return nil, nil, nil, nil
 	}
 	spec, err := models.LoadManagedClusters(data)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("Sharko could not make sense of its own list of clusters in %s: %w",
-			orchestrator.V4ManagedClustersPath, err)
+		return nil, nil, nil, &orchestrator.ClusterListError{Path: orchestrator.V4ManagedClustersPath, Branch: branch, Parse: true,
+			Err: fmt.Errorf("Sharko could not make sense of its own list of clusters in %s: %w",
+				orchestrator.V4ManagedClustersPath, err)}
 	}
 	out := make([]string, 0, len(spec.Clusters))
 	for _, c := range spec.Clusters {
@@ -818,7 +827,8 @@ func (s *Server) handleClusterDropLegacyLabels(w http.ResponseWriter, r *http.Re
 		warnings = append(warnings, "Sharko has no read access to ApplicationSets in this install, so it cannot tell you whether anything still selects these labels. Check by hand before you go ahead.")
 		warningIDs = append(warningIDs, dropWarningAppSetsUnreadable)
 	} else if list, listErr := s.appSetReader.List(ctx); listErr != nil {
-		warnings = append(warnings, "Sharko could not read the ApplicationSets ("+listErr.Error()+"), so it cannot tell you whether anything still selects these labels. Check by hand before you go ahead.")
+		orchestrator.LogAnswerFailure(ctx, "read_applicationsets", "", listErr)
+		warnings = append(warnings, orchestrator.DropLabelsAppSetsUnreadableWarning(listErr))
 		warningIDs = append(warningIDs, dropWarningAppSetsUnreadable)
 	} else {
 		for _, as := range appsets.SelectingLabelKeys(list, targets) {

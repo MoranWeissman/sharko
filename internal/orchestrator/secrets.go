@@ -82,7 +82,7 @@ func (o *Orchestrator) createAddonSecrets(ctx context.Context, kubeconfig []byte
 
 	client, err := o.remoteClientFn(kubeconfig)
 	if err != nil {
-		return nil, fmt.Errorf("connecting to remote cluster: %w", err)
+		return nil, &remoteConnectError{err: fmt.Errorf("connecting to remote cluster: %w", err)}
 	}
 
 	result := &secretCreationResult{}
@@ -193,7 +193,7 @@ func (o *Orchestrator) deleteAddonSecrets(ctx context.Context, clusterName strin
 
 	client, err := o.remoteClientFn(kubeconfig)
 	if err != nil {
-		return nil, fmt.Errorf("connecting to remote cluster: %w", err)
+		return nil, &remoteConnectError{err: fmt.Errorf("connecting to remote cluster: %w", err)}
 	}
 
 	var deleted []string
@@ -242,7 +242,7 @@ func (o *Orchestrator) deleteAllAddonSecrets(ctx context.Context, clusterName st
 
 	client, err := o.remoteClientFn(kubeconfig)
 	if err != nil {
-		return nil, fmt.Errorf("connecting to remote cluster: %w", err)
+		return nil, &remoteConnectError{err: fmt.Errorf("connecting to remote cluster: %w", err)}
 	}
 
 	var deleted []string
@@ -258,7 +258,7 @@ func (o *Orchestrator) deleteAllAddonSecrets(ctx context.Context, clusterName st
 			} else {
 				log.Warn("failed to delete secret",
 					"cluster", clusterName, "addon", def.AddonName, "secret", def.SecretName, "error", delErr)
-				failures = append(failures, fmt.Errorf("deleting secret %s/%s: %w", def.Namespace, def.SecretName, delErr))
+				failures = append(failures, &remoteSecretDeleteError{namespace: def.Namespace, name: def.SecretName, err: fmt.Errorf("deleting secret %s/%s: %w", def.Namespace, def.SecretName, delErr)})
 			}
 			continue
 		}

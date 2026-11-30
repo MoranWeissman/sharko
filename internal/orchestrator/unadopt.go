@@ -215,8 +215,9 @@ func (o *Orchestrator) UnadoptCluster(ctx context.Context, name string, req Unad
 	// the mark is on, nothing deletes the connection.
 	markedKeep, markErr := o.markKeptConnectionFor(ctx, name, followUp, models.PendingMarkOpUnadopt)
 	if markErr != nil {
+		LogAnswerFailure(ctx, "unadopt_keep_mark", name, markErr)
 		result.Status = "failed"
-		result.Error = markErr.Error()
+		result.Error = keepMarkError(markErr)
 		result.Message = UnadoptKeepMarkFailedMessage(name)
 		var other *OtherRemovalWaitingError
 		if errors.As(markErr, &other) {
@@ -241,9 +242,12 @@ func (o *Orchestrator) UnadoptCluster(ctx context.Context, name string, req Unad
 				"cluster", name, "pr_id", gitResult.PRID, "error", setErr)
 		}
 	}
+	if gitErr != nil {
+		LogAnswerFailure(ctx, "unadopt_git", name, gitErr)
+	}
 	if gitErr != nil && gitResult != nil && errors.Is(gitErr, ErrPRNotRecorded) {
 		result.Status = "partial"
-		result.Error = gitErr.Error()
+		result.Error = GitErrorSentence(gitErr)
 		result.Message = PRNotRecordedMessage("un-adopt", gitResult.PRUrl)
 		result.Git = gitResult
 		return result, nil
@@ -251,13 +255,13 @@ func (o *Orchestrator) UnadoptCluster(ctx context.Context, name string, req Unad
 	if gitErr != nil {
 		if gitResult != nil {
 			result.Status = "partial"
-			result.Error = gitErr.Error()
+			result.Error = GitErrorSentence(gitErr)
 			result.Message = fmt.Sprintf("PR created but merge failed: %s. Nothing on the cluster's ArgoCD connection was changed — Sharko finishes the un-adopt after the PR is merged.", gitResult.PRUrl)
 			result.Git = gitResult
 			return result, nil
 		}
 		result.Status = "failed"
-		result.Error = gitErr.Error()
+		result.Error = GitErrorSentence(gitErr)
 		result.Message = UnadoptGitFailedMessage
 		return result, nil
 	}

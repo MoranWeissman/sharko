@@ -523,6 +523,22 @@ func hashSecretState(labels map[string]string, data map[string][]byte) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
+// ForeignOwnerError is Ensure's refusal when the same-name ArgoCD cluster
+// Secret carries another tool's ownership marker. The words are Sharko's
+// own, so an answer may show them as they are (LO L3); the type lets a
+// caller tell this refusal apart from a Kubernetes error without reading
+// the text.
+type ForeignOwnerError struct {
+	Cluster string
+	Owner   string
+}
+
+func (e *ForeignOwnerError) Error() string {
+	return fmt.Sprintf(
+		"the ArgoCD connection for cluster %q is owned by %q, and Sharko will not take ownership of another tool's connection without an explicit takeover. Stop %q from managing this connection and remove its ownership marker from the connection — it does not come off by itself when the tool is stopped — then use Sharko's takeover flow",
+		e.Cluster, e.Owner, e.Owner)
+}
+
 // Ensure creates or updates the ArgoCD cluster secret for spec.
 // It skips the K8s API write if the existing secret already matches the
 // desired state (labels + config), preventing unnecessary churn.
@@ -577,9 +593,7 @@ func (m *Manager) Ensure(ctx context.Context, spec ClusterSecretSpec) (bool, err
 		// rival-owned connection's owner is TakeOverClusterSecret, behind
 		// its explicit human approval.
 		if rival := existing.Labels[LabelManagedBy]; rival != "" {
-			return false, fmt.Errorf(
-				"the ArgoCD connection for cluster %q is owned by %q, and Sharko will not take ownership of another tool's connection without an explicit takeover. Stop %q from managing this connection and remove its ownership marker from the connection — it does not come off by itself when the tool is stopped — then use Sharko's takeover flow",
-				spec.Name, rival, rival)
+			return false, &ForeignOwnerError{Cluster: spec.Name, Owner: rival}
 		}
 		// Adoption path: secret exists but was not created by Sharko.
 		// Apply the managed-by label, merge desired labels (foreign labels kept),

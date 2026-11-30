@@ -90,7 +90,7 @@ func (o *Orchestrator) DisableAddon(ctx context.Context, req DisableAddonRequest
 				"cluster", req.Cluster, "addon", req.Addon, "error", labelErr)
 			result.Status = "failed"
 			result.FailedStep = "update_addon_label"
-			result.Error = labelErr.Error()
+			result.Error = labelEditError(labelErr)
 			result.Message = fmt.Sprintf("Could not clear the addon label for %s on cluster %s; no change was committed. Retry with cleanup=none to update only the values file, or make sure the cluster is in managed-clusters.yaml.", req.Addon, req.Cluster)
 			return result, nil
 		}
@@ -170,11 +170,12 @@ func (o *Orchestrator) DisableAddon(ctx context.Context, req DisableAddonRequest
 	gitResult, gitErr := o.commitChangesWithMeta(ctx, files, nil, fmt.Sprintf("disable addon %s on cluster %s", req.Addon, req.Cluster),
 		o.prMeta(req.AutoMerge, "addon-disable", fmt.Sprintf("Disable %s on cluster %s", req.Addon, req.Cluster), req.Cluster, req.Addon))
 	if gitErr != nil {
+		LogAnswerFailure(ctx, "addon_git", req.Cluster, gitErr)
 		if gitResult != nil {
 			result.Status = "partial"
 			result.CompletedSteps = steps
 			result.FailedStep = "pr_merge"
-			result.Error = gitErr.Error()
+			result.Error = GitErrorSentence(gitErr)
 			result.Message = fmt.Sprintf("PR created but merge failed: %s", gitResult.PRUrl)
 			result.Git = gitResult
 			return result, nil
@@ -182,7 +183,7 @@ func (o *Orchestrator) DisableAddon(ctx context.Context, req DisableAddonRequest
 		result.Status = "failed"
 		result.CompletedSteps = steps
 		result.FailedStep = "git_commit"
-		result.Error = gitErr.Error()
+		result.Error = GitErrorSentence(gitErr)
 		result.Message = "Git commit failed while disabling addon"
 		return result, nil
 	}
@@ -296,7 +297,7 @@ func (o *Orchestrator) EnableAddon(ctx context.Context, req EnableAddonRequest) 
 				"cluster", req.Cluster, "addon", req.Addon, "error", labelErr)
 			result.Status = "failed"
 			result.FailedStep = "update_addon_label"
-			result.Error = labelErr.Error()
+			result.Error = labelEditError(labelErr)
 			result.Message = fmt.Sprintf("Could not set the addon label for %s on cluster %s; no change was committed. Make sure the cluster is registered in managed-clusters.yaml, then retry.", req.Addon, req.Cluster)
 			return result, nil
 		}
@@ -369,11 +370,12 @@ func (o *Orchestrator) EnableAddon(ctx context.Context, req EnableAddonRequest) 
 	gitResult, gitErr := o.commitChangesWithMeta(ctx, files, nil, fmt.Sprintf("enable addon %s on cluster %s", req.Addon, req.Cluster),
 		o.prMeta(req.AutoMerge, "addon-enable", fmt.Sprintf("Enable %s on cluster %s", req.Addon, req.Cluster), req.Cluster, req.Addon))
 	if gitErr != nil {
+		LogAnswerFailure(ctx, "addon_git", req.Cluster, gitErr)
 		if gitResult != nil {
 			result.Status = "partial"
 			result.CompletedSteps = steps
 			result.FailedStep = "pr_merge"
-			result.Error = gitErr.Error()
+			result.Error = GitErrorSentence(gitErr)
 			result.Message = fmt.Sprintf("PR created but merge failed: %s", gitResult.PRUrl)
 			result.Git = gitResult
 			return result, nil
@@ -381,7 +383,7 @@ func (o *Orchestrator) EnableAddon(ctx context.Context, req EnableAddonRequest) 
 		result.Status = "failed"
 		result.CompletedSteps = steps
 		result.FailedStep = "git_commit"
-		result.Error = gitErr.Error()
+		result.Error = GitErrorSentence(gitErr)
 		result.Message = "Git commit failed while enabling addon"
 		return result, nil
 	}

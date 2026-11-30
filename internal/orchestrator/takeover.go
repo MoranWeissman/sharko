@@ -379,7 +379,9 @@ func (b *takeoverFilesBuild) files() map[string][]byte {
 func (o *Orchestrator) buildTakeoverFiles(ctx context.Context, name, region, addedBy string) (*takeoverFilesBuild, error) {
 	clusterPath, err := v4ClusterAddonsPath(name)
 	if err != nil {
-		return nil, err
+		// Sharko's own check of the cluster name: its words say what is
+		// wrong with the name, so an answer may show them (LO L3).
+		return nil, &ownWordsError{msg: err.Error()}
 	}
 
 	connectionsData, connectionsExists, readErr := o.readFileForRewrite(ctx, V4ManagedClustersPath)
@@ -416,7 +418,7 @@ func (o *Orchestrator) buildTakeoverFiles(ctx context.Context, name, region, add
 		AddedBy: addedBy,
 	})
 	if addErr != nil {
-		return nil, fmt.Errorf("adding %q to %s: %w", name, V4ManagedClustersPath, addErr)
+		return nil, &fileBuildError{path: V4ManagedClustersPath, cluster: name, err: fmt.Errorf("adding %q to %s: %w", name, V4ManagedClustersPath, addErr)}
 	}
 	// v4 naming polish item 3: managed-clusters.yaml was genuinely absent
 	// before this write — headers ride creation only.

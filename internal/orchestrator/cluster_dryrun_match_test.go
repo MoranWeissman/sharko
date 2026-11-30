@@ -199,9 +199,14 @@ func TestRegisterCluster_DryRunGitReadErrorIsPartial(t *testing.T) {
 	if res.Status != "partial" || res.FailedStep != "read_cluster_registry" {
 		t.Errorf("status %q failed step %q, want partial / read_cluster_registry", res.Status, res.FailedStep)
 	}
-	const wantErr = "could not read configuration/managed-clusters.yaml from the main branch, so Sharko could not show what registering cluster test-cluster would change: the git host did not answer"
+	// LO L3: the error names the file, the branch and the cluster in
+	// Sharko's own words; the Git host's words stay in the server log.
+	const wantErr = "Sharko could not read configuration/managed-clusters.yaml from the main branch, so it could not show what registering cluster test-cluster would change. The server log has more detail."
 	if res.Error != wantErr {
 		t.Errorf("error = %q, want %q", res.Error, wantErr)
+	}
+	if strings.Contains(res.Error, "the git host did not answer") || strings.Contains(res.Error, "so Sharko could not show") {
+		t.Errorf("the error still carries the Git host's words or the old wording: %q", res.Error)
 	}
 	const want = "Sharko could not read the cluster registry from Git, so it could not show what registering this cluster would change. Nothing was changed. Try again once Git is reachable."
 	if res.Message != want {
@@ -214,9 +219,10 @@ func TestRegisterCluster_DryRunGitReadErrorIsPartial(t *testing.T) {
 
 // TestRegisterCluster_DryRunGitReadErrorMatchesTheRealRun: the same Git
 // read failure, once as a dry run and once for real, gives the same status,
-// failed step and completed steps, and both errors hold the Git error. (The
-// words before the Git error differ on purpose: one stops a preview, the
-// other stops a write.)
+// failed step and completed steps. Both errors name the file and the branch
+// and end with the same reason; neither carries the Git host's own words
+// (LO L3). (The words before the reason differ on purpose: one stops a
+// preview, the other stops a write.)
 func TestRegisterCluster_DryRunGitReadErrorMatchesTheRealRun(t *testing.T) {
 	run := func(dry bool) *RegisterClusterResult {
 		t.Helper()
@@ -231,9 +237,20 @@ func TestRegisterCluster_DryRunGitReadErrorMatchesTheRealRun(t *testing.T) {
 		return res
 	}
 	dry, real := run(true), run(false)
+	const wantDryErr = "Sharko could not read configuration/managed-clusters.yaml from the main branch, so it could not show what registering cluster test-cluster would change. The server log has more detail."
+	const wantRealErr = "Sharko could not read configuration/managed-clusters.yaml from the main branch, so it stopped instead of rewriting that file from scratch and losing whatever is in it. The server log has more detail."
+	if dry.Error != wantDryErr {
+		t.Errorf("dry run error:\n got: %q\nwant: %q", dry.Error, wantDryErr)
+	}
+	if real.Error != wantRealErr {
+		t.Errorf("real run error:\n got: %q\nwant: %q", real.Error, wantRealErr)
+	}
+	for _, e := range []string{dry.Error, real.Error} {
+		if strings.Contains(e, "the git host did not answer") {
+			t.Errorf("an error still carries the Git host's words: %q", e)
+		}
+	}
 	if dry.Status != real.Status || dry.FailedStep != real.FailedStep ||
-		!strings.HasSuffix(dry.Error, ": the git host did not answer") ||
-		!strings.HasSuffix(real.Error, ": the git host did not answer") ||
 		dry.Message == "" || real.Message == "" ||
 		strings.Join(dry.CompletedSteps, ",") != strings.Join(real.CompletedSteps, ",") {
 		t.Errorf("the dry run and the real run answer differently:\n dry:  %q %q %q %v\n real: %q %q %q %v",
