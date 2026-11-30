@@ -26,6 +26,7 @@ func TestSwaggerNamesTheRealAdoptedAnnotation(t *testing.T) {
 func plainSwagger() string {
 	doc := strings.ReplaceAll(swagger.SwaggerInfo.ReadDoc(), `\"`, `"`)
 	doc = strings.ReplaceAll(doc, `\n`, " ")
+	doc = strings.NewReplacer(`\u003c`, "<", `\u003e`, ">", `\u0026`, "&").Replace(doc)
 	return strings.Join(strings.Fields(doc), " ")
 }
 
@@ -35,10 +36,18 @@ func TestSwaggerDescribesTheBackendSaveRules(t *testing.T) {
 	want := "Secrets backend rules, for both `provider` (cluster credentials) and `addon_secret_provider` (addon secret values): " +
 		"a block that is left out keeps the saved one; " +
 		"a block whose `type` is empty clears the saved one (for the addon backend that means addon secret values come from the cluster backend again); " +
-		"a block with a `type` replaces the saved one, except that when it names the same backend as the saved one (aliases count as the same) and leaves `namespace` or `role_arn` empty, the saved `namespace` and `role_arn` are kept. " +
+		"a block with a `type` replaces the saved one, except that when it names the same backend as the saved one (aliases count as the same), an empty `namespace` keeps the saved `namespace`, and a block that leaves the `role_arn` key out keeps the saved `role_arn`. " +
+		"A `role_arn` that is sent wins, even an empty one, which clears the saved default AWS role. " +
+		"A `role_arn` that is not an IAM role ARN (`arn:aws:iam::<account>:role/<name>`) is refused with 400. " +
 		"A different backend starts clean."
 	if !strings.Contains(doc, want) {
 		t.Errorf("PUT /connections/{name} docs do not carry the exact save rules:\n%s", want)
+	}
+	// LO-101: an empty role_arn that is sent now clears the saved role, so the
+	// old rule (an empty one keeps it) must not come back.
+	old := "and leaves `namespace` or `role_arn` empty, the saved `namespace` and `role_arn` are kept."
+	if strings.Contains(doc, old) {
+		t.Errorf("PUT /connections/{name} docs still carry the old role_arn rule:\n%s", old)
 	}
 }
 
