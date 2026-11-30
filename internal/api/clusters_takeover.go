@@ -232,12 +232,13 @@ func (s *Server) gatherPreflightInputs(r *http.Request, name string) (takeover.I
 	}
 
 	// (d) a name clash with a cluster Sharko already has.
-	names, joined, namesErr := s.registeredClusterNames(r)
+	names, joined, olderShaped, namesErr := s.registeredClusterNames(r)
 	if namesErr != nil {
 		in.RegisteredClustersError = namesErr.Error()
 	}
 	in.RegisteredClusters = names
 	in.JoinedClusters = joined
+	in.OlderJoinShapedClusters = olderShaped
 	in.AlreadyTakenOver = detail.ManagedBy == argosecrets.ManagedByValue
 
 	return in, nil
@@ -256,7 +257,7 @@ func (s *Server) gatherPreflightInputs(r *http.Request, name string) (takeover.I
 // that happens to share a name with one Sharko already has — two different
 // clusters, one name, and the settings of the first start being applied to
 // the second.
-func (s *Server) registeredClusterNames(r *http.Request) (names, joined []string, err error) {
+func (s *Server) registeredClusterNames(r *http.Request) (names, joined, olderShaped []string, err error) {
 	gp, err := s.connSvc.GetActiveGitProvider()
 	if err != nil {
 		// B1: the %w wrap was the leak. The sentence was Sharko's own and
@@ -265,7 +266,7 @@ func (s *Server) registeredClusterNames(r *http.Request) (names, joined []string
 		// that can be net/url quoting a repository URL with the token in it.
 		// One owner for the sentence now; the reason is on the log line.
 		slog.Warn("takeover preflight: no usable Git connection for the active connection")
-		return nil, nil, credsafe.ErrNoActiveGitConnection
+		return nil, nil, nil, credsafe.ErrNoActiveGitConnection
 	}
 	branch := s.gitopsConfig().BaseBranch
 	if branch == "" {
@@ -275,17 +276,17 @@ func (s *Server) registeredClusterNames(r *http.Request) (names, joined []string
 	if err != nil {
 		if errors.Is(err, gitprovider.ErrFileNotFound) {
 			// No fleet record yet — Sharko genuinely has no clusters.
-			return nil, nil, nil
+			return nil, nil, nil, nil
 		}
-		return nil, nil, fmt.Errorf("Sharko could not read its own list of clusters from %s on the %s branch: %w",
+		return nil, nil, nil, fmt.Errorf("Sharko could not read its own list of clusters from %s on the %s branch: %w",
 			orchestrator.V4ManagedClustersPath, branch, err)
 	}
 	if len(data) == 0 {
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
 	spec, err := models.LoadManagedClusters(data)
 	if err != nil {
-		return nil, nil, fmt.Errorf("Sharko could not make sense of its own list of clusters in %s: %w",
+		return nil, nil, nil, fmt.Errorf("Sharko could not make sense of its own list of clusters in %s: %w",
 			orchestrator.V4ManagedClustersPath, err)
 	}
 	out := make([]string, 0, len(spec.Clusters))
@@ -293,7 +294,7 @@ func (s *Server) registeredClusterNames(r *http.Request) (names, joined []string
 		out = append(out, c.Name)
 	}
 	sort.Strings(out)
-	return out, spec.JoinedNames(), nil
+	return out, spec.JoinedNames(), spec.OlderJoinShapedNames(), nil
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -947,7 +948,7 @@ func (s *Server) handleClusterUnregisterConsequences(w http.ResponseWriter, r *h
 	if s.argoSecretManager != nil {
 		d, derr := s.argoSecretManager.GetClusterSecretDetail(ctx, name)
 		if derr == nil && !d.Found && files.known && !files.addonsFile {
-			if names, _, namesErr := s.registeredClusterNames(r); namesErr == nil && !stringInList(names, name) {
+			if names, _, _, namesErr := s.registeredClusterNames(r); namesErr == nil && !stringInList(names, name) {
 				writeError(w, http.StatusNotFound, UnregisterUnknownClusterMessage(name))
 				return
 			}
@@ -1141,7 +1142,7 @@ func (s *Server) clusterUnknownToSharko(r *http.Request, name string) bool {
 	if err != nil || d.Found {
 		return false
 	}
-	names, _, err := s.registeredClusterNames(r)
+	names, _, _, err := s.registeredClusterNames(r)
 	return err == nil && !stringInList(names, name)
 }
 

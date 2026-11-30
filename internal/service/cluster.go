@@ -1277,12 +1277,20 @@ func setUnfinishedMarks(c *models.Cluster, ac models.ArgocdCluster, isV4 bool) {
 // entryLooksLikeAnOlderJoin says whether the entry has the shape an adopt
 // or take over wrote before the addedBy mark existed (LO-99): no mark, no
 // login recorded, and not a connection the person manages. The hub's own
-// in-cluster entry never counts: ArgoCD has no Secret for it to label.
+// in-cluster entry never counts: ArgoCD has no Secret for it to label. The
+// rule itself is models.ManagedClusterEntry.LooksLikeAnOlderJoin, the same
+// one the adopt / take over name check uses (CLUSTERS-4).
 func entryLooksLikeAnOlderJoin(c models.Cluster, ac models.ArgocdCluster) bool {
-	if c.Name == "in-cluster" || strings.HasPrefix(ac.Server, "https://kubernetes.default") {
+	if strings.HasPrefix(ac.Server, "https://kubernetes.default") {
 		return false
 	}
-	return c.AddedBy == "" && c.CredsSource == "" && c.SecretPath == "" && c.ConnectionManagedBy == ""
+	return models.ManagedClusterEntry{
+		Name:                c.Name,
+		AddedBy:             c.AddedBy,
+		CredsSource:         c.CredsSource,
+		SecretPath:          c.SecretPath,
+		ConnectionManagedBy: c.ConnectionManagedBy,
+	}.LooksLikeAnOlderJoin()
 }
 
 // argocdLabelsCopy returns a copy of labels, never nil.

@@ -114,6 +114,35 @@ func (s ManagedClustersSpec) JoinedNames() []string {
 	return out
 }
 
+// LooksLikeAnOlderJoin says whether the entry has the shape an adopt or a
+// take over wrote before the addedBy mark existed (LO-99): no mark, no login
+// recorded (no credsSource, no secretPath), and not a connection the person
+// manages (no connectionManagedBy). The hub's own in-cluster entry never
+// counts. An old entry Sharko registered itself before credsSource existed
+// has the same shape, so this only ever means "may be": it is never read as
+// "the same cluster" (CLUSTERS-4). The cluster list's ConnectionNotOwned mark
+// and the adopt / take over name check both use this one rule.
+func (e ManagedClusterEntry) LooksLikeAnOlderJoin() bool {
+	if e.Name == "in-cluster" {
+		return false
+	}
+	return e.AddedBy == "" && e.CredsSource == "" && e.SecretPath == "" && e.ConnectionManagedBy == ""
+}
+
+// OlderJoinShapedNames returns the names of the entries that look like an
+// older adopt or take over (LooksLikeAnOlderJoin) — the name check words its
+// refusal for them as "may be the same cluster" instead of "a different
+// cluster" (CLUSTERS-4).
+func (s ManagedClustersSpec) OlderJoinShapedNames() []string {
+	var out []string
+	for _, c := range s.Clusters {
+		if c.LooksLikeAnOlderJoin() {
+			out = append(out, c.Name)
+		}
+	}
+	return out
+}
+
 // ClusterLabels is the addon-enablement map on a managed-cluster entry. Its
 // underlying type is map[string]string, which drives the GENERATED JSON
 // Schema (cmd/schema-gen reflects it to `{type: object,

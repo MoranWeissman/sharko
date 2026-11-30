@@ -51,33 +51,34 @@ func adoptLegacyLabelKey(key string) bool {
 // internal/api's registeredClusterNames, which this mirrors for the
 // orchestrator side of the adopt door).
 func (o *Orchestrator) v4RegisteredClusterNames(ctx context.Context) ([]string, error) {
-	names, _, err := o.v4RegisteredAndJoinedClusters(ctx)
+	names, _, _, err := o.v4RegisteredAndJoinedClusters(ctx)
 	return names, err
 }
 
 // v4RegisteredAndJoinedClusters is v4RegisteredClusterNames plus the names of
 // the entries an adopt or take over wrote (see models.ManagedClustersSpec.
-// JoinedNames).
-func (o *Orchestrator) v4RegisteredAndJoinedClusters(ctx context.Context) (names, joined []string, err error) {
+// JoinedNames), and the names of the entries that look like an older adopt
+// or take over (models.ManagedClustersSpec.OlderJoinShapedNames, CLUSTERS-4).
+func (o *Orchestrator) v4RegisteredAndJoinedClusters(ctx context.Context) (names, joined, olderShaped []string, err error) {
 	data, err := o.git.GetFileContent(ctx, V4ManagedClustersPath, o.gitops.BaseBranch)
 	if err != nil {
 		if errors.Is(err, gitprovider.ErrFileNotFound) {
-			return nil, nil, nil
+			return nil, nil, nil, nil
 		}
-		return nil, nil, fmt.Errorf("could not read Sharko's own list of clusters from %s: %w", V4ManagedClustersPath, err)
+		return nil, nil, nil, fmt.Errorf("could not read Sharko's own list of clusters from %s: %w", V4ManagedClustersPath, err)
 	}
 	if len(data) == 0 {
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
 	spec, err := models.LoadManagedClusters(data)
 	if err != nil {
-		return nil, nil, fmt.Errorf("could not make sense of Sharko's own list of clusters in %s: %w", V4ManagedClustersPath, err)
+		return nil, nil, nil, fmt.Errorf("could not make sense of Sharko's own list of clusters in %s: %w", V4ManagedClustersPath, err)
 	}
 	out := make([]string, 0, len(spec.Clusters))
 	for _, c := range spec.Clusters {
 		out = append(out, c.Name)
 	}
-	return out, spec.JoinedNames(), nil
+	return out, spec.JoinedNames(), spec.OlderJoinShapedNames(), nil
 }
 
 // gatherAdoptPreflightInputs assembles the takeover.Inputs snapshot for one
@@ -144,12 +145,13 @@ func (o *Orchestrator) gatherAdoptPreflightInputs(ctx context.Context, clusterNa
 	}
 
 	// (d) a name clash with a cluster Sharko already has.
-	names, joined, namesErr := o.v4RegisteredAndJoinedClusters(ctx)
+	names, joined, olderShaped, namesErr := o.v4RegisteredAndJoinedClusters(ctx)
 	if namesErr != nil {
 		in.RegisteredClustersError = namesErr.Error()
 	}
 	in.RegisteredClusters = names
 	in.JoinedClusters = joined
+	in.OlderJoinShapedClusters = olderShaped
 
 	return in, nil
 }
