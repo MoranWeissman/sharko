@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"os"
 	"strings"
+	"sync"
 
 	"github.com/MoranWeissman/sharko/internal/models"
 )
@@ -331,18 +332,60 @@ func DeclaredGitDefaults() (provider, repoURL string) {
 // http(s) address or has sign-in details written into it; the pages then show
 // no link at all, because a link to ArgoCD's address inside the cluster does
 // not open from a browser.
+//
+// A declared value that is not used is logged once, with the reason and
+// never the value, so the operator can tell why the links are missing.
+// GET /api/v1/connections calls this on every list, so the same value is not
+// logged again.
 func ArgocdPublicURL() string {
 	raw, declared := desiredStringFromEnv(envConnArgocdPublicURL)
 	if !declared {
 		return ""
 	}
+	address, refused := parseArgocdPublicURL(raw)
+	if refused != "" {
+		warnArgocdPublicURLOnce(raw, refused)
+	}
+	return address
+}
+
+// The two reasons a declared public ArgoCD address is not used. Each is the
+// whole log line.
+const (
+	argocdPublicURLNeedsWebScheme = "connection.argocd.publicURL was not used for View in ArgoCD links: it must start with https:// or http://"
+	argocdPublicURLNotPlain       = "connection.argocd.publicURL was not used for View in ArgoCD links: it must be a plain web address, with no sign-in details and no ? or # part in it"
+)
+
+// parseArgocdPublicURL reads the declared public ArgoCD address. It gives the
+// address to build links from, or, when the value cannot be used, the log
+// line that says why. A value that is only spaces is the same as none.
+func parseArgocdPublicURL(raw string) (address, refused string) {
 	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", ""
+	}
 	if !strings.HasPrefix(raw, "https://") && !strings.HasPrefix(raw, "http://") {
-		return ""
+		return "", argocdPublicURLNeedsWebScheme
 	}
 	if err := models.ValidateArgocdServerURL(raw); err != nil {
-		slog.Warn("the declared public ArgoCD address was not used for links", "env", envConnArgocdPublicURL)
-		return ""
+		return "", argocdPublicURLNotPlain
 	}
-	return strings.TrimRight(raw, "/")
+	return strings.TrimRight(raw, "/"), ""
+}
+
+var argocdPublicURLWarned struct {
+	sync.Mutex
+	raw string
+}
+
+// warnArgocdPublicURLOnce logs the reason one time for each value. The value
+// is only compared, never written to the log.
+func warnArgocdPublicURLOnce(raw, refused string) {
+	argocdPublicURLWarned.Lock()
+	defer argocdPublicURLWarned.Unlock()
+	if argocdPublicURLWarned.raw == raw {
+		return
+	}
+	argocdPublicURLWarned.raw = raw
+	slog.Warn(refused, "env", envConnArgocdPublicURL)
 }

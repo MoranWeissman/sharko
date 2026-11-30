@@ -146,7 +146,8 @@ connection:
   argocd:
     serverURL: ""     # ArgoCD API server URL
     namespace: ""     # namespace where ArgoCD is installed
-    publicURL: ""     # the address you open in a browser to reach ArgoCD, for example
+    publicURL: ""     # the address you open in a browser to reach ArgoCD. It must start
+                      # with https:// (or http://), for example
                       # https://argocd.example.com. Used ONLY for the "View in ArgoCD"
                       # links in the Sharko pages. serverURL above is the address Sharko
                       # itself calls (usually inside the cluster), which a browser cannot
