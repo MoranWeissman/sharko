@@ -233,7 +233,13 @@ import (
 // tracked pull requests cannot be read. Neither searches for credential
 // characters: remove_login.go only checks whether a secret name starts with
 // the store's name prefix.
-const wantSweptGoFiles = 465
+//
+// 466 since the must-fix clusters group (PRE-CL-4) added
+// internal/orchestrator/adopt_write_error.go. It picks the sentence an adopt
+// puts in its error field from the kind of Kubernetes error (by type, never
+// by its words). It makes no log call and does not search for credential
+// characters.
+const wantSweptGoFiles = 466
 
 // logGuardSites is THE LIST. Every slog call in the swept directories that
 // touches an error or an opaque payload appears here exactly once, keyed by
@@ -351,7 +357,7 @@ var logGuardSites = []logGuardSite{
 	{file: "internal/clusterreconciler/check_pass.go", fn: "checkOnce", msg: "[clusterreconciler] check pass could not list the ArgoCD cluster secrets — nothing was compared", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/clusterreconciler/check_pass.go", fn: "checkOnce", msg: "[clusterreconciler] check pass could not read the desired state from git — nothing was compared", carriers: "ident:rdErr.Err", verdict: "sink"},
 	{file: "internal/clusterreconciler/connection_drift_notice.go", fn: "noticeConnectionShapeDrift", msg: "[clusterreconciler] this cluster's ArgoCD connection has drifted from the shape Sharko writes — nothing was changed; a repair is a separate, asked-for action", carriers: "ident:problems", verdict: "safe", reason: "problems is a slice of ConnectionShapeProblem, a typed enum this package defines. Every value it can hold is written in source, so nothing on the Secret can reach this line."},
-	{file: "internal/clusterreconciler/reconciler.go", fn: "applyGitLabels", msg: "[clusterreconciler] putting the labels from managed-clusters.yaml on the cluster Secret", carriers: "ident:added ident:changed", verdict: "safe", reason: "the two slices hold LABEL KEYS from the cluster's labels block in managed-clusters.yaml (LO-95), never their values, and the operator needs to see which labels are being put on."},
+	{file: "internal/clusterreconciler/reconciler.go", fn: "applyGitLabels", msg: "[clusterreconciler] putting the labels from managed-clusters.yaml on the cluster Secret", carriers: "ident:added ident:changed ident:removed", verdict: "safe", reason: "the three slices hold LABEL KEYS, never their values: added and changed are keys from the cluster's labels block in managed-clusters.yaml (LO-95), and removed is the keys of plain labels on the Secret that Git does not name, which this write takes off (CLUSTERS-2). The operator needs to see which labels are being put on and taken off."},
 	{file: "internal/clusterreconciler/reconciler.go", fn: "applyV4AddonLabels", msg: "[clusterreconciler] applying addon labels from the cluster's assignment file — this is the step that makes enable and disable take effect", carriers: "ident:added ident:changed ident:removed", verdict: "safe", reason: "the three slices hold LABEL KEYS — addons.sharko.dev/<addon> — derived from addon names in the cluster's assignment file. Names, never values, and the operator needs to see which addon is being turned on or off."},
 	{file: "internal/clusterreconciler/reconciler.go", fn: "clearRegistrationPending", msg: "[clusterreconciler] clearing registration-pending annotation failed — continuing", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/clusterreconciler/reconciler.go", fn: "reconcileDiff", msg: "[clusterreconciler] keeping a Sharko-labelled connection that left Git — Sharko could not read its tracked pull requests, so it does not know whether a removal asked to keep it", carriers: "ident:keptNow.err", verdict: "sink"},
