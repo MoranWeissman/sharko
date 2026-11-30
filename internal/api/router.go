@@ -2306,6 +2306,11 @@ func (s *Server) basicAuthMiddleware(next http.Handler) http.Handler {
 		r.Header.Del("X-Sharko-Role")
 		// Same for the header that says "this caller is an API key".
 		r.Header.Del(authKindHeader)
+		// And for the user name. It is stripped here, before the paths
+		// that skip the login check, so a name the client sent never
+		// reaches the audit log on those paths either. Only a good login
+		// below sets it again.
+		r.Header.Del("X-Sharko-User")
 
 		path := r.URL.Path
 
@@ -2350,7 +2355,7 @@ func (s *Server) basicAuthMiddleware(next http.Handler) http.Handler {
 				if s.refuseUntilNewPassword(w, r) {
 					return
 				}
-				next.ServeHTTP(w, r)
+				next.ServeHTTP(w, withLoggedInActor(r))
 				return
 			}
 			refusal = reason
@@ -2369,7 +2374,7 @@ func (s *Server) basicAuthMiddleware(next http.Handler) http.Handler {
 					if s.refuseUntilNewPassword(w, r) {
 						return
 					}
-					next.ServeHTTP(w, r)
+					next.ServeHTTP(w, withLoggedInActor(r))
 					return
 				}
 				refusal = reason
@@ -2382,6 +2387,15 @@ func (s *Server) basicAuthMiddleware(next http.Handler) http.Handler {
 		}
 		writeError(w, http.StatusUnauthorized, "unauthorized")
 	})
+}
+
+// withLoggedInActor puts the logged-in user's name on the request's context,
+// where the orchestrator reads it for the "who did this" of a pull request
+// (audit.ActorFromContext). Without it, every change made through a path that
+// does not build its Git client with GitProviderForTier recorded the user as
+// "system".
+func withLoggedInActor(r *http.Request) *http.Request {
+	return r.WithContext(audit.WithActor(r.Context(), r.Header.Get("X-Sharko-User")))
 }
 
 // MustChangePasswordSentence is the refusal every call gets from a login
