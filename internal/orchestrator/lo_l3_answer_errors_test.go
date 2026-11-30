@@ -315,6 +315,52 @@ func TestLOL3_Unadopt_GitWriteRefused_SaysStepAndKind(t *testing.T) {
 	lol3NoRawWords(t, res.Error, "writing files on branch", "403")
 }
 
+// The pull request opened, but the Git host would not merge it: the error
+// says why in Sharko's words, not the Git host's.
+func TestLOL3_Unadopt_MergeRefused_SaysWhy(t *testing.T) {
+	git, mgr := unadoptRoundSFixture()
+	git.mergeErr = lol3GitHostErr(http.StatusMethodNotAllowed)
+	orch := New(nil, nil, newMockArgocd(), git, autoMergeGitOps(), defaultPaths(), nil)
+	orch.SetArgoSecretManager(mgr, "")
+
+	res, err := orch.UnadoptCluster(context.Background(), "cluster-a", UnadoptClusterRequest{Yes: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Status != "partial" || res.Git == nil {
+		t.Fatalf("status %q git %+v", res.Status, res.Git)
+	}
+	want := "Sharko opened the pull request, but the Git host did not merge it. The Git host says the pull request cannot be merged yet, for example because a required check has not passed or a review is needed."
+	if res.Error != want {
+		t.Fatalf("error:\n got %q\nwant %q", res.Error, want)
+	}
+	lol3NoRawWords(t, res.Error, "PR created but merge failed:", "405")
+}
+
+// The pull request opened but Sharko could not record it: the error is
+// Sharko's own sentence for that step, never the tracker's error text.
+func TestLOL3_Unadopt_NotRecorded_NoTrackerWords(t *testing.T) {
+	git, mgr := unadoptRoundSFixture()
+	orch := New(nil, nil, newMockArgocd(), git, defaultGitOps(), defaultPaths(), nil)
+	orch.SetArgoSecretManager(mgr, "")
+	orch.SetPRTracker(prTrackerFunc(func(context.Context, TrackedPR) error { return errors.New(lol3RawWords) }))
+
+	res, err := orch.UnadoptCluster(context.Background(), "cluster-a", UnadoptClusterRequest{Yes: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Status != "partial" || res.Git == nil {
+		t.Fatalf("status %q git %+v", res.Status, res.Git)
+	}
+	if res.Error != "the pull request could not be recorded in the PR tracker" {
+		t.Fatalf("error %q", res.Error)
+	}
+	if res.Message != PRNotRecordedMessage("un-adopt", res.Git.PRUrl) {
+		t.Fatalf("message %q", res.Message)
+	}
+	lol3NoRawWords(t, res.Error+" "+res.Message)
+}
+
 func TestLOL3_Unadopt_KeepMarkReadRefused(t *testing.T) {
 	git, mgr := unadoptRoundSFixture()
 	orch := New(nil, nil, newMockArgocd(), git, defaultGitOps(), defaultPaths(), nil)
@@ -614,4 +660,440 @@ func TestLOL3_AdoptV4_CheckSaysKindForAppSetsAndClusterList(t *testing.T) {
 	}
 	lol3NoRawWords(t, in.ApplicationSetsError, "forbidden")
 	lol3NoRawWords(t, in.RegisteredClustersError, "could not make sense of", "yaml:")
+}
+
+// lol3WriteRefused is the whole answer when the Git host will not take the
+// changed files: the step, the branch and the kind of failure.
+func lol3WriteRefused(branch string) string {
+	return "Sharko could not write the changed files on the branch " + branch +
+		" in Git, so it opened no pull request. The Git host says Sharko's Git token is not allowed to do this. Check what the token may do in the repository."
+}
+
+// lol3PROpenRefused is the whole answer when the Git host will not open the
+// pull request.
+func lol3PROpenRefused(branch string) string {
+	return "Sharko could not open the pull request from the branch " + branch +
+		" in Git. The Git host says Sharko's Git token is not allowed to do this. Check what the token may do in the repository."
+}
+
+// lol3MergeRefused is the whole answer when the pull request opened but the
+// Git host would not merge it.
+const lol3MergeRefused = "Sharko opened the pull request, but the Git host did not merge it. The Git host says the pull request cannot be merged yet, for example because a required check has not passed or a review is needed."
+
+func TestLOL3_EnableAddon_GitWriteRefused_SaysStepAndKind(t *testing.T) {
+	git := lol3EnableFixture("clusters:\n  - name: prod-eu\n    labels: {}\n")
+	git.createErr = lol3GitHostErr(http.StatusForbidden)
+	orch := New(nil, nil, newMockArgocd(), git, autoMergeGitOps(), defaultPaths(), nil)
+
+	res, err := orch.EnableAddon(context.Background(), EnableAddonRequest{Cluster: "prod-eu", Addon: "cert-manager", Yes: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Status != "failed" || res.FailedStep != "git_commit" {
+		t.Fatalf("status %q step %q", res.Status, res.FailedStep)
+	}
+	if want := lol3WriteRefused(lol3OnlyBranch(t, git)); res.Error != want {
+		t.Fatalf("error:\n got %q\nwant %q", res.Error, want)
+	}
+	lol3NoRawWords(t, res.Error, "writing files on branch", "403")
+}
+
+func TestLOL3_DisableAddon_ClusterFileNotValid_NoParserWords(t *testing.T) {
+	git := lol3EnableFixture("clusters:\n  - name: prod-eu\n    labels: [" + lol3RawWords + "\n")
+	orch := New(nil, nil, newMockArgocd(), git, autoMergeGitOps(), defaultPaths(), nil)
+
+	res, err := orch.DisableAddon(context.Background(), DisableAddonRequest{Cluster: "prod-eu", Addon: "cert-manager", Cleanup: "labels", Yes: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Status != "failed" || res.FailedStep != "update_addon_label" {
+		t.Fatalf("status %q step %q", res.Status, res.FailedStep)
+	}
+	if res.Error != "managed-clusters.yaml in Git is not valid, so Sharko could not change the addon label in it. Fix the file, then try again." {
+		t.Fatalf("error %q", res.Error)
+	}
+	lol3NoRawWords(t, res.Error, "yaml:", "DisableAddonLabel")
+}
+
+func TestLOL3_DisableAddon_GitWriteRefused_SaysStepAndKind(t *testing.T) {
+	git := lol3EnableFixture("clusters:\n  - name: prod-eu\n    labels:\n      cert-manager: enabled\n")
+	git.createErr = lol3GitHostErr(http.StatusForbidden)
+	orch := New(nil, nil, newMockArgocd(), git, autoMergeGitOps(), defaultPaths(), nil)
+
+	res, err := orch.DisableAddon(context.Background(), DisableAddonRequest{Cluster: "prod-eu", Addon: "cert-manager", Cleanup: "labels", Yes: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Status != "failed" || res.FailedStep != "git_commit" {
+		t.Fatalf("status %q step %q", res.Status, res.FailedStep)
+	}
+	if want := lol3WriteRefused(lol3OnlyBranch(t, git)); res.Error != want {
+		t.Fatalf("error:\n got %q\nwant %q", res.Error, want)
+	}
+	lol3NoRawWords(t, res.Error, "writing files on branch", "403")
+}
+
+func TestLOL3_DisableAddon_MergeRefused_SaysWhy(t *testing.T) {
+	git := lol3EnableFixture("clusters:\n  - name: prod-eu\n    labels:\n      cert-manager: enabled\n")
+	git.mergeErr = lol3GitHostErr(http.StatusMethodNotAllowed)
+	orch := New(nil, nil, newMockArgocd(), git, autoMergeGitOps(), defaultPaths(), nil)
+
+	res, err := orch.DisableAddon(context.Background(), DisableAddonRequest{Cluster: "prod-eu", Addon: "cert-manager", Cleanup: "labels", Yes: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Status != "partial" || res.FailedStep != "pr_merge" {
+		t.Fatalf("status %q step %q", res.Status, res.FailedStep)
+	}
+	if res.Error != lol3MergeRefused {
+		t.Fatalf("error %q", res.Error)
+	}
+	lol3NoRawWords(t, res.Error, "PR created but merge failed:", "405")
+}
+
+// lol3AdoptV4Setup is adoptMergedSetup with the repo handed in, so a test
+// can make one Git call fail.
+func lol3AdoptV4Setup(git gitprovider.GitProvider) *Orchestrator {
+	argocd := newMockArgocd()
+	argocd.existingClusters = []models.ArgocdCluster{{Name: "prod-eu", Server: "https://prod-eu.example.com"}}
+	asm := newMockArgoSecretManager()
+	asm.secretDetails = map[string]ClusterSecretDetail{"prod-eu": {Found: true, Server: "https://prod-eu.example.com"}}
+	orch := New(nil, nil, argocd, git, autoMergeGitOps(), defaultPaths(), nil)
+	orch.SetArgoSecretManager(asm, "")
+	orch.SetApplicationSetManager(newFakeAppSetManager())
+	return orch
+}
+
+// Sharko could not read the cluster's add-on file before rewriting it: the
+// error names the file, says why it stopped and gives the kind of failure.
+func TestLOL3_AdoptV4_FileReadRefused_SaysWhichFile(t *testing.T) {
+	git := &failReadGit{mockGitProvider: adoptV4Git(), path: "cluster-addons/prod-eu.yaml", err: lol3GitHostErr(http.StatusForbidden)}
+	cr := adoptOne(t, lol3AdoptV4Setup(git))
+	want := "Sharko could not read cluster-addons/prod-eu.yaml from the main branch, so it stopped instead of rewriting that file from scratch and losing whatever is in it. The Git host says Sharko's Git token is not allowed to do this. Check what the token may do in the repository."
+	if cr.Status != "failed" || cr.Error != want {
+		t.Fatalf("status %q error:\n got %q\nwant %q", cr.Status, cr.Error, want)
+	}
+	lol3NoRawWords(t, cr.Error, "403", "reading ")
+}
+
+func TestLOL3_AdoptV4_MergeRefused_SaysWhy(t *testing.T) {
+	git := adoptV4Git()
+	git.mergeErr = lol3GitHostErr(http.StatusMethodNotAllowed)
+	cr := adoptOne(t, lol3AdoptV4Setup(git))
+	if cr.Status != "partial" || cr.Error != lol3MergeRefused {
+		t.Fatalf("status %q error %q", cr.Status, cr.Error)
+	}
+	lol3NoRawWords(t, cr.Error, "PR created but merge failed:", "405")
+}
+
+func TestLOL3_AdoptV4_GitWriteRefused_SaysStepAndKind(t *testing.T) {
+	git := adoptV4Git()
+	git.createErr = lol3GitHostErr(http.StatusForbidden)
+	cr := adoptOne(t, lol3AdoptV4Setup(git))
+	if want := lol3WriteRefused(lol3OnlyBranch(t, git)); cr.Status != "failed" || cr.Error != want {
+		t.Fatalf("status %q error:\n got %q\nwant %q", cr.Status, cr.Error, want)
+	}
+	lol3NoRawWords(t, cr.Error, "writing files on branch", "403")
+}
+
+func TestLOL3_AdoptV3_MergeRefused_SaysWhy(t *testing.T) {
+	argocd := newMockArgocd()
+	argocd.existingClusters = []models.ArgocdCluster{{Name: "cluster-a", Server: "https://a.example.com"}}
+	git := newMockGitProvider()
+	git.files["configuration/managed-clusters.yaml"] = []byte("clusters:\n")
+	git.mergeErr = lol3GitHostErr(http.StatusMethodNotAllowed)
+	orch := New(nil, nil, argocd, git, autoMergeGitOps(), defaultPaths(), nil)
+	orch.SetArgoSecretManager(newMockArgoSecretManager(), "")
+
+	result, err := orch.AdoptClusters(context.Background(), AdoptClustersRequest{Clusters: []string{"cluster-a"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cr := result.Results[0]
+	if cr.Status != "partial" || cr.Error != lol3MergeRefused {
+		t.Fatalf("status %q error %q", cr.Status, cr.Error)
+	}
+	lol3NoRawWords(t, cr.Error, "PR created but merge failed:", "405")
+}
+
+// ── cluster add-on changes (cluster_addons_v4.go, cluster.go) ──────────
+
+func TestLOL3_UpdateAddonsV4_MergeRefused_SaysWhy(t *testing.T) {
+	git := updateAddonsV4Fixture(t)
+	git.mergeErr = lol3GitHostErr(http.StatusMethodNotAllowed)
+	orch := New(nil, nil, newMockArgocd(), git, autoMergeGitOps(), defaultPaths(), nil)
+
+	res, err := orch.UpdateClusterAddons(context.Background(), "prod-eu", "https://prod-eu.example.com", "",
+		map[string]bool{"cert-manager": true}, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Status != "partial" || res.FailedStep != "pr_merge" || res.Error != lol3MergeRefused {
+		t.Fatalf("status %q step %q error %q", res.Status, res.FailedStep, res.Error)
+	}
+	lol3NoRawWords(t, res.Error, "PR created but merge failed:", "405")
+}
+
+func TestLOL3_UpdateAddonsV4_GitWriteRefused_SaysStepAndKind(t *testing.T) {
+	git := updateAddonsV4Fixture(t)
+	git.createErr = lol3GitHostErr(http.StatusForbidden)
+	orch := New(nil, nil, newMockArgocd(), git, autoMergeGitOps(), defaultPaths(), nil)
+
+	res, err := orch.UpdateClusterAddons(context.Background(), "prod-eu", "https://prod-eu.example.com", "",
+		map[string]bool{"cert-manager": true}, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Status != "partial" || res.FailedStep != "git_commit" {
+		t.Fatalf("status %q step %q", res.Status, res.FailedStep)
+	}
+	if want := lol3WriteRefused(lol3OnlyBranch(t, git)); res.Error != want {
+		t.Fatalf("error:\n got %q\nwant %q", res.Error, want)
+	}
+	lol3NoRawWords(t, res.Error, "writing files on branch", "403")
+}
+
+// lol3UpdateV3 runs a v3 UpdateClusterAddons that turns cert-manager on.
+func lol3UpdateV3(t *testing.T, git *mockGitProvider, argocd *mockArgocd) *RegisterClusterResult {
+	t.Helper()
+	orch := New(nil, nil, argocd, git, autoMergeGitOps(), defaultPaths(), nil)
+	res, err := orch.UpdateClusterAddons(context.Background(), "prod-eu", "https://k8s.example.com:6443", "",
+		map[string]bool{"cert-manager": true}, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+func TestLOL3_UpdateAddonsV3_ClusterFileNotValid_NoParserWords(t *testing.T) {
+	git := lol3EnableFixture("clusters:\n  - name: prod-eu\n    labels: [" + lol3RawWords + "\n")
+	res := lol3UpdateV3(t, git, newMockArgocd())
+	if res.Status != "failed" || res.FailedStep != "update_addon_label" || res.Error != ClusterListNotValidForLabelError {
+		t.Fatalf("status %q step %q error %q", res.Status, res.FailedStep, res.Error)
+	}
+	if ClusterListNotValidForLabelError != "managed-clusters.yaml in Git is not valid, so Sharko could not change the addon label in it. Fix the file, then try again." {
+		t.Fatalf("sentence %q", ClusterListNotValidForLabelError)
+	}
+	lol3NoRawWords(t, res.Error, "yaml:", "EnableAddonLabel")
+}
+
+func TestLOL3_UpdateAddonsV3_MergeRefused_SaysWhy(t *testing.T) {
+	git := lol3EnableFixture("clusters:\n  - name: prod-eu\n    labels: {}\n")
+	git.mergeErr = lol3GitHostErr(http.StatusMethodNotAllowed)
+	res := lol3UpdateV3(t, git, newMockArgocd())
+	if res.Status != "partial" || res.FailedStep != "pr_merge" || res.Error != lol3MergeRefused {
+		t.Fatalf("status %q step %q error %q", res.Status, res.FailedStep, res.Error)
+	}
+	lol3NoRawWords(t, res.Error, "PR created but merge failed:", "405")
+}
+
+func TestLOL3_UpdateAddonsV3_GitWriteRefused_SaysStepAndKind(t *testing.T) {
+	git := lol3EnableFixture("clusters:\n  - name: prod-eu\n    labels: {}\n")
+	git.createErr = lol3GitHostErr(http.StatusForbidden)
+	res := lol3UpdateV3(t, git, newMockArgocd())
+	if res.Status != "partial" || res.FailedStep != "git_commit" {
+		t.Fatalf("status %q step %q", res.Status, res.FailedStep)
+	}
+	if want := lol3WriteRefused(lol3OnlyBranch(t, git)); res.Error != want {
+		t.Fatalf("error:\n got %q\nwant %q", res.Error, want)
+	}
+	lol3NoRawWords(t, res.Error, "writing files on branch", "403")
+}
+
+// ArgoCD gave no answer for the label change: the error says Sharko does
+// not know whether anything was applied, not what the client said.
+func TestLOL3_UpdateAddonsV3_ArgoCDLabelsNoAnswer(t *testing.T) {
+	git := lol3EnableFixture("clusters:\n  - name: prod-eu\n    labels: {}\n")
+	argocd := newMockArgocd()
+	argocd.updateLabelsErr = errors.New("Put \"https://" + lol3RawAddress + "/api/v1/clusters\": dial tcp: " + lol3RawWords)
+	res := lol3UpdateV3(t, git, argocd)
+	want := "Sharko could not get an answer from ArgoCD for this change, so it does not know whether anything was applied. Check the ArgoCD server address and token in Settings, then try again."
+	if res.Status != "partial" || res.FailedStep != "update_argocd_labels" || res.Error != want {
+		t.Fatalf("status %q step %q error:\n got %q\nwant %q", res.Status, res.FailedStep, res.Error, want)
+	}
+	lol3NoRawWords(t, res.Error, "dial tcp", "Put ")
+}
+
+// ── register and deregister (cluster.go) ───────────────────────────────
+
+func TestLOL3_Register_MergeRefused_SaysWhy(t *testing.T) {
+	git := newMockGitProvider()
+	git.mergeErr = lol3GitHostErr(http.StatusMethodNotAllowed)
+	o := New(nil, defaultCreds(), newMockArgocd(), git, autoMergeGitOps(), defaultPaths(), nil)
+
+	res := registerProdEU(t, o)
+	if res.Status != "partial" || res.FailedStep != "pr_merge" || res.Error != lol3MergeRefused {
+		t.Fatalf("status %q step %q error %q", res.Status, res.FailedStep, res.Error)
+	}
+	lol3NoRawWords(t, res.Error, "PR created but merge failed:", "405")
+}
+
+func lol3Deregister(t *testing.T, git *mockGitProvider) *RegisterClusterResult {
+	t.Helper()
+	orch := New(nil, defaultCreds(), newMockArgocd(), git, autoMergeGitOps(), defaultPaths(), nil)
+	orch.drainSleep = 0
+	res, err := orch.DeregisterCluster(context.Background(), "prod-eu", "https://k8s.example.com:6443")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+func TestLOL3_Deregister_MergeRefused_SaysWhy(t *testing.T) {
+	git := newMockGitProvider()
+	git.mergeErr = lol3GitHostErr(http.StatusMethodNotAllowed)
+	res := lol3Deregister(t, git)
+	if res.Status != "partial" || res.FailedStep != "pr_merge" || res.Error != lol3MergeRefused {
+		t.Fatalf("status %q step %q error %q", res.Status, res.FailedStep, res.Error)
+	}
+	lol3NoRawWords(t, res.Error, "PR created but merge failed:", "405")
+}
+
+func TestLOL3_Deregister_PROpenRefused_SaysStepAndKind(t *testing.T) {
+	git := newMockGitProvider()
+	git.prErr = lol3GitHostErr(http.StatusForbidden)
+	res := lol3Deregister(t, git)
+	if res.Status != "partial" || res.FailedStep != "git_commit" {
+		t.Fatalf("status %q step %q", res.Status, res.FailedStep)
+	}
+	if want := lol3PROpenRefused(lol3OnlyBranch(t, git)); res.Error != want {
+		t.Fatalf("error:\n got %q\nwant %q", res.Error, want)
+	}
+	lol3NoRawWords(t, res.Error, "creating pull request", "403")
+}
+
+// ── remove (remove.go), the paths the first tests did not reach ────────
+
+func TestLOL3_Remove_MergeRefused_SaysWhy(t *testing.T) {
+	git := removeFixture("prod-eu", "")
+	git.mergeErr = lol3GitHostErr(http.StatusMethodNotAllowed)
+	orch := New(nil, nil, newMockArgocd(), git, autoMergeGitOps(), defaultPaths(), nil)
+
+	res, err := orch.RemoveCluster(context.Background(), RemoveClusterRequest{Name: "prod-eu", Cleanup: "git", Yes: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Status != "partial" || res.FailedStep != "pr_merge" || res.Error != lol3MergeRefused {
+		t.Fatalf("status %q step %q error %q", res.Status, res.FailedStep, res.Error)
+	}
+	lol3NoRawWords(t, res.Error, "PR created but merge failed:", "405")
+}
+
+func TestLOL3_Remove_NotRecorded_NoTrackerWords(t *testing.T) {
+	git := removeFixture("prod-eu", "")
+	orch := New(nil, nil, newMockArgocd(), git, defaultGitOps(), defaultPaths(), nil)
+	orch.SetPRTracker(prTrackerFunc(func(context.Context, TrackedPR) error { return errors.New(lol3RawWords) }))
+
+	res, err := orch.RemoveCluster(context.Background(), RemoveClusterRequest{Name: "prod-eu", Cleanup: "git", Yes: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Status != "partial" || res.FailedStep != "track_pr" || res.Git == nil {
+		t.Fatalf("status %q step %q git %v", res.Status, res.FailedStep, res.Git)
+	}
+	if res.Error != "the pull request could not be recorded in the PR tracker" {
+		t.Fatalf("error %q", res.Error)
+	}
+	if res.Message != PRNotRecordedMessage("removal", res.Git.PRUrl) {
+		t.Fatalf("message %q", res.Message)
+	}
+	lol3NoRawWords(t, res.Error)
+}
+
+// lol3FinishGoing runs the after-merge step of a removal of cluster "going".
+func lol3FinishGoing(t *testing.T, argocd *mockArgocd, mgr ArgoSecretManager, fu ClusterFollowUp) *RemoveClusterResult {
+	t.Helper()
+	orch := New(nil, nil, argocd, newMockGitProvider(), defaultGitOps(), defaultPaths(), nil)
+	orch.SetArgoSecretManager(mgr, "")
+	return orch.FinishRemoveAfterMerge(context.Background(), "going", fu)
+}
+
+const lol3ConnReadRefused = "Kubernetes did not let Sharko read the cluster's ArgoCD connection. Check that Sharko is allowed to read Secrets in the ArgoCD namespace."
+const lol3ConnWriteRefused = "Kubernetes did not let Sharko change the cluster's ArgoCD connection. Check that Sharko is allowed to update Secrets in the ArgoCD namespace."
+
+func TestLOL3_FinishRemove_HandBackRefused_SaysKind(t *testing.T) {
+	mgr := newMockArgoSecretManagerR()
+	mgr.owned("going")
+	mgr.releaseErr = lol3K8sForbidden("going")
+	fin := lol3FinishGoing(t, newMockArgocd(), mgr, ClusterFollowUp{Cleanup: "git", KeepConnection: true, PRID: 4})
+	if fin.Status != "partial" || fin.FailedStep != "strip_sharko_ownership_label" || fin.Error != lol3ConnWriteRefused {
+		t.Fatalf("status %q step %q error %q", fin.Status, fin.FailedStep, fin.Error)
+	}
+	lol3NoRawWords(t, fin.Error, "forbidden")
+}
+
+func TestLOL3_FinishRemove_ConnectionReadRefused_SaysKind(t *testing.T) {
+	mgr := newMockArgoSecretManagerR()
+	mgr.owned("going")
+	mgr.secretDetailErr = lol3K8sForbidden("going")
+	fin := lol3FinishGoing(t, newMockArgocd(), mgr, ClusterFollowUp{Cleanup: "all", PRID: 4})
+	if fin.Status != "partial" || fin.FailedStep != "delete_argocd_cluster" || fin.Error != lol3ConnReadRefused {
+		t.Fatalf("status %q step %q error %q", fin.Status, fin.FailedStep, fin.Error)
+	}
+	lol3NoRawWords(t, fin.Error, "forbidden")
+}
+
+func TestLOL3_FinishRemove_WaitingMarksReadRefused_SaysKind(t *testing.T) {
+	mgr := newMockArgoSecretManagerR()
+	mgr.owned("going")
+	mgr.annotationErr = lol3K8sForbidden("going")
+	fin := lol3FinishGoing(t, newMockArgocd(), mgr, ClusterFollowUp{Cleanup: "all", PRID: 4})
+	if fin.Status != "partial" || fin.FailedStep != "delete_argocd_cluster" || fin.Error != lol3ConnReadRefused {
+		t.Fatalf("status %q step %q error %q", fin.Status, fin.FailedStep, fin.Error)
+	}
+	lol3NoRawWords(t, fin.Error, "forbidden")
+}
+
+// lol3SecretDeleteFails is the remove mock whose Secret delete fails.
+type lol3SecretDeleteFails struct {
+	*mockArgoSecretManagerR
+	err error
+}
+
+func (m *lol3SecretDeleteFails) DeleteClusterSecret(context.Context, string) error { return m.err }
+
+func TestLOL3_FinishRemove_ConnectionDeleteRefused_SaysKind(t *testing.T) {
+	mgr := newMockArgoSecretManagerR()
+	mgr.owned("going")
+	fin := lol3FinishGoing(t, newMockArgocd(), &lol3SecretDeleteFails{mgr, lol3K8sForbidden("going")}, ClusterFollowUp{Cleanup: "all", PRID: 4})
+	if fin.Status != "partial" || fin.FailedStep != "delete_argocd_cluster" || fin.Error != lol3ConnWriteRefused {
+		t.Fatalf("status %q step %q error %q", fin.Status, fin.FailedStep, fin.Error)
+	}
+	lol3NoRawWords(t, fin.Error, "forbidden")
+}
+
+// The older path, with no Secret delete of its own, asks ArgoCD to delete
+// the cluster. ArgoCD gave no answer: the error says Sharko does not know
+// whether anything was applied, not what the client said.
+func TestLOL3_FinishRemove_ArgoCDDeleteNoAnswer(t *testing.T) {
+	argocd := newMockArgocd()
+	argocd.existingClusters = []models.ArgocdCluster{{Name: "going", Server: "https://going.example.com"}}
+	argocd.deleteErr = errors.New("Delete \"https://" + lol3RawAddress + "/api/v1/clusters\": dial tcp: " + lol3RawWords)
+	mgr := newMockArgoSecretManagerWithStrip()
+	mgr.managedByLabel["going"] = "sharko"
+	fin := lol3FinishGoing(t, argocd, mgr, ClusterFollowUp{Cleanup: "all", PRID: 4})
+	want := "Sharko could not get an answer from ArgoCD for this change, so it does not know whether anything was applied. Check the ArgoCD server address and token in Settings, then try again."
+	if fin.Status != "partial" || fin.FailedStep != "delete_argocd_cluster" || fin.Error != want {
+		t.Fatalf("status %q step %q error:\n got %q\nwant %q", fin.Status, fin.FailedStep, fin.Error, want)
+	}
+	lol3NoRawWords(t, fin.Error, "dial tcp", "Delete ")
+}
+
+// ── register dry run (cluster.go) ──────────────────────────────────────
+
+func TestLOL3_RegisterDryRun_ListReadRefused_SaysWhichFile(t *testing.T) {
+	git := &failReadGit{mockGitProvider: newMockGitProvider(), path: "configuration/managed-clusters.yaml", err: lol3GitHostErr(http.StatusForbidden)}
+	o := New(nil, defaultCreds(), newMockArgocd(), git, defaultGitOps(), defaultPaths(), nil)
+	res, err := o.RegisterCluster(context.Background(), RegisterClusterRequest{
+		Name: "prod-eu", Addons: map[string]bool{"datadog": true}, Region: "eu-west-1", DryRun: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "Sharko could not read configuration/managed-clusters.yaml from the main branch" +
+		", so it could not show what registering cluster prod-eu would change. The Git host says Sharko's Git token is not allowed to do this. Check what the token may do in the repository."
+	if res.Error != want {
+		t.Fatalf("error:\n got %q\nwant %q", res.Error, want)
+	}
+	lol3NoRawWords(t, res.Error, "403")
 }
