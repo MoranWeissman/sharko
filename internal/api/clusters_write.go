@@ -558,15 +558,18 @@ func (s *Server) handleUpdateClusterAddons(w http.ResponseWriter, r *http.Reques
 			user = "system"
 		}
 
-		// Dry-run: return preview without side effects.
+		operation := secretNameOperation(name, *req.SecretPath)
+
+		// Dry-run: return preview without side effects. The preview shows the
+		// lines that change and the same title the pull request gets (LO-106).
 		if req.DryRun {
 			filePreviews := []orchestrator.FilePreview{
-				{Path: managedPath, Action: "update"},
+				{Path: managedPath, Action: "update", Diff: orch.BuildFileDiff(managedPath, mcData, updated, "update")},
 			}
 			dryRunResult := &orchestrator.DryRunResult{
 				EffectiveAddons: []string{},
 				FilesToWrite:    filePreviews,
-				PRTitle:         fmt.Sprintf("Update secret_path for cluster %s", name),
+				PRTitle:         fmt.Sprintf("%s %s", s.gitopsConfig().CommitPrefix, operation),
 				SecretsToCreate: []string{},
 			}
 			writeJSON(w, http.StatusOK, map[string]interface{}{
@@ -577,12 +580,11 @@ func (s *Server) handleUpdateClusterAddons(w http.ResponseWriter, r *http.Reques
 		}
 
 		files := map[string][]byte{managedPath: updated}
-		gitResult, prErr := orch.CommitFilesAsPRWithMeta(ctx, files,
-			fmt.Sprintf("update secret_path for cluster %s", name),
+		gitResult, prErr := orch.CommitFilesAsPRWithMeta(ctx, files, operation,
 			orchestrator.PRMetadata{
 				OperationCode:     "update-cluster",
 				Cluster:           name,
-				Title:             fmt.Sprintf("Update secret_path for cluster %s", name),
+				Title:             operation,
 				User:              user,
 				Source:            "api",
 				AutoMergeOverride: req.AutoMerge,
@@ -600,7 +602,7 @@ func (s *Server) handleUpdateClusterAddons(w http.ResponseWriter, r *http.Reques
 			}
 			writeJSON(w, http.StatusOK, map[string]interface{}{
 				"status":  "success",
-				"message": fmt.Sprintf("secret_path updated for cluster %s", name),
+				"message": fmt.Sprintf("Secret name changed for cluster %s.", name),
 				"pr_url":  prURL,
 			})
 			return
@@ -653,6 +655,18 @@ func (s *Server) handleUpdateClusterAddons(w http.ResponseWriter, r *http.Reques
 		status = http.StatusMultiStatus
 	}
 	writeJSON(w, status, result)
+}
+
+// secretNameOperation is what a change to a cluster's secret name (the UI's
+// "Secret name" field, secret_path in the API) is called in its commit and
+// pull request title. The new name stays out of it: the same words make the
+// branch name, and a secret name can hold characters a branch name cannot.
+// The preview's change lines show the new name.
+func secretNameOperation(cluster, secretPath string) string {
+	if secretPath == "" {
+		return fmt.Sprintf("set the secret name for cluster %s back to the cluster name", cluster)
+	}
+	return fmt.Sprintf("change the secret name for cluster %s", cluster)
 }
 
 // handleRefreshClusterCredentials godoc
