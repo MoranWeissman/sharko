@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { Dashboard } from '@/views/Dashboard';
+import { Dashboard, issuesMayHaveAProblemText } from '@/views/Dashboard';
 import { api } from '@/services/api';
 import { AddonStatesProvider } from '@/hooks/useAddonStates';
 import { ArgoCDAccessProvider } from '@/hooks/useArgoCDAccess';
@@ -207,14 +207,37 @@ describe('Dashboard: screens that must not say false things', () => {
     expect(tile.textContent).not.toContain('all on version');
   });
 
-  // PRE-UI-1: settling apps are named, not hidden behind "No open issues".
-  it('names an app that is still settling instead of saying "No open issues"', async () => {
+  // PRE-UI-1: an app that went bad only minutes ago is named, not hidden
+  // behind "No open issues". The word "settling" is locked out of the screen.
+  it('names an app that went bad a few minutes ago instead of saying "No open issues"', async () => {
     mock(api.getAttentionItems).mockResolvedValue([
       { app_name: 'podinfo-prod', addon_name: 'podinfo', cluster: 'prod', health: 'Degraded', sync: 'Synced' },
     ]);
     renderDashboard();
-    expect((await screen.findByTestId('issues-settling')).textContent).toBe('1 app is still settling');
+    expect((await screen.findByTestId('issues-may-have-a-problem')).textContent).toBe(
+      '1 app may have a problem, Sharko checks again in a few minutes',
+    );
     expect(screen.queryByText('No open issues')).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/settling/i);
+  });
+
+  it('names more than one such app in the plural', async () => {
+    mock(api.getAttentionItems).mockResolvedValue([
+      { app_name: 'podinfo-prod', addon_name: 'podinfo', cluster: 'prod', health: 'Degraded', sync: 'Synced' },
+      { app_name: 'keda-prod', addon_name: 'keda', cluster: 'prod', health: 'Missing', sync: 'OutOfSync' },
+    ]);
+    renderDashboard();
+    expect((await screen.findByTestId('issues-may-have-a-problem')).textContent).toBe(
+      '2 apps may have a problem, Sharko checks again in a few minutes',
+    );
+    expect(document.body.textContent).not.toMatch(/settling/i);
+  });
+
+  it('the line for apps that went bad a few minutes ago has one sentence for one app and one for many', () => {
+    expect(issuesMayHaveAProblemText(1)).toBe('1 app may have a problem, Sharko checks again in a few minutes');
+    expect(issuesMayHaveAProblemText(3)).toBe('3 apps may have a problem, Sharko checks again in a few minutes');
+    expect(issuesMayHaveAProblemText(1)).not.toMatch(/settling/i);
+    expect(issuesMayHaveAProblemText(3)).not.toMatch(/settling/i);
   });
 
   it('names apps with no status reported instead of saying "No open issues"', async () => {

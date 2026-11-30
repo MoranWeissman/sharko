@@ -207,6 +207,11 @@ describe('Dashboard thin issues line (walk day 3, split into buckets S1)', () =>
     // renders at all.
     expect(await screen.findByText(/2 clusters unreachable/i)).toBeInTheDocument();
     expect(screen.queryByText(/app.*unhealthy/i)).not.toBeInTheDocument();
+    // It is named in plain words, and the locked word "settling" is not used.
+    expect(
+      await screen.findByText('1 app may have a problem, Sharko checks again in a few minutes'),
+    ).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/settling/i);
   });
 
   it('shows the singular form for a count of one', async () => {

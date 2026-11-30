@@ -163,6 +163,14 @@ interface DashboardSnapshot {
 export const ISSUES_CANNOT_CHECK_TEXT = 'Sharko cannot check for issues right now.';
 export const ISSUES_CHECKING_TEXT = 'Checking for issues...';
 
+// An app that went bad only a few minutes ago (or since this page was
+// opened) is not counted as unhealthy yet, but the Issues box still names it.
+export function issuesMayHaveAProblemText(count: number): string {
+  return count === 1
+    ? '1 app may have a problem, Sharko checks again in a few minutes'
+    : `${count} apps may have a problem, Sharko checks again in a few minutes`;
+}
+
 // Exported so tests can prime/inspect the same key the component uses.
 export const DASHBOARD_CACHE_KEY = 'dashboard';
 
@@ -598,10 +606,10 @@ export function Dashboard() {
                 <button
                   onClick={() => navigate('/observability#addon-health')}
                   className={ISSUE_LINE_CLASS}
-                  data-testid="issues-settling"
+                  data-testid="issues-may-have-a-problem"
                 >
                   <AlertTriangle className="h-4 w-4 shrink-0" />
-                  {settlingAddonItems.length} app{settlingAddonItems.length !== 1 ? 's are' : ' is'} still settling
+                  {issuesMayHaveAProblemText(settlingAddonItems.length)}
                   <ChevronRight className="ml-auto h-4 w-4 shrink-0" />
                 </button>
               )}
