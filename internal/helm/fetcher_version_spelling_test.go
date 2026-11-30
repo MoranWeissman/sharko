@@ -555,7 +555,7 @@ func TestFetchValues_VersionNotListed_IsErrVersionNotFound(t *testing.T) {
 		_, _ = w.Write([]byte("apiVersion: v1\nentries:\n  podinfo:\n  - version: \"6.7.1\"\n    urls:\n    - \"podinfo-6.7.1.tgz\"\n"))
 	}))
 	defer srv.Close()
-	f := NewFetcher()
+	f := newPlainFetcherForTest()
 	_, err := f.FetchValues(context.Background(), srv.URL, "podinfo", "9.9.9")
 	if !errors.Is(err, ErrVersionNotFound) {
 		t.Fatalf("want ErrVersionNotFound, got %v", err)
