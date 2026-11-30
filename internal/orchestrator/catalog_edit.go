@@ -20,7 +20,6 @@ import (
 	"github.com/MoranWeissman/sharko/internal/catalog"
 	"github.com/MoranWeissman/sharko/internal/config"
 	"github.com/MoranWeissman/sharko/internal/models"
-	"gopkg.in/yaml.v3"
 )
 
 // ErrCatalogEditNothingToChange marks an edit that asks for what the entry
@@ -35,11 +34,13 @@ func CatalogEditNothingToChangeMessage(name string) string {
 
 // catalogEntryShape is the entry as catalog.yaml would hold it, so two
 // entries can be compared. An empty settings block is the same as none.
-func catalogEntryShape(e config.AddonCatalogEntry) ([]byte, error) {
+// It goes through config.SaveAddonCatalog, the checked catalog writer, under
+// the entry's own name. The bytes are only compared, never written.
+func catalogEntryShape(name string, e config.AddonCatalogEntry) ([]byte, error) {
 	if e.Settings != nil && isEmptyAddonSettings(*e.Settings) {
 		e.Settings = nil
 	}
-	return yaml.Marshal(e)
+	return config.SaveAddonCatalog(config.AddonCatalogSpec{Addons: map[string]config.AddonCatalogEntry{name: e}})
 }
 
 func isEmptyAddonSettings(s config.AddonSettings) bool {
@@ -155,7 +156,7 @@ func (o *Orchestrator) EditCatalogEntry(ctx context.Context, req EditCatalogEntr
 	before := entry
 	// Taken now: the settings merge below writes into the same settings
 	// block that before points at.
-	beforeShape, beforeShapeErr := catalogEntryShape(entry)
+	beforeShape, beforeShapeErr := catalogEntryShape(req.Name, entry)
 	if req.RepoURL != nil {
 		entry.RepoURL = *req.RepoURL
 	}
@@ -206,7 +207,7 @@ func (o *Orchestrator) EditCatalogEntry(ctx context.Context, req EditCatalogEntr
 
 	// The edit asks for what the entry already has: say so, and open no
 	// pull request (it would carry no change). A dry run answers the same.
-	if afterShape, err := catalogEntryShape(entry); err == nil && beforeShapeErr == nil && bytes.Equal(beforeShape, afterShape) {
+	if afterShape, err := catalogEntryShape(req.Name, entry); err == nil && beforeShapeErr == nil && bytes.Equal(beforeShape, afterShape) {
 		return nil, newUserFacingError(ErrCatalogEditNothingToChange, CatalogEditNothingToChangeMessage(req.Name))
 	}
 
