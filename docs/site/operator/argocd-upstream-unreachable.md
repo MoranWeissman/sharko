@@ -112,6 +112,16 @@ name, password, query or fragment.
 says `invalid ArgoCD token` or `ArgoCD access denied`. That is a token problem:
 go to [ArgoCD token expired or wrong](argocd-account-token-expired.md).
 
+**If ArgoCD answers with another error**, for example `404` or `500`, the log
+line is also `argocd call failed`, with that `status`. Sharko did reach
+ArgoCD, so **Test ArgoCD** does not say `Sharko can't reach ArgoCD`. It says
+`ArgoCD answered the test with an error, so Sharko could not tell if the connection works.`
+and the test answer carries the code `ERR_ANSWERED_WITH_ERROR`. Where Sharko
+lists clusters or applications from ArgoCD, the message starts with
+`ArgoCD answered Sharko with an error`. Check that ArgoCD is running and
+healthy, and that the ArgoCD address points at the ArgoCD server itself and
+not at another service.
+
 Other things you may see:
 
 - The `SharkoClusterRegistrationFastBurn` or `SharkoDashboardReadFastBurn`

@@ -42,13 +42,16 @@ func TestDocsMFDocsPins(t *testing.T) {
 		// DOCS-12
 		{config, "It only checks the settings that used to install without a word when they were wrong, for example an AI provider that is not one of the supported names, AI turned on with no provider, or `chartRepos.allowPrivateNetworks` set to anything other than `true` or `false`."},
 		// DOCS-1 and DOCS-3: one text, on the release notes page.
-		{notes, "- **If your chart repositories live inside your own network, set `chartRepos.allowPrivateNetworks: true` in the Helm values.** Sharko now refuses a chart repository address that points into a private network (`10.x`, `172.16.x`, `192.168.x`). Until you set the value, adding such an add-on answers `422` with the code `chart_repo_address_blocked`. The value applies to operators and admins only."},
+		// Moved with the text at the must-fix join: after AUTH-6 the value also
+		// covers every chart repository address in the catalog, for every user,
+		// and 100.64.0.0/10 counts as private.
+		{notes, "- **If your chart repositories live inside your own network, set `chartRepos.allowPrivateNetworks: true` in the Helm values.** Sharko now refuses a chart repository address that points into a private network (`10.x`, `172.16.x`, `192.168.x`, `100.64.x`). A chart repository that runs inside the cluster counts too. Sharko checks every chart repository address in the catalog, not only the ones someone types, so without the value it cannot read such a repository for an upgrade, the changelog, the values editor, the list of versions, the daily check for new versions, or the security notes. Until you set the value, adding such an add-on answers `422` with the code `chart_repo_address_blocked`. With the value set, only operators and admins may type such an address, and the reads for the catalog work for every user."},
 		{notes, "- **Resetting a user's password now turns off that user's API keys.** If a pipeline uses a key that belongs to the user, it stops working after the reset. Add `--keep-api-keys` to `sharko user reset-password` to keep the keys working."},
 		{notes, "- **`sharko add-clusters` now always asks before it registers, and a script must say `--yes`.** Before, the command registered at once and asked nothing."},
 		{notes, "- **A user who must pick a new password gets `403` with the code `must_change_password` on every call** until the new password is set. A script that logs in as such a user must change the password first (`sharko user passwd`). An API key is not affected."},
 		{notes, "- **A field was renamed.** In the managed secrets answer (`GET /api/v1/system/managed-secrets`), `self_heals` is now `puts_back_on_its_own`. The old name is still sent next to it, with the same value, for this version. It will be removed later. Read the new one."},
 		{notes, "- **`sharko version` on a build from main** says the number of the last release, then `-dev+` and the commit (`<release>-dev+<commit>`), so it no longer looks like the release. A release build says the plain number."},
-		{notes, "- `chartRepos.allowPrivateNetworks`: `true` lets operators and admins add add-ons from chart repositories inside your own network. The default is `false`. The chart refuses any value that is not `true` or `false`."},
+		{notes, "- `chartRepos.allowPrivateNetworks`: `true` lets operators and admins add add-ons from chart repositories inside your own network, and lets Sharko read the charts of the catalog from there for every user. The default is `false`. The chart refuses any value that is not `true` or `false`."},
 		{notes, "- Asking for an upgrade check of an add-on that is not in the catalog answers `404` with the code `not_in_catalog`. It used to answer `500` or `502`."},
 		{notes, "- Asking for the AI upgrade summary while AI is off answers `409` with the code `ai_not_configured`. It used to answer `500` or `502`."},
 		{notes, "- An un-adopt that did not happen answers `502`, or `409` when another removal of the same cluster still waits in its pull request. It used to answer `200`."},
@@ -64,6 +67,11 @@ func TestDocsMFDocsPins(t *testing.T) {
 		{notes, "`4.0.8-dev+<commit>`"},
 		// DOCS-1: chart_repo_unreadable was already on main, it is not new.
 		{notes, "gives `chart_repo_unreadable` (502), and an unreadable catalog"},
+		// The must-fix join: the two sentences above that said less than the
+		// merged code does (AUTH-6).
+		{notes, "(`10.x`, `172.16.x`, `192.168.x`). Until you set the value"},
+		{notes, "The value applies to operators and admins only."},
+		{notes, "add add-ons from chart repositories inside your own network. The default is `false`."},
 		{config, "or AI turned on with no provider. Everything else is left open."},
 	}
 	for _, m := range must {

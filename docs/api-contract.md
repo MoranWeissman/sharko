@@ -340,7 +340,9 @@ Three more places carried the same value off the machine and are closed with it:
   They now gate on `addon.list` and `catalog.freshness.read` respectively — the same
   viewer-and-above actions their sibling read endpoints already use. No caller loses
   access; what changes is that both routes are now named in the role table instead of
-  being invisible to it.
+  being invisible to it. The upgrade check (`POST /upgrade/check`) and its AI summary
+  (`POST /upgrade/ai-summary`) only read too, and gate on actions of their own,
+  `upgrade.check` and `upgrade.ai-summary`, for viewer and above.
 
 Read endpoints as a class were outside every role-gate guard in the codebase, because the
 guard's route inventory only ever collected POST, PUT, PATCH and DELETE.

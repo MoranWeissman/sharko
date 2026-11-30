@@ -357,7 +357,7 @@ Example permission mapping:
 
 | Action | Minimum Role |
 |--------|-------------|
-| `cluster.list`, `addon.list` | Viewer |
+| `cluster.list`, `addon.list`, `upgrade.check`, `upgrade.ai-summary` | Viewer |
 | `cluster.register`, `cluster.adopt`, `addon.upgrade` | Operator |
 | `cluster.remove`, `token.create`, `user.create` | Admin |
 

@@ -87,7 +87,7 @@ New to these words? See the [Glossary](glossary.md).
 
 - A dashboard with the health of each cluster and the addon versions on it.
 - A setup wizard that connects Git and Argo CD and sets up your repo.
-- Take over clusters that Argo CD already knows about, in one click.
+- Take ownership of clusters that Argo CD already knows about, in one click.
 - A preview of the exact file changes before any pull request is opened.
 - One REST API behind the web page and the command line tool. Your own tools can call it too,
   with API keys.
