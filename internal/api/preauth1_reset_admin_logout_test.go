@@ -8,6 +8,7 @@ package api
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -20,6 +21,7 @@ import (
 	"k8s.io/client-go/kubernetes/fake"
 
 	"github.com/MoranWeissman/sharko/internal/auth"
+	"github.com/MoranWeissman/sharko/internal/logging"
 )
 
 // preauth1ResetAdminOutside does what `sharko reset-admin` does to the auth
@@ -61,17 +63,23 @@ func TestPREAUTH1_ResetAdminLogsTheAdminOutEverywhere(t *testing.T) {
 	tokB, _ := lo24Login(t, h, "admin", "my-own-new-password")
 	preauth1FastWatch(t)
 
-	logs := captureSlog(t, func() {
-		ctx, cancel := context.WithCancel(context.Background())
-		defer cancel()
-		srv.WatchOutsidePasswordChanges(ctx)
-
-		preauth1ResetAdminOutside(t, cs, "reset-admin-made-password")
-		deadline := time.Now().Add(5 * time.Second)
-		for (isValidSession(tokA) || isValidSession(tokB)) && time.Now().Before(deadline) {
-			time.Sleep(10 * time.Millisecond)
-		}
-	})
+	// The watcher ends the logins first and writes the log line after, on
+	// its own goroutine. So the test waits for both. It used to stop
+	// waiting the moment the logins ended and read the log before the
+	// line was written, which failed now and then when the machine was busy.
+	sink := &logSink{}
+	prev := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	slog.SetDefault(slog.New(logging.NewHandler(sink, slog.LevelDebug)))
+	ctx, cancel := context.WithCancel(context.Background())
+	srv.WatchOutsidePasswordChanges(ctx)
+	preauth1ResetAdminOutside(t, cs, "reset-admin-made-password")
+	deadline := time.Now().Add(5 * time.Second)
+	for (isValidSession(tokA) || isValidSession(tokB) || !strings.Contains(sink.String(), want)) && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	logs := sink.String()
 	if isValidSession(tokA) || isValidSession(tokB) {
 		t.Fatal("after sharko reset-admin the admin's old logins still work")
 	}
