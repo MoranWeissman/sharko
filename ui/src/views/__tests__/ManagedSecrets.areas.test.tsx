@@ -109,7 +109,7 @@ const response: ManagedSecretsResponse = {
       state: 'in_sync',
       source: 'git',
       last_checked: '2026-08-05T00:00:00Z',
-      self_heals: true,
+      puts_back_on_its_own: true,
     },
   ],
   addon_values_secrets: [
@@ -121,7 +121,7 @@ const response: ManagedSecretsResponse = {
       state: 'in_sync',
       source: 'AWS Secrets Manager',
       last_checked: '2026-08-05T00:00:00Z',
-      self_heals: true,
+      puts_back_on_its_own: true,
     },
   ],
   orphaned_secrets: [

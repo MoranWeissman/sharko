@@ -193,13 +193,13 @@ const baseResponse: ManagedSecretsResponse = {
       last_checked: '2026-08-05T00:00:00Z',
       last_repaired: '2026-08-04T23:00:00Z',
       last_repaired_detail: 'secret created',
-      self_heals: true,
+      puts_back_on_its_own: true,
     },
     {
       cluster: 'staging-us',
       state: 'out_of_sync',
       source: 'git',
-      self_heals: false,
+      puts_back_on_its_own: false,
       compared_revision: 'abcdef1234567890abcdef1234567890abcdef12',
       compared_path: 'configuration/managed-clusters.yaml',
       applied_revision: '00000000000000000000000000000000000000',
@@ -217,7 +217,7 @@ const baseResponse: ManagedSecretsResponse = {
       last_checked: '2026-08-05T00:00:00Z',
       last_repaired: '2026-08-04T22:00:00Z',
       last_repaired_detail: 'secret created',
-      self_heals: true,
+      puts_back_on_its_own: true,
     },
     {
       cluster: 'staging-us',
@@ -227,7 +227,7 @@ const baseResponse: ManagedSecretsResponse = {
       state: 'out_of_sync',
       source: 'AWS Secrets Manager',
       last_check_error: "Sharko couldn't fetch this secret's value from the vault.",
-      self_heals: true,
+      puts_back_on_its_own: true,
     },
   ],
   engines: {
@@ -1122,7 +1122,7 @@ describe('ManagedSecrets', () => {
           secret_namespace: 'datadog',
           state: 'missing',
           source: 'AWS Secrets Manager',
-          self_heals: true,
+          puts_back_on_its_own: true,
         },
       ],
       engines: {
@@ -1158,6 +1158,37 @@ describe('ManagedSecrets', () => {
     // remaining half of that line stays off too.
     expect(within(panel).queryByTestId('detail-awaiting-sync')).not.toBeInTheDocument()
     expect(within(panel).queryByTestId('detail-drift-source')).not.toBeInTheDocument()
+  })
+
+  // LO-127: the row field is puts_back_on_its_own (it was self_heals, which
+  // read like the self-heal setting). The page reads the new name both ways.
+  it('a row the server says is NOT put back on its own waits for the reader (LO-127)', async () => {
+    mockGetManagedSecrets.mockResolvedValue({
+      cluster_connection_secrets: [],
+      addon_values_secrets: [
+        {
+          cluster: 'spoke-asia',
+          addon: 'datadog',
+          secret_name: 'datadog-secrets',
+          secret_namespace: 'datadog',
+          state: 'missing',
+          source: 'AWS Secrets Manager',
+          puts_back_on_its_own: false,
+        },
+      ],
+      engines: {
+        cluster_connection: { wired: true, enabled: true, interval_seconds: 30 },
+        addon_values: { wired: true, enabled: false, interval_seconds: 300 },
+      },
+      addon_values_secret_source: 'AWS Secrets Manager',
+    })
+    renderPage()
+
+    await waitFor(() => expect(screen.getByTestId('secret-row-values-spoke-asia-datadog')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('secret-row-values-spoke-asia-datadog'))
+
+    const panel = await screen.findByTestId('secret-detail-panel')
+    expect(within(panel).getByTestId('detail-awaiting-sync').textContent).toBe('Waiting for Sync.')
   })
 
   it('a values-secret row never fires the label-drift comparison — its verdict comes from the row state alone', async () => {

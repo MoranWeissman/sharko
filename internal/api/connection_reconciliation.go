@@ -1075,7 +1075,7 @@ func buildReconciliationPlan(v connectionComparisonView, mode string, drift conn
 	hasLabelDrift := len(drift.AddonLabels) > 0
 
 	// labelsSelfHeal mirrors the reconciler's real behaviour (the fleet
-	// rows' connectionSelfHeals rule): a v4 repo converges addon labels
+	// rows' connectionPutsBackOnItsOwn rule): a v4 repo converges addon labels
 	// every tick; a self-managed connection has its labels re-applied every
 	// tick unconditionally; a v3 Sharko-managed cluster converges other
 	// slash-free labels only when the self-heal setting is on.
@@ -1118,7 +1118,7 @@ func buildReconciliationPlan(v connectionComparisonView, mode string, drift conn
 		// self-managed entry, unconditionally and with no setting gate
 		// (internal/clusterreconciler/reconciler.go — the reconcile pass and
 		// the resync path both do it), which is also why the fleet row
-		// already reports self_heals: true for these connections. So label
+		// already reports puts_back_on_its_own: true for these connections. So label
 		// drift here converges by itself: the plan says so, and Sharko does
 		// NOT offer a manual button for work the reconciler performs on its
 		// own. approval_required stays false — nothing here touches

@@ -548,7 +548,7 @@ export interface UnifiedRow {
   /** (P2-C1) Full commit SHA the last successful write was built from. Connection rows only. */
   appliedRevision?: string
   /** (P2-C3) Will Sharko fix this row on its own, without a human clicking Sync. */
-  selfHeals: boolean
+  putsBackOnItsOwn: boolean
   /** (P2-C6) Which side moved for an out-of-sync connection row: 'git' or 'cluster'. Connection rows only. */
   driftSource?: 'git' | 'cluster'
   /**
@@ -620,7 +620,7 @@ export function buildUnifiedRows(
     comparedRevision: r.compared_revision,
     comparedPath: r.compared_path,
     appliedRevision: r.applied_revision,
-    selfHeals: r.self_heals,
+    putsBackOnItsOwn: r.puts_back_on_its_own,
     driftSource: r.drift_source,
     credentialCheck: r.credential_check,
     credentialCheckDetail: r.credential_check_detail,
@@ -640,7 +640,7 @@ export function buildUnifiedRows(
     lastCheckError: r.last_check_error,
     consecutiveFailures: r.consecutive_failures,
     sourceLabel: r.source || valuesSourceLabel,
-    selfHeals: r.self_heals,
+    putsBackOnItsOwn: r.puts_back_on_its_own,
   }))
   // leftover-secrets S1.2 — orphaned rows fold in as kind 'values' on
   // purpose: they have no live secret Sharko compares against a store (the
@@ -662,7 +662,7 @@ export function buildUnifiedRows(
     sourceLabel: r.source,
     // Sharko never repairs an orphaned row on its own — the whole point of
     // the state is that nothing asks for it anymore.
-    selfHeals: false,
+    putsBackOnItsOwn: false,
   }))
   return [...conn, ...values, ...orphaned]
 }
@@ -2111,7 +2111,7 @@ function HealthConclusion({ row, verdict }: { row: UnifiedRow; verdict: DiffVerd
           browser. Nothing on this page receives that promise from the
           server: the fleet response's rows (ConnectionSecretRow and
           AddonValuesSecretRow in services/models.ts) carry state, headline,
-          qualifier and the self_heals flag, and no plan sentence at all.
+          qualifier and the puts_back_on_its_own flag, and no plan sentence at all.
           So the browser was the only author of it, and it had already
           drifted from the server's own wording for the same fact.
 
@@ -2132,7 +2132,7 @@ function HealthConclusion({ row, verdict }: { row: UnifiedRow; verdict: DiffVerd
           about this page — what the reader has to do — not a claim about
           server behaviour. HL-1: the button is named per row kind, see
           syncActionLabel. */}
-      {(row.state === 'out_of_sync' || row.state === 'missing') && !row.selfHeals && (
+      {(row.state === 'out_of_sync' || row.state === 'missing') && !row.putsBackOnItsOwn && (
         <p className="text-sm text-[#2a5a7a] dark:text-gray-400" data-testid="detail-awaiting-sync">
           {`Waiting for ${syncActionLabel(row.kind)}.`}
         </p>

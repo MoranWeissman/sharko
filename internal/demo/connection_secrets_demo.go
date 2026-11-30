@@ -63,7 +63,7 @@ type demoClusterReconcileSeed struct {
 
 	// comparedPath (P2-C1/C3) alternates between the v3 and v4
 	// managed-clusters path per cluster so the page shows a genuine
-	// self_heals spread (a v4 row always heals; a v3 row heals only when
+	// puts_back_on_its_own spread (a v4 row is always put back; a v3 row only when
 	// the — off by default, and off in demo mode, since no settings store
 	// is wired out-of-cluster — managed_cluster_self_heal setting is on).
 	comparedPath string
@@ -108,10 +108,10 @@ type demoClusterReconcileSeed struct {
 //     fails outright (unknown via a different honest reason).
 //
 // comparedPath (P2-C1/C3) alternates v4/v3 per cluster (demoComparedPath)
-// so the self_heals column shows a real spread: a v4 row always heals
-// itself; a v3 row only heals when managed_cluster_self_heal is on, and no
+// so the puts_back_on_its_own column shows a real spread: a v4 row is always
+// put back; a v3 row only when managed_cluster_self_heal is on, and no
 // settings store is wired in demo mode (out-of-cluster), so every v3 row
-// reads self_heals=false — the honest, grounded default the same code path
+// reads puts_back_on_its_own=false — the honest, grounded default the same code path
 // falls back to in production when it doesn't know.
 func buildDemoReconcileSeeds(estate *GeneratedEstate) []demoClusterReconcileSeed {
 	special := make(map[string]bool)
@@ -275,10 +275,10 @@ func applyDemoConnectionChecks(srv *api.Server, seeds []demoClusterReconcileSeed
 
 // demoComparedPath (P2-C1/C3) alternates the demo's managed-clusters file
 // path per cluster index — even indices read as a v4 repo
-// (V4ManagedClustersPath, always self-heals), odd indices as a v3 repo
-// (DefaultManagedClustersPath, self-heals only when the setting is on —
+// (V4ManagedClustersPath, always put back), odd indices as a v3 repo
+// (DefaultManagedClustersPath, put back only when the setting is on —
 // off in demo mode). A real repo is one layout or the other for its whole
-// estate; this alternation exists only so the demo's self_heals column
+// estate; this alternation exists only so the demo's puts_back_on_its_own column
 // shows both true and false instead of every row reading the same way.
 func demoComparedPath(i int) string {
 	if i%2 == 0 {
