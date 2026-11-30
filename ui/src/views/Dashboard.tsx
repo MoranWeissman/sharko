@@ -20,12 +20,16 @@ import { showToast } from '@/components/ToastNotification';
 import {
   FleetStatusStrip,
   summarizeBehindCatalog,
+  BEHIND_CATALOG_CHECKING,
   type BehindCatalogSummary,
 } from '@/components/FleetStatusStrip';
 import { splitAddonStates, countVersionNotLoaded } from '@/components/AttentionSection';
 import { prettyOperation } from '@/lib/utils';
 import type { TrackedPR } from '@/services/models';
 import { useAddonStates } from '@/hooks/useAddonStates';
+import { useArgoCDAccess } from '@/hooks/useArgoCDAccess';
+import { ArgoCDTokenRefusedNote } from '@/components/ArgoCDTokenRefusedNote';
+import type { ArgocdUnavailableReason } from '@/services/models';
 import { prRef } from '@/lib/prRef'
 
 // --- Time ago helpers ---
@@ -136,6 +140,9 @@ function BootstrapHealthBanner({ health, sync }: BootstrapHealthBannerProps) {
   );
 }
 
+const ISSUE_LINE_CLASS =
+  'flex w-full items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-left text-sm font-medium text-amber-800 transition-colors hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-300 dark:hover:bg-amber-900/30';
+
 // --- Main Dashboard ---
 
 // perf S2 — everything the page renders from its reads, snapshotted
@@ -147,8 +154,14 @@ interface DashboardSnapshot {
   stats: DashboardStats;
   recentSyncs: SyncActivityEntry[];
   argoCDUnreachable: boolean;
+  argocdReason: ArgocdUnavailableReason | null;
   behindCatalog: BehindCatalogSummary;
 }
+
+// What the Issues box says when Sharko could not ask. It never says "No open
+// issues" then, because nobody looked.
+export const ISSUES_CANNOT_CHECK_TEXT = 'Sharko cannot check for issues right now.';
+export const ISSUES_CHECKING_TEXT = 'Checking for issues...';
 
 // Exported so tests can prime/inspect the same key the component uses.
 export const DASHBOARD_CACHE_KEY = 'dashboard';
@@ -164,14 +177,25 @@ export function Dashboard() {
   // so the Dashboard's attention count agrees with Observability / AddonDetail
   // / ClusterDetail. The provider polls /dashboard/attention once for the
   // whole app.
-  const { byApp: addonStateMap, refresh: refreshAddonStates } = useAddonStates();
+  const {
+    byApp: addonStateMap,
+    refresh: refreshAddonStates,
+    loading: addonStatesLoading,
+    error: addonStatesError,
+    lastFetched: addonStatesLastFetched,
+  } = useAddonStates();
+  // The one shared "ArgoCD refused Sharko's token" state (LO-58).
+  const { tokenRefused } = useArgoCDAccess();
+  // Why ArgoCD could not answer the cluster list, when it could not. GET
+  // /clusters answers 200 with this set instead of failing (PRE-UI-2).
+  const [argocdReason, setArgocdReason] = useState<ArgocdUnavailableReason | null>(null);
   // ArgoCD-unreachable is the ONLY signal the machinery banner needs — the
   // detailed cluster attention rows live on Observability now (WQ-3).
   const [argoCDUnreachable, setArgoCDUnreachable] = useState(false);
   // Behind-catalog stat (walk day 5 finding) — derived from the version
   // matrix's per-cell drift_from_catalog flag, not the upstream
   // newest_available comparison the old "N outdated" stat used.
-  const [behindCatalog, setBehindCatalog] = useState<BehindCatalogSummary>({ behindCount: 0 });
+  const [behindCatalog, setBehindCatalog] = useState<BehindCatalogSummary>(BEHIND_CATALOG_CHECKING);
 
   // S3 — progressive paint: every read still fires at once (unchanged
   // parallelism), but the page no longer waits for Promise.all on all reads
@@ -215,7 +239,8 @@ export function Dashboard() {
     // NEXT visit this session can paint the whole page instantly.
     let snapRecentSyncs: SyncActivityEntry[] = [];
     let snapArgoCDUnreachable = false;
-    let snapBehindCatalog: BehindCatalogSummary = { behindCount: 0 };
+    let snapBehindCatalog: BehindCatalogSummary = BEHIND_CATALOG_CHECKING;
+    let snapArgocdReason: ArgocdUnavailableReason | null = null;
 
     obsPromise.then((obsData) => {
       // Recent syncs (last 5)
@@ -238,7 +263,13 @@ export function Dashboard() {
       // every cluster reading Failed actually PROVES ArgoCD is reachable
       // (it answered with a real status), not the opposite.
       const typedClusters = clustersData as ClustersResponse | null;
-      snapArgoCDUnreachable = typedClusters === null;
+      snapArgocdReason = typedClusters?.argocd_unavailable_reason ?? null;
+      setArgocdReason(snapArgocdReason);
+      // The list failing outright, or answering that ArgoCD could not be
+      // asked. A refused token has its own note, not "unreachable".
+      snapArgoCDUnreachable =
+        typedClusters === null ||
+        (snapArgocdReason !== null && snapArgocdReason !== 'auth_refused');
       setArgoCDUnreachable(snapArgoCDUnreachable);
       // Named cluster attention rows (with reasons + deep links) now live
       // on Observability (WQ-3) — this fetch here only needs to prove
@@ -254,6 +285,7 @@ export function Dashboard() {
       stats: statsData,
       recentSyncs: snapRecentSyncs,
       argoCDUnreachable: snapArgoCDUnreachable,
+      argocdReason: snapArgocdReason,
       behindCatalog: snapBehindCatalog,
     });
   }, [refreshAddonStates]);
@@ -277,6 +309,7 @@ export function Dashboard() {
       setStats(cached.data.stats);
       setRecentSyncs(cached.data.recentSyncs);
       setArgoCDUnreachable(cached.data.argoCDUnreachable);
+      setArgocdReason(cached.data.argocdReason ?? null);
       setBehindCatalog(cached.data.behindCatalog);
       setLoading(false);
       void fetchData(true);
@@ -308,8 +341,24 @@ export function Dashboard() {
   // Dashboard only needs the confirmed COUNT. Progressing apps are not an
   // issue (walk finding) — they no longer appear on this page at all; see
   // Observability for that state.
-  const { confirmed: confirmedAddonItems } = splitAddonStates(addonStateMap);
+  const { confirmed: confirmedAddonItems, settling: settlingAddonItems, unknown: unknownAddonItems } =
+    splitAddonStates(addonStateMap);
+  // Of the confirmed ones, "unhealthy" is only for apps whose health is bad.
+  // An app whose health is fine (or not reported) but whose version could not
+  // load needs a look; calling it unhealthy would be wrong (PRE-UI-4).
+  const unhealthyAppCount = confirmedAddonItems.filter(
+    (s) => s.displayState === 'degraded' || s.displayState === 'missing',
+  ).length;
+  const needsLookAppCount = confirmedAddonItems.length - unhealthyAppCount;
   const redAppCount = confirmedAddonItems.length;
+  // ArgoCD cannot be asked right now (refused token, or it said so on the
+  // cluster list). The app numbers from the server are then not facts.
+  const argocdCannotBeAsked = tokenRefused || argocdReason !== null;
+  // Sharko has no honest "no issues" to say: the issue feed has never
+  // answered, its last poll failed, or ArgoCD cannot be asked at all.
+  const issuesNotChecked =
+    argocdCannotBeAsked || addonStatesError !== null || addonStatesLastFetched === null;
+  const issuesStillChecking = addonStatesLastFetched === null && addonStatesLoading;
   // The Dashboard's own "how many clusters are actually disconnected"
   // number comes from the server's single classification (Package 1), not
   // a browser-side re-derivation — every surface on this page that states
@@ -402,6 +451,7 @@ export function Dashboard() {
 
       {/* ArgoCD Status Banner */}
       <ArgoCDStatusBanner visible={argoCDUnreachable} />
+      <ArgoCDTokenRefusedNote />
 
       {/* v3 -> v4 repo migration notice (migration-ui) — renders nothing
           unless the connected repo is still on the v3 file layout. */}
@@ -438,6 +488,7 @@ export function Dashboard() {
         appsHealthy={healthyCount}
         behindCatalog={behindCatalog}
         versionNotLoadedCount={countVersionNotLoaded(addonStateMap)}
+        appsStatusUnknown={argocdCannotBeAsked}
       />
 
       {/* Pull Requests — second content surface (dashboard-purpose
@@ -511,29 +562,74 @@ export function Dashboard() {
             <AlertTriangle className="h-4 w-4 text-muted-foreground" />
             <h3 className="section-heading">Issues</h3>
           </div>
-          {confirmedProblemCount > 0 ? (
+          {confirmedProblemCount > 0 || settlingAddonItems.length > 0 || unknownAddonItems.length > 0 ? (
             <div className="space-y-2">
-              {redAppCount > 0 && (
+              {unhealthyAppCount > 0 && (
                 <button
                   onClick={() => navigate('/observability#addon-health')}
-                  className="flex w-full items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-left text-sm font-medium text-amber-800 transition-colors hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-300 dark:hover:bg-amber-900/30"
+                  className={ISSUE_LINE_CLASS}
                 >
                   <AlertTriangle className="h-4 w-4 shrink-0" />
-                  {redAppCount} app{redAppCount !== 1 ? 's' : ''} unhealthy
+                  {unhealthyAppCount} app{unhealthyAppCount !== 1 ? 's' : ''} unhealthy
+                  <ChevronRight className="ml-auto h-4 w-4 shrink-0" />
+                </button>
+              )}
+              {needsLookAppCount > 0 && (
+                <button
+                  onClick={() => navigate('/observability#addon-health')}
+                  className={ISSUE_LINE_CLASS}
+                >
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                  {needsLookAppCount} app{needsLookAppCount !== 1 ? 's' : ''} need{needsLookAppCount === 1 ? 's' : ''} a look
                   <ChevronRight className="ml-auto h-4 w-4 shrink-0" />
                 </button>
               )}
               {clusterProblemCount > 0 && (
                 <button
                   onClick={() => navigate('/clusters?status=disconnected')}
-                  className="flex w-full items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-left text-sm font-medium text-amber-800 transition-colors hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-300 dark:hover:bg-amber-900/30"
+                  className={ISSUE_LINE_CLASS}
                 >
                   <AlertTriangle className="h-4 w-4 shrink-0" />
                   {clusterProblemCount} cluster{clusterProblemCount !== 1 ? 's' : ''} unreachable
                   <ChevronRight className="ml-auto h-4 w-4 shrink-0" />
                 </button>
               )}
+              {settlingAddonItems.length > 0 && (
+                <button
+                  onClick={() => navigate('/observability#addon-health')}
+                  className={ISSUE_LINE_CLASS}
+                  data-testid="issues-settling"
+                >
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                  {settlingAddonItems.length} app{settlingAddonItems.length !== 1 ? 's are' : ' is'} still settling
+                  <ChevronRight className="ml-auto h-4 w-4 shrink-0" />
+                </button>
+              )}
+              {unknownAddonItems.length > 0 && (
+                <button
+                  onClick={() => navigate('/observability#addon-health')}
+                  className={ISSUE_LINE_CLASS}
+                  data-testid="issues-no-status"
+                >
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                  {unknownAddonItems.length} app{unknownAddonItems.length !== 1 ? 's' : ''} with no status reported
+                  <ChevronRight className="ml-auto h-4 w-4 shrink-0" />
+                </button>
+              )}
+              {issuesNotChecked && !issuesStillChecking && (
+                <p className="text-sm text-muted-foreground" data-testid="issues-not-checked">
+                  {ISSUES_CANNOT_CHECK_TEXT}
+                </p>
+              )}
             </div>
+          ) : issuesStillChecking ? (
+            <p className="text-sm text-muted-foreground" data-testid="issues-checking">
+              {ISSUES_CHECKING_TEXT}
+            </p>
+          ) : issuesNotChecked ? (
+            <p className="text-sm text-muted-foreground" data-testid="issues-not-checked">
+              {ISSUES_CANNOT_CHECK_TEXT}
+            </p>
           ) : (
             <p className="text-sm text-muted-foreground">No open issues</p>
           )}

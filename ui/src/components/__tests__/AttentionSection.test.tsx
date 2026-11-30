@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import type { AddonState } from '@/hooks/useAddonStates';
 import {
   splitAddonStates,
+  countVersionNotLoaded,
   getConfirmedAddonProblemCount,
   getConfirmedProblemCount,
   buildConfirmedAddonRows,
@@ -62,6 +63,61 @@ describe('splitAddonStates (settling-window honesty)', () => {
     expect(settling).toHaveLength(0);
     expect(unknown).toHaveLength(1);
     expect(progressing).toHaveLength(1);
+  });
+});
+
+// UI-2: one rule for the issue count and the "could not load" tile.
+describe('splitAddonStates: an error condition is confirmed whatever the health says (UI-2)', () => {
+  const justNow = Date.now();
+  it.each([
+    ['unknown', 'Unknown'],
+    ['healthy', 'Healthy'],
+    ['degraded', 'Degraded'],
+    ['missing', 'Missing'],
+    ['progressing-advisory', 'Progressing'],
+  ] as const)('a %s app with a ComparisonError is confirmed at once, in no other bucket', (displayState, healthStatus) => {
+    const byApp = new Map([
+      ['podinfo@prod', makeState({
+        addonName: 'podinfo', displayState, healthStatus, errorType: 'ComparisonError',
+        // A fresh bad clock must NOT put it in the settling window.
+        badSince: displayState === 'degraded' || displayState === 'missing' ? justNow : undefined,
+      })],
+    ]);
+    const r = splitAddonStates(byApp);
+    expect(r.confirmed).toHaveLength(1);
+    expect(r.settling).toHaveLength(0);
+    expect(r.unknown).toHaveLength(0);
+    expect(r.progressing).toHaveLength(0);
+    // The tile's number is a part of the same confirmed list.
+    expect(countVersionNotLoaded(byApp)).toBe(1);
+    expect(getConfirmedAddonProblemCount(byApp)).toBe(1);
+  });
+
+  it('a warning condition (not an error) does not make an app a confirmed problem', () => {
+    const byApp = new Map([
+      ['a@prod', makeState({ displayState: 'healthy', healthStatus: 'Healthy', errorType: 'SharedResourceWarning' })],
+    ]);
+    expect(splitAddonStates(byApp).confirmed).toHaveLength(0);
+  });
+
+  it('the tile count never exceeds the confirmed list, so the two cannot disagree', () => {
+    const byApp = new Map([
+      ['a@prod', makeState({ addonName: 'a', errorType: 'ComparisonError', badSince: justNow })],
+      ['b@prod', makeState({ addonName: 'b', displayState: 'unknown', healthStatus: 'Unknown', errorType: 'SyncError' })],
+      ['c@prod', makeState({ addonName: 'c', badSince: justNow })],
+    ]);
+    const r = splitAddonStates(byApp);
+    expect(r.confirmed).toHaveLength(2);
+    expect(countVersionNotLoaded(byApp)).toBe(1);
+    expect(r.settling).toHaveLength(1);
+  });
+
+  it('classifyAddonGroupProblem puts a fresh degraded app with an error condition in the confirmed tier, as the count does', () => {
+    const byApp = new Map([
+      ['podinfo@prod', makeState({ addonName: 'podinfo', errorType: 'ComparisonError', badSince: justNow })],
+    ]);
+    const group = { addon_name: 'podinfo', child_apps: [{ cluster_name: 'prod' }] };
+    expect(classifyAddonGroupProblem(group, byApp).tier).toBe('confirmed');
   });
 });
 

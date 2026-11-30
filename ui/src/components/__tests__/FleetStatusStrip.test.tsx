@@ -37,6 +37,7 @@ function renderStrip(props: {
   appsTotal: number;
   appsHealthy: number;
   behindCatalog: BehindCatalogSummary;
+  appsStatusUnknown?: boolean;
 }) {
   return render(
     <MemoryRouter>
@@ -486,8 +487,8 @@ describe('summarizeBehindCatalog (walk day 5)', () => {
     expect(summarizeBehindCatalog(matrix)).toEqual({ behindCount: 1 });
   });
 
-  it('returns zero for a null matrix', () => {
-    expect(summarizeBehindCatalog(null)).toEqual({ behindCount: 0 });
+  it('says the read failed for a null matrix, so the tile never claims "all on version"', () => {
+    expect(summarizeBehindCatalog(null)).toEqual({ behindCount: 0, status: 'failed' });
   });
 
   it('returns zero when no cell has drifted', () => {
@@ -503,5 +504,44 @@ describe('summarizeBehindCatalog (walk day 5)', () => {
       ],
     };
     expect(summarizeBehindCatalog(matrix)).toEqual({ behindCount: 0 });
+  });
+});
+
+describe('FleetStatusStrip: a read that did not work never reads as "all on version" (UI-1)', () => {
+  const clusters: DashboardStats['clusters'] = {
+    total: 3, connected: 3, pending: 0, untested: 0, missing: 0, failed: 0,
+  };
+
+  it('says "checking..." before the version matrix has answered', () => {
+    renderStrip({ clusters, appsTotal: 5, appsHealthy: 5, behindCatalog: { behindCount: 0, status: 'checking' } });
+    const tile = screen.getByTestId('fleet-strip-upgrades');
+    expect(tile.textContent).toContain('checking...');
+    expect(tile.textContent).not.toContain('all on version');
+  });
+
+  it('says "could not check" when the version matrix could not be read', () => {
+    renderStrip({ clusters, appsTotal: 5, appsHealthy: 5, behindCatalog: { behindCount: 0, status: 'failed' } });
+    const tile = screen.getByTestId('fleet-strip-upgrades');
+    expect(tile.textContent).toContain('could not check');
+    expect(tile.textContent).not.toContain('all on version');
+  });
+
+  it('shows "status unknown" instead of the app pie while ArgoCD cannot be asked', () => {
+    renderStrip({ clusters, appsTotal: 0, appsHealthy: 0, behindCatalog: noBehindCatalogData, appsStatusUnknown: true });
+    const seg = screen.getByTestId('fleet-strip-applications');
+    expect(seg.textContent).toContain('status unknown');
+    expect(seg.getAttribute('aria-label')).toBe('Applications: status unknown');
+    expect(seg.textContent).not.toContain('total0');
+  });
+
+  it('pressing Enter on the hint button opens the hint and does not walk away from the page', () => {
+    mockNavigate.mockClear();
+    renderStrip({ clusters, appsTotal: 5, appsHealthy: 5, behindCatalog: noBehindCatalogData });
+    const hint = screen.getByRole('button', { name: 'What does this count?' });
+    fireEvent.keyDown(hint, { key: 'Enter' });
+    expect(mockNavigate).not.toHaveBeenCalled();
+    // The segment itself still opens with Enter.
+    fireEvent.keyDown(screen.getByTestId('fleet-strip-applications'), { key: 'Enter' });
+    expect(mockNavigate).toHaveBeenCalledWith('/observability#addon-health');
   });
 });

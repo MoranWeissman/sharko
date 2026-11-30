@@ -99,13 +99,17 @@ export interface AddonAttentionBuckets {
   progressing: AddonState[];
 }
 
-/** True when ArgoCD reports the app as Unknown AND names an error condition
- * (ComparisonError, SyncError, InvalidSpecError ...). */
+/** True when ArgoCD names an error condition on the app (ComparisonError,
+ * SyncError, InvalidSpecError ...), whatever its health says. ArgoCD keeps the
+ * health of the live resources when it cannot load or sync a new version, so
+ * "Healthy" or "Missing" next to a ComparisonError is normal. One rule, used
+ * for the issue count AND the "could not load" tile, so they cannot disagree. */
 export function hasErrorCondition(s: AddonState): boolean {
-  return s.displayState === 'unknown' && /Error$/.test(s.errorType ?? '');
+  return /Error$/.test(s.errorType ?? '');
 }
 
-/** How many apps ArgoCD cannot load the asked-for version for. */
+/** How many apps ArgoCD cannot load the asked-for version for. Always a
+ * part of the confirmed issues splitAddonStates returns. */
 export function countVersionNotLoaded(byApp: Map<string, AddonState>): number {
   let n = 0;
   for (const s of byApp.values()) if (s.errorType === 'ComparisonError') n++;
@@ -120,17 +124,18 @@ export function countVersionNotLoaded(byApp: Map<string, AddonState>): number {
  */
 export function splitAddonStates(byApp: Map<string, AddonState>): AddonAttentionBuckets {
   const all = Array.from(byApp.values());
-  const bad = all.filter((s) => s.displayState === 'degraded' || s.displayState === 'missing');
-  // An app ArgoCD reports as Unknown BECAUSE of an error (for example
-  // ComparisonError: it cannot load the version Git asks for) is not a calm
-  // "no status yet". It is a problem that is already confirmed, so it counts
-  // as an issue everywhere the confirmed count is read (LO-39).
-  const unknownWithError = all.filter(hasErrorCondition);
+  // An app with an error condition (for example ComparisonError: ArgoCD
+  // cannot load the version Git asks for) is a problem that is already
+  // confirmed, whatever its health says and with no settling window. It
+  // counts as an issue everywhere the confirmed count is read (LO-39).
+  const withError = all.filter(hasErrorCondition);
+  const rest = all.filter((s) => !hasErrorCondition(s));
+  const bad = rest.filter((s) => s.displayState === 'degraded' || s.displayState === 'missing');
   return {
-    confirmed: [...bad.filter((s) => !isSettling(s)), ...unknownWithError],
+    confirmed: [...bad.filter((s) => !isSettling(s)), ...withError],
     settling: bad.filter((s) => isSettling(s)),
-    unknown: all.filter((s) => s.displayState === 'unknown' && !hasErrorCondition(s)),
-    progressing: all.filter((s) => s.displayState === 'progressing-advisory'),
+    unknown: rest.filter((s) => s.displayState === 'unknown'),
+    progressing: rest.filter((s) => s.displayState === 'progressing-advisory'),
   };
 }
 
@@ -330,7 +335,10 @@ export function classifyAddonGroupProblem(
     if (!state) continue;
 
     let tier: Exclude<AddonGroupProblemTier, 'none'> | null = null;
-    if (state.displayState === 'degraded' || state.displayState === 'missing') {
+    if (hasErrorCondition(state)) {
+      // Same rule as splitAddonStates: an error condition is confirmed.
+      tier = 'confirmed';
+    } else if (state.displayState === 'degraded' || state.displayState === 'missing') {
       tier = isSettling(state) ? 'grace' : 'confirmed';
     } else if (state.displayState === 'unknown') {
       tier = 'unknown';
