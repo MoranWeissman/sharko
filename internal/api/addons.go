@@ -1,12 +1,15 @@
 package api
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/MoranWeissman/sharko/internal/gitprovider"
 	"github.com/MoranWeissman/sharko/internal/logging"
 	"github.com/MoranWeissman/sharko/internal/metrics"
 	"github.com/MoranWeissman/sharko/internal/models"
@@ -174,6 +177,7 @@ func (s *Server) handleGetAddonDetail(w http.ResponseWriter, r *http.Request) {
 // @Param name path string true "Addon name"
 // @Success 200 {object} map[string]interface{} "Addon values"
 // @Failure 400 {object} map[string]interface{} "Bad request"
+// @Failure 404 {object} map[string]interface{} "No add-on with that name"
 // @Failure 500 {object} map[string]interface{} "Internal error"
 // @Router /addons/{name}/values [get]
 func (s *Server) handleGetAddonValues(w http.ResponseWriter, r *http.Request) {
@@ -191,6 +195,15 @@ func (s *Server) handleGetAddonValues(w http.ResponseWriter, r *http.Request) {
 
 	resp, err := s.addonSvc.GetAddonValues(r.Context(), name, gp)
 	if err != nil {
+		// A values file that is not there is a 404 when the add-on itself is not
+		// in the catalog. It used to fall through to the upstream classifier and
+		// answer 500 for a name that simply does not exist.
+		if errors.Is(err, gitprovider.ErrFileNotFound) {
+			if chart, _, _, lerr := s.resolveAddonChangelogEntry(r.Context(), gp, name); lerr == nil && chart == "" {
+				writeError(w, http.StatusNotFound, fmt.Sprintf("no add-on called %s", name))
+				return
+			}
+		}
 		// Upstream call (Git provider): classify.
 		writeUpstreamError(w, "get_addon_values", err)
 		return

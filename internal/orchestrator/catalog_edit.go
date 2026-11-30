@@ -218,7 +218,7 @@ func (o *Orchestrator) EditCatalogEntry(ctx context.Context, req EditCatalogEntr
 			DryRun: &DryRunResult{
 				EffectiveAddons: []string{req.Name},
 				FilesToWrite:    previews,
-				PRTitle:         o.gitops.CommitPrefix + " " + title,
+				PRTitle:         o.gitops.CommitPrefix + " " + strings.ToLower(title),
 				SecretsToCreate: []string{},
 			},
 			Warnings: warnings,

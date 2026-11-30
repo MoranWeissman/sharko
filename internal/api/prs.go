@@ -518,6 +518,12 @@ func (s *Server) handleListMergedPRs(w http.ResponseWriter, r *http.Request) {
 // like "Register cluster <name>" or "Update <addon> overrides on cluster <name>".
 // Returns "" when nothing matches — the UI shows "—" then.
 func inferCluster(title, branch string) string {
+	// Only a pull request Sharko opened carries a cluster Sharko can name. A
+	// person's own pull request that happens to say "cluster" in its title
+	// used to get the next word as its cluster ("cluster configs" -> "configs").
+	if !strings.HasPrefix(branch, "sharko/") {
+		return ""
+	}
 	// Try title patterns first ("on cluster <name>").
 	low := strings.ToLower(title)
 	if i := strings.Index(low, "cluster "); i >= 0 {

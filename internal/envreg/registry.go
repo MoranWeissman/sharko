@@ -205,6 +205,7 @@ var settings = []Setting{
 	{Name: "SHARKO_CONN_GIT_REPOSITORY", Kind: Production, Summary: "Azure DevOps repository.", ReaderFile: readerConnGit},
 	{Name: "SHARKO_CONN_ARGOCD_SERVER_URL", Kind: Production, Summary: "ArgoCD server URL on the connection.", ReaderFile: readerConnGit},
 	{Name: "SHARKO_CONN_ARGOCD_NAMESPACE", Kind: Production, Summary: "ArgoCD namespace on the connection.", ReaderFile: readerConnGit},
+	{Name: "SHARKO_CONN_ARGOCD_PUBLIC_URL", Kind: Production, Summary: "The address a browser opens to reach ArgoCD. Used only for View in ArgoCD links.", ReaderFile: readerConnGit},
 	{Name: "SHARKO_CONN_ARGOCD_INSECURE", Kind: Production, Summary: "Whether the ArgoCD server's TLS certificate is not verified.", ReaderFile: readerConnGit},
 	{Name: "SHARKO_CONN_PROVIDER_TYPE", Kind: Production, Summary: "Cluster-credentials provider type.", ReaderFile: readerConnGit},
 	{Name: "SHARKO_CONN_PROVIDER_REGION", Kind: Production, Summary: "Cluster-credentials provider region.", ReaderFile: readerConnGit},

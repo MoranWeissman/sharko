@@ -988,6 +988,8 @@ export interface AddonDeploymentInfo {
   sync_status?: string
   health_status?: string
   application_name?: string
+  /** Sharko's own sentence for why the app is in Error or failing. Never ArgoCD's text. */
+  reason?: string
   status: string
 }
 
@@ -1087,6 +1089,9 @@ export interface ConnectionResponse {
 export interface ConnectionsListResponse {
   connections: ConnectionResponse[]
   active_connection?: string
+  /** The address a browser can open to reach ArgoCD (Helm value
+   *  connection.argocd.publicURL). Empty or missing means: show no link. */
+  argocd_public_url?: string
 }
 
 export interface DashboardStats {

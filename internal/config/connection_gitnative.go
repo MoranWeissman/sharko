@@ -3,6 +3,7 @@ package config
 import (
 	"log/slog"
 	"os"
+	"strings"
 
 	"github.com/MoranWeissman/sharko/internal/models"
 )
@@ -46,6 +47,11 @@ const (
 	envConnArgocdServerURL = "SHARKO_CONN_ARGOCD_SERVER_URL"
 	envConnArgocdNamespace = "SHARKO_CONN_ARGOCD_NAMESPACE"
 	envConnArgocdInsecure  = "SHARKO_CONN_ARGOCD_INSECURE"
+
+	// The address people use to reach ArgoCD in a browser. Not the address
+	// Sharko calls (that one is the in-cluster service name). Only ever used to
+	// build "View in ArgoCD" links; never read by anything that connects.
+	envConnArgocdPublicURL = "SHARKO_CONN_ARGOCD_PUBLIC_URL"
 
 	envConnProviderType      = "SHARKO_CONN_PROVIDER_TYPE"
 	envConnProviderRegion    = "SHARKO_CONN_PROVIDER_REGION"
@@ -316,4 +322,27 @@ func DeclaredGitDefaults() (provider, repoURL string) {
 	provider, _ = desiredStringFromEnv(envConnGitProvider)
 	repoURL, _ = desiredStringFromEnv(envConnGitRepoURL)
 	return provider, repoURL
+}
+
+// ArgocdPublicURL returns the address, declared in the Helm chart as
+// connection.argocd.publicURL, that a person's browser can open to reach
+// ArgoCD. It is what every "View in ArgoCD" link is built from. It is empty
+// when nothing is declared, and also when the declared text is not a plain
+// http(s) address or has sign-in details written into it; the pages then show
+// no link at all, because a link to ArgoCD's address inside the cluster does
+// not open from a browser.
+func ArgocdPublicURL() string {
+	raw, declared := desiredStringFromEnv(envConnArgocdPublicURL)
+	if !declared {
+		return ""
+	}
+	raw = strings.TrimSpace(raw)
+	if !strings.HasPrefix(raw, "https://") && !strings.HasPrefix(raw, "http://") {
+		return ""
+	}
+	if err := models.ValidateArgocdServerURL(raw); err != nil {
+		slog.Warn("the declared public ArgoCD address was not used for links", "env", envConnArgocdPublicURL)
+		return ""
+	}
+	return strings.TrimRight(raw, "/")
 }

@@ -816,6 +816,13 @@ definitions:
         type: string
       namespace:
         type: string
+      reason:
+        description: |-
+          Reason is Sharko's own sentence for why the application is in Error or
+          failing (broken YAML in a values file, a bad chart version, a failed
+          sync). It is chosen from the KIND of ArgoCD failure and never carries
+          ArgoCD's own text, which quotes the repository address.
+        type: string
       status:
         type: string
       sync_status:
@@ -5640,6 +5647,11 @@ paths:
             type: object
         "400":
           description: Bad request
+          schema:
+            additionalProperties: true
+            type: object
+        "404":
+          description: No add-on with that name
           schema:
             additionalProperties: true
             type: object

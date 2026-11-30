@@ -1480,14 +1480,19 @@ export function AddonDetail() {
 
   // Look up the matching catalog entry so we can show source attribution
   // in the Overview. Failure is non-fatal — older test fixtures may not
-  // mock getCuratedCatalogEntry / listCatalogSources.
+  // mock listCuratedCatalog / listCatalogSources.
+  //
+  // LO-11: read the marketplace LIST and pick the entry by name. Asking for
+  // /marketplace/addons/<name> answered 404 (and a red line in the browser
+  // console) for every add-on that did not come from the marketplace.
   useEffect(() => {
     if (!name) return
-    if (typeof api.getCuratedCatalogEntry !== 'function') return
+    if (typeof api.listCuratedCatalog !== 'function') return
     let cancelled = false
-    api.getCuratedCatalogEntry(name)
-      .then((e) => {
-        if (!cancelled) setCatalogEntry(e)
+    api.listCuratedCatalog()
+      .then((resp) => {
+        if (cancelled) return
+        setCatalogEntry(resp?.addons?.find((e) => e.name === name) ?? null)
       })
       .catch(() => {
         if (!cancelled) setCatalogEntry(null)
@@ -1605,8 +1610,11 @@ export function AddonDetail() {
       .getConnections()
       .then((res: ConnectionsListResponse) => {
         const active = res.connections.find(c => c.name === res.active_connection || c.is_active)
-        if (active?.argocd_server_url) {
-          setArgocdBaseURL(active.argocd_server_url.replace(/\/$/, ''))
+        // Links use only the public address from the Helm chart. The saved
+        // server address is the one Sharko calls (often inside the cluster)
+        // and does not open from a browser, so it is never used for a link.
+        if (res.argocd_public_url) {
+          setArgocdBaseURL(res.argocd_public_url.replace(/\/$/, ''))
         }
         // Build the GitHub deep-link base for "Edit in GitHub". Only GitHub is
         // supported for the deep link today — Azure DevOps URLs use a
@@ -2551,6 +2559,14 @@ export function AddonDetail() {
                             <StatusBadge
                               status={app.health_status ?? 'Unknown'}
                             />
+                            {app.reason && (
+                              <p
+                                data-testid="addon-app-reason"
+                                className="mt-1 max-w-xs text-xs text-[#3a6a8a] dark:text-gray-400"
+                              >
+                                {app.reason}
+                              </p>
+                            )}
                           </td>
                           <td className="px-4 py-3">
                             <span className="font-mono text-xs text-[#1a4a6a] dark:text-gray-400">

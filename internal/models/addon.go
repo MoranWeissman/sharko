@@ -123,6 +123,12 @@ type AddonDeploymentInfo struct {
 	HealthStatus    string `json:"health_status,omitempty"`
 	ApplicationName string `json:"application_name,omitempty"`
 
+	// Reason is Sharko's own sentence for why the application is in Error or
+	// failing (broken YAML in a values file, a bad chart version, a failed
+	// sync). It is chosen from the KIND of ArgoCD failure and never carries
+	// ArgoCD's own text, which quotes the repository address.
+	Reason string `json:"reason,omitempty"`
+
 	Status string `json:"status"`
 }
 

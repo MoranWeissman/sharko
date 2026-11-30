@@ -144,6 +144,14 @@ connection. If there is no connection yet, for example on a fresh install
 before anyone entered a token, this block does nothing. Sharko never makes a
 connection without its tokens.
 
+### `connection.argocd.publicURL` — the address for "View in ArgoCD" links
+
+`connection.argocd.serverURL` is the address Sharko itself calls. In most installs that is a name that only works inside the cluster, such as `http://argocd-server.argocd.svc.cluster.local`. A browser cannot open it.
+
+Set `connection.argocd.publicURL` to the address you type in your browser to reach ArgoCD, for example `https://argocd.example.com`. Every **View in ArgoCD** link in the Sharko pages is built from this value, and from nothing else.
+
+If you leave it empty, those links are not shown. Sharko never falls back to the address inside the cluster, because that link would not open. The chart refuses an address with a password or token written into it, in the same way it does for `serverURL`. The value is also available as the environment value `SHARKO_CONN_ARGOCD_PUBLIC_URL`.
+
 ### `connection.argocd.insecure` — checking ArgoCD's TLS certificate
 
 Sharko **checks the ArgoCD server's TLS certificate by default**. Sharko

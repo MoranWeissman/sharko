@@ -533,7 +533,7 @@ func (o *Orchestrator) AddToCatalog(ctx context.Context, req AddToCatalogRequest
 				DryRun: &DryRunResult{
 					EffectiveAddons: names,
 					FilesToWrite:    previews,
-					PRTitle:         o.gitops.CommitPrefix + " " + title,
+					PRTitle:         o.gitops.CommitPrefix + " " + strings.ToLower(title),
 					SecretsToCreate: []string{},
 				},
 				Warnings: warnings,

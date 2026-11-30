@@ -827,6 +827,13 @@ const docTemplate = `{
                             "additionalProperties": true
                         }
                     },
+                    "404": {
+                        "description": "No add-on with that name",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
                     "500": {
                         "description": "Internal error",
                         "schema": {
@@ -10756,6 +10763,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "namespace": {
+                    "type": "string"
+                },
+                "reason": {
+                    "description": "Reason is Sharko's own sentence for why the application is in Error or\nfailing (broken YAML in a values file, a bad chart version, a failed\nsync). It is chosen from the KIND of ArgoCD failure and never carries\nArgoCD's own text, which quotes the repository address.",
                     "type": "string"
                 },
                 "status": {

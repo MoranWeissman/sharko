@@ -59,7 +59,7 @@ Some charts really have a top block with the addon's own name. Reloader is one (
 
 To clear an override for one cluster, delete the lines (or the file) in `values/clusters/<cluster>/<addon>.yaml`. The cluster then follows the global file again.
 
-If the YAML in Git cannot be read, ArgoCD reports a comparison error and keeps the addon's pods running as they were. The Sharko pages show the addon as unknown or in error without saying why. The reason is in the ArgoCD Application.
+If the YAML in Git cannot be read, ArgoCD reports a comparison error and keeps the addon's pods running as they were. The addon page shows the addon as unknown or in error, and says in one sentence what kind of problem it is, for example a values file with broken YAML. Sharko does not repeat ArgoCD's own error text, because that text can quote the repository address. The full text is in the ArgoCD Application.
 
 The same values can be given for one cluster when you turn an addon on from the command line: `sharko enable-addon <cluster> <addon> --values-json '{"replicaCount": 3}'` writes them to the per-cluster file in the same pull request.
 
@@ -84,15 +84,16 @@ and ends like this:
 ```yaml
 # --- per-cluster overrides template ---
 # Copy these into values/clusters/<cluster>/reloader.yaml for any cluster that needs an override.
-#   "reloader.deployment.replicas": <set per cluster>
-#   "reloader.deployment.resources": <set per cluster>
+#   deployment:
+#     replicas: <set per cluster>
+#     resources: <set per cluster>
 ```
 
 Three things to notice:
 
 1. **The file holds every chart default.** That is a lot of lines, and it is on purpose: the pull request shows the reviewer everything that will run. Because it holds every default, a value you do not edit is still set in this file. An upgrade for all clusters moves the settings nobody changed to the new chart's values (see [Values on upgrade](upgrades.md#values-on-upgrade)). A setting you changed stays as you set it.
 2. **Cluster-specific fields are marked in place.** Sharko's heuristic finds fields like `host`, `replicaCount`, `resources.*`, `nodeSelector`, `tolerations`, `region`, `clusterName` (see the [smart values reference](smart-values.md) for the full list) and leaves a comment such as `# replicas: <cluster-specific>` where each one sits.
-3. **The block at the bottom is a list of names, not a file you can paste.** It writes each field as a dotted name in quotes, such as `"reloader.deployment.replicas"`. In a values file, write each value as normal nested YAML instead (`reloader:` then `deployment:` then `replicas: 2`), because Helm reads a dotted name in quotes as one key with dots in it, not as a path.
+3. **The block at the bottom is written as nested YAML, with `<set per cluster>` where a value goes.** Copy the lines into a per-cluster file, take off the `#`, and put a real value in place of each `<set per cluster>`. Files that Sharko wrote in an earlier version have each field as a dotted name in quotes, such as `"reloader.deployment.replicas"`. In those files, write each value as normal nested YAML instead (`reloader:` then `deployment:` then `replicas: 2`), because Helm reads a dotted name in quotes as one key with dots in it, not as a path.
 
 The first time you turn the addon on for a new cluster, Sharko also writes `values/clusters/<cluster>/<addon>.yaml` with the same names as comments. It holds no real values until you add them.
 

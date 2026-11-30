@@ -1851,10 +1851,10 @@ export function Observability() {
       ]);
       setData(result);
       setStats(dashStats);
-      const activeConn = (connections?.connections ?? []).find(
-        (c: { name: string; is_active?: boolean; argocd_server_url?: string }) => c.is_active,
-      );
-      setArgoCDUrl(activeConn?.argocd_server_url ?? null);
+      // "View in ArgoCD" uses only the public address from the Helm chart. The
+      // saved server address is the one Sharko calls, often inside the cluster,
+      // and does not open from a browser. With no public address, no link.
+      setArgoCDUrl(connections?.argocd_public_url || null);
 
       // Cluster attention rows — failed/missing only, same filtering the
       // Dashboard used to do. A cluster with an open (not yet merged)
