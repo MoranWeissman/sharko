@@ -51,10 +51,11 @@ describe('UserManagement — sentences that are true', () => {
     await waitFor(() => expect(screen.getByText('bob')).toBeInTheDocument())
     expect(
       screen.getByText(
-        '— register and adopt clusters, turn addons on and off, add addons to the catalog. Cannot remove things, change settings or manage users',
+        "— add and adopt clusters, turn add-ons on and off, add and change add-ons in the catalog, upgrade add-ons, set up Git connections and make their own API keys. Cannot remove clusters, take add-ons out of the catalog, delete connections, manage users or other people's keys, or change the AI setup or the Settings switches",
       ),
     ).toBeInTheDocument()
     expect(screen.queryByText(/all except user management/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Cannot remove things, change settings or manage users/)).not.toBeInTheDocument()
   })
 
   it('a key that was never used says Never used', async () => {

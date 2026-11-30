@@ -256,9 +256,12 @@ buttons and the **Remove** row action of a cluster's addon. **Take
 ownership**, **Un-adopt**, **Remove cluster**, the Settings switches, users
 and other people's keys are for admins only. A viewer sees no **Test
 connection** button. The Users page says it in one line each: Admin
-"— everything, including users, keys and settings"; Operator "— register and
-adopt clusters, turn addons on and off, add addons to the catalog. Cannot
-remove things, change settings or manage users". The user menu at the top
+"— everything, including users, keys and settings"; Operator "— add and
+adopt clusters, turn add-ons on and off, add and change add-ons in the catalog,
+upgrade add-ons, set up Git connections and make their own API keys. Cannot
+remove clusters, take add-ons out of the catalog, delete connections, manage
+users or other people's keys, or change the AI setup or the Settings switches".
+The user menu at the top
 right shows "Signed in as NAME (role)"; its **Account** item opens the page
 where you change your password.
 

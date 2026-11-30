@@ -24,8 +24,11 @@ describe('Users page role legend', () => {
   it('pins the sentences and bans the old one', () => {
     expect(ADMIN_LEGEND).toBe('— everything, including users, keys and settings')
     expect(OPERATOR_LEGEND).toBe(
-      '— register and adopt clusters, turn addons on and off, add addons to the catalog. Cannot remove things, change settings or manage users',
+      "— add and adopt clusters, turn add-ons on and off, add and change add-ons in the catalog, upgrade add-ons, set up Git connections and make their own API keys. Cannot remove clusters, take add-ons out of the catalog, delete connections, manage users or other people's keys, or change the AI setup or the Settings switches",
     )
     expect(OPERATOR_LEGEND).not.toMatch(/all except user management/)
+    // LO-31: the line before said "Cannot remove things, change settings",
+    // but an operator can turn add-ons off and set up connections.
+    expect(OPERATOR_LEGEND).not.toMatch(/Cannot remove things|change settings or manage users|addons/)
   })
 })

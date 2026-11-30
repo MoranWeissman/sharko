@@ -40,8 +40,10 @@ const ROLE_COLORS: Record<string, string> = {
 
 /** What each role may do, as the Users page legend says it. Pinned by exact text. */
 export const ADMIN_LEGEND = '— everything, including users, keys and settings'
+// LO-31: the line now says what an operator can and cannot do, true to the
+// server's role table (internal/authz/authz.go).
 export const OPERATOR_LEGEND =
-  '— register and adopt clusters, turn addons on and off, add addons to the catalog. Cannot remove things, change settings or manage users'
+  "— add and adopt clusters, turn add-ons on and off, add and change add-ons in the catalog, upgrade add-ons, set up Git connections and make their own API keys. Cannot remove clusters, take add-ons out of the catalog, delete connections, manage users or other people's keys, or change the AI setup or the Settings switches"
 
 /** The reset dialog. Pinned by exact text. */
 export const RESET_DIALOG_DESCRIPTION =
