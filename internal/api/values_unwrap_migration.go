@@ -99,7 +99,11 @@ func (s *Server) handleUnwrapGlobalValues(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	ctx, git, tokRes, err := s.GitProviderForTier(r.Context(), r, audit.Tier2)
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	ctx, git, tokRes, err := s.GitProviderForTier(opCtx, r, audit.Tier2)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return

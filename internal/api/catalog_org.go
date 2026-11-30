@@ -285,9 +285,13 @@ func (s *Server) handleAddToCatalog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
 	// Tier 2: configuration change — prefer the per-user PAT, fall back to
 	// the service token. Same tiering as every other catalog write.
-	ctx, git, tokRes, err := s.GitProviderForTier(r.Context(), r, audit.Tier2)
+	ctx, git, tokRes, err := s.GitProviderForTier(opCtx, r, audit.Tier2)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
@@ -528,8 +532,12 @@ func (s *Server) handleEditOrgCatalogAddon(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
 	// Tier 2: configuration change — same tiering as every other catalog write.
-	ctx, git, tokRes, err := s.GitProviderForTier(r.Context(), r, audit.Tier2)
+	ctx, git, tokRes, err := s.GitProviderForTier(opCtx, r, audit.Tier2)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
@@ -662,8 +670,12 @@ func (s *Server) handleDeleteOrgCatalogAddon(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
 	// Tier 2: configuration change.
-	ctx, git, tokRes, err := s.GitProviderForTier(r.Context(), r, audit.Tier2)
+	ctx, git, tokRes, err := s.GitProviderForTier(opCtx, r, audit.Tier2)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return

@@ -255,9 +255,13 @@ func (s *Server) handleMigrateRepo(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContextWithin(r.Context(), migrationWriteTimeout)
+	defer cancelOp()
 	// Tier 2: this changes the shape of every configuration file in the
 	// repo — the same tier as the catalog and values writes.
-	ctx, git, tokRes, err := s.GitProviderForTier(r.Context(), r, audit.Tier2)
+	ctx, git, tokRes, err := s.GitProviderForTier(opCtx, r, audit.Tier2)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return

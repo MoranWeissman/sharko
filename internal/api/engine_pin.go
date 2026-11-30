@@ -142,9 +142,13 @@ func (s *Server) handleUpgradeEnginePin(w http.ResponseWriter, r *http.Request) 
 		req.DryRun = true
 	}
 
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
 	// Tier 2: configuration change — prefer per-user PAT, fall back to
 	// service token. Same tier addon-write and addon-configure use.
-	ctx, git, tokRes, err := s.GitProviderForTier(r.Context(), r, audit.Tier2)
+	ctx, git, tokRes, err := s.GitProviderForTier(opCtx, r, audit.Tier2)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return

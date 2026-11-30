@@ -513,5 +513,17 @@ const joinWriteTimeout = 2 * time.Minute
 // watching. The audit entry is written from the same request, so the log
 // stays honest.
 func detachedWriteContext(parent context.Context) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.WithoutCancel(parent), joinWriteTimeout)
+	return detachedWriteContextWithin(parent, joinWriteTimeout)
+}
+
+// migrationWriteTimeout is how long the v3 to v4 repo migration may run after
+// the person who asked has gone. It reads and rewrites every configuration
+// file in the repo, so on a large repo it can take longer than the two
+// minutes the other writes get. Before SERVER-7 it had no limit at all.
+const migrationWriteTimeout = 10 * time.Minute
+
+// detachedWriteContextWithin is detachedWriteContext with its own time limit,
+// for the one write that can take longer than joinWriteTimeout.
+func detachedWriteContextWithin(parent context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(parent), limit)
 }
