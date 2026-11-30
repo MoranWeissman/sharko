@@ -356,22 +356,38 @@ func (s *Server) handleUnadoptCluster(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The audit line is written once the outcome is known (PRE-CL-3). A
+	// preview changes nothing and has its own event, like the other
+	// cluster previews (LO-34). Before, every run was written as
+	// "cluster_unadopted" first, so a preview read as a real un-adopt.
+	if req.DryRun {
+		enrichClusterDryRun(r.Context(), clusterUnadoptCheckedEvent, name, "checked un-adopting this cluster without changing anything")
+		writeJSON(w, http.StatusOK, result)
+		return
+	}
+
 	// Trigger canonical reconciler.
-	if !req.DryRun && s.clusterRecon != nil {
+	if s.clusterRecon != nil {
 		s.clusterRecon.Trigger()
+	}
+
+	// An un-adopt that did not happen is not a 200 (LO-91): a script that
+	// reads only the status code took it as done. Its audit line says that
+	// nothing changed; the failure itself comes from the status code.
+	if result.Status == "failed" {
+		audit.Enrich(r.Context(), audit.Fields{
+			Event:    "cluster_unadopted",
+			Resource: fmt.Sprintf("cluster:%s", name),
+			Changes:  audit.ChangesNone,
+		})
+		writeUnadoptFailed(w, result)
+		return
 	}
 
 	audit.Enrich(r.Context(), audit.Fields{
 		Event:    "cluster_unadopted",
 		Resource: fmt.Sprintf("cluster:%s", name),
 	})
-
-	// An un-adopt that did not happen is not a 200 (LO-91): a script that
-	// reads only the status code took it as done.
-	if result.Status == "failed" {
-		writeUnadoptFailed(w, result)
-		return
-	}
 
 	status := http.StatusOK
 	if result.Status == "partial" {

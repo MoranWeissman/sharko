@@ -443,7 +443,7 @@ func (o *Orchestrator) adoptSingleCluster(ctx context.Context, name, serverURL s
 			log.Error("failed to set adopted annotation on ArgoCD secret — reconciler will retry",
 				"cluster", name, "error", annotErr)
 			cr.Status = "partial"
-			cr.Error = annotErr.Error()
+			cr.Error = connectionWriteError(annotErr)
 			cr.Message = AdoptMarkFailedMessage
 			return cr
 		}

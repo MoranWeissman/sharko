@@ -150,18 +150,23 @@ describe('ClusterDetail — a take over that did not finish (LO-110)', () => {
   });
 
   it('the words, exactly', () => {
-    expect(TAKEOVER_UNFINISHED_TITLE).toBe('The take over of this cluster did not finish');
+    expect(TAKEOVER_UNFINISHED_TITLE).toBe('Taking ownership of this cluster did not finish');
     expect(TAKEOVER_UNFINISHED_TEXT).toBe(
-      "Its pull request merged, but Sharko has not taken over the cluster's ArgoCD connection yet. " +
-        'Finishing the take over does that. No new pull request is opened.',
+      "Its pull request merged, but Sharko does not own the cluster's ArgoCD connection yet. " +
+        'Finish taking ownership to do that. No new pull request is opened.',
     );
-    expect(TAKEOVER_FINISH_LABEL).toBe('Finish take over');
+    expect(TAKEOVER_FINISH_LABEL).toBe('Finish taking ownership');
+    // UI-4: the page calls this action "Take ownership" everywhere. The old
+    // "take over" words are gone.
+    for (const words of [TAKEOVER_UNFINISHED_TITLE, TAKEOVER_UNFINISHED_TEXT, TAKEOVER_FINISH_LABEL]) {
+      expect(words).not.toMatch(/take over|taken over|takes over|Finish take over/i);
+    }
     expect(TAKEOVER_UNFINISHED_TEXT).not.toMatch(INTERNALS);
     // The adopt banner's words are not borrowed for a take over.
     expect(TAKEOVER_UNFINISHED_TEXT).not.toMatch(/adopt/i);
   });
 
-  it('says the take over did not finish, and Finish take over opens the take over checks', async () => {
+  it('says taking ownership did not finish, and Finish taking ownership opens the checks', async () => {
     const user = userEvent.setup();
     renderPage('admin');
     const banner = await screen.findByTestId('takeover-unfinished-banner');
@@ -175,6 +180,10 @@ describe('ClusterDetail — a take over that did not finish (LO-110)', () => {
     await waitFor(() => expect(calls.some((c) => c.path === PREFLIGHT_URL)).toBe(true));
     // The checks see the same cluster, not a name clash.
     expect(await screen.findByTestId('takeover-finding-name-collision')).toHaveTextContent(JOINED_DETAIL);
+    // I2-B: a green check that still asks something shows its "What to do".
+    expect(screen.getByTestId('takeover-todo-name-collision')).toHaveTextContent(
+      'What to do: Nothing to do. Go ahead and take it over again to finish.',
+    );
   });
 
   it('an operator or a viewer sees why, but not the button (take over is admin only)', async () => {
@@ -209,7 +218,7 @@ describe('ClusterDetail — a connection Sharko does not own, from an older vers
     expect(CONNECTION_NOT_OWNED_TITLE).toBe("Sharko does not own this cluster's ArgoCD connection");
     expect(CONNECTION_NOT_OWNED_TEXT).toBe(
       "This cluster is in Sharko's list, but its ArgoCD connection is not Sharko's. " +
-        'An adopt or take over that was cut off in an older version of Sharko leaves a cluster like this. ' +
+        'This happens when an older version of Sharko was cut off while adopting it or taking ownership of it. ' +
         'To finish it, remove the cluster from Sharko and keep its ArgoCD connection. ' +
         'Once that pull request is merged, adopt it again.',
     );
@@ -217,6 +226,8 @@ describe('ClusterDetail — a connection Sharko does not own, from an older vers
     expect(CONNECTION_NOT_OWNED_TEXT).not.toMatch(INTERNALS);
     // It is not one Sharko can finish by running it again.
     expect(CONNECTION_NOT_OWNED_TEXT).not.toContain('No new pull request is opened');
+    // UI-4: "Take ownership" words, not "take over".
+    expect(CONNECTION_NOT_OWNED_TEXT).not.toMatch(/take over/i);
   });
 
   it('the button opens the remove dialog with the connection kept, and the preview asks to keep it', async () => {

@@ -24,6 +24,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/models"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
 	"github.com/MoranWeissman/sharko/internal/prtracker"
+	"github.com/MoranWeissman/sharko/internal/takeover"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 )
@@ -131,7 +132,7 @@ func (s *Server) FinishAdoptOnPRComplete(ctx context.Context, pr prtracker.PRInf
 		takenOverAt = now
 	}
 	swap, err := s.argoSecretManager.TakeOverClusterSecret(
-		ctx, name, preserve, takenOverAt, takeoverLegacyLabelKey)
+		ctx, name, preserve, takenOverAt, takeover.IsLegacyLabelKey)
 	if err == nil && !swap.Found {
 		err = errors.New("the connection disappeared before the swap")
 	}

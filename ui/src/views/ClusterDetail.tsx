@@ -316,17 +316,25 @@ export const DIFF_LAST_CHECK_FAILED =
 /** Diff panel, when the last check was skipped (for example the Secret is not there yet). */
 export const DIFF_LAST_CHECK_SKIPPED =
   "The last check did not compare this secret's addon labels with Git.";
+/**
+ * Under the labels that are on the connection but not in Git. Git is the
+ * truth for those labels: every label write takes them off, also with
+ * self-heal off, so say so before it happens (CLUSTERS-2).
+ */
+export const DIFF_REMOVED_TAKEN_OFF =
+  "Sharko takes these off the next time it writes this cluster's labels, and Sync addon labels takes them off too. To keep one, add it to this cluster's labels in Git.";
 export const DIAGNOSTICS_SECRETS_FIX_SENTENCE =
   'Check your secrets store settings in Settings → Secrets Provider, then test it there.';
 /** The docs page that shows how to give Sharko an AWS login off EKS. */
 export const AWS_LOGIN_DOCS_URL =
   'https://sharko.readthedocs.io/en/latest/operator/configuration/#aws-login';
 export const AWS_LOGIN_DOCS_LINK_TEXT = 'Give Sharko an AWS login';
-/** The docs page that moves a pasted kubeconfig into a secrets store. */
+/** The remove window's box that keeps the cluster's ArgoCD connection (LO-51). */
 export const KEEP_ARGO_CONNECTION_LABEL = "Keep this cluster's connection in ArgoCD"
 export const KEEP_ARGO_CONNECTION_HELP =
   'Sharko stops managing the cluster, but ArgoCD keeps its login and anything it already runs there. Only the Sharko label comes off.'
 
+/** The docs page that moves a pasted kubeconfig into a secrets store. */
 export const INLINE_MIGRATE_DOCS_URL =
   'https://sharko.readthedocs.io/en/latest/operator/migrate-inline-credentials/';
 export const INLINE_MIGRATE_LINK_TEXT = 'Move it to a secrets store';
@@ -342,26 +350,28 @@ export const CONFIG_OVERRIDES_EDIT_SENTENCE =
   'To change these values, edit the cluster files in your Git repo.';
 // The banner on a cluster whose adopt was cut off after its pull request
 // merged (LO-110). Pinned by exact text in
-// ClusterDetail.adoptunfinished.test.tsx.
+// ClusterDetail.adoptunfinished.test.tsx. Adopt words only: an adopt does
+// not "take over" anything (UI-7).
 export const ADOPT_UNFINISHED_TITLE = 'The adopt of this cluster did not finish';
 export const ADOPT_UNFINISHED_TEXT =
-  "Its pull request merged, but Sharko has not taken over the cluster's ArgoCD connection yet. " +
+  "Its pull request merged, but Sharko has not started managing the cluster's ArgoCD connection yet. " +
   'Finishing the adopt does that. No new pull request is opened.';
 export const ADOPT_FINISH_LABEL = 'Finish adopt';
-// The same banner for a take over cut off the same way (LO-110). Pinned in
+// The same banner for a take over cut off the same way (LO-110). The
+// page calls this action "Take ownership" everywhere (UI-4). Pinned in
 // ClusterDetail.unfinishedjoin.test.tsx.
-export const TAKEOVER_UNFINISHED_TITLE = 'The take over of this cluster did not finish';
+export const TAKEOVER_UNFINISHED_TITLE = 'Taking ownership of this cluster did not finish';
 export const TAKEOVER_UNFINISHED_TEXT =
-  "Its pull request merged, but Sharko has not taken over the cluster's ArgoCD connection yet. " +
-  'Finishing the take over does that. No new pull request is opened.';
-export const TAKEOVER_FINISH_LABEL = 'Finish take over';
+  "Its pull request merged, but Sharko does not own the cluster's ArgoCD connection yet. " +
+  'Finish taking ownership to do that. No new pull request is opened.';
+export const TAKEOVER_FINISH_LABEL = 'Finish taking ownership';
 // The banner on a cluster an adopt or take over of an older version left
 // half done (LO-99). Running it again is refused, so the way out is to
 // remove it from Sharko, keep its ArgoCD connection, and adopt it again.
 export const CONNECTION_NOT_OWNED_TITLE = "Sharko does not own this cluster's ArgoCD connection";
 export const CONNECTION_NOT_OWNED_TEXT =
   "This cluster is in Sharko's list, but its ArgoCD connection is not Sharko's. " +
-  'An adopt or take over that was cut off in an older version of Sharko leaves a cluster like this. ' +
+  'This happens when an older version of Sharko was cut off while adopting it or taking ownership of it. ' +
   'To finish it, remove the cluster from Sharko and keep its ArgoCD connection. ' +
   'Once that pull request is merged, adopt it again.';
 export const CONNECTION_NOT_OWNED_ACTION_LABEL = 'Remove from Sharko, keep the connection';
@@ -1822,6 +1832,7 @@ CLUSTER_NOT_FOUND_DESCRIPTION
               <UnregisterConsequencesPanel
                 clusterName={name}
                 open={removeModalOpen}
+                keepConnection={keepArgoConnection}
                 onReadyChange={setConsequencesReady}
               />
             )}
@@ -2374,6 +2385,9 @@ CLUSTER_NOT_FOUND_DESCRIPTION
                           This secret has {removed.length} addon label{removed.length === 1 ? '' : 's'} that Git doesn't expect.
                         </p>
                         <p className="mt-0.5 font-mono text-xs text-[#5a8aaa] dark:text-gray-500">{removed.join(', ')}</p>
+                        <p data-testid="drift-removed-taken-off" className="mt-0.5 text-xs text-[#5a8aaa] dark:text-gray-500">
+                          {DIFF_REMOVED_TAKEN_OFF}
+                        </p>
                       </div>
                     )}
                     {changed.length > 0 && (

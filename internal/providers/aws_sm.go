@@ -227,12 +227,17 @@ func sniffStructuredEKSSecret(raw []byte) (structuredEKSSecret, bool) {
 	return structuredEKSSecret{}, false
 }
 
-// GetCredentials fetches credentials for the named cluster using a multi-step lookup:
+// GetCredentials fetches credentials for the named cluster. It tries two
+// secret names, in this order, with GetSecretValue only:
 //
-//  1. Try with the configured prefix (e.g. "clusters/prod-eu").
-//  2. Try the exact name as-is (supports secretPath passthrough from the orchestrator).
-//  3. Try common name patterns (k8s-, eks-, cluster- prefixes) using GetSecretValue only.
-//  4. Fall back to ListSecrets-based search if permitted; if AccessDenied, skip gracefully.
+//  1. The configured prefix plus the name (e.g. "clusters/prod-eu"). Skipped
+//     when no prefix is set. The prefix is added even when the name already
+//     starts with it.
+//  2. The name as it is (supports secretPath passthrough from the orchestrator).
+//
+// It tries no other name patterns and never calls ListSecrets. The
+// suggestions on a "not found" answer come from SearchSecrets, which the
+// caller runs on its own.
 func (p *AWSSecretsManagerProvider) GetCredentials(clusterName string) (*Kubeconfig, error) {
 	return p.GetCredentialsWithRoleARN(clusterName, "")
 }
@@ -260,7 +265,7 @@ func (p *AWSSecretsManagerProvider) getCredentialsWithRoleARN(clusterName, clust
 	// (see secretLookup).
 	look := newSecretLookup(clusterName, p.prefix)
 
-	// Step 1: Try with prefix (skipped when prefix is empty or name already contains prefix).
+	// Step 1: Try with prefix (skipped when no prefix is set).
 	if p.prefix != "" {
 		withPrefix := p.prefix + clusterName
 		slog.Debug("[provider] trying with prefix", "secretName", withPrefix)

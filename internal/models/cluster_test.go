@@ -556,3 +556,32 @@ func TestLoadManagedClusters_LegacyBareYAML_ValidationSkipped(t *testing.T) {
 		t.Errorf("legacy bare YAML must not trigger validation; got audit log:\n%s", buf.String())
 	}
 }
+
+// CLUSTERS-4: the one rule for "looks like an older adopt or take over".
+func TestManagedClusterEntry_LooksLikeAnOlderJoin_CLUSTERS4(t *testing.T) {
+	cases := []struct {
+		name  string
+		entry ManagedClusterEntry
+		want  bool
+	}{
+		{"no mark, no login, not the person's", ManagedClusterEntry{Name: "prod-eu"}, true},
+		{"has an addedBy mark", ManagedClusterEntry{Name: "prod-eu", AddedBy: EntryAddedByAdopt}, false},
+		{"login recorded (credsSource)", ManagedClusterEntry{Name: "prod-eu", CredsSource: "eks-token"}, false},
+		{"login recorded (secretPath)", ManagedClusterEntry{Name: "prod-eu", SecretPath: "clusters/prod-eu"}, false},
+		{"the person manages the connection", ManagedClusterEntry{Name: "prod-eu", ConnectionManagedBy: "user"}, false},
+		{"the hub's own entry", ManagedClusterEntry{Name: "in-cluster"}, false},
+	}
+	for _, tc := range cases {
+		if got := tc.entry.LooksLikeAnOlderJoin(); got != tc.want {
+			t.Errorf("%s: LooksLikeAnOlderJoin = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+	spec := ManagedClustersSpec{Clusters: []ManagedClusterEntry{
+		{Name: "old-one"},
+		{Name: "marked", AddedBy: EntryAddedByTakeover},
+		{Name: "registered", CredsSource: "inline-kubeconfig"},
+	}}
+	if got := spec.OlderJoinShapedNames(); len(got) != 1 || got[0] != "old-one" {
+		t.Errorf("OlderJoinShapedNames = %v, want [old-one]", got)
+	}
+}

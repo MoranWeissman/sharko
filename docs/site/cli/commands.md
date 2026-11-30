@@ -310,7 +310,7 @@ The command exits `0` only when the cluster answered. It exits `1` when the clus
 
 ### `sharko adopt`
 
-Adopt one or more existing ArgoCD clusters into Sharko management. Opens a pull request that adds each cluster to `managed-clusters.yaml`. The clusters are already in ArgoCD but not yet managed by Sharko. Nothing is adopted until the pull request is merged. The command says `PR opened, waiting for merge:` with the link, and exits `0` while it waits. When the pull request is merged, Sharko takes over the ArgoCD connection and marks it adopted. If it is closed without a merge, nothing changes on the cluster.
+Adopt one or more existing ArgoCD clusters into Sharko management. Opens a pull request that adds each cluster to `managed-clusters.yaml`. The clusters are already in ArgoCD but not yet managed by Sharko. Nothing is adopted until the pull request is merged. The command says `PR opened, waiting for merge:` with the link, and exits `0` while it waits. When the pull request is merged, Sharko starts managing the ArgoCD connection and marks it adopted. If it is closed without a merge, nothing changes on the cluster.
 
 ```bash
 sharko adopt <cluster1> [cluster2] ... [flags]
@@ -325,7 +325,7 @@ sharko adopt <cluster1> [cluster2] ... [flags]
 | `--acknowledge <id,id,...>` | Ids of the warnings you have read. `--yes` does not skip warnings. `--dry-run` shows them |
 | `--auto-merge` | Auto-merge the adoption PR (overrides the server default) |
 
-A cluster that is already adopted is not adopted twice. The command prints `<name>: already adopted, nothing to do` and opens no pull request. If an earlier adopt was cut off, run the command again: it records the open pull request again, or, when that pull request already merged, takes over the ArgoCD connection without a new pull request.
+A cluster that is already adopted is not adopted twice. The command prints `<name>: already adopted, nothing to do` and opens no pull request. If an earlier adopt was cut off, run the command again: it records the open pull request again, or, when that pull request already merged, starts managing the ArgoCD connection without a new pull request.
 
 ### `sharko unadopt-cluster`
 

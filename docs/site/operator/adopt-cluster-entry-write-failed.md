@@ -59,6 +59,11 @@ failed to set adopted annotation on ArgoCD secret — reconciler will retry
 kubectl -n "$SHARKO_NS" logs deploy/sharko --since=1h | grep -E 'adoption|adopted annotation'
 ```
 
+When Sharko could not change the ArgoCD Secret, the `error` field says which kind of failure it
+was, for example "Kubernetes did not let Sharko change the cluster's ArgoCD connection. Check that
+Sharko is allowed to update Secrets in the ArgoCD namespace." The words Kubernetes gave are only in
+the Sharko log line above, not in the answer.
+
 ## Why it happens
 
 - **The repo is still in the old v3 format.** Sharko only reads such a repo now. It does not

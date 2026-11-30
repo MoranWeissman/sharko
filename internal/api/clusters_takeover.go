@@ -232,12 +232,13 @@ func (s *Server) gatherPreflightInputs(r *http.Request, name string) (takeover.I
 	}
 
 	// (d) a name clash with a cluster Sharko already has.
-	names, joined, namesErr := s.registeredClusterNames(r)
+	names, joined, olderShaped, namesErr := s.registeredClusterNames(r)
 	if namesErr != nil {
 		in.RegisteredClustersError = namesErr.Error()
 	}
 	in.RegisteredClusters = names
 	in.JoinedClusters = joined
+	in.OlderJoinShapedClusters = olderShaped
 	in.AlreadyTakenOver = detail.ManagedBy == argosecrets.ManagedByValue
 
 	return in, nil
@@ -256,7 +257,7 @@ func (s *Server) gatherPreflightInputs(r *http.Request, name string) (takeover.I
 // that happens to share a name with one Sharko already has — two different
 // clusters, one name, and the settings of the first start being applied to
 // the second.
-func (s *Server) registeredClusterNames(r *http.Request) (names, joined []string, err error) {
+func (s *Server) registeredClusterNames(r *http.Request) (names, joined, olderShaped []string, err error) {
 	gp, err := s.connSvc.GetActiveGitProvider()
 	if err != nil {
 		// B1: the %w wrap was the leak. The sentence was Sharko's own and
@@ -265,7 +266,7 @@ func (s *Server) registeredClusterNames(r *http.Request) (names, joined []string
 		// that can be net/url quoting a repository URL with the token in it.
 		// One owner for the sentence now; the reason is on the log line.
 		slog.Warn("takeover preflight: no usable Git connection for the active connection")
-		return nil, nil, credsafe.ErrNoActiveGitConnection
+		return nil, nil, nil, credsafe.ErrNoActiveGitConnection
 	}
 	branch := s.gitopsConfig().BaseBranch
 	if branch == "" {
@@ -275,17 +276,17 @@ func (s *Server) registeredClusterNames(r *http.Request) (names, joined []string
 	if err != nil {
 		if errors.Is(err, gitprovider.ErrFileNotFound) {
 			// No fleet record yet — Sharko genuinely has no clusters.
-			return nil, nil, nil
+			return nil, nil, nil, nil
 		}
-		return nil, nil, fmt.Errorf("Sharko could not read its own list of clusters from %s on the %s branch: %w",
+		return nil, nil, nil, fmt.Errorf("Sharko could not read its own list of clusters from %s on the %s branch: %w",
 			orchestrator.V4ManagedClustersPath, branch, err)
 	}
 	if len(data) == 0 {
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
 	spec, err := models.LoadManagedClusters(data)
 	if err != nil {
-		return nil, nil, fmt.Errorf("Sharko could not make sense of its own list of clusters in %s: %w",
+		return nil, nil, nil, fmt.Errorf("Sharko could not make sense of its own list of clusters in %s: %w",
 			orchestrator.V4ManagedClustersPath, err)
 	}
 	out := make([]string, 0, len(spec.Clusters))
@@ -293,7 +294,7 @@ func (s *Server) registeredClusterNames(r *http.Request) (names, joined []string
 		out = append(out, c.Name)
 	}
 	sort.Strings(out)
-	return out, spec.JoinedNames(), nil
+	return out, spec.JoinedNames(), spec.OlderJoinShapedNames(), nil
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -565,7 +566,7 @@ func (s *Server) handleClusterTakeover(w http.ResponseWriter, r *http.Request) {
 	// argosecrets.TakeOverClusterSecret for why this is not a
 	// create-then-delete.
 	swap, swapErr := s.argoSecretManager.TakeOverClusterSecret(
-		ctx, name, preserve, time.Now().UTC().Format(time.RFC3339), takeoverLegacyLabelKey)
+		ctx, name, preserve, time.Now().UTC().Format(time.RFC3339), takeover.IsLegacyLabelKey)
 	if swapErr != nil {
 		resp.Status = "partial"
 		resp.Message = fmt.Sprintf(
@@ -607,17 +608,6 @@ func (s *Server) handleClusterTakeover(w http.ResponseWriter, r *http.Request) {
 // takeoverMergeFailedSentence is merge_error on a take over whose auto-merge
 // did not go through. The provider's own error goes to the log, not here.
 const takeoverMergeFailedSentence = "Sharko could not merge the pull request on its own. Nothing on the connection has changed. Merge the pull request yourself to finish the take over, or close it to leave things as they are."
-
-// takeoverLegacyLabelKey is the classifier handed to the swap: it decides
-// which of the live labels belonged to the previous owner. Defined here as
-// a one-line bridge so internal/argosecrets does not have to import
-// internal/takeover just to know what a legacy label is.
-func takeoverLegacyLabelKey(key string) bool {
-	if key == takeover.ArgoCDSecretTypeLabel {
-		return false
-	}
-	return !takeover.SharkoOwnedLabelKey(key)
-}
 
 // takeoverWaitingMessage is what a take over says while its pull request
 // waits to be merged. Nothing on the connection has changed yet, so it must
@@ -904,6 +894,7 @@ func (s *Server) handleClusterDropLegacyLabels(w http.ResponseWriter, r *http.Re
 // @Produce json
 // @Security BearerAuth
 // @Param name path string true "Cluster name"
+// @Param cleanup query string false "The removal you are about to do: cleanup=all (the default) deletes a connection Sharko owns; cleanup=git or cleanup=none keeps it"
 // @Success 200 {object} api.UnregisterConsequencesResponse "The consequences"
 // @Failure 400 {object} map[string]interface{} "Bad request"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
@@ -918,6 +909,17 @@ func (s *Server) handleClusterUnregisterConsequences(w http.ResponseWriter, r *h
 		writeError(w, http.StatusBadRequest, "cluster name is required")
 		return
 	}
+	// The removal the person is about to do (UI-3). A removal that keeps
+	// the connection (cleanup git or none) must not be told the connection
+	// gets deleted.
+	cleanup := r.URL.Query().Get("cleanup")
+	switch cleanup {
+	case "", "all", "git", "none":
+	default:
+		writeError(w, http.StatusBadRequest, unregisterBadCleanupMessage(cleanup))
+		return
+	}
+	keepConnection := cleanup == "git" || cleanup == "none"
 	ctx := r.Context()
 
 	// Removal is available on every repo layout now (v4-coherence-closure
@@ -947,7 +949,7 @@ func (s *Server) handleClusterUnregisterConsequences(w http.ResponseWriter, r *h
 	if s.argoSecretManager != nil {
 		d, derr := s.argoSecretManager.GetClusterSecretDetail(ctx, name)
 		if derr == nil && !d.Found && files.known && !files.addonsFile {
-			if names, _, namesErr := s.registeredClusterNames(r); namesErr == nil && !stringInList(names, name) {
+			if names, _, _, namesErr := s.registeredClusterNames(r); namesErr == nil && !stringInList(names, name) {
 				writeError(w, http.StatusNotFound, UnregisterUnknownClusterMessage(name))
 				return
 			}
@@ -961,7 +963,7 @@ func (s *Server) handleClusterUnregisterConsequences(w http.ResponseWriter, r *h
 	resp.Consequences = append(resp.Consequences, UnregisterConsequence{
 		ID:          "git-record",
 		Title:       "Its files leave the repo",
-		Detail:      unregisterGitRecordDetail(v4Repo, files),
+		Detail:      unregisterGitRecordDetail(v4Repo, files, cleanup),
 		WhatItMeans: "Sharko stops treating it as one of your clusters. The change goes through a pull request, so you can read it before it lands and undo it afterwards by reverting.",
 		Severity:    "info",
 	})
@@ -980,6 +982,14 @@ func (s *Server) handleClusterUnregisterConsequences(w http.ResponseWriter, r *h
 			Title:       "There is no ArgoCD connection to remove",
 			Detail:      fmt.Sprintf("ArgoCD has no connection saved for %q.", name),
 			WhatItMeans: "Only the repo files change.",
+			Severity:    "info",
+		})
+	case detail.ManagedBy == argosecrets.ManagedByValue && keepConnection:
+		resp.Consequences = append(resp.Consequences, UnregisterConsequence{
+			ID:          "argocd-connection",
+			Title:       "Its ArgoCD connection stays",
+			Detail:      unregisterKeptConnectionDetail,
+			WhatItMeans: unregisterKeptConnectionMeans,
 			Severity:    "info",
 		})
 	case detail.ManagedBy == argosecrets.ManagedByValue:
@@ -1053,7 +1063,12 @@ func (s *Server) handleClusterUnregisterConsequences(w http.ResponseWriter, r *h
 			Detail:   fmt.Sprintf("This cluster's connection still carries %s.", joinList(carried)),
 			Severity: "warning",
 		}
-		if len(reactors) > 0 {
+		if keepConnection {
+			// The connection stays, and so do these labels on it (UI-3).
+			c.Title = "The labels carried over from the previous owner stay"
+			c.Severity = "info"
+			c.WhatItMeans = unregisterCarriedLabelsKeptMeans
+		} else if len(reactors) > 0 {
 			c.WhatItMeans = fmt.Sprintf(
 				"These ApplicationSets pick clusters using those labels: %s. If the connection is deleted they stop seeing this cluster, and each will do whatever it is set to do when a cluster goes away.",
 				joinList(reactors))
@@ -1096,11 +1111,26 @@ func unregisterConfirmationAPI(name string) string {
 // workloads" about a cluster that had a running one).
 const unregisterNoAppsMeans = "Sharko only sees what ArgoCD deploys. Anything that runs on the cluster in some other way is not on this list, and taking the cluster out of Sharko does not touch it."
 
+// The connection words. The full-removal one does not name a CLI flag: the
+// web page shows it too, where keeping the connection is a box to tick. The
+// CLI's own confirmation line names --cleanup=git (UI-3).
 const (
 	unregisterSharkoConnectionDetail = "Sharko owns this cluster's connection, so a full removal deletes it from ArgoCD once the pull request is merged. Nothing changes on the connection before that."
 	unregisterSharkoConnectionMeans  = "ArgoCD stops being able to reach the cluster. Anything ArgoCD is deploying there goes to an unknown state, and other tools that rely on that same connection lose it too. " +
-		"If you only want the cluster out of Sharko, keep the connection (in the CLI: --cleanup=git). ArgoCD keeps it, and Sharko only takes its own label off it."
+		"If you only want the cluster out of Sharko, keep the connection. ArgoCD keeps it, and Sharko only takes its own label off it."
+
+	// The same connection when the removal keeps it (cleanup git or none).
+	unregisterKeptConnectionDetail = "You chose to keep this cluster's connection, so ArgoCD keeps it. Once the pull request is merged, Sharko only takes its own label off it."
+	unregisterKeptConnectionMeans  = "ArgoCD keeps reaching the cluster, and what it runs there keeps running. Sharko stops managing the cluster."
+
+	unregisterCarriedLabelsKeptMeans = "The connection is kept, so these labels stay on it, and anything that picks clusters using them keeps finding this cluster."
 )
+
+// unregisterBadCleanupMessage is the answer to a cleanup value Sharko does
+// not know.
+func unregisterBadCleanupMessage(cleanup string) string {
+	return fmt.Sprintf("cleanup must be all, git or none, not %q.", cleanup)
+}
 
 // unregisterForeignConnectionDetail explains why a connection Sharko does
 // not own stays. It never prints an empty owner as owned by "".
@@ -1141,7 +1171,7 @@ func (s *Server) clusterUnknownToSharko(r *http.Request, name string) bool {
 	if err != nil || d.Found {
 		return false
 	}
-	names, _, err := s.registeredClusterNames(r)
+	names, _, _, err := s.registeredClusterNames(r)
 	return err == nil && !stringInList(names, name)
 }
 
@@ -1228,8 +1258,12 @@ func (s *Server) readClusterRepoFiles(ctx context.Context, gp gitprovider.GitPro
 
 // unregisterGitRecordDetail says which files the removal pull request
 // deletes, naming only the ones that are there.
-func unregisterGitRecordDetail(v4Repo bool, f clusterRepoFiles) string {
+func unregisterGitRecordDetail(v4Repo bool, f clusterRepoFiles, cleanup string) string {
 	const lead = "A pull request removes this cluster from the fleet record"
+	if cleanup == "none" {
+		// cleanup=none takes only the entry out; every other file stays.
+		return lead + ". Any other files of its own stay in the repo."
+	}
 	if !f.known {
 		return lead + " and deletes any files of its own it has in the repo."
 	}

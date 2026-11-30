@@ -762,9 +762,12 @@ export async function dropLegacyLabels(name: string, body: DropLegacyLabelsReque
  * (story 6.5). Reads out what unregistering this cluster will actually do.
  * Deletes nothing; it is the read that comes before the removal.
  */
-export async function unregisterConsequences(name: string) {
+export async function unregisterConsequences(name: string, keepConnection = false) {
+  // keepConnection: the removal keeps the ArgoCD connection (cleanup git),
+  // so the answer must not say the connection gets deleted (UI-3).
+  const query = keepConnection ? '?cleanup=git' : ''
   return fetchJSON<UnregisterConsequencesResponse>(
-    `/clusters/${encodeURIComponent(name)}/unregister/consequences`,
+    `/clusters/${encodeURIComponent(name)}/unregister/consequences${query}`,
   )
 }
 

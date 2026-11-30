@@ -2,7 +2,7 @@
  * LO-36 and LO-67 on the pull request list.
  *
  *   - LO-36: a take over keeps the adopt-cluster operation code. The server
- *     sends `takeover: true`; the badge must say "Take over cluster", never
+ *     sends `takeover: true`; the badge must say "Take ownership of cluster", never
  *     "Adopt cluster".
  *   - LO-67: a pull request whose finish gave up gets a clear mark, on the
  *     Pending tab and on the Merged tab.
@@ -64,14 +64,16 @@ describe('PullRequestsPanel take over label and gave-up mark (LO-36, LO-67)', ()
   })
 
   it('pins the exact words', () => {
-    expect(PR_TAKEOVER_LABEL).toBe('Take over cluster')
+    expect(PR_TAKEOVER_LABEL).toBe('Take ownership of cluster')
+    // UI-4: the page calls this action "Take ownership" everywhere.
+    expect(PR_TAKEOVER_LABEL).not.toMatch(/take over/i)
     expect(PR_GAVE_UP_LABEL).toBe('Not finished')
     expect(PR_GAVE_UP_HINT).toBe(
       'The work Sharko does after this pull request kept failing, so Sharko stopped trying. Finish it by hand.',
     )
   })
 
-  it('a take over reads "Take over cluster", an adopt still reads "Adopt cluster"', async () => {
+  it('a take ownership reads "Take ownership of cluster", an adopt still reads "Adopt cluster"', async () => {
     vi.mocked(api.fetchTrackedPRs).mockResolvedValue({
       prs: [
         trackedPR({ pr_id: 11, operation: 'adopt-cluster', takeover: true, pr_title: 'sharko: take over cluster prod-eu' }),
@@ -82,12 +84,13 @@ describe('PullRequestsPanel take over label and gave-up mark (LO-36, LO-67)', ()
     await waitFor(() => expect(screen.getByText(/take over cluster prod-eu/)).toBeInTheDocument())
 
     const takeoverRow = rowOf(/take over cluster prod-eu/)
-    expect(within(takeoverRow).getByText('Take over cluster')).toBeInTheDocument()
+    expect(within(takeoverRow).getByText('Take ownership of cluster')).toBeInTheDocument()
+    expect(within(takeoverRow).queryByText('Take over cluster')).not.toBeInTheDocument()
     expect(within(takeoverRow).queryByText('Adopt cluster')).not.toBeInTheDocument()
 
     const adoptRow = rowOf(/adopt cluster prod-us/)
     expect(within(adoptRow).getByText('Adopt cluster')).toBeInTheDocument()
-    expect(within(adoptRow).queryByText('Take over cluster')).not.toBeInTheDocument()
+    expect(within(adoptRow).queryByText('Take ownership of cluster')).not.toBeInTheDocument()
   })
 
   it('a pending row whose finish gave up shows the "Not finished" mark; others do not', async () => {

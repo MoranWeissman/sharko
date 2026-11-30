@@ -74,7 +74,7 @@ func TestUnregisterConsequences_ConfirmationNamesTheCLICommand(t *testing.T) {
 	// a changed constant pass; this does not.
 	wantDetail := "Sharko owns this cluster's connection, so a full removal deletes it from ArgoCD once the pull request is merged. Nothing changes on the connection before that."
 	wantMeans := "ArgoCD stops being able to reach the cluster. Anything ArgoCD is deploying there goes to an unknown state, and other tools that rely on that same connection lose it too. " +
-		"If you only want the cluster out of Sharko, keep the connection (in the CLI: --cleanup=git). ArgoCD keeps it, and Sharko only takes its own label off it."
+		"If you only want the cluster out of Sharko, keep the connection. ArgoCD keeps it, and Sharko only takes its own label off it."
 	if c == nil {
 		t.Fatal("no argocd-connection consequence")
 	}
@@ -84,7 +84,81 @@ func TestUnregisterConsequences_ConfirmationNamesTheCLICommand(t *testing.T) {
 	if c.WhatItMeans != wantMeans {
 		t.Errorf("argocd-connection what_it_means:\n got %q\nwant %q", c.WhatItMeans, wantMeans)
 	}
+	// UI-3: the web page shows this sentence too, where keeping the
+	// connection is a box to tick, not a CLI flag.
+	if strings.Contains(c.WhatItMeans, "in the CLI") {
+		t.Errorf("argocd-connection what_it_means names a CLI flag: %q", c.WhatItMeans)
+	}
 	assertNoBannedUnregisterWording(t, body)
+}
+
+// UI-3: a removal that keeps the connection (the web page's "Keep this
+// cluster's connection in ArgoCD" box sends cleanup=git) must not be told
+// the connection gets deleted.
+func TestUnregisterConsequences_KeepTheConnection_SaysItStays_UI3(t *testing.T) {
+	for _, cleanup := range []string{"git", "none"} {
+		t.Run(cleanup, func(t *testing.T) {
+			_, router, _ := takeoverTestServer(t, newTakeoverFakeGP(), []*corev1.Secret{takenOverSecret()}, fakeAppSetReader{})
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, roleReq(http.MethodGet, "/api/v1/clusters/prod-eu/unregister/consequences?cleanup="+cleanup, "operator", nil))
+			if w.Code != http.StatusOK {
+				t.Fatalf("consequences: got %d (body=%s)", w.Code, w.Body.String())
+			}
+			var resp UnregisterConsequencesResponse
+			if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+				t.Fatalf("decode: %v", err)
+			}
+			c := consequenceByID(resp, "argocd-connection")
+			if c == nil {
+				t.Fatal("no argocd-connection consequence")
+			}
+			if want := "Its ArgoCD connection stays"; c.Title != want {
+				t.Errorf("title = %q, want %q", c.Title, want)
+			}
+			if want := "You chose to keep this cluster's connection, so ArgoCD keeps it. Once the pull request is merged, Sharko only takes its own label off it."; c.Detail != want {
+				t.Errorf("detail:\n got %q\nwant %q", c.Detail, want)
+			}
+			if want := "ArgoCD keeps reaching the cluster, and what it runs there keeps running. Sharko stops managing the cluster."; c.WhatItMeans != want {
+				t.Errorf("what_it_means:\n got %q\nwant %q", c.WhatItMeans, want)
+			}
+			if c.Severity != "info" {
+				t.Errorf("severity = %q, want info", c.Severity)
+			}
+			carried := consequenceByID(resp, "carried-over-labels")
+			if carried == nil {
+				t.Fatal("no carried-over-labels consequence")
+			}
+			if want := "The labels carried over from the previous owner stay"; carried.Title != want {
+				t.Errorf("carried title = %q, want %q", carried.Title, want)
+			}
+			if want := "The connection is kept, so these labels stay on it, and anything that picks clusters using them keeps finding this cluster."; carried.WhatItMeans != want {
+				t.Errorf("carried what_it_means:\n got %q\nwant %q", carried.WhatItMeans, want)
+			}
+			body := w.Body.String()
+			for _, bad := range []string{"gets deleted", "deletes it from ArgoCD", "go with it", "If the connection is deleted", "will stop finding this cluster"} {
+				if strings.Contains(body, bad) {
+					t.Errorf("a removal that keeps the connection is told %q: %s", bad, body)
+				}
+			}
+			if cleanup == "none" {
+				if g := consequenceByID(resp, "git-record"); g == nil || g.Detail != "A pull request removes this cluster from the fleet record. Any other files of its own stay in the repo." {
+					t.Errorf("git-record for cleanup=none: %+v", g)
+				}
+			}
+		})
+	}
+}
+
+func TestUnregisterConsequences_UnknownCleanupIsRefused_UI3(t *testing.T) {
+	_, router, _ := takeoverTestServer(t, newTakeoverFakeGP(), []*corev1.Secret{takenOverSecret()}, fakeAppSetReader{})
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, roleReq(http.MethodGet, "/api/v1/clusters/prod-eu/unregister/consequences?cleanup=some", "operator", nil))
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("got %d, want 400 (body=%s)", w.Code, w.Body.String())
+	}
+	if want := `cleanup must be all, git or none, not \"some\".`; !strings.Contains(w.Body.String(), want) {
+		t.Errorf("body = %s, want it to carry %s", w.Body.String(), want)
+	}
 }
 
 func TestUnregisterConsequences_ConnectionWithNoOwnerLabel(t *testing.T) {
@@ -146,7 +220,7 @@ func TestUnregisterConsequences_V3ValuesFileOnlyWhenThere(t *testing.T) {
 }
 
 func TestUnregisterConsequences_GitUnreadable_GeneralWording(t *testing.T) {
-	if got, want := unregisterGitRecordDetail(true, clusterRepoFiles{}), "A pull request removes this cluster from the fleet record and deletes any files of its own it has in the repo."; got != want {
+	if got, want := unregisterGitRecordDetail(true, clusterRepoFiles{}, ""), "A pull request removes this cluster from the fleet record and deletes any files of its own it has in the repo."; got != want {
 		t.Fatalf("got %q want %q", got, want)
 	}
 }

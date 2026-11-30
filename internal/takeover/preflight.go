@@ -155,6 +155,13 @@ type Inputs struct {
 	// Such an entry with a connection Sharko does not own yet means that
 	// earlier try did not finish: the same cluster, not a name clash.
 	JoinedClusters []string
+	// OlderJoinShapedClusters is the part of RegisteredClusters whose entry
+	// has the shape an adopt or take over wrote before the addedBy mark
+	// existed (models.ManagedClusterEntry.LooksLikeAnOlderJoin). Sharko
+	// cannot tell such an entry from an old one it registered itself, so
+	// the name check still blocks, but it says the entry may be this same
+	// cluster and how to finish it (CLUSTERS-4).
+	OlderJoinShapedClusters []string
 	// RegisteredClustersError is non-empty when that list could not be read
 	// at all. The name check then blocks instead of reporting the name as
 	// free — "I could not look" and "I looked and there is nothing" are two
@@ -207,14 +214,24 @@ func SharkoOwnedLabelKey(key string) bool {
 // dropping it makes ArgoCD forget the cluster exists.
 const ArgoCDSecretTypeLabel = "argocd.argoproj.io/secret-type"
 
+// IsLegacyLabelKey reports whether a label key on a cluster Secret came
+// from whoever managed the cluster before Sharko. ArgoCD's own secret-type
+// marker is not: it is ArgoCD's, and it is never a candidate for dropping.
+//
+// It is the one classifier handed to the ownership swap, by both an adopt
+// finish and a take over (PRE-CL-2). Before, each door had its own copy
+// with its own name, and the adopt finish in internal/api used the one
+// named for take over.
+func IsLegacyLabelKey(key string) bool {
+	return key != ArgoCDSecretTypeLabel && !SharkoOwnedLabelKey(key)
+}
+
 // LegacyLabels splits a live label map down to the keys that came from
-// whoever managed this cluster before Sharko. ArgoCD's own secret-type
-// marker is excluded: it is not the old owner's, it is ArgoCD's, and it is
-// never a candidate for dropping.
+// whoever managed this cluster before Sharko (see IsLegacyLabelKey).
 func LegacyLabels(labels map[string]string) map[string]string {
 	out := map[string]string{}
 	for k, v := range labels {
-		if k == ArgoCDSecretTypeLabel || SharkoOwnedLabelKey(k) {
+		if !IsLegacyLabelKey(k) {
 			continue
 		}
 		out[k] = v
@@ -590,6 +607,22 @@ func checkNameCollision(in Inputs) Finding {
 		f.WhatToDo = in.say(
 			"Nothing to do. Go ahead and take it over again to finish.",
 			"Nothing to do. Go ahead and adopt it again to finish.")
+		return f
+	}
+
+	// CLUSTERS-4: an entry with no addedBy mark and no login recorded may be
+	// an older adopt or take over that did not finish — or an old entry
+	// Sharko registered itself. Sharko cannot tell, so it still blocks, but
+	// it does not call it "a different cluster", and it says how to finish
+	// the job if it is this one.
+	if containsString(in.OlderJoinShapedClusters, in.Cluster) {
+		f.Status = StatusBlocked
+		f.Detail = fmt.Sprintf("Sharko already has a cluster called %q in its list. It may be from an older adopt or take over that did not finish, or it may be a different cluster with the same name.", in.Cluster)
+		f.WhatItMeans = "Sharko cannot tell which from its list. If it is a different cluster and this went ahead, Sharko's settings for that one would start being applied to this one."
+		f.WhatToDo = fmt.Sprintf(in.say(
+			"If it is this cluster: remove %q from Sharko and keep its ArgoCD connection, then take it over again once that pull request has merged. If it is a different cluster: rename one of them so the names do not clash.",
+			"If it is this cluster: remove %q from Sharko and keep its ArgoCD connection, then adopt it again once that pull request has merged. If it is a different cluster: rename one of them so the names do not clash."),
+			in.Cluster)
 		return f
 	}
 

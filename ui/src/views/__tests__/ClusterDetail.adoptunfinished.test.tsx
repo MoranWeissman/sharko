@@ -23,10 +23,10 @@ const ADOPT_URL = '/api/v1/clusters/adopt';
 // The server's own sentences (internal/orchestrator/adopt_v4.go).
 const FINISHES_MESSAGE =
   'Sharko already has half in its list, from an earlier adopt that did not finish. ' +
-  'Adopting it again takes over its ArgoCD connection. No pull request is opened.';
+  'Adopting it again makes Sharko start managing its ArgoCD connection. No pull request is opened.';
 const FINISHED_MESSAGE =
   'Sharko already had half in its list, from an earlier adopt that did not finish. ' +
-  'It has now taken over the ArgoCD connection and marked the cluster adopted. No pull request was needed.';
+  'It now manages the ArgoCD connection and has marked the cluster adopted. No pull request was needed.';
 
 function auth(role: 'admin' | 'operator' | 'viewer') {
   return {
@@ -134,10 +134,14 @@ describe('ClusterDetail — an adopt that did not finish (LO-110)', () => {
   it('the words, exactly', () => {
     expect(ADOPT_UNFINISHED_TITLE).toBe('The adopt of this cluster did not finish');
     expect(ADOPT_UNFINISHED_TEXT).toBe(
-      "Its pull request merged, but Sharko has not taken over the cluster's ArgoCD connection yet. " +
+      "Its pull request merged, but Sharko has not started managing the cluster's ArgoCD connection yet. " +
         'Finishing the adopt does that. No new pull request is opened.',
     );
     expect(ADOPT_FINISH_LABEL).toBe('Finish adopt');
+    // UI-7: an adopt does not take anything over. The old words are gone.
+    for (const words of [ADOPT_UNFINISHED_TITLE, ADOPT_UNFINISHED_TEXT, ADOPT_FINISH_LABEL]) {
+      expect(words).not.toMatch(/take over|taken over|takes over|taking over/i);
+    }
     // Info text in the user's words: no file names, labels or field names.
     expect(ADOPT_UNFINISHED_TEXT).not.toMatch(/managed-by|managed-clusters|addedBy|label|Secret/);
   });

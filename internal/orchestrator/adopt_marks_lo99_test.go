@@ -99,6 +99,45 @@ func TestAdoptV4_OldEntryWithNoMark_IsStillABlockedClash_LO99(t *testing.T) {
 	if strings.Contains(cr.Message, "earlier adopt that did not finish") {
 		t.Fatalf("the old guess is back: %q", cr.Message)
 	}
+	// CLUSTERS-4: still blocked, but the entry may be this same cluster, so
+	// it is not called "a different cluster", and it says how to finish.
+	want := `Sharko already has a cluster called "prod-eu" in its list. It may be from an older adopt or take over that did not finish, or it may be a different cluster with the same name. ` +
+		`If it is this cluster: remove "prod-eu" from Sharko and keep its ArgoCD connection, then adopt it again once that pull request has merged. If it is a different cluster: rename one of them so the names do not clash.`
+	var got string
+	for _, b := range cr.Blockers {
+		if b.ID == "name-collision" {
+			got = b.Message
+		}
+	}
+	if got != want {
+		t.Fatalf("name check blocker:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// CLUSTERS-4: an entry Sharko registered with a login recorded is a real
+// clash and keeps the plain clash words.
+func TestAdoptV4_EntryWithALoginRecorded_KeepsThePlainClashWords_CLUSTERS4(t *testing.T) {
+	orch, git, _ := adoptedOnceOrchestrator(t, ClusterSecretDetail{
+		Found: true, Server: "https://other.example.com",
+	})
+	git.files[V4ManagedClustersPath] = []byte("clusters:\n  - name: prod-eu\n    credsSource: eks-token\n")
+
+	result, err := orch.AdoptClusters(context.Background(), AdoptClustersRequest{
+		AcknowledgedFindings: []string{"secret-owner"},
+		Clusters:             []string{"prod-eu"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	for _, b := range result.Results[0].Blockers {
+		if b.ID == "name-collision" {
+			got = b.Message
+		}
+	}
+	if !strings.HasPrefix(got, `Sharko already has a different cluster called "prod-eu".`) {
+		t.Fatalf("name check blocker = %q, want the plain clash words", got)
+	}
 }
 
 func TestTakeoverClusterGit_MarksTheEntryAsATakeOver_LO99(t *testing.T) {

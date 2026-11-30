@@ -1344,9 +1344,21 @@ describe('ClusterDetail', () => {
       await waitFor(() => expect(mockDeregisterCluster).toHaveBeenCalledWith('prod-eu'));
     });
 
+    // UI-3: the consequences above the box follow it.
+    it('ticking the box asks for the consequences of keeping the connection', async () => {
+      await openRemove();
+      expect(mockUnregisterConsequences).toHaveBeenLastCalledWith('prod-eu', false);
+      fireEvent.click(screen.getByTestId('keep-argo-connection'));
+      await waitFor(() => expect(mockUnregisterConsequences).toHaveBeenLastCalledWith('prod-eu', true));
+      fireEvent.click(screen.getByTestId('keep-argo-connection'));
+      await waitFor(() => expect(mockUnregisterConsequences).toHaveBeenLastCalledWith('prod-eu', false));
+    });
+
     it('ticking the box sends cleanup git (keep the connection)', async () => {
       await openRemove();
       fireEvent.click(screen.getByTestId('keep-argo-connection'));
+      // The list is asked again for the new choice; Remove waits for it.
+      await waitFor(() => expect(screen.getByRole('button', { name: /^Remove$/i })).not.toBeDisabled());
       fireEvent.click(screen.getByRole('button', { name: /^Remove$/i }));
       await waitFor(() =>
         expect(mockDeregisterCluster).toHaveBeenCalledWith('prod-eu', undefined, false, 'git'),

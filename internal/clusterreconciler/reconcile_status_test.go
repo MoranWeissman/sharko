@@ -216,8 +216,17 @@ func TestPollOnce_LastReconcile_RecordsFailedOnVaultError(t *testing.T) {
 
 That text can hold credential material, and this Message reaches the API through LastReconcile.Message and the managed-secrets rows. It must be Sharko's own words.`, rec.Message)
 	}
-	if !strings.Contains(rec.Message, credsafe.Message) {
-		t.Fatalf("Message = %q, want it to carry the fixed safe sentence %q", rec.Message, credsafe.Message)
+	// PRE-SV-6: the whole sentence, exactly. It used to end with
+	// credsafe.Message, which points at "the server log for this request id";
+	// this record comes from a background pass and has no request id.
+	const want = "Sharko couldn't fetch this cluster's credentials from the secrets backend. The Sharko server log has a line for this cluster that says which step failed."
+	if rec.Message != want || CredentialsFetchFailedMessage != want {
+		t.Fatalf("Message = %q, constant = %q, want %q", rec.Message, CredentialsFetchFailedMessage, want)
+	}
+	for _, old := range []string{credsafe.Message, "request id"} {
+		if strings.Contains(rec.Message, old) {
+			t.Fatalf("Message = %q still carries the old wording %q", rec.Message, old)
+		}
 	}
 	// The fixed English prefix must survive — it is what FailureSentence matches
 	// on, and losing it would collapse every credentials failure into the

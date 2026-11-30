@@ -479,3 +479,42 @@ func TestPreflight_NameCollision_RegisteredClusterIsStillAClash(t *testing.T) {
 		t.Fatalf("status %q detail %q, want the clash to still block", f.Status, f.Detail)
 	}
 }
+
+// CLUSTERS-4: an entry with no addedBy mark and no login recorded may be an
+// older adopt or take over that did not finish. The check still blocks
+// (Sharko cannot tell it from an old entry it registered itself), but it
+// must not call it "a different cluster", and it says how to finish.
+func TestPreflight_NameCollision_OlderJoinShapedEntryIsWordedAsMaybe_CLUSTERS4(t *testing.T) {
+	for _, tc := range []struct {
+		action   Action
+		wantToDo string
+	}{
+		{ActionAdopt, `If it is this cluster: remove "prod-eu" from Sharko and keep its ArgoCD connection, then adopt it again once that pull request has merged. If it is a different cluster: rename one of them so the names do not clash.`},
+		{ActionTakeOver, `If it is this cluster: remove "prod-eu" from Sharko and keep its ArgoCD connection, then take it over again once that pull request has merged. If it is a different cluster: rename one of them so the names do not clash.`},
+	} {
+		in := cleanInputs()
+		in.Action = tc.action
+		in.RegisteredClusters = []string{"prod-eu"}
+		in.OlderJoinShapedClusters = []string{"prod-eu"}
+
+		r := Preflight(in)
+		f := findingByID(t, r, FindingNameCollision)
+		if f.Status != StatusBlocked || r.Ready {
+			t.Fatalf("%s: status %q ready %v, want it to still block", tc.action, f.Status, r.Ready)
+		}
+		wantDetail := `Sharko already has a cluster called "prod-eu" in its list. It may be from an older adopt or take over that did not finish, or it may be a different cluster with the same name.`
+		if f.Detail != wantDetail {
+			t.Errorf("%s: detail:\n%s\nwant:\n%s", tc.action, f.Detail, wantDetail)
+		}
+		wantMeans := "Sharko cannot tell which from its list. If it is a different cluster and this went ahead, Sharko's settings for that one would start being applied to this one."
+		if f.WhatItMeans != wantMeans {
+			t.Errorf("%s: what it means:\n%s\nwant:\n%s", tc.action, f.WhatItMeans, wantMeans)
+		}
+		if f.WhatToDo != tc.wantToDo {
+			t.Errorf("%s: what to do:\n%s\nwant:\n%s", tc.action, f.WhatToDo, tc.wantToDo)
+		}
+		if strings.Contains(f.Detail, "a different cluster called") {
+			t.Errorf("%s: an entry that may be this cluster is called a different cluster: %q", tc.action, f.Detail)
+		}
+	}
+}

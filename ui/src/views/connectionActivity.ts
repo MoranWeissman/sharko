@@ -178,7 +178,7 @@ export const ACTIVITY_EVENT_TITLES: Record<LifecycleEvent, ActivityEventMapping>
   // ── Fan-out endpoints ─────────────────────────────────────────────────
   cluster_registered: { title: 'Cluster registered', kind: 'batch' },
   cluster_adopted: { title: 'Cluster adopted', kind: 'batch' },
-  cluster_taken_over: { title: 'Connection taken over', kind: 'completed_write' },
+  cluster_taken_over: { title: 'Took ownership of the connection', kind: 'completed_write' },
 }
 
 export interface ActivityFeedItem {

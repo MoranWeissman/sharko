@@ -2,10 +2,12 @@ package clusterreconciler
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"k8s.io/client-go/kubernetes/fake"
 
+	"github.com/MoranWeissman/sharko/internal/argosecrets"
 	"github.com/MoranWeissman/sharko/internal/models"
 )
 
@@ -98,11 +100,18 @@ func TestV4GitUserLabel_ChangedValueReachesTheSecret(t *testing.T) {
 	}
 }
 
-// TestV4GitUserLabel_HandLabelNotInGitIsLeftAlone: a plain label somebody
-// put on the Secret by hand, which Git does not name, is NOT removed by this
-// path with self-heal off — keeping Git's labels must not turn into
-// stripping everybody else's.
-func TestV4GitUserLabel_HandLabelNotInGitIsLeftAlone(t *testing.T) {
+// CLUSTERS-2 / PRE-CL-5: Git is the truth for the plain labels on a
+// connection Secret Sharko manages. A plain label somebody put on the Secret
+// by hand, which Git does not name, shows as a difference, and it is taken
+// off the next time Sharko writes this cluster's labels — with self-heal
+// off too. That holds on both write paths: a Git label change and an addon
+// change. Only labels kept from a take over stay. The tests below pin that
+// rule, so the docs and the code cannot say different things again.
+
+// TestV4GitUserLabel_HandLabelAloneShowsAsADifferenceUntilAWrite: with no
+// write to do (Git's labels and addons already match), a hand-set label is
+// not taken off on its own — but it shows in the cluster's differences.
+func TestV4GitUserLabel_HandLabelAloneShowsAsADifferenceUntilAWrite(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 
@@ -118,7 +127,127 @@ func TestV4GitUserLabel_HandLabelNotInGitIsLeftAlone(t *testing.T) {
 	r.pollOnce(ctx)
 
 	if got := getSecret(t, client, "spoke-eu").Labels["owner"]; got != "someone" {
-		t.Errorf("a hand-set label Git does not name was removed with self-heal off: owner = %q", got)
+		t.Errorf("a hand-set label was taken off with no label write to do: owner = %q", got)
+	}
+	rec, ok := r.LastReconcile("spoke-eu")
+	if !ok || rec.LabelDrift == nil || !slices.Contains(rec.LabelDrift.Removed, "owner") {
+		t.Errorf("a hand-set label Git does not name did not show as a difference: %+v", rec.LabelDrift)
+	}
+}
+
+// TestV4GitUserLabel_GitLabelWriteTakesOffAHandLabel_CLUSTERS2 is the Git
+// label path: Git has env: prod, the Secret has owner: someone and no env.
+// Self-heal is off. The write that puts env on also takes owner off.
+func TestV4GitUserLabel_GitLabelWriteTakesOffAHandLabel_CLUSTERS2(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	key := models.V4AddonLabelKey("cert-manager")
+	gp := &fakeGit{files: map[string][]byte{
+		V4ManagedClustersPath:          managedClustersWithLabels("spoke-eu", map[string]string{"env": "prod"}),
+		"cluster-addons/spoke-eu.yaml": clusterAddonsYAML("spoke-eu", map[string]bool{"cert-manager": true}),
+	}}
+	client := fake.NewSimpleClientset()
+	seedClusterSecret(t, client, "spoke-eu", map[string]string{key: models.LabelEnabled, "owner": "someone"}, nil)
+
+	r := newReconcilerForTest(t, gp, client, v4TestVault("spoke-eu"), &auditCollector{}, nil)
+	selfHealAsked := 0
+	r.deps.SelfHealFn = countingSelfHeal(&selfHealAsked)
+	r.pollOnce(ctx)
+
+	secret := getSecret(t, client, "spoke-eu")
+	if got := secret.Labels["env"]; got != "prod" {
+		t.Errorf("the label set in Git did not reach the Secret — env = %q (labels: %v)", got, secret.Labels)
+	}
+	if got, there := secret.Labels["owner"]; there {
+		t.Errorf("a hand-set label Git does not name stayed after a Git label write — owner = %q; Git is the truth for plain labels", got)
+	}
+	if got := secret.Labels[key]; got != models.LabelEnabled {
+		t.Errorf("the addon label was lost: %v", secret.Labels)
+	}
+	if selfHealAsked != 0 {
+		t.Errorf("the Git label write waited on the opt-in self-heal setting (%d asks)", selfHealAsked)
+	}
+}
+
+// TestV4AddonChange_TakesOffAHandLabel_PRECL5 is the addon path: Git has
+// env: prod and turns cert-manager on; the Secret has env: prod and
+// owner: someone and no addon label yet. Self-heal is off. The addon write
+// puts cert-manager on and takes owner off — the same rule as the Git label
+// path.
+func TestV4AddonChange_TakesOffAHandLabel_PRECL5(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	key := models.V4AddonLabelKey("cert-manager")
+	gp := &fakeGit{files: map[string][]byte{
+		V4ManagedClustersPath:          managedClustersWithLabels("spoke-eu", map[string]string{"env": "prod"}),
+		"cluster-addons/spoke-eu.yaml": clusterAddonsYAML("spoke-eu", map[string]bool{"cert-manager": true}),
+	}}
+	client := fake.NewSimpleClientset()
+	seedClusterSecret(t, client, "spoke-eu", map[string]string{"env": "prod", "owner": "someone"}, nil)
+
+	r := newReconcilerForTest(t, gp, client, v4TestVault("spoke-eu"), &auditCollector{}, nil)
+	selfHealAsked := 0
+	r.deps.SelfHealFn = countingSelfHeal(&selfHealAsked)
+	r.pollOnce(ctx)
+
+	secret := getSecret(t, client, "spoke-eu")
+	if got := secret.Labels[key]; got != models.LabelEnabled {
+		t.Errorf("the addon turned on in Git did not reach the Secret: %v", secret.Labels)
+	}
+	if got, there := secret.Labels["owner"]; there {
+		t.Errorf("a hand-set label Git does not name stayed after an addon write — owner = %q; both write paths must keep the same rule", got)
+	}
+	if got := secret.Labels["env"]; got != "prod" {
+		t.Errorf("the label set in Git was lost by the addon write — env = %q", got)
+	}
+	if selfHealAsked != 0 {
+		t.Errorf("the addon write waited on the opt-in self-heal setting (%d asks)", selfHealAsked)
+	}
+}
+
+// TestV4LabelWrites_KeepALabelKeptFromATakeOver: a label kept from a take
+// over (recorded on the Secret) is not in Git, and it still stays, on both
+// write paths. A plain hand label next to it is taken off.
+func TestV4LabelWrites_KeepALabelKeptFromATakeOver(t *testing.T) {
+	t.Parallel()
+	key := models.V4AddonLabelKey("cert-manager")
+	kept := map[string]string{argosecrets.AnnotationTakeoverPreservedLabels: "legacy-team"}
+	cases := []struct {
+		name   string
+		secret map[string]string
+	}{
+		// Git label path: env is missing on the Secret, the addon label is there.
+		{"Git label write", map[string]string{key: models.LabelEnabled, "legacy-team": "core", "owner": "someone"}},
+		// Addon path: env is there, the addon label is missing.
+		{"addon write", map[string]string{"env": "prod", "legacy-team": "core", "owner": "someone"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			gp := &fakeGit{files: map[string][]byte{
+				V4ManagedClustersPath:          managedClustersWithLabels("spoke-eu", map[string]string{"env": "prod"}),
+				"cluster-addons/spoke-eu.yaml": clusterAddonsYAML("spoke-eu", map[string]bool{"cert-manager": true}),
+			}}
+			client := fake.NewSimpleClientset()
+			seedClusterSecret(t, client, "spoke-eu", tc.secret, kept)
+
+			r := newReconcilerForTest(t, gp, client, v4TestVault("spoke-eu"), &auditCollector{}, nil)
+			r.deps.SelfHealFn = countingSelfHeal(new(int))
+			r.pollOnce(context.Background())
+
+			secret := getSecret(t, client, "spoke-eu")
+			if got := secret.Labels["legacy-team"]; got != "core" {
+				t.Errorf("a label kept from a take over was taken off — legacy-team = %q (labels: %v)", got, secret.Labels)
+			}
+			if _, there := secret.Labels["owner"]; there {
+				t.Errorf("the write did not run, or kept a hand label: %v", secret.Labels)
+			}
+			if secret.Labels["env"] != "prod" || secret.Labels[key] != models.LabelEnabled {
+				t.Errorf("the write did not put Git's labels on: %v", secret.Labels)
+			}
+		})
 	}
 }
 

@@ -61,7 +61,7 @@ The **Sync** button (or the automatic reconciliation tick, if self-heal is enabl
 **What Sync does NOT do:**
 
 - Sync does NOT overwrite Secret Data (the kubeconfig).
-- Sync does NOT touch annotations or non-addon labels.
+- Sync does NOT touch annotations, or labels whose key has a `/` in it (other tools' labels, such as `app.kubernetes.io/instance`). A plain label that Git does not name is taken off, unless a take over kept it.
 - Sync does NOT block out-of-band edits at write time. This is **enforcement-by-reconcile**, not an admission webhook. If someone edits the Secret directly, that edit succeeds — Sharko detects the drift and reverts it on the next reconcile tick (always for addon labels on a v4 repo, otherwise if self-heal is on), but it doesn't prevent the write.
 
 Clicking **Sync** triggers an immediate reconciliation for that cluster. If you don't click Sync, Sharko checks on its own anyway — so drift is spotted and corrected on the next check (always for addon labels on a v4 repo, otherwise if self-heal is on).
@@ -86,7 +86,7 @@ There are two kinds of label drift, and Sharko treats them differently.
 - On the next check (~30s), Sharko automatically re-applies Git-desired addon labels.
 - The cluster returns to **Synced** without manual action.
 
-Self-heal never touches Secret Data, annotations, or non-addon labels. It only reconciles the addon label keys Sharko owns.
+Self-heal never touches Secret Data, annotations, or labels whose key has a `/` in it. It makes the plain labels and the addon labels match Git.
 
 !!! info "Self-heal is NOT an admission webhook"
     Self-heal is enforcement-by-reconcile — an out-of-band edit to the cluster Secret succeeds at write time, and Sharko reverts it on the next check. It does NOT block the write. An admission-webhook-based hard lock is a future consideration (V3+ backlog), not part of v3.0.0.
@@ -103,7 +103,7 @@ Self-heal never touches Secret Data, annotations, or non-addon labels. It only r
 
 ## Limitations and honest framing
 
-- **Labels only.** Drift detection and self-heal apply to labels only — not Secret Data (the kubeconfig itself), not annotations. On a v4 repo, a plain label that the cluster's entry in `managed-clusters.yaml` names is put on the Secret on the next check, and a label that Git does not name is not taken off. Each row of `puts_back_on_its_own` in the managed secrets answer already counts the setting, so a v4 row can say `true` while the setting is off. This field was called `self_heals` before. The old name is still sent for now.
+- **Labels only.** Drift detection and self-heal apply to labels only — not Secret Data (the kubeconfig itself), not annotations. On a v4 repo, a plain label that the cluster's entry in `managed-clusters.yaml` names is put on the Secret on the next check. A plain label put on the Secret by hand, which Git does not name, shows as a difference. Sharko takes it off the next time it writes the cluster's labels, also with self-heal off. To keep it, put it in Git. Labels kept from a take over stay. Each row of `puts_back_on_its_own` in the managed secrets answer already counts the setting, so a v4 row can say `true` while the setting is off. This field was called `self_heals` before. The old name is still sent for now.
 - **Connection Data changes are never applied automatically.** Git is the source of truth for the connection definition. Credential values are resolved from the referenced provider during reconciliation and are never stored in Git. Sharko owns and maintains the rendered ArgoCD cluster Secret; ArgoCD consumes it. But automatic sync is deliberately disabled for the sensitive fields: on the connection page, **Check again** compares the live connection details against what the Git definition, with its credential reference resolved, says they should be — read-only, no write, no self-heal. If they differ, an admin clicks **Repair connection** to deliberately apply the reviewed state: a manual write pinned to the commit shown at check time, never a background reconcile and never automatic. Only the addon labels converge on Sharko's own schedule.
 - **Ownership during self-heal: adopted clusters stay guests.** When Sharko self-heals a cluster it **owns** (Sharko created the Secret — it carries `app.kubernetes.io/managed-by: sharko`), it preserves and defensively re-applies its ownership label. When a cluster's Secret is **adopted** (another owner created it — e.g. a Helm chart or an ArgoCD Application manages that Secret, and Sharko is a guest on it), Sharko's self-heal converges only its own addon label keys and **never stamps its own ownership label** or touches the other owner's labels, annotations, or Data. Adopting a cluster does not make Sharko claim the Secret — Sharko stays a well-behaved guest and only keeps its addon labels correct.
 - **Enforcement-by-reconcile, not a hard lock.** An out-of-band edit to the cluster Secret is detected and reverted on the next check (always for addon labels on a v4 repo, otherwise only if self-heal is on), but it's not blocked at write time. An admission webhook for hard locking is a V3+ backlog item, not part of v3.0.0.
