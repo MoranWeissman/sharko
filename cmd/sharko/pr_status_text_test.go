@@ -12,11 +12,15 @@ func TestPRStatusTextSaysWhenTheFinishWasGivenUp(t *testing.T) {
 		t.Errorf("plain merged = %q", got)
 	}
 	got := prStatusText("merged", true)
-	want := "merged (the work after it failed and Sharko stopped trying, finish it by hand)"
+	want := "merged, but the work Sharko does after it kept failing, so Sharko stopped trying. Finish it by hand: look at the cluster and its ArgoCD connection."
 	if got != want {
 		t.Errorf("gave up = %q, want exactly %q", got, want)
 	}
-	if got == "merged" || !strings.Contains(got, "finish it by hand") {
+	// SERVER-5: the old words read as if the pull request failed.
+	if strings.Contains(got, "the work after it failed") {
+		t.Errorf("old wording is back: %q", got)
+	}
+	if got == "merged" || !strings.Contains(got, "Finish it by hand") {
 		t.Errorf("gave up must not read as plain merged: %q", got)
 	}
 }

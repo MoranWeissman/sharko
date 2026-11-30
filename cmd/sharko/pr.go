@@ -82,9 +82,14 @@ var prListCmd = &cobra.Command{
 				Operation  string `json:"operation"`
 				User       string `json:"user"`
 				LastStatus string `json:"last_status"`
-				GaveUp     bool   `json:"finish_gave_up"`
-				Takeover   bool   `json:"takeover"`
-				CreatedAt  string `json:"created_at"`
+				// Status is what the list shows: "finishing" while Sharko still
+				// owes the work after a merge or close, otherwise the last
+				// status. Reading only last_status printed "merged" for those
+				// rows (SERVER-4).
+				Status    string `json:"status"`
+				GaveUp    bool   `json:"finish_gave_up"`
+				Takeover  bool   `json:"takeover"`
+				CreatedAt string `json:"created_at"`
 			} `json:"prs"`
 		}
 		if err := json.Unmarshal(respBody, &resp); err != nil {
@@ -99,7 +104,7 @@ var prListCmd = &cobra.Command{
 		// Calculate column widths
 		idW, statusW, clusterW, opW, userW := 4, 6, 7, 9, 4
 		for i := range resp.PRs {
-			resp.PRs[i].LastStatus = prStatusText(resp.PRs[i].LastStatus, resp.PRs[i].GaveUp)
+			resp.PRs[i].LastStatus = prStatusText(prShownStatus(resp.PRs[i].Status, resp.PRs[i].LastStatus), resp.PRs[i].GaveUp)
 			resp.PRs[i].Operation = prOperationName(resp.PRs[i].Operation, resp.PRs[i].Takeover)
 		}
 		for _, pr := range resp.PRs {
@@ -173,6 +178,7 @@ var prStatusCmd = &cobra.Command{
 			Source     string `json:"source"`
 			CreatedAt  string `json:"created_at"`
 			LastStatus string `json:"last_status"`
+			Status     string `json:"status"`
 			GaveUp     bool   `json:"finish_gave_up"`
 			Takeover   bool   `json:"takeover"`
 			LastPolled string `json:"last_polled_at"`
@@ -182,7 +188,7 @@ var prStatusCmd = &cobra.Command{
 		}
 
 		fmt.Printf("PR #%d — %s\n", pr.PRID, pr.PRTitle)
-		fmt.Printf("  Status:    %s\n", prStatusText(pr.LastStatus, pr.GaveUp))
+		fmt.Printf("  Status:    %s\n", prStatusText(prShownStatus(pr.Status, pr.LastStatus), pr.GaveUp))
 		fmt.Printf("  URL:       %s\n", pr.PRUrl)
 		fmt.Printf("  Branch:    %s → %s\n", pr.PRBranch, pr.PRBase)
 		if pr.Cluster != "" {
@@ -221,12 +227,13 @@ var prRefreshCmd = &cobra.Command{
 		var pr struct {
 			PRID       int    `json:"pr_id"`
 			LastStatus string `json:"last_status"`
+			Status     string `json:"status"`
 			GaveUp     bool   `json:"finish_gave_up"`
 		}
 		if err := json.Unmarshal(respBody, &pr); err != nil {
 			return nil // refresh succeeded even if we can't parse
 		}
-		fmt.Printf("  Status: %s\n", prStatusText(pr.LastStatus, pr.GaveUp))
+		fmt.Printf("  Status: %s\n", prStatusText(prShownStatus(pr.Status, pr.LastStatus), pr.GaveUp))
 
 		return nil
 	},
@@ -272,6 +279,8 @@ or the timeout expires (exit 2). Polls every 5 seconds.`,
 
 			var pr struct {
 				LastStatus string `json:"last_status"`
+				Status     string `json:"status"`
+				GaveUp     bool   `json:"finish_gave_up"`
 			}
 			if err := json.Unmarshal(respBody, &pr); err != nil {
 				time.Sleep(5 * time.Second)
@@ -280,10 +289,10 @@ or the timeout expires (exit 2). Polls every 5 seconds.`,
 
 			switch strings.ToLower(pr.LastStatus) {
 			case "merged":
-				fmt.Println("PR merged.")
+				fmt.Println("PR merged." + prWaitAfterwards(pr.Status, pr.GaveUp))
 				return nil // exit 0
 			case "closed":
-				fmt.Println("PR closed without merge.")
+				fmt.Println("PR closed without merge." + prWaitAfterwards(pr.Status, pr.GaveUp))
 				os.Exit(1)
 			}
 
@@ -303,12 +312,43 @@ func prOperationName(operation string, isTakeover bool) string {
 	return operation
 }
 
+// PRGaveUpWords is what the CLI says after a status when Sharko gave up on the
+// work it does after a pull request merged or closed. It says it is the work
+// after the pull request that failed, not the pull request, and where to look
+// (SERVER-5, LO-67). The Pull requests screen says the same in its own words.
+const PRGaveUpWords = "but the work Sharko does after it kept failing, so Sharko stopped trying. Finish it by hand: look at the cluster and its ArgoCD connection."
+
+// PRFinishingWords is what `pr wait` adds when the pull request has merged or
+// closed and Sharko still owes the work after it (SERVER-4).
+const PRFinishingWords = " Sharko is still doing the work after it (status: finishing)."
+
+// prShownStatus is the status to print: the list status (which says
+// "finishing") when the server sent it, otherwise the last status Git gave.
+func prShownStatus(status, lastStatus string) string {
+	if status != "" {
+		return status
+	}
+	return lastStatus
+}
+
+// prWaitAfterwards is the extra words `pr wait` prints after "PR merged." or
+// "PR closed without merge.". The exit code stays decided by last_status.
+func prWaitAfterwards(status string, gaveUp bool) string {
+	if gaveUp {
+		return " Sharko did not finish the work after it: " + PRGaveUpWords
+	}
+	if status == "finishing" {
+		return PRFinishingWords
+	}
+	return ""
+}
+
 // prStatusText is the status as the CLI prints it. A pull request that merged
 // but whose follow-up work Sharko gave up on must not read as plain "merged":
 // the work after the merge was not done (LO-67).
 func prStatusText(status string, gaveUp bool) string {
 	if gaveUp {
-		return status + " (the work after it failed and Sharko stopped trying, finish it by hand)"
+		return status + ", " + PRGaveUpWords
 	}
 	return status
 }
