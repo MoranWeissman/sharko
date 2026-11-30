@@ -186,6 +186,7 @@ func TestChartRefusesAChartReposSettingThatIsNotTrueOrFalse(t *testing.T) {
 		{"the word yes", `chartRepos.allowPrivateNetworks="yes"`},
 		{"the number 1", `chartRepos.allowPrivateNetworks=1`},
 		{"the word True", `chartRepos.allowPrivateNetworks="True"`},
+		{"a quoted false", `chartRepos.allowPrivateNetworks="false"`},
 	}
 	for _, c := range refused {
 		t.Run("refuses "+c.name, func(t *testing.T) {
