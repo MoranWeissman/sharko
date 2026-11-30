@@ -158,6 +158,11 @@ export function AdoptClustersDialog({
   const [adoptResults, setAdoptResults] = useState<AdoptResult[]>([])
   const [adoptError, setAdoptError] = useState<string | null>(null)
   const [previewResult, setPreviewResult] = useState<DryRunResult | null>(null)
+  // What the server said instead of a pull request, when the preview opens
+  // none: an earlier adopt was cut off, and adopting again only finishes it
+  // (LO-110). Shown in place of the preview, which would show an empty
+  // "PR Title:" line.
+  const [previewNote, setPreviewNote] = useState<string | null>(null)
   const [previewError, setPreviewError] = useState<string | null>(null)
   // Every reason an adopt cannot go ahead, and every warning the user must
   // tick first. Both come from the server, per cluster.
@@ -208,6 +213,7 @@ export function AdoptClustersDialog({
     setAdoptResults([])
     setAdoptError(null)
     setPreviewResult(null)
+    setPreviewNote(null)
     setPreviewError(null)
     setBlockers([])
     setWarnings([])
@@ -417,6 +423,7 @@ export function AdoptClustersDialog({
         )
       }
       setPreviewResult(preview)
+      setPreviewNote(!preview.pr_title && first?.message ? first.message : null)
       setPreviewedKey(names.join('\u0000'))
       setPhase('preview-ready')
     } catch (err) {
@@ -536,6 +543,7 @@ export function AdoptClustersDialog({
   const handleBackToReview = useCallback(() => {
     setPhase('review')
     setPreviewResult(null)
+    setPreviewNote(null)
     setPreviewError(null)
   }, [])
 
@@ -638,7 +646,15 @@ export function AdoptClustersDialog({
                   <span>Generating preview...</span>
                 </div>
               )}
-              {phase === 'preview-ready' && previewResult && (
+              {phase === 'preview-ready' && previewResult && previewNote && (
+                <p
+                  data-testid="adopt-preview-note"
+                  className="rounded-md bg-[#e8f4ff] p-3 text-sm text-[#0a3a5a] ring-2 ring-[#6aade0] dark:bg-gray-900 dark:text-gray-300 dark:ring-gray-700"
+                >
+                  {previewNote}
+                </p>
+              )}
+              {phase === 'preview-ready' && previewResult && !previewNote && (
                 <DryRunPreview result={previewResult} />
               )}
               {previewError && (

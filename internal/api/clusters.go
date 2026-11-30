@@ -173,6 +173,12 @@ func (s *Server) handleListClusters(w http.ResponseWriter, r *http.Request) {
 			applyObsFields(c, obsMap[c.Name], hasHealthyAddon)
 		}
 	}
+	// LO-110: an adopt Sharko is still finishing is not one that was cut off.
+	listed := make([]*models.Cluster, len(resp.Clusters))
+	for i := range resp.Clusters {
+		listed[i] = &resp.Clusters[i]
+	}
+	s.settleAdoptUnfinished(r.Context(), listed...)
 
 	qp := parseQueryParams(r)
 
@@ -363,6 +369,7 @@ func (s *Server) handleGetCluster(w http.ResponseWriter, r *http.Request) {
 	// V2-cleanup-89.4: per-cluster reconcile visibility — no ArgoCD call,
 	// just an in-memory lookup on the reconciler.
 	applyLastReconcile(&resp.Cluster, s.clusterRecon)
+	s.settleAdoptUnfinished(r.Context(), &resp.Cluster)
 	if s.obsStore != nil {
 		obsMap, _ := s.obsStore.ListObservations(r.Context())
 		if obsMap != nil {
@@ -517,6 +524,7 @@ func (s *Server) handleGetClusterComparison(w http.ResponseWriter, r *http.Reque
 	// V2-cleanup-89.4: per-cluster reconcile visibility — no ArgoCD call,
 	// just an in-memory lookup on the reconciler.
 	applyLastReconcile(&resp.Cluster, s.clusterRecon)
+	s.settleAdoptUnfinished(r.Context(), &resp.Cluster)
 	if s.obsStore != nil {
 		obsMap, _ := s.obsStore.ListObservations(r.Context())
 		if obsMap != nil {

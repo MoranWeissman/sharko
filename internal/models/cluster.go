@@ -376,6 +376,18 @@ type Cluster struct {
 	// Adopted is true.
 	TakenOver bool `json:"taken_over"`
 
+	// AddedBy mirrors the managed-clusters.yaml entry's addedBy mark
+	// (LO-99): "adopt", "takeover" or "". Not sent; AdoptUnfinished is
+	// what a reader needs from it.
+	AddedBy string `json:"-" yaml:"addedBy,omitempty"`
+	// AdoptUnfinished is true when an adopt of this cluster was cut off
+	// after its pull request merged (LO-110): the entry is in Git and was
+	// written by adopt, ArgoCD has the connection, but the connection is
+	// not Sharko's yet, and Sharko is not still finishing an adopt pull
+	// request for it. Running adopt again finishes it, with no new pull
+	// request. Read on every list; never stored in Git.
+	AdoptUnfinished bool `json:"adopt_unfinished,omitempty"`
+
 	// ConnectionManagedBy mirrors the managed-clusters.yaml entry's
 	// connectionManagedBy field onto the API surface (V2-cleanup-57.2).
 	// Empty means Sharko-managed (the default); "user" means the user

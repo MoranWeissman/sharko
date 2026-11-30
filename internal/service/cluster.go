@@ -264,6 +264,7 @@ func (s *ClusterService) listClustersUncached(ctx context.Context, gp gitprovide
 			clusters[i].ServerVersion = ac.ServerVersion
 			clusters[i].ServerURL = ac.Server
 			clusters[i].Adopted, clusters[i].TakenOver = argocdOwnershipMarks(ac)
+			clusters[i].AdoptUnfinished = adoptLooksUnfinished(clusters[i], ac)
 			delete(argocdMap, clusters[i].Name)
 		} else {
 			clusters[i].ConnectionStatus = "missing"
@@ -427,6 +428,7 @@ func (s *ClusterService) GetClusterDetail(ctx context.Context, clusterName strin
 			// the comparison calls, same as the list (EP3 dry run round R,
 			// R10).
 			cluster.Adopted, cluster.TakenOver = argocdOwnershipMarks(argoCluster)
+			cluster.AdoptUnfinished = adoptLooksUnfinished(*cluster, argoCluster)
 			if argoCluster.Name == "in-cluster" || strings.HasPrefix(argoCluster.Server, "https://kubernetes.default") {
 				break
 			}
@@ -521,6 +523,7 @@ func (s *ClusterService) GetClusterComparison(ctx context.Context, clusterName s
 			// the comparison calls, same as the list (EP3 dry run round R,
 			// R10).
 			cluster.Adopted, cluster.TakenOver = argocdOwnershipMarks(argoCluster)
+			cluster.AdoptUnfinished = adoptLooksUnfinished(*cluster, argoCluster)
 			if argoCluster.Name == "in-cluster" || strings.HasPrefix(argoCluster.Server, "https://kubernetes.default") {
 				break
 			}
@@ -1233,6 +1236,16 @@ func argocdOwnershipMarks(ac models.ArgocdCluster) (adopted, takenOver bool) {
 	}
 	takenOver = strings.TrimSpace(ac.Annotations[argosecrets.AnnotationTakenOverAt]) != ""
 	return adopted, takenOver
+}
+
+// adoptLooksUnfinished says whether the cluster's entry was written by an
+// adopt while its ArgoCD connection is still not Sharko's (LO-110). That is
+// an adopt cut off after its pull request merged: Sharko had not taken over
+// the connection yet. The API takes the mark off again while Sharko is
+// still finishing an adopt pull request for the cluster.
+func adoptLooksUnfinished(c models.Cluster, ac models.ArgocdCluster) bool {
+	return c.AddedBy == models.EntryAddedByAdopt &&
+		ac.Labels[argosecrets.LabelManagedBy] != argosecrets.ManagedByValue
 }
 
 // argocdLabelsCopy returns a copy of labels, never nil.

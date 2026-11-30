@@ -19,6 +19,11 @@ export interface Cluster {
   // True when the cluster came in through take over. Optional: an older
   // server sends neither this nor `adopted`, and both then read as false.
   taken_over?: boolean
+  // True when an adopt of this cluster was cut off after its pull request
+  // merged: the cluster is in Git, but its ArgoCD connection is not
+  // Sharko's yet. Adopting it again finishes it, with no new pull request
+  // (LO-110). Missing means false.
+  adopt_unfinished?: boolean
   // Who owns this cluster's ArgoCD cluster secret (V2-cleanup-57.2):
   // absent/'' or 'sharko' = Sharko writes and rotates it (default);
   // 'user' = self-managed — the user created the secret by hand and

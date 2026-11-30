@@ -308,6 +308,14 @@ export const AWS_LOGIN_DOCS_URL =
   'https://sharko.readthedocs.io/en/latest/operator/configuration/#aws-login';
 export const AWS_LOGIN_DOCS_LINK_TEXT = 'Give Sharko an AWS login';
 export const NOT_MANAGED_TITLE = "Sharko doesn't manage this cluster yet";
+// The banner on a cluster whose adopt was cut off after its pull request
+// merged (LO-110). Pinned by exact text in
+// ClusterDetail.adoptunfinished.test.tsx.
+export const ADOPT_UNFINISHED_TITLE = 'The adopt of this cluster did not finish';
+export const ADOPT_UNFINISHED_TEXT =
+  "Its pull request merged, but Sharko has not taken over the cluster's ArgoCD connection yet. " +
+  'Finishing the adopt does that. No new pull request is opened.';
+export const ADOPT_FINISH_LABEL = 'Finish adopt';
 export function notManagedDescription(name: string): string {
   return `ArgoCD already knows "${name}". Adopt it to bring it under Sharko, or take ownership of its connection.`;
 }
@@ -347,6 +355,8 @@ export function ClusterDetail() {
   // by the code in the body, never by the sentence.
   const [notManaged, setNotManaged] = useState(false);
   const [notManagedAdoptOpen, setNotManagedAdoptOpen] = useState(false);
+  // The Adopt dialog opened from the "adopt did not finish" banner (LO-110).
+  const [finishAdoptOpen, setFinishAdoptOpen] = useState(false);
   // The address ArgoCD has for a cluster Sharko does not manage, from
   // /clusters/available. Shown in the Adopt dialog. Empty when unknown.
   // Kept with the cluster name it belongs to. The page stays mounted when
@@ -1167,7 +1177,7 @@ export function ClusterDetail() {
   // On the not-managed page those dialogs live inside the error screen, and
   // a reload that finds the cluster managed would take them off the screen
   // in the middle of the flow. The page reloads when the dialog closes.
-  const actionDialogOpen = notManagedAdoptOpen || takeoverOpen;
+  const actionDialogOpen = notManagedAdoptOpen || takeoverOpen || finishAdoptOpen;
   useEffect(() => {
     if (actionDialogOpen) return;
     const intervalMs = hasActiveAddon ? 10_000 : 30_000;
@@ -1199,6 +1209,14 @@ export function ClusterDetail() {
   const notManagedClusters = useMemo<Cluster[]>(
     () => (name ? [{ name, labels: {}, managed: false, server_url: notManagedServerURL }] : []),
     [name, notManagedServerURL],
+  );
+
+  // The cluster the "Finish adopt" button hands the Adopt dialog. Built from
+  // strings only, so it stays the same array while the page reloads.
+  const finishAdoptServerURL = data?.cluster?.server_url;
+  const finishAdoptClusters = useMemo<Cluster[]>(
+    () => (name ? [{ name, labels: {}, managed: true, server_url: finishAdoptServerURL }] : []),
+    [name, finishAdoptServerURL],
   );
 
   const closeNotManagedDialog = useCallback((close: () => void) => {
@@ -1660,6 +1678,18 @@ CLUSTER_NOT_FOUND_DESCRIPTION
             onClose={() => setDropLabelsOpen(false)}
             onDone={() => setConfigFetched(false)}
           />
+          <AdoptClustersDialog
+            open={finishAdoptOpen}
+            onClose={() => closeNotManagedDialog(() => setFinishAdoptOpen(false))}
+            clusters={finishAdoptClusters}
+            onSuccess={() => {
+              reloadOnDialogCloseRef.current = true;
+            }}
+            onDiagnose={() => {
+              setFinishAdoptOpen(false);
+              setActiveSection('diagnostics');
+            }}
+          />
         </>
       )}
 
@@ -1778,6 +1808,32 @@ CLUSTER_NOT_FOUND_DESCRIPTION
             <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">{TOKEN_RENEWAL_BANNER_TITLE}</p>
             <p className="mt-0.5 text-sm text-amber-700 dark:text-amber-400">{tokenRenewalProblem}</p>
           </div>
+        </div>
+      )}
+
+      {data.cluster.adopt_unfinished === true && (
+        <div
+          className="flex flex-wrap items-start justify-between gap-3 rounded-xl border-2 border-amber-300 bg-amber-50 px-5 py-4 dark:border-amber-700 dark:bg-amber-900/20"
+          role="status"
+          data-testid="adopt-unfinished-banner"
+        >
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+            <div>
+              <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">{ADOPT_UNFINISHED_TITLE}</p>
+              <p className="mt-0.5 text-sm text-amber-700 dark:text-amber-400">{ADOPT_UNFINISHED_TEXT}</p>
+            </div>
+          </div>
+          <RoleGuard roles={OPERATOR_AND_UP}>
+            <button
+              type="button"
+              data-testid="finish-adopt"
+              onClick={() => setFinishAdoptOpen(true)}
+              className="inline-flex shrink-0 items-center gap-2 rounded-md bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-700 dark:bg-teal-700 dark:hover:bg-teal-600"
+            >
+              {ADOPT_FINISH_LABEL}
+            </button>
+          </RoleGuard>
         </div>
       )}
 

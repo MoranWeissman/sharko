@@ -584,6 +584,7 @@ var listClustersCmd = &cobra.Command{
 				Region           string            `json:"region"`
 				ConnectionStatus string            `json:"connection_status"`
 				Labels           map[string]string `json:"labels"`
+				AdoptUnfinished  bool              `json:"adopt_unfinished"`
 			} `json:"clusters"`
 		}
 		if err := json.Unmarshal(respBody, &resp); err != nil {
@@ -630,8 +631,30 @@ var listClustersCmd = &cobra.Command{
 			fmt.Printf("%-*s  %-*s  %-*s  %d\n", nameW, c.Name, statusW, s, regionW, r, addonCount)
 		}
 
+		// LO-110: an adopt cut off after its pull request merged leaves the
+		// cluster in the list while its ArgoCD connection is not Sharko's.
+		// Nothing in the table shows that, so say it and how to finish it.
+		first := true
+		for _, c := range resp.Clusters {
+			if !c.AdoptUnfinished {
+				continue
+			}
+			if first {
+				fmt.Println()
+				first = false
+			}
+			fmt.Println(adoptUnfinishedLine(c.Name))
+		}
+
 		return nil
 	},
+}
+
+// adoptUnfinishedLine is what list-clusters prints for a cluster whose adopt
+// was cut off half way (LO-110). Running adopt again finishes it, with no new
+// pull request.
+func adoptUnfinishedLine(name string) string {
+	return fmt.Sprintf("The adopt of %s did not finish. To finish it, run: sharko adopt %s", name, name)
 }
 
 // clusterStatusWord is the STATUS word list-clusters prints. "not_in_git" is
