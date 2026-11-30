@@ -1707,7 +1707,7 @@ Each entry contains: timestamp, level, event name, user, action (HTTP verb), res
 
 | Domain | Events |
 |--------|--------|
-| auth | `login`, `logout`, `login_failed`, `password_changed` |
+| auth | `login`, `logout`, `login_failed`, `password_changed`, `initial_admin_secret_deleted`, `initial_admin_secret_delete_failed` |
 | users | `user_created`, `user_updated`, `user_deleted`, `password_reset` |
 | tokens | `token_created`, `token_renewed`, `token_revoked` |
 | clusters | `cluster_registered`, `cluster_deregistered`, `cluster_updated`, `cluster_adopted`, `cluster_unadopted`, `cluster_tested`, `cluster_diagnosed`, `cluster_credentials_refreshed`, `cluster_secret_synced`, `cluster_discovery_run` |

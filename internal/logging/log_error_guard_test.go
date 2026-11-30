@@ -304,6 +304,7 @@ var logGuardSites = []logGuardSite{
 	{file: "internal/api/router.go", fn: "ReinitializeFromConnection", msg: "[startup] no active connection", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/router.go", fn: "ReinitializeFromConnection", msg: "[startup] no credentials provider configured", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/router.go", fn: "ReinitializeFromConnection", msg: "failed to read default addons during hot-reload", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/api/router.go", fn: "removeOldFirstPasswordSecret", msg: "could not delete the first-password Secret after the password change; the new password is saved", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/router.go", fn: "writeJSON", msg: "error encoding response", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/router.go", fn: "writeServerError", msg: "server error", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/secrets_reconcile.go", fn: "handleCheckSecrets", msg: "[secrets] check-all could not run", carriers: "ident:err", verdict: "sink"},

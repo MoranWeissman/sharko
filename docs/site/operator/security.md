@@ -105,7 +105,9 @@ kubectl get secret sharko-initial-admin-secret -n sharko \
 ```
 
 Read it once. When you log in with it, Sharko asks you to pick a new
-password before it does anything else.
+password before it does anything else. Once you have, Sharko deletes the
+`sharko-initial-admin-secret` Secret, because the password in it no longer
+works.
 
 ### No Users Configured
 

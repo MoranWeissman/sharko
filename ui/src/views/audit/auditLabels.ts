@@ -73,6 +73,8 @@ export const EVENT_LABELS: Record<string, string> = {
   login_failed: 'failed to sign in',
   logout: 'signed out',
   password_changed: 'changed a password',
+  initial_admin_secret_deleted: 'deleted the Secret with the first admin password',
+  initial_admin_secret_delete_failed: 'could not delete the Secret with the first admin password',
   password_reset: 'reset a password',
   token_created: 'created an API token',
   token_revoked: 'revoked an API token',

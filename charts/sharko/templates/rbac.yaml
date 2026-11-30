@@ -145,10 +145,11 @@ rules:
     resources: ["secrets"]
     verbs: ["create"]  # needed to create new secrets (resourceNames can't restrict create)
   # V124-6.3 / BUG-023: dedicated bootstrap secret (mirrors ArgoCD's
-  # argocd-initial-admin-secret). Sharko writes it on auto-generated bootstrap
-  # and deletes it on `sharko reset-admin` so it doesn't outlive the rotated
-  # password. Get is needed for the idempotent create-or-update path; delete
-  # is needed for the rotation cleanup.
+  # argocd-initial-admin-secret). Sharko writes it on the generated first
+  # start, and `sharko reset-admin` writes it again. Once the admin picks a
+  # new password, Sharko deletes it, because the password in it no longer
+  # works (LO-24). Get is needed for the create-or-update path and to check
+  # the Secret is Sharko's own before the delete; delete is needed for that.
   - apiGroups: [""]
     resources: ["secrets"]
     resourceNames: ["sharko-initial-admin-secret"]

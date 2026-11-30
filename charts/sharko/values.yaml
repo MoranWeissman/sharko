@@ -275,15 +275,13 @@ bootstrapAdmin:
   #   kubectl get secret sharko-initial-admin-secret -n <release-namespace> \
   #     -o jsonpath='{.data.password}' | base64 -d
   #
-  # The secret persists across `sharko reset-admin` rotations: each rotation
-  # rewrites `data.password` to the new plaintext (replace, not patch — old
-  # plaintext does NOT survive). Operators can re-fetch with the same kubectl
-  # command above to read the current bootstrap password. To remove the
-  # secret permanently (e.g. once stored in a vault), delete it manually:
-  #   kubectl delete secret sharko-initial-admin-secret -n <release-namespace>
-  # The next reset-admin will recreate it. To prevent recreation entirely,
-  # set this value to false — in opt-out mode reset-admin only deletes any
-  # stale secret and does NOT recreate one.
+  # When the admin logs in with this password and picks a new one, Sharko
+  # deletes this Secret, because the password in it no longer works.
+  # `sharko reset-admin` writes it again with the new temporary password, and
+  # it goes again after the next password change. A Secret with this name
+  # that you made yourself is never deleted. To never have this Secret, set
+  # this value to false: then reset-admin only deletes an old one and does
+  # not write a new one.
   writeInitialSecret: true
 
 # ---------------------------------------------------------------------------

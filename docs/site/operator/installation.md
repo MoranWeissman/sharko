@@ -122,20 +122,13 @@ kubectl get secret sharko-initial-admin-secret -n sharko \
   -o jsonpath='{.data.password}' | base64 -d
 ```
 
-This Secret always holds the current first password. When you reset the
-password with `sharko reset-admin` (see below), Sharko writes the new one
-into the same Secret, so the same command still works.
-
-Once you have stored the password somewhere safe, you can delete the
-Secret:
-
-```bash
-kubectl delete secret sharko-initial-admin-secret -n sharko
-```
-
-A later `sharko reset-admin` creates it again. If you never want this
-Secret to exist, set `bootstrapAdmin.writeInitialSecret: false` in your
-values file.
+When you log in with this password and pick a new one, Sharko deletes this
+Secret, because the password in it no longer works. A Secret with this name
+that you made yourself is never deleted. If you reset the password with
+`sharko reset-admin` (see below), Sharko writes the new temporary password
+into this Secret again, so the same command works, and the Secret goes again
+once you pick your own. If you never want this Secret to exist, set
+`bootstrapAdmin.writeInitialSecret: false` in your values file.
 
 **From the pod log.** Sharko also prints the password once, when it first
 starts:

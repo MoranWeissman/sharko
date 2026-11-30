@@ -2508,7 +2508,60 @@ func (s *Server) handleUpdatePassword(w http.ResponseWriter, r *http.Request) {
 		Resource: "user:" + username,
 		Detail:   fmt.Sprintf("other logins ended: %d", ended),
 	})
+
+	// The first password Sharko made is no longer the password, so the
+	// Secret that holds it goes (leftover LO-24). Only Sharko's own Secret,
+	// and only for this user. A failure is logged and recorded, and the
+	// change still answers 200: the new password is saved.
+	s.removeOldFirstPasswordSecret(r, username)
+
 	writeJSON(w, http.StatusOK, map[string]string{"status": "password updated"})
+}
+
+// Audit events for the first-password Secret Sharko deletes after a
+// password change (leftover LO-24).
+const (
+	eventInitialAdminSecretDeleted      = "initial_admin_secret_deleted"
+	eventInitialAdminSecretDeleteFailed = "initial_admin_secret_delete_failed"
+)
+
+// removeOldFirstPasswordSecret deletes sharko-initial-admin-secret after
+// username picked their own password, when it is the Secret Sharko made for
+// that user, and writes an audit row saying what happened. It never fails
+// the request: the caller has already saved the new password.
+func (s *Server) removeOldFirstPasswordSecret(r *http.Request, username string) {
+	deleted, err := s.authStore.DeleteGeneratedInitialAdminSecretFor(r.Context(), username)
+	if err == nil && !deleted {
+		return
+	}
+	entry := audit.Entry{
+		User:      "sharko",
+		Action:    "delete",
+		Resource:  "secret:" + auth.InitialAdminSecretName,
+		Source:    detectSource(r),
+		Detail:    "after " + username + " picked a new password",
+		RequestID: logging.RequestID(r.Context()),
+	}
+	if err != nil {
+		slog.Warn("could not delete the first-password Secret after the password change; the new password is saved",
+			"name", auth.InitialAdminSecretName,
+			"username", username,
+			"error", err)
+		entry.Level = "warn"
+		entry.Event = eventInitialAdminSecretDeleteFailed
+		entry.Result = "failure"
+		entry.Reason = audit.Classify(err)
+	} else {
+		slog.Info("deleted the first-password Secret, because its password no longer works",
+			"name", auth.InitialAdminSecretName,
+			"username", username)
+		entry.Level = "info"
+		entry.Event = eventInitialAdminSecretDeleted
+		entry.Result = "success"
+	}
+	if s.auditLog != nil {
+		s.auditLog.Add(entry)
+	}
 }
 
 // APIKeyHasNoPasswordSentence is the refusal an API key gets when it asks to

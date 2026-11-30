@@ -11,6 +11,13 @@ import {
 } from '@/views/audit/auditLabels';
 
 describe('auditLabels', () => {
+  // LO-24: Sharko deletes the first-password Secret after the change.
+  it('names the first-password Secret rows in plain words', () => {
+    expect(eventPhrase('initial_admin_secret_deleted')).toBe('deleted the Secret with the first admin password');
+    expect(eventPhrase('initial_admin_secret_delete_failed')).toBe('could not delete the Secret with the first admin password');
+    expect(actionSentence({ user: 'sharko', event: 'initial_admin_secret_deleted' })).not.toMatch(/Initial admin secret/);
+  });
+
   it('maps a known event code to its friendly phrase', () => {
     expect(EVENT_LABELS['addon_enabled_on_cluster']).toBe('enabled an addon on a cluster');
     expect(eventPhrase('cluster_registered')).toBe('registered a cluster');

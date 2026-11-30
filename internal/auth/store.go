@@ -1405,6 +1405,73 @@ func (s *Store) DeleteInitialAdminSecret(ctx context.Context) error {
 	return fmt.Errorf("delete %s/%s: %w", s.namespace, InitialAdminSecretName, err)
 }
 
+// isSharkoMadeInitialAdminSecret reports whether secret is the
+// sharko-initial-admin-secret that Sharko itself wrote: the generated first
+// password, or the one `sharko reset-admin` wrote. Both writers put the same
+// two labels on it (writeInitialAdminSecret here, writeInitialAdminSecretCLI
+// in cmd/sharko). A Secret with this name that someone made by hand, for
+// example to point bootstrapAdmin.existingSecret at it, does not carry them.
+func isSharkoMadeInitialAdminSecret(secret *corev1Secret) bool {
+	if secret == nil || secret.Name != InitialAdminSecretName {
+		return false
+	}
+	return secret.Labels["app.kubernetes.io/managed-by"] == "sharko" &&
+		secret.Labels["app.kubernetes.io/component"] == "bootstrap"
+}
+
+// DeleteGeneratedInitialAdminSecretFor removes sharko-initial-admin-secret
+// once username has picked their own password (leftover LO-24). The password
+// in it no longer works, so keeping it only confuses: someone reads it, and
+// it is refused.
+//
+// It deletes only the Secret Sharko made, and only when that Secret is the
+// one for username. It leaves the Secret alone, and answers (false, nil), when:
+//   - Sharko is not running in Kubernetes;
+//   - the installer chose the first password (SHARKO_BOOTSTRAP_ADMIN_PASSWORD
+//     is set): Sharko never writes this Secret on that path;
+//   - there is no such Secret;
+//   - the Secret does not carry Sharko's labels (someone else made it);
+//   - the Secret holds the password of another user.
+//
+// The delete names the exact Secret it read (its UID and version), so a
+// Secret that was replaced in between is not the one deleted.
+//
+// It answers (true, nil) when it deleted the Secret, and an error when the
+// read or the delete failed. The caller logs that error and goes on: the
+// password change has already happened.
+func (s *Store) DeleteGeneratedInitialAdminSecretFor(ctx context.Context, username string) (bool, error) {
+	if s.mode != ModeK8s || s.clientset == nil {
+		return false, nil
+	}
+	if os.Getenv(EnvBootstrapAdminPassword) != "" {
+		return false, nil
+	}
+	secrets := s.clientset.CoreV1().Secrets(s.namespace)
+	secret, err := secrets.Get(ctx, InitialAdminSecretName, metav1.GetOptions{})
+	if err != nil {
+		if apierrorsIsNotFound(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("read %s/%s: %w", s.namespace, InitialAdminSecretName, err)
+	}
+	if !isSharkoMadeInitialAdminSecret(secret) {
+		return false, nil
+	}
+	if string(secret.Data["username"]) != username {
+		return false, nil
+	}
+	uid := secret.UID
+	version := secret.ResourceVersion
+	opts := metav1.DeleteOptions{Preconditions: &metav1.Preconditions{UID: &uid, ResourceVersion: &version}}
+	if err := secrets.Delete(ctx, InitialAdminSecretName, opts); err != nil {
+		if apierrorsIsNotFound(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("delete %s/%s: %w", s.namespace, InitialAdminSecretName, err)
+	}
+	return true, nil
+}
+
 // SeedBootstrapAdminFromEnv consumes the SHARKO_BOOTSTRAP_ADMIN_PASSWORD
 // env var and writes its bcrypt hash into the Sharko Secret as
 // `admin.password`. This is the operator-supplied credential path, used
