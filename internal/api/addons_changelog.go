@@ -11,7 +11,6 @@ import (
 	"github.com/MoranWeissman/sharko/internal/catalog"
 	"github.com/MoranWeissman/sharko/internal/config"
 	"github.com/MoranWeissman/sharko/internal/gitprovider"
-	"github.com/MoranWeissman/sharko/internal/helm"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
 )
 
@@ -163,7 +162,7 @@ func (s *Server) handleGetAddonChangelog(w http.ResponseWriter, r *http.Request)
 	}
 
 	// Fetch all available versions from the Helm repo
-	fetcher := helm.NewFetcher()
+	fetcher := catalogChartFetcher()
 	chartVersions, err := fetcher.ListVersions(r.Context(), repoURL, chartName)
 	if err != nil {
 		// B13: err is a *url.Error whose text keeps a token written in the

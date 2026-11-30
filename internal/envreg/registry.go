@@ -180,7 +180,7 @@ var settings = []Setting{
 	// ---------------------------------------------------------------
 	{Name: "SHARKO_CATALOG_URLS", Kind: Production, Summary: "Third-party addon catalog URLs to merge in.", ReaderFile: readerCatalogSrc},
 	{Name: "SHARKO_CATALOG_URLS_ALLOW_PRIVATE", Kind: Production, Summary: "Whether a catalog URL may resolve to a private address.", ReaderFile: readerCatalogSrc},
-	{Name: "SHARKO_CHART_REPOS_ALLOW_PRIVATE", Kind: Production, Summary: "Whether an operator's typed chart repository address may be in a private network.", Default: "false", ReaderFile: "internal/api/chart_repo_guard.go"},
+	{Name: "SHARKO_CHART_REPOS_ALLOW_PRIVATE", Kind: Production, Summary: "Whether Sharko may fetch from a chart repository in a private network: one an operator or an admin types, and every one named in the catalog.", Default: "false", ReaderFile: "internal/helm/chart_repo_client.go"},
 	{Name: "SHARKO_CATALOG_REFRESH_INTERVAL", Kind: Production, Summary: "How often third-party catalogs are refetched.", ReaderFile: readerCatalogSrc},
 	{Name: "SHARKO_CATALOG_FRESHNESS_ENABLED", Kind: Production, Summary: "Whether the catalog freshness checker runs.", Default: "true", ReaderFile: readerServe},
 	{Name: "SHARKO_CATALOG_FRESHNESS_INTERVAL", Kind: Production, Summary: "How often catalog freshness is checked.", Default: "24h", ReaderFile: readerServe},

@@ -35,7 +35,6 @@ import (
 	"strings"
 
 	"github.com/MoranWeissman/sharko/internal/authz"
-	"github.com/MoranWeissman/sharko/internal/helm"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
 
 	"gopkg.in/yaml.v3"
@@ -162,7 +161,7 @@ func (s *Server) handlePreviewMergeAddonValues(w http.ResponseWriter, r *http.Re
 	current, _ := gp.GetFileContent(r.Context(), valuesFile, s.gitopsConfig().BaseBranch)
 
 	// Pull the chart's upstream values.yaml at the catalog-pinned version.
-	upstreamRaw, ferr := helm.NewFetcher().FetchValues(r.Context(), repoURL, chart, version)
+	upstreamRaw, ferr := catalogChartFetcher().FetchValues(r.Context(), repoURL, chart, version)
 	if ferr != nil {
 		// B13 — the chart download's error text carries the repo token.
 		writeChartRepoError(w, r, chartRepoFetchValues, ferr)

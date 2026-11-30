@@ -28,7 +28,7 @@ func TestGetIndex_SignInAnswers_AreToldApart(t *testing.T) {
 		{http.StatusBadGateway, false},
 	} {
 		srv := newIndexServer(t, tc.status)
-		_, found, err := NewFetcher().HasVersion(context.Background(), srv.URL, "podinfo", "6.8.0")
+		_, found, err := newPlainFetcherForTest().HasVersion(context.Background(), srv.URL, "podinfo", "6.8.0")
 		if err == nil || found {
 			t.Fatalf("status %d: want an error, got found=%v err=%v", tc.status, found, err)
 		}
@@ -76,7 +76,7 @@ func TestGetIndex_TooBig_IsSaidAsTooBig_NotAsNotFound(t *testing.T) {
 	// read up to the limit and parsed what it had: a valid index without
 	// 6.8.0, so a published version was called "not found".
 	srv := indexOfSize(t, maxIndexBytes+len(newestEntry))
-	_, found, err := NewFetcher().HasVersion(context.Background(), srv.URL, "podinfo", "6.8.0")
+	_, found, err := newPlainFetcherForTest().HasVersion(context.Background(), srv.URL, "podinfo", "6.8.0")
 	if found {
 		t.Fatal("an index Sharko did not read to the end cannot say the version is there")
 	}
@@ -95,7 +95,7 @@ func TestGetIndex_TooBig_IsSaidAsTooBig_NotAsNotFound(t *testing.T) {
 
 func TestGetIndex_ExactlyAtTheLimit_IsRead(t *testing.T) {
 	srv := indexOfSize(t, maxIndexBytes)
-	resolved, found, err := NewFetcher().HasVersion(context.Background(), srv.URL, "podinfo", "6.8.0")
+	resolved, found, err := newPlainFetcherForTest().HasVersion(context.Background(), srv.URL, "podinfo", "6.8.0")
 	if err != nil || !found || resolved != "6.8.0" {
 		t.Fatalf("an index of exactly the limit must be read whole: resolved=%q found=%v err=%v", resolved, found, err)
 	}

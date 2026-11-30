@@ -33,7 +33,7 @@ import (
 // ErrChartIndexTooLarge), so nobody is told to try again when that cannot
 // help.
 func chartVersionExists(ctx context.Context, repoURL, chart, version string) (resolved string, found, checkable bool, err error) {
-	return chartVersionExistsWith(ctx, helm.NewFetcher(), repoURL, chart, version)
+	return chartVersionExistsWith(ctx, catalogChartFetcher(), repoURL, chart, version)
 }
 
 // chartVersionExistsWith is chartVersionExists through the given fetcher
@@ -61,7 +61,7 @@ func chartVersionExistsWith(ctx context.Context, f *helm.Fetcher, repoURL, chart
 // chartDefaults is the real orchestrator.ChartDefaultsFn: a chart version's
 // own values.yaml, untouched (no AI pass, no rewriting).
 func chartDefaults(ctx context.Context, repoURL, chart, version string) ([]byte, error) {
-	return chartDefaultsWith(ctx, helm.NewFetcher(), repoURL, chart, version)
+	return chartDefaultsWith(ctx, catalogChartFetcher(), repoURL, chart, version)
 }
 
 // chartDefaultsWith is chartDefaults through the given fetcher.

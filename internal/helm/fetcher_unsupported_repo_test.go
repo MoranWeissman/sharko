@@ -41,7 +41,7 @@ func TestFetcher_NeverDialsAnUnsupportedAddress(t *testing.T) {
 	// Positive control: the clean address DOES reach the server. Without
 	// this, a counter that stays at zero would prove only that the test is
 	// broken.
-	if _, err := NewFetcher().ListVersions(ctx, srv.URL, "keda"); err != nil {
+	if _, err := newPlainFetcherForTest().ListVersions(ctx, srv.URL, "keda"); err != nil {
 		t.Fatalf("the clean address failed for an unrelated reason, so the counter below proves nothing: %v", err)
 	}
 	if hits != 1 {
@@ -90,7 +90,7 @@ func TestFetcher_NeverDialsAnUnsupportedAddress(t *testing.T) {
 	for cname, repo := range carriers {
 		for mname, run := range methods {
 			t.Run(cname+"/"+mname, func(t *testing.T) {
-				err := run(NewFetcher(), repo)
+				err := run(newPlainFetcherForTest(), repo)
 				if err == nil {
 					t.Fatal("the call was allowed — Sharko reached out using this address")
 				}

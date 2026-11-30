@@ -40,7 +40,6 @@ import (
 
 	"github.com/MoranWeissman/sharko/internal/audit"
 	"github.com/MoranWeissman/sharko/internal/authz"
-	"github.com/MoranWeissman/sharko/internal/helm"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
 )
 
@@ -167,7 +166,7 @@ func (s *Server) handleAnnotateAddonValues(w http.ResponseWriter, r *http.Reques
 		}
 	}
 
-	raw, ferr := helm.NewFetcher().FetchValues(ctx, repoURL, chart, version)
+	raw, ferr := catalogChartFetcher().FetchValues(ctx, repoURL, chart, version)
 	if ferr != nil {
 		// B13 — the chart download's error text carries the repo token.
 		writeChartRepoError(w, r, chartRepoFetchValues, ferr)

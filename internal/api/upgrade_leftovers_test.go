@@ -30,6 +30,7 @@ import (
 // The real lookup turns a 401/403 index answer into the orchestrator's
 // "asks for a sign-in" cause, and a 500 into a plain could-not-read.
 func TestChartVersionExists_SignInAnswer_IsToldApart(t *testing.T) {
+	usePlainCatalogFetchersForTest(t)
 	for _, tc := range []struct {
 		status         int
 		wantNeedsLogin bool
@@ -56,6 +57,7 @@ func TestChartVersionExists_SignInAnswer_IsToldApart(t *testing.T) {
 }
 
 func TestChartVersionExists_TooBigIndex_IsToldApart(t *testing.T) {
+	usePlainCatalogFetchersForTest(t)
 	// A little over 10 MB of comment: enough to pass the limit.
 	big := "apiVersion: v1\nentries: {}\n#" + strings.Repeat("x", 10<<20) + "\n"
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -239,7 +241,7 @@ func TestUpgradeService_GetAISummary_AIOff_IsTheSentinel(t *testing.T) {
 func TestUpgradeAISummary_AITurnedOffDuringTheAnalysis_Is409(t *testing.T) {
 	srv, git := newUpgradeWalkServer(t)
 	aiClient := ai.NewClient(ai.Config{Provider: ai.ProviderOllama})
-	srv.upgradeSvc = service.NewUpgradeService(aiClient, nil, "")
+	srv.upgradeSvc = service.NewUpgradeService(aiClient, nil, "").WithChartFetcher(plainChartFetcherForTest())
 	index := "apiVersion: v1\nentries:\n  podinfo:\n" +
 		"  - version: \"6.7.1\"\n    urls:\n    - \"podinfo-6.7.1.tgz\"\n" +
 		"  - version: \"6.8.0\"\n    urls:\n    - \"podinfo-6.8.0.tgz\"\n"

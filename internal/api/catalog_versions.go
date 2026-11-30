@@ -100,6 +100,12 @@ var (
 	// — and Sharko keeps sessions in memory on a single instance, so that
 	// signs every user out. internal/helm's concurrency tests now hold that
 	// line under `go test -race`.
+	//
+	// helm.NewFetcher uses the guarded client (must-fix round AUTH-6): a
+	// catalog address comes out of Git rather than from the caller, but that
+	// does not make it safe. Every redirect and the real address at connect
+	// time are checked, and private networks are let through only when the
+	// install sets chartRepos.allowPrivateNetworks.
 	catalogVersionsFetcher = helm.NewFetcher()
 
 	// typedRepoFetcher is the fetcher for the two routes where ANY logged-in
@@ -113,7 +119,7 @@ var (
 	// redirects to an inside address and read back what answered there. This
 	// fetcher's client checks every redirect and the real address at connect
 	// time, and it keeps its own index cache, so nothing it fetched is ever
-	// served from, or into, the unguarded fetcher's cache.
+	// served from, or into, the catalog fetcher's cache.
 	typedRepoFetcher = helm.NewFetcherWithClient(security.GuardedClient())
 
 	// typedRepoFetcherPrivateOK is typedRepoFetcher with private networks let

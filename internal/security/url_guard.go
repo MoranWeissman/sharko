@@ -137,6 +137,13 @@ func ValidateExternalURLAllowingPrivateNetworks(rawURL string) error {
 }
 
 func validateExternalURL(rawURL string, allowPrivate bool) error {
+	return validateURL(rawURL, allowPrivate, true)
+}
+
+// validateURL is the check behind ValidateExternalURL. useAllowlist says
+// whether SHARKO_URL_ALLOWLIST applies: it does for an address a caller
+// typed, and not for one no caller typed (see UntypedAddressClient).
+func validateURL(rawURL string, allowPrivate, useAllowlist bool) error {
 	allowlistOnce.Do(loadAllowlist)
 
 	u, err := url.Parse(rawURL)
@@ -151,7 +158,7 @@ func validateExternalURL(rawURL string, allowPrivate bool) error {
 		return &SSRFError{URL: rawURL, Reason: "host"}
 	}
 
-	if allowlistSet != nil {
+	if useAllowlist && allowlistSet != nil {
 		if _, ok := allowlistSet[strings.ToLower(host)]; !ok {
 			return &SSRFError{URL: rawURL, Reason: "not_in_allowlist"}
 		}

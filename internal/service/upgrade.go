@@ -131,6 +131,17 @@ func NewUpgradeService(aiClient *ai.Client, advSvc *advisories.Service, managedC
 	}
 }
 
+// WithChartFetcher swaps the chart fetcher and returns the service. A test
+// uses it to serve a chart repository from this machine, which the fetcher
+// NewUpgradeService makes refuses (it checks every address, like an address
+// someone types). Shipping code keeps the one NewUpgradeService made.
+func (s *UpgradeService) WithChartFetcher(f *helm.Fetcher) *UpgradeService {
+	if f != nil {
+		s.fetcher = f
+	}
+	return s
+}
+
 // ErrAddonNotInCatalog marks a version list, upgrade check, AI summary or
 // recommendation asked for an add-on that is not in the catalog. It is the
 // caller's mistake (a wrong name), so the API answers 404 with

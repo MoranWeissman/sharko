@@ -141,6 +141,12 @@ places:
 The first two can be used by anyone who is logged in. The last three are for
 operators and admins, and they also download the chart itself.
 
+Sharko also fetches from the chart repository addresses in the catalog in
+Git: for an upgrade, the changelog, the values editor, the list of versions,
+the daily check for new versions, and the security and breaking-change notes
+on an upgrade. Nobody types those addresses into Sharko, but anyone who can
+change the catalog in Git can write one there. They get the same check.
+
 A logged-in user could try to use this to make Sharko fetch something inside
 your own network, like the Kubernetes API, ArgoCD, or the cloud provider's
 metadata service. This trick is called server-side request forgery (SSRF).
@@ -179,7 +185,8 @@ at the moment Sharko connects, so a host name that gives a public address
 first and an inside address a moment later is refused too. On the check
 routes, a fetch stopped on the way answers with
 `error_code: "repo_unreachable"`. On an add or a change, it counts the same as
-a repository Sharko could not read.
+a repository Sharko could not read. For an address in the catalog, a refused
+fetch also counts the same as a repository Sharko could not read.
 
 If Sharko itself goes out through a proxy (`HTTP_PROXY` or `HTTPS_PROXY`), the
 proxy makes the last connection, so the check at connect time cannot see it.
@@ -200,6 +207,11 @@ Then an operator or an admin may use an address in a private network
 add-on, change its repository, or check a chart. A viewer's check still
 refuses those addresses. Everything else in the table above stays refused,
 always: this machine, link-local addresses and the cloud machine addresses.
+The same setting covers the chart repository addresses in the catalog, for
+every user. Without it, Sharko cannot read a chart repository inside your
+network or inside the cluster for an upgrade, the changelog, the values
+editor, the list of versions, the daily check for new versions, or the
+security and breaking-change notes.
 The setting is off unless it is `true`. It sets
 `SHARKO_CHART_REPOS_ALLOW_PRIVATE=true` on the Sharko pod.
 
@@ -221,7 +233,9 @@ extraEnv:
 
 When it is set, any host not on the list is refused with the reason
 `not_in_allowlist`. A host on the list still goes through the range check
-above. When it is not set, only the range check applies.
+above. When it is not set, only the range check applies. The list is only
+for addresses someone types: the chart repository addresses in the catalog
+get the range check without it.
 
 This guard does not replace a network policy. Use both.
 

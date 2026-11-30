@@ -1,9 +1,12 @@
 package security
 
 import (
+	"context"
+	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"net/http"
 	"os"
 	"strings"
 	"testing"
@@ -180,4 +183,67 @@ func TestSSRFReasonDoc_ListsOnlyRealReasons(t *testing.T) {
 			t.Errorf("the comment on SSRFError.Reason does not list %q, which the guard returns", r)
 		}
 	}
+}
+
+// TestUntypedAddressClient_SameRangesNoAllowlist (AUTH-6): the client for an
+// address read from the catalog in Git holds every redirect to the same
+// address ranges as a typed address, and private networks follow the
+// setting. SHARKO_URL_ALLOWLIST is the list of hosts a caller may type, so it
+// does not apply to it; the typed-address client is the positive control
+// that the list really is set.
+func TestUntypedAddressClient_SameRangesNoAllowlist(t *testing.T) {
+	t.Setenv("SHARKO_URL_ALLOWLIST", "charts.example.com")
+	resetAllowlistForTest()
+	t.Cleanup(resetAllowlistForTest)
+
+	redirect := func(c *http.Client, raw string) error {
+		req, err := http.NewRequest(http.MethodGet, raw, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c.CheckRedirect(req, nil)
+	}
+	const public = "http://8.8.8.8/index.yaml"
+	if redirect(GuardedClient(), public) == nil {
+		t.Fatal("positive control: the typed-address client followed a redirect to a host not on the allowlist, so the list is not set")
+	}
+	for _, allowPrivate := range []bool{false, true} {
+		c := UntypedAddressClient(allowPrivate)
+		if err := redirect(c, public); err != nil {
+			t.Errorf("allowPrivate=%v: a redirect to a public address was refused because of the allowlist: %v", allowPrivate, err)
+		}
+		for _, raw := range []string{
+			"http://127.0.0.1/index.yaml",
+			"http://[64:ff9b::7f00:1]/index.yaml",
+			"http://169.254.169.254/latest/meta-data/",
+			"http://168.63.129.16/",
+		} {
+			if redirect(c, raw) == nil {
+				t.Errorf("allowPrivate=%v: a redirect to %s was followed", allowPrivate, raw)
+			}
+		}
+		err := redirect(c, "http://10.0.0.5/index.yaml")
+		if allowPrivate && err != nil {
+			t.Errorf("allowPrivate=true: a redirect to a private network was refused: %v", err)
+		}
+		if !allowPrivate && err == nil {
+			t.Error("allowPrivate=false: a redirect to a private network was followed")
+		}
+		if err := blockedFor(c, "127.0.0.1:80"); !errors.Is(err, ErrBlockedAtConnect) {
+			t.Errorf("allowPrivate=%v: the connect check let this machine through (got %v)", allowPrivate, err)
+		}
+	}
+}
+
+// blockedFor runs the connect-time check of a client built here.
+func blockedFor(c *http.Client, address string) error {
+	tr, ok := c.Transport.(*http.Transport)
+	if !ok {
+		return nil
+	}
+	conn, err := tr.DialContext(context.Background(), "tcp", address)
+	if conn != nil {
+		_ = conn.Close()
+	}
+	return err
 }

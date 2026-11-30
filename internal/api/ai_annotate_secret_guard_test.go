@@ -180,6 +180,7 @@ func TestAnnotate422Sweep_FindsPlantedSentinel(t *testing.T) {
 // the real endpoint against a real local chart repository and reads the
 // bytes of the real 422.
 func TestAnnotate422_CarriesNoPartOfAnySecret(t *testing.T) {
+	usePlainCatalogFetchersForTest(t)
 	const addon, chart, version = "cert-manager", "cert-manager", "1.14.5"
 	repoURL := localChartRepo(t, chart, version, guardValuesYAML())
 

@@ -233,7 +233,12 @@ import (
 // tracked pull requests cannot be read. Neither searches for credential
 // characters: remove_login.go only checks whether a secret name starts with
 // the store's name prefix.
-const wantSweptGoFiles = 465
+//
+// 466 since the must-fix round (AUTH-6) added internal/helm/chart_repo_client.go.
+// It picks the guarded HTTP client for every chart repository fetch from the
+// catalog, and reads whether private networks are allowed. It makes no log
+// call and does not search for credential characters.
+const wantSweptGoFiles = 466
 
 // logGuardSites is THE LIST. Every slog call in the swept directories that
 // touches an error or an opaque payload appears here exactly once, keyed by

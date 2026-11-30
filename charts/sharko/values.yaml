@@ -345,16 +345,19 @@ catalog:
 # ---------------------------------------------------------------------------
 # Chart repositories inside your network
 # ---------------------------------------------------------------------------
-# A chart repository address someone types into Sharko (adding an add-on to
-# the catalog, changing an add-on's repository, checking a chart) is checked
-# before Sharko fetches anything from it. By default an address in a private
-# network (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, fc00::/7)
-# is refused, and so is the same address written in an IPv6 form (NAT64
+# Every chart repository address is checked before Sharko fetches anything
+# from it: one someone types (adding an add-on to the catalog, changing an
+# add-on's repository, checking a chart) and every one in the catalog (an
+# upgrade, the changelog, the values editor, the list of versions, the daily
+# check for new versions). By default an address in a private network
+# (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, fc00::/7) is
+# refused, and so is the same address written in an IPv6 form (NAT64
 # 64:ff9b::, 6to4 2002::).
 #
 # Set allowPrivateNetworks to true when your chart repositories live inside
-# your network. It applies to operators and admins only: a viewer's chart
-# check still refuses those addresses. Sharko's own machine (127.x, ::1),
+# your network or inside the cluster. For an address someone types, it
+# applies to operators and admins only: a viewer's chart check still refuses
+# those addresses. Sharko's own machine (127.x, ::1),
 # link-local addresses (169.254.x.x, fe80::, where a cloud machine serves its
 # own settings and keys), the fixed cloud machine addresses (168.63.129.16,
 # 100.100.100.200, fd00:ec2::254, fd00:ec2::23) and multicast stay refused
