@@ -13803,6 +13803,10 @@
                 "secret_namespace": {
                     "type": "string"
                 },
+                "self_heals": {
+                    "description": "Deprecated: self_heals is the old name of puts_back_on_its_own. It is kept for this minor version only, always carries the same value, and will be removed. Read puts_back_on_its_own.",
+                    "type": "boolean"
+                },
                 "source": {
                     "description": "Source (S1) names, per row, the real backend this secret's value\ncomes from and is compared against — \"AWS Secrets Manager\", \"Kubernetes\nSecrets\", ..., or the honest \"secrets store\" fallback when\nthe server cannot name a product. Per row, not per response: the row\nis what a reader filters, sorts and groups by, so the fact has to\nlive on the row.",
                     "type": "string"
@@ -14746,7 +14750,7 @@
                     "type": "string"
                 },
                 "puts_back_on_its_own": {
-                    "description": "PutsBackOnItsOwn (P2-C3) reports whether Sharko puts THIS row back\non its own, without anyone clicking Sync — derived from the real rule\n(see connectionPutsBackOnItsOwn): a deleted connection Sharko manages\nalways comes back; label drift is always put back for a self-managed\nconnection or a v4 repo, and for a v3 repo's managed clusters only\nwhen the managed_cluster_self_heal setting is on. It used to be\ncalled self_heals, which read like that setting and said the\nopposite of it on every v4 row (LO-127).",
+                    "description": "PutsBackOnItsOwn (P2-C3) reports whether Sharko puts THIS row back\non its own, without anyone clicking Sync — derived from the real rule\n(see connectionPutsBackOnItsOwn): a deleted connection Sharko manages\nalways comes back; label drift is always put back for a self-managed\nconnection or a v4 repo, and for a v3 repo's managed clusters only\nwhen the managed_cluster_self_heal setting is on. It used to be\ncalled self_heals, which read like that setting and said the\nopposite of it on every v4 row (LO-127). The old name is still sent\nnext to it, as self_heals, for this minor version.",
                     "type": "boolean"
                 },
                 "qualifier": {
@@ -14758,6 +14762,10 @@
                 },
                 "secret_namespace": {
                     "type": "string"
+                },
+                "self_heals": {
+                    "description": "Deprecated: self_heals is the old name of puts_back_on_its_own. It is kept for this minor version only, always carries the same value, and will be removed. Read puts_back_on_its_own.",
+                    "type": "boolean"
                 },
                 "source": {
                     "description": "Source (S1) names, per row, which store this secret's content is\ncompared against. A connection secret always follows git — git holds\nthe addon labels this secret is built from — so this is the constant\n\"git\" here, and it is stated per row rather than assumed by the UI so\nboth kinds of row answer the same question in the same field.",
@@ -15014,6 +15022,10 @@
                     "type": "string"
                 },
                 "puts_back_on_its_own": {
+                    "type": "boolean"
+                },
+                "self_heals": {
+                    "description": "Deprecated: self_heals is the old name of puts_back_on_its_own. It is kept for this minor version only, always carries the same value, and will be removed. Read puts_back_on_its_own.",
                     "type": "boolean"
                 },
                 "source": {

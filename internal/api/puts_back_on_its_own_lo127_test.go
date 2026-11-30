@@ -18,30 +18,49 @@ import (
 // "self_heals: true" next to the setting's "false", which read like Sharko
 // ignoring its own setting. The row field now says what it means:
 // puts_back_on_its_own. The setting text says that rows already count it.
+//
+// For this minor version the old name is still sent next to the new one,
+// with the same value, and the API description marks it deprecated, so a
+// caller that reads self_heals does not break in a minor release.
 
 const lo127OldField = `"self_heals"`
 const lo127NewField = `"puts_back_on_its_own"`
 
-func TestManagedSecretRows_SayPutsBackOnItsOwn_NotSelfHeals_LO127(t *testing.T) {
-	for name, v := range map[string]interface{}{
-		"connection row": connectionSecretRow{PutsBackOnItsOwn: true},
-		"values row":     addonValuesSecretRow{PutsBackOnItsOwn: true},
-		"merged row":     managedSecretRow{PutsBackOnItsOwn: true},
-	} {
-		raw, err := json.Marshal(v)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !strings.Contains(string(raw), lo127NewField+":true") {
-			t.Errorf("%s lacks %s: %s", name, lo127NewField, raw)
-		}
-		if strings.Contains(string(raw), lo127OldField) {
-			t.Errorf("%s still says %s: %s", name, lo127OldField, raw)
+// lo127DeprecatedSentence is the exact description the old field carries
+// in the generated API description.
+const lo127DeprecatedSentence = "Deprecated: self_heals is the old name of puts_back_on_its_own. It is kept for this minor version only, always carries the same value, and will be removed. Read puts_back_on_its_own."
+
+func TestManagedSecretRows_SendBothNamesWithTheSameValue_LO127(t *testing.T) {
+	for _, want := range []bool{true, false} {
+		for name, v := range map[string]interface{}{
+			"connection row": connectionSecretRow{PutsBackOnItsOwn: want},
+			"values row":     addonValuesSecretRow{PutsBackOnItsOwn: want},
+			"merged row":     managedSecretRow{PutsBackOnItsOwn: want},
+			// A row built with the two out of step still goes out with the
+			// old name copied from the new one.
+			"connection row, old name wrong": connectionSecretRow{PutsBackOnItsOwn: want, SelfHeals: !want},
+			"values row, old name wrong":     addonValuesSecretRow{PutsBackOnItsOwn: want, SelfHeals: !want},
+			"merged row, old name wrong":     managedSecretRow{PutsBackOnItsOwn: want, SelfHeals: !want},
+		} {
+			raw, err := json.Marshal(v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got map[string]interface{}
+			if err := json.Unmarshal(raw, &got); err != nil {
+				t.Fatal(err)
+			}
+			if got["puts_back_on_its_own"] != want {
+				t.Errorf("%s (want %v): puts_back_on_its_own = %v: %s", name, want, got["puts_back_on_its_own"], raw)
+			}
+			if got["self_heals"] != want {
+				t.Errorf("%s (want %v): self_heals = %v, it must carry the same value as puts_back_on_its_own: %s", name, want, got["self_heals"], raw)
+			}
 		}
 	}
 }
 
-func TestManagedSecretsEndpoint_HasNoSelfHealsField_LO127(t *testing.T) {
+func TestManagedSecretsEndpoint_SendsBothNames_LO127(t *testing.T) {
 	argo := newStubArgoSrv(t, []map[string]interface{}{
 		{"name": "prod-eu", "server": "https://prod-eu.example.com"},
 	}, http.StatusOK)
@@ -56,11 +75,28 @@ func TestManagedSecretsEndpoint_HasNoSelfHealsField_LO127(t *testing.T) {
 		t.Fatalf("expected 200, got %d (body=%s)", w.Code, w.Body.String())
 	}
 	body := w.Body.String()
-	if !strings.Contains(body, lo127NewField) {
-		t.Errorf("the answer lacks %s:\n%s", lo127NewField, body)
+	if !strings.Contains(body, lo127NewField) || !strings.Contains(body, lo127OldField) {
+		t.Fatalf("the answer must carry both %s and %s:\n%s", lo127NewField, lo127OldField, body)
 	}
-	if strings.Contains(body, lo127OldField) {
-		t.Errorf("the answer still says %s:\n%s", lo127OldField, body)
+	var resp struct {
+		Conn []map[string]interface{} `json:"cluster_connection_secrets"`
+		Rows []map[string]interface{} `json:"rows"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if len(resp.Conn) == 0 || len(resp.Rows) == 0 {
+		t.Fatalf("expected rows to check, got %s", body)
+	}
+	for _, list := range [][]map[string]interface{}{resp.Conn, resp.Rows} {
+		for _, row := range list {
+			if _, ok := row["self_heals"]; !ok {
+				t.Errorf("a row lacks self_heals: %v", row)
+			}
+			if row["self_heals"] != row["puts_back_on_its_own"] {
+				t.Errorf("self_heals %v and puts_back_on_its_own %v differ on row %v", row["self_heals"], row["puts_back_on_its_own"], row)
+			}
+		}
 	}
 }
 
@@ -108,7 +144,8 @@ func TestConnectionRow_ADeletedConnectionComesBack_LO127(t *testing.T) {
 	}
 }
 
-// The setting's own words say that rows already count it, by the new name.
+// The setting's own words say that rows already count it, by the new name,
+// and the old row field is marked deprecated on each of the three rows.
 func TestSelfHealSetting_PointsAtTheRowField_LO127(t *testing.T) {
 	raw, err := os.ReadFile("../../docs/swagger/swagger.json")
 	if err != nil {
@@ -125,7 +162,43 @@ func TestSelfHealSetting_PointsAtTheRowField_LO127(t *testing.T) {
 			t.Errorf("the generated API description is missing:\n%s", want)
 		}
 	}
-	if strings.Contains(doc, lo127OldField) {
-		t.Errorf("the generated API description still names %s", lo127OldField)
+
+	var spec struct {
+		Definitions map[string]struct {
+			Properties map[string]struct {
+				Type        string `json:"type"`
+				Description string `json:"description"`
+			} `json:"properties"`
+		} `json:"definitions"`
+		Paths map[string]map[string]struct {
+			Description string `json:"description"`
+		} `json:"paths"`
+	}
+	if err := json.Unmarshal(raw, &spec); err != nil {
+		t.Fatal(err)
+	}
+	for _, def := range []string{"internal_api.connectionSecretRow", "internal_api.addonValuesSecretRow", "internal_api.managedSecretRow"} {
+		props := spec.Definitions[def].Properties
+		if _, ok := props["puts_back_on_its_own"]; !ok {
+			t.Errorf("%s lacks puts_back_on_its_own", def)
+		}
+		old, ok := props["self_heals"]
+		if !ok {
+			t.Errorf("%s lacks the deprecated self_heals field", def)
+			continue
+		}
+		if old.Type != "boolean" || old.Description != lo127DeprecatedSentence {
+			t.Errorf("%s self_heals must be a boolean marked deprecated with:\n%s\ngot type %q:\n%s", def, lo127DeprecatedSentence, old.Type, old.Description)
+		}
+	}
+	// The setting's own route descriptions point only at the new name.
+	for _, method := range []string{"get", "put"} {
+		d := spec.Paths["/settings/managed-cluster-self-heal"][method].Description
+		if d == "" {
+			t.Errorf("no %s description for the self-heal setting", method)
+		}
+		if strings.Contains(d, "self_heals") {
+			t.Errorf("the self-heal setting's %s description still names self_heals:\n%s", method, d)
+		}
 	}
 }

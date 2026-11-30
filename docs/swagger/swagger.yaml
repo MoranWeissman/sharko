@@ -3467,6 +3467,11 @@ definitions:
         type: string
       secret_namespace:
         type: string
+      self_heals:
+        description: 'Deprecated: self_heals is the old name of puts_back_on_its_own.
+          It is kept for this minor version only, always carries the same value, and
+          will be removed. Read puts_back_on_its_own.'
+        type: boolean
       source:
         description: |-
           Source (S1) names, per row, the real backend this secret's value
@@ -4402,7 +4407,8 @@ definitions:
           connection or a v4 repo, and for a v3 repo's managed clusters only
           when the managed_cluster_self_heal setting is on. It used to be
           called self_heals, which read like that setting and said the
-          opposite of it on every v4 row (LO-127).
+          opposite of it on every v4 row (LO-127). The old name is still sent
+          next to it, as self_heals, for this minor version.
         type: boolean
       qualifier:
         description: |-
@@ -4414,6 +4420,11 @@ definitions:
         type: string
       secret_namespace:
         type: string
+      self_heals:
+        description: 'Deprecated: self_heals is the old name of puts_back_on_its_own.
+          It is kept for this minor version only, always carries the same value, and
+          will be removed. Read puts_back_on_its_own.'
+        type: boolean
       source:
         description: |-
           Source (S1) names, per row, which store this secret's content is
@@ -4644,6 +4655,11 @@ definitions:
       namespace:
         type: string
       puts_back_on_its_own:
+        type: boolean
+      self_heals:
+        description: 'Deprecated: self_heals is the old name of puts_back_on_its_own.
+          It is kept for this minor version only, always carries the same value, and
+          will be removed. Read puts_back_on_its_own.'
         type: boolean
       source:
         type: string

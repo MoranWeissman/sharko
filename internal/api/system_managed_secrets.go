@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"sort"
@@ -212,8 +213,11 @@ type connectionSecretRow struct {
 	// connection or a v4 repo, and for a v3 repo's managed clusters only
 	// when the managed_cluster_self_heal setting is on. It used to be
 	// called self_heals, which read like that setting and said the
-	// opposite of it on every v4 row (LO-127).
+	// opposite of it on every v4 row (LO-127). The old name is still sent
+	// next to it, as self_heals, for this minor version.
 	PutsBackOnItsOwn bool `json:"puts_back_on_its_own"`
+	// Deprecated: self_heals is the old name of puts_back_on_its_own. It is kept for this minor version only, always carries the same value, and will be removed. Read puts_back_on_its_own.
+	SelfHeals bool `json:"self_heals"`
 	// DriftSource (P2-C6) names which side moved for an out_of_sync row:
 	// "git" (the intent commit changed since the last successful write —
 	// ComparedRevision != AppliedRevision) or "cluster" (the revisions
@@ -300,6 +304,8 @@ type addonValuesSecretRow struct {
 	// ownership gate means Sharko never touches a secret it did not
 	// create, so it can never self-heal one either).
 	PutsBackOnItsOwn bool `json:"puts_back_on_its_own"`
+	// Deprecated: self_heals is the old name of puts_back_on_its_own. It is kept for this minor version only, always carries the same value, and will be removed. Read puts_back_on_its_own.
+	SelfHeals bool `json:"self_heals"`
 	// ConsecutiveFailures (P2-D D3) is the values reconciler's per-item
 	// consecutive-failure count for this cluster+addon pair — how many
 	// passes in a row this item's check or write attempt itself failed
@@ -376,7 +382,9 @@ type managedSecretRow struct {
 	ComparedPath     string `json:"compared_path,omitempty"`
 	DriftSource      string `json:"drift_source,omitempty"`
 
-	PutsBackOnItsOwn    bool `json:"puts_back_on_its_own"`
+	PutsBackOnItsOwn bool `json:"puts_back_on_its_own"`
+	// Deprecated: self_heals is the old name of puts_back_on_its_own. It is kept for this minor version only, always carries the same value, and will be removed. Read puts_back_on_its_own.
+	SelfHeals           bool `json:"self_heals"`
 	FightCount          int  `json:"fight_count,omitempty"`
 	ConsecutiveFailures int  `json:"consecutive_failures,omitempty"`
 
@@ -441,6 +449,34 @@ func managedSecretStateSortRank(state string, hasCheckError bool) int {
 		return managedSecretCheckFailedRank
 	}
 	return rank
+}
+
+// The three MarshalJSON methods below are LO-127's bridge for this minor
+// version: puts_back_on_its_own replaced self_heals, and a caller that
+// still reads the old name gets the same value under it. The old field is
+// filled in here, at the one place every answer passes through, so no row
+// builder can set one and forget the other. Drop the three SelfHeals
+// fields and these methods in the next major version.
+
+func (r connectionSecretRow) MarshalJSON() ([]byte, error) {
+	type wire connectionSecretRow
+	w := wire(r)
+	w.SelfHeals = w.PutsBackOnItsOwn
+	return json.Marshal(w)
+}
+
+func (r addonValuesSecretRow) MarshalJSON() ([]byte, error) {
+	type wire addonValuesSecretRow
+	w := wire(r)
+	w.SelfHeals = w.PutsBackOnItsOwn
+	return json.Marshal(w)
+}
+
+func (r managedSecretRow) MarshalJSON() ([]byte, error) {
+	type wire managedSecretRow
+	w := wire(r)
+	w.SelfHeals = w.PutsBackOnItsOwn
+	return json.Marshal(w)
 }
 
 // buildManagedSecretRows merges the three already-built per-kind arrays
