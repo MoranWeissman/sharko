@@ -147,7 +147,7 @@ podinfo is already on version 6.7.1 on every cluster. Nothing to change.
 If one cluster is ahead:
 
 ```text
-podinfo is already on version 6.7.1 on every cluster except spoke-2, which runs a newer version. An upgrade for all clusters never moves a cluster down, so there is nothing to change.
+podinfo is already on version 6.7.1 on every cluster except spoke-2 (6.8.0), which runs a newer version. An upgrade for all clusters never moves a cluster down, so there is nothing to change.
 ```
 
 A cluster file that is empty, or has only comments, does not stop an upgrade for all clusters. Sharko counts that cluster as not having the addon. A cluster file with broken YAML still stops it.
