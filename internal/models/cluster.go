@@ -80,18 +80,34 @@ type ManagedClusterEntry struct {
 	// this per-cluster value > the connection-level provider default.
 	// Absent/empty keeps today's behavior byte-identical.
 	RoleARN string `json:"roleArn,omitempty" yaml:"roleArn,omitempty"`
+
+	// AddedBy records which door wrote this entry when it was an adopt or a
+	// take over (LO-99): "adopt" or "takeover". Those doors never fetch
+	// credentials, because the cluster's connection already exists in
+	// ArgoCD. Absent/empty means Sharko registered the cluster itself, or
+	// the entry predates the field. Only this mark lets an adopt that was
+	// cut off half way be told apart from two different clusters that share
+	// a name; a missing credsSource is not proof (old registered entries
+	// have none either).
+	AddedBy string `json:"addedBy,omitempty" yaml:"addedBy,omitempty" jsonschema:"enum=adopt,enum=takeover"`
 }
 
-// JoinedNames returns the names of the entries that were written by an adopt or
-// a take over: they carry no credsSource and no secretPath, because those
-// doors never fetch credentials (the cluster's connection already exists in
-// ArgoCD). A cluster Sharko registered itself always records where its
-// credentials live. The difference is what lets an adopt that was cut off
-// half way be told apart from two different clusters that share a name.
+// The values of ManagedClusterEntry.AddedBy.
+const (
+	EntryAddedByAdopt    = "adopt"
+	EntryAddedByTakeover = "takeover"
+)
+
+// JoinedNames returns the names of the entries that an adopt or a take over
+// wrote, read from their own AddedBy mark (LO-99). It used to guess from an
+// entry with no credsSource and no secretPath, but an old entry Sharko
+// registered before credsSource existed looks the same, and then a different
+// connection with that name was taken over with no pull request. An entry
+// with no mark is never "joined", so the name-clash check stays on for it.
 func (s ManagedClustersSpec) JoinedNames() []string {
 	var out []string
 	for _, c := range s.Clusters {
-		if c.CredsSource == "" && c.SecretPath == "" {
+		if c.AddedBy == EntryAddedByAdopt || c.AddedBy == EntryAddedByTakeover {
 			out = append(out, c.Name)
 		}
 	}
@@ -355,8 +371,22 @@ type Cluster struct {
 	Adopted bool `json:"adopted"`
 	// TakenOver is true when the cluster's ArgoCD connection carries
 	// sharko.dev/taken-over-at, i.e. Sharko took it over from another
-	// owner. The UI shows "Remove the old labels" only then.
+	// owner with a take over. An adopt writes sharko.dev/adopted-at
+	// instead (LO-99). The UI shows "Remove the old labels" when this or
+	// Adopted is true.
 	TakenOver bool `json:"taken_over"`
+
+	// AddedBy mirrors the managed-clusters.yaml entry's addedBy mark
+	// (LO-99): "adopt", "takeover" or "". Not sent; AdoptUnfinished is
+	// what a reader needs from it.
+	AddedBy string `json:"-" yaml:"addedBy,omitempty"`
+	// AdoptUnfinished is true when an adopt of this cluster was cut off
+	// after its pull request merged (LO-110): the entry is in Git and was
+	// written by adopt, ArgoCD has the connection, but the connection is
+	// not Sharko's yet, and Sharko is not still finishing an adopt pull
+	// request for it. Running adopt again finishes it, with no new pull
+	// request. Read on every list; never stored in Git.
+	AdoptUnfinished bool `json:"adopt_unfinished,omitempty"`
 
 	// ConnectionManagedBy mirrors the managed-clusters.yaml entry's
 	// connectionManagedBy field onto the API surface (V2-cleanup-57.2).
@@ -570,7 +600,7 @@ type ClusterHealthStats struct {
 // contract). OpenedAt is the upstream PR's createdAt timestamp.
 //
 // Operation says what the open pull request does to the cluster:
-// "register", "adopt", "takeover" or "remove" (EP3-DRYRUN-FIXES API
+// "register", "adopt", "takeover", "remove" or "unadopt" (EP3-DRYRUN-FIXES API
 // contract). PRNumber is the pull request's number on the Git host; it is
 // left out (never 0) when the Git host gave no number.
 type PendingRegistration struct {
@@ -578,7 +608,7 @@ type PendingRegistration struct {
 	PRURL       string `json:"pr_url"`
 	Branch      string `json:"branch"`
 	OpenedAt    string `json:"opened_at"`
-	Operation   string `json:"operation" enums:"register,adopt,takeover,remove"`
+	Operation   string `json:"operation" enums:"register,adopt,takeover,remove,unadopt"`
 	PRNumber    int    `json:"pr_number,omitempty"`
 }
 
@@ -588,6 +618,7 @@ const (
 	PendingOperationAdopt    = "adopt"
 	PendingOperationTakeover = "takeover"
 	PendingOperationRemove   = "remove"
+	PendingOperationUnadopt  = "unadopt"
 )
 
 // OrphanRegistration represents an ArgoCD cluster Secret that has NO

@@ -1253,6 +1253,32 @@ describe('ClusterDetail', () => {
       });
     });
 
+    // LO-103: the line about the login left in AWS goes with the note.
+    it('carries where the login stays in AWS to the Clusters page', async () => {
+      const line =
+        'Sharko does not delete this cluster\'s login. It stays in AWS Secrets Manager in region eu-west-1, under the name "prod-eu". Delete it there if you no longer need it. Until it is deleted in AWS, Test Secrets Store still counts it, and adding clusters from the secrets store offers this cluster again.';
+      mockDeregisterCluster.mockResolvedValue({
+        git: { merged: true, pr_id: 7, pr_url: 'https://github.com/example/repo/pull/7' },
+        login_kept: line,
+      });
+      await openRemoveModal();
+      fireEvent.click(screen.getByRole('button', { name: /^Remove$/i }));
+
+      await waitFor(() => {
+        expect(mockNavigate).toHaveBeenCalledWith('/clusters', {
+          state: {
+            removalPR: {
+              cluster: 'prod-eu',
+              pr_url: 'https://github.com/example/repo/pull/7',
+              pr_id: 7,
+              merged: true,
+              login_kept: line,
+            },
+          },
+        });
+      });
+    });
+
     it('open PR: navigates to /clusters with removalPR state', async () => {
       mockDeregisterCluster.mockResolvedValue({
         git: { merged: false, pr_id: 12, pr_url: 'https://github.com/example/repo/pull/12' },

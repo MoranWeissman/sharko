@@ -435,11 +435,12 @@ export function availableFailureKind(err: unknown): 'failed' | 'refused' | 'skip
 export const PICKER_ENTER_BY_HAND = 'Enter a different cluster by hand';
 
 // What an open pull request in the pending table is for.
-const PENDING_OPERATION_LABEL: Record<string, string> = {
+export const PENDING_OPERATION_LABEL: Record<string, string> = {
   register: 'Register',
   adopt: 'Adopt',
   takeover: 'Take ownership',
   remove: 'Remove',
+  unadopt: 'Un-adopt',
 };
 // An operation this page does not know yet (a newer server).
 const PENDING_OPERATION_OTHER = 'Change';
@@ -564,6 +565,8 @@ export function ClustersOverview() {
     pr_url?: string;
     pr_id?: number;
     merged: boolean;
+    /** Where the cluster's login stays in AWS Secrets Manager (LO-103). */
+    login_kept?: string;
   } | null>(() => location.state?.removalPR ?? null);
 
   // Test connection state per cluster
@@ -1333,8 +1336,9 @@ export function ClustersOverview() {
     try {
       const result = await unadoptCluster(unadoptTarget);
       const { prUrl } = extractPR(result);
-      // v4.0.4 review fix: the server answers 200 with status "failed" when
-      // the Git step did not happen — that is not a success.
+      // An un-adopt that did not happen now answers 502 or 409 and lands in
+      // the catch below (LO-91). An older server answered 200 with status
+      // "failed"; that is still read here as a failure, never a success.
       const failure = writeFailureMessage(result, UNADOPT_FAILED_FALLBACK);
       if (failure) {
         setUnadoptResult({ error: failure });
@@ -1953,7 +1957,10 @@ export function ClustersOverview() {
                 className="w-full rounded-md border border-[#5a9dd0] bg-[#f0f7ff] px-3 py-2 text-sm focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
               >
                 <option value="sharko">Sharko (default)</option>
-                <option value="user">Manage a cluster ArgoCD already connects to</option>
+                {/* LO-98: the option answers "Connection managed by". Adopt
+                  * and Take ownership, in the picker under it, hand the
+                  * connection to Sharko; their windows say so. */}
+                <option value="user">Me, or ArgoCD already has it</option>
               </select>
               <p className="mt-1 text-sm text-[#2a5a7a] dark:text-gray-400">
                 {CONN_OWNERSHIP_HINTS[connManagedBy]}
@@ -3307,6 +3314,17 @@ export function ClustersOverview() {
           >
             <X className="h-4 w-4" />
           </button>
+        </div>
+      )}
+      {/* LO-103: Sharko never deletes a login it did not put in AWS. Say
+          where it stays, in the server's own words. */}
+      {removalNote?.login_kept && (
+        <div
+          role="note"
+          className="flex items-start gap-2 rounded-lg border border-[#6aade0] bg-[#f0f7ff] p-3 text-sm text-[#0a3a5a] dark:border-blue-700 dark:bg-gray-900 dark:text-gray-300"
+        >
+          <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{removalNote.login_kept}</span>
         </div>
       )}
     </div>

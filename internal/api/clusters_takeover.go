@@ -898,7 +898,7 @@ func (s *Server) handleClusterDropLegacyLabels(w http.ResponseWriter, r *http.Re
 // handleClusterUnregisterConsequences godoc
 //
 // @Summary List what happens if you unregister a cluster
-// @Description Reads out, one by one, what unregistering this cluster will do — what leaves the repo, what happens to its ArgoCD connection, what is deployed there today, and which ApplicationSets may react to the labels a takeover carried over.
+// @Description Reads out, one by one, what unregistering this cluster will do — what leaves the repo, what happens to its ArgoCD connection, what is deployed there today, where its login stays when it is kept in AWS Secrets Manager (id login-in-aws: Sharko never deletes it), and which ApplicationSets may react to the labels a takeover carried over.
 // @Description Writes nothing and deletes nothing. It is the read that comes before the removal.
 // @Tags clusters
 // @Produce json
@@ -1028,6 +1028,18 @@ func (s *Server) handleClusterUnregisterConsequences(w http.ResponseWriter, r *h
 		})
 	}
 
+	// The cluster's login, when it is kept in AWS Secrets Manager. Sharko
+	// does not delete it (LO-103), so the screen says where it stays.
+	if prefix, key, region, ok := s.loginInAWS(ctx, name); ok {
+		resp.Consequences = append(resp.Consequences, UnregisterConsequence{
+			ID:          "login-in-aws",
+			Title:       "Its login stays in AWS Secrets Manager",
+			Detail:      LoginKeptInAWSSentence(prefix, key, region),
+			WhatItMeans: loginKeptInAWSMeans,
+			Severity:    "info",
+		})
+	}
+
 	// The labels a takeover carried over, and who still selects on them.
 	carried := argosecrets.PreservedLabelKeys(detail.Annotations)
 	if len(carried) > 0 {
@@ -1062,7 +1074,7 @@ func (s *Server) handleClusterUnregisterConsequences(w http.ResponseWriter, r *h
 			warnCount++
 		}
 	}
-	resp.Summary = unregisterSummary(name, warnCount)
+	resp.Summary = unregisterSummary(name, warnCount, len(resp.Consequences))
 	writeJSON(w, http.StatusOK, resp)
 }
 
@@ -1147,12 +1159,18 @@ func stringInList(list []string, v string) bool {
 	return false
 }
 
-func unregisterSummary(name string, warnCount int) string {
+// unregisterSummary counts the warnings, and says so, because the list
+// below also holds plain notes (LO-96: "2 things worth reading" sat above a
+// list of 4, so the count matched nothing a person could see).
+func unregisterSummary(name string, warnCount, total int) string {
 	if warnCount == 0 {
 		return fmt.Sprintf("Unregistering %s looks straightforward — read the list below, then confirm.", name)
 	}
-	return fmt.Sprintf("Unregistering %s has %s worth reading carefully first. Nothing has been changed yet.",
-		name, plural(warnCount, "thing", "things"))
+	s := fmt.Sprintf("Unregistering %s has %s to read carefully first", name, plural(warnCount, "warning", "warnings"))
+	if total > warnCount {
+		s += fmt.Sprintf(", out of the %s listed below", plural(total, "thing", "things"))
+	}
+	return s + ". Nothing has been changed yet."
 }
 
 // clusterRepoFiles is what a full removal would delete from the repo for

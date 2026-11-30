@@ -86,6 +86,9 @@ type renewalRig struct {
 	vault  *mintingVault
 	audits *auditCollector
 	clock  *time.Time
+	// git is the fake repo the reconciler reads; a test can make it fail
+	// (LO-104).
+	git *fakeGit
 }
 
 // newRenewalRig makes a reconciler with a fake clock and lets its first pass
@@ -96,9 +99,10 @@ func newRenewalRig(t *testing.T, credsSource string) *renewalRig {
 	vault := &mintingVault{now: func() time.Time { return clock }, server: "https://eks-renew.example.invalid"}
 	client := fake.NewSimpleClientset()
 	audits := &auditCollector{}
-	r := newReconcilerForTest(t, nil, client, vault, audits, renewalBody(credsSource))
+	fg := &fakeGit{files: map[string][]byte{DefaultManagedClustersPath: renewalBody(credsSource)}}
+	r := newReconcilerForTest(t, fg, client, vault, audits, nil)
 	r.nowFn = func() time.Time { return clock }
-	rig := &renewalRig{r: r, client: client, vault: vault, audits: audits, clock: &clock}
+	rig := &renewalRig{r: r, client: client, vault: vault, audits: audits, clock: &clock, git: fg}
 
 	r.pollOnce(context.Background())
 	// The fake client does not do what the API server does with StringData

@@ -208,8 +208,8 @@ func TestHandleGetManagedSecrets_OrphanedSecrets_ArrayAndRowsPopulated(t *testin
 	for _, r := range resp.Rows {
 		if r.Kind == managedSecretKindValues && r.State == "orphaned" && r.Cluster == "prod-eu" && r.Addon == "redis" {
 			found = true
-			if r.SelfHeals {
-				t.Error("an orphaned row must never report self_heals=true — nothing claims it, so nothing converges it")
+			if r.PutsBackOnItsOwn {
+				t.Error("an orphaned row must never report puts_back_on_its_own=true — nothing claims it, so nothing converges it")
 			}
 		}
 	}

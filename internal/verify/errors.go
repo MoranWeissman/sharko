@@ -1,6 +1,7 @@
 package verify
 
 import (
+	"net/url"
 	"strings"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -203,6 +204,70 @@ func FriendlyMessage(code ErrorCode) SafeMessage {
 		return SafeMessage{sentence: sentence}
 	}
 	return SafeMessage{sentence: safeSentences[ERR_UNKNOWN]}
+}
+
+// eksAuthSentence is what a person reads for ERR_AUTH when the cluster is an
+// EKS cluster (LO-100). EKS answers 401 when the AWS role Sharko signs in
+// with is not let in by the cluster, which is almost always a missing access
+// entry (or aws-auth mapping). The generic ERR_AUTH sentence told the person
+// to make a new kubeconfig or token, which does not help there.
+//
+// It is kept OUT of safeSentences on purpose: that map is one sentence per
+// ErrorCode, and the EKS case is the same code (ERR_AUTH), only told for a
+// cluster whose kind Sharko knows.
+const eksAuthSentence = "This EKS cluster rejected Sharko's credentials (HTTP 401). Most often the cluster has no access entry for the AWS role Sharko uses — add an EKS access entry (or an aws-auth mapping) for that role on this cluster, then try again."
+
+// eksServerHostSuffix is the end of every EKS API server host name, for
+// example "ABCDEF.gr7.us-east-1.eks.amazonaws.com".
+const eksServerHostSuffix = ".eks.amazonaws.com"
+
+// IsEKSServer reports whether server is an EKS API server address: its host
+// name ends in ".eks.amazonaws.com". A match elsewhere in the address (a path
+// or a query) does not count.
+func IsEKSServer(server string) bool {
+	if server == "" {
+		return false
+	}
+	host := server
+	if u, err := url.Parse(server); err == nil && u.Hostname() != "" {
+		host = u.Hostname()
+	}
+	return strings.HasSuffix(strings.ToLower(host), eksServerHostSuffix)
+}
+
+// FriendlyMessageFor is FriendlyMessage for a cluster whose kind is known.
+// On an EKS cluster an ERR_AUTH failure gets the access-entry sentence; every
+// other case is exactly FriendlyMessage(code).
+func FriendlyMessageFor(code ErrorCode, eks bool) SafeMessage {
+	if eks && code == ERR_AUTH {
+		return SafeMessage{sentence: eksAuthSentence}
+	}
+	return FriendlyMessage(code)
+}
+
+// ForEKS returns a copy of r told for an EKS cluster: when the check failed
+// with ERR_AUTH, the error message and every failed step that carried the
+// generic ERR_AUTH sentence carry the EKS one instead. Any other result comes
+// back unchanged. The steps are copied, so r itself is never changed.
+func (r Result) ForEKS() Result {
+	if r.ErrorCode != ERR_AUTH {
+		return r
+	}
+	generic := safeSentences[ERR_AUTH]
+	if r.ErrorMessage == generic {
+		r.ErrorMessage = eksAuthSentence
+	}
+	if len(r.Steps) > 0 {
+		steps := make([]Step, len(r.Steps))
+		copy(steps, r.Steps)
+		for i := range steps {
+			if steps[i].Detail == generic {
+				steps[i].Detail = eksAuthSentence
+			}
+		}
+		r.Steps = steps
+	}
+	return r
 }
 
 // AssumeRoleHint returns a cause-specific hint for an assume-role failure by

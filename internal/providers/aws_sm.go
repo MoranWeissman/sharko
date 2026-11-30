@@ -258,7 +258,7 @@ func (p *AWSSecretsManagerProvider) getCredentialsWithRoleARN(clusterName, clust
 
 	// look keeps what each try found, so the error at the end can say why
 	// (see secretLookup).
-	look := newSecretLookup(clusterName)
+	look := newSecretLookup(clusterName, p.prefix)
 
 	// Step 1: Try with prefix (skipped when prefix is empty or name already contains prefix).
 	if p.prefix != "" {
@@ -329,6 +329,9 @@ func (p *AWSSecretsManagerProvider) getCredentialsWithRoleARN(clusterName, clust
 // answer; it stays reachable only through Unwrap.
 type secretLookup struct {
 	cluster string
+	// prefix is the store's name prefix ("" for none). It goes into the
+	// error so the advice can name it (LO-105).
+	prefix string
 	// names is every name tried, in order.
 	names []string
 	// allMissing stays true while every try so far was "not found".
@@ -343,8 +346,8 @@ type secretLookup struct {
 	lastReal error
 }
 
-func newSecretLookup(cluster string) secretLookup {
-	return secretLookup{cluster: cluster, allMissing: true}
+func newSecretLookup(cluster, prefix string) secretLookup {
+	return secretLookup{cluster: cluster, prefix: prefix, allMissing: true}
 }
 
 // note records one failed try of name. prefixed says it was the
@@ -367,7 +370,7 @@ func (l *secretLookup) note(name string, err error, prefixed bool) {
 }
 
 func (l *secretLookup) failure() error {
-	nf := &SecretNotFoundError{Cluster: l.cluster, Tried: l.missingNames(), NotAllowed: append([]string(nil), l.notAllowed...)}
+	nf := &SecretNotFoundError{Cluster: l.cluster, Prefix: l.prefix, Tried: l.missingNames(), NotAllowed: append([]string(nil), l.notAllowed...)}
 	if l.allMissing || l.lastReal == nil {
 		return credsafe.MarkNotFound(nf)
 	}
@@ -395,19 +398,37 @@ func (l *secretLookup) missingNames() []string {
 // S, S3). Both are secret NAMES from the cluster's own settings, never a
 // value. Read them with SecretNotFoundNames.
 type SecretNotFoundError struct {
-	Cluster    string
+	Cluster string
+	// Prefix is the store's name prefix ("" for none), from Sharko's own
+	// settings (LO-105).
+	Prefix     string
 	Tried      []string
 	NotAllowed []string
 }
 
 func (e *SecretNotFoundError) Error() string {
-	msg := fmt.Sprintf("secret for cluster %q not found in AWS Secrets Manager. Tried: %s. "+
-		"Set secret_path on the cluster to specify the exact name",
+	msg := fmt.Sprintf("secret for cluster %q not found in AWS Secrets Manager. Tried: %s",
 		e.Cluster, strings.Join(e.Tried, ", "))
 	if len(e.NotAllowed) > 0 {
-		msg += fmt.Sprintf(". Not allowed to read: %s", strings.Join(e.NotAllowed, ", "))
+		// A secret_path outside the prefix cannot help here: that name is
+		// not allowed either (LO-105).
+		return msg + fmt.Sprintf(". Not allowed to read: %s. Keep the secret under %q", strings.Join(e.NotAllowed, ", "), e.Prefix)
 	}
-	return msg
+	return msg + ". Set secret_path on the cluster to specify the exact name"
+}
+
+// SecretNotFoundPrefix returns the store's name prefix carried by a
+// not-found error, under the same rule as SecretNotFoundNames ("" for any
+// other error, or when the store has no prefix).
+func SecretNotFoundPrefix(err error) string {
+	if !credsafe.IsNotFound(err) {
+		return ""
+	}
+	var nf *SecretNotFoundError
+	if !errors.As(err, &nf) {
+		return ""
+	}
+	return nf.Prefix
 }
 
 // SecretNotFoundNames returns the names AWS said are not there and the names
@@ -491,7 +512,7 @@ func (p *AWSSecretsManagerProvider) StoredConnectionFacts(lookupKey string) (*St
 // inside the returned one, so the read-only check can still tell a refused
 // login from an AWS that never answered, by type.
 func (p *AWSSecretsManagerProvider) rawPayloadForCluster(clusterName string) ([]byte, error) {
-	look := newSecretLookup(clusterName)
+	look := newSecretLookup(clusterName, p.prefix)
 	if p.prefix != "" {
 		withPrefix := p.prefix + clusterName
 		raw, err := p.rawSecretValue(withPrefix)
@@ -768,8 +789,12 @@ func (p *AWSSecretsManagerProvider) ListClusters() ([]ClusterInfo, error) {
 		}
 		slog.Debug("[provider] ListClusters page", "count", len(page.SecretList))
 		for _, secret := range page.SecretList {
-			name := strings.TrimPrefix(aws.ToString(secret.Name), p.prefix)
+			fullName := aws.ToString(secret.Name)
+			name := strings.TrimPrefix(fullName, p.prefix)
 			info := ClusterInfo{Name: name}
+			if fullName != name {
+				info.SecretName = fullName
+			}
 
 			// Extract region from SM tags first (cheap, no extra API call).
 			for _, tag := range secret.Tags {
@@ -785,11 +810,13 @@ func (p *AWSSecretsManagerProvider) ListClusters() ([]ClusterInfo, error) {
 			})
 			if err == nil && val.SecretString != nil {
 				var meta struct {
+					Host        string `json:"host"`
 					Region      string `json:"region"`
 					Project     string `json:"project"`
 					Environment string `json:"environment"`
 				}
 				if json.Unmarshal([]byte(*val.SecretString), &meta) == nil {
+					info.Server = meta.Host
 					if meta.Region != "" {
 						info.Region = meta.Region
 					}
@@ -804,6 +831,12 @@ func (p *AWSSecretsManagerProvider) ListClusters() ([]ClusterInfo, error) {
 							info.Tags["environment"] = meta.Environment
 						}
 					}
+				}
+				// The cluster's address lets the cluster list find a
+				// cluster ArgoCD has under another name (LO-107): the
+				// host of EKS JSON, or the server of a stored kubeconfig.
+				if info.Server == "" {
+					info.Server = kubeconfigServer([]byte(*val.SecretString))
 				}
 			}
 

@@ -1280,7 +1280,11 @@ describe('SecretsProviderSection — switching the backend', () => {
     )
   })
 
-  it('leaves out adopted clusters and clusters the user manages, keeps owned ones and empty-source ones', async () => {
+  // LO-102: a cluster whose entry names a backend login (secret-kubeconfig or
+  // eks-token) has its login read from the backend by Sharko's test and
+  // diagnose, whoever runs its ArgoCD connection. Leaving out the ones the user
+  // manages hid them from this question, and they broke after the switch.
+  it('counts every cluster whose login is in the backend, also adopted ones and ones the user manages', async () => {
     // Shapes as the server sends them: false/empty fields are omitted.
     getClustersPageMock.mockResolvedValue({
       total: null,
@@ -1289,6 +1293,8 @@ describe('SecretsProviderSection — switching the backend', () => {
         { name: 'adopted-kc', labels: {}, managed: true, adopted: true, creds_source: 'secret-kubeconfig', connection_status: 'Successful' },
         { name: 'self-run', labels: {}, managed: true, connection_managed_by: 'user', creds_source: 'secret-kubeconfig', connection_status: 'Successful' },
         { name: 'self-run-eks', labels: {}, managed: true, connection_managed_by: 'user', creds_source: 'eks-token', connection_status: 'Successful' },
+        { name: 'self-pasted', labels: {}, managed: true, connection_managed_by: 'user', creds_source: 'inline-kubeconfig', connection_status: 'Successful' },
+        { name: 'self-unrecorded', labels: {}, managed: true, connection_managed_by: 'user', connection_status: 'Successful' },
         { name: 'spoke-1', labels: {}, managed: true, connection_managed_by: 'sharko', creds_source: 'secret-kubeconfig', connection_status: 'Successful' },
         { name: 'eks-owned', labels: {}, managed: true, creds_source: 'eks-token', connection_status: 'Successful' },
         { name: 'old-owned', labels: {}, managed: true, connection_status: 'Successful' },
@@ -1297,22 +1303,39 @@ describe('SecretsProviderSection — switching the backend', () => {
     await switchToK8s()
     expect(await screen.findByText(SWITCH_BACKEND_TITLE)).toBeInTheDocument()
     expect(screen.getByText(
-      '3 clusters read their login from the current backend. After you switch, Sharko will look for those logins in the new backend. Copy them there first, so Sharko can still find them.',
+      '6 clusters read their login from the current backend. After you switch, Sharko will look for those logins in the new backend. Copy them there first, so Sharko can still find them.',
     )).toBeInTheDocument()
     const list = screen.getByTestId('switch-backend-clusters')
     expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'adopted-kc',
+      'self-run',
+      'self-run-eks (stored EKS details)',
       'spoke-1',
       'eks-owned (stored EKS details)',
       'old-owned (login source not recorded, tried in the backend first)',
     ])
   })
 
-  it('asks no question when only adopted or user-managed clusters are left', async () => {
+  it('asks about one cluster the user manages when its login is in the backend', async () => {
+    getClustersPageMock.mockResolvedValue({
+      total: null,
+      data: { clusters: [
+        { name: 'self-run', labels: {}, managed: true, connection_managed_by: 'user', creds_source: 'secret-kubeconfig', connection_status: 'Successful' },
+      ] },
+    })
+    await switchToK8s()
+    expect(await screen.findByText(SWITCH_BACKEND_TITLE)).toBeInTheDocument()
+    expect(screen.getByText(switchBackendWarning(1))).toBeInTheDocument()
+    expect(updateConnectionMock).not.toHaveBeenCalled()
+  })
+
+  it('asks no question when the only clusters left keep their login in their own ArgoCD connection', async () => {
     getClustersPageMock.mockResolvedValue({
       total: null,
       data: { clusters: [
         { name: 'legacy-1', labels: {}, managed: true, adopted: true, connection_status: 'Successful' },
-        { name: 'self-run', labels: {}, managed: true, connection_managed_by: 'user', creds_source: 'secret-kubeconfig', connection_status: 'Successful' },
+        { name: 'self-pasted', labels: {}, managed: true, connection_managed_by: 'user', creds_source: 'inline-kubeconfig', connection_status: 'Successful' },
+        { name: 'self-unrecorded', labels: {}, managed: true, connection_managed_by: 'user', connection_status: 'Successful' },
       ] },
     })
     await switchToK8s()

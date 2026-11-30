@@ -19,6 +19,11 @@ export interface Cluster {
   // True when the cluster came in through take over. Optional: an older
   // server sends neither this nor `adopted`, and both then read as false.
   taken_over?: boolean
+  // True when an adopt of this cluster was cut off after its pull request
+  // merged: the cluster is in Git, but its ArgoCD connection is not
+  // Sharko's yet. Adopting it again finishes it, with no new pull request
+  // (LO-110). Missing means false.
+  adopt_unfinished?: boolean
   // Who owns this cluster's ArgoCD cluster secret (V2-cleanup-57.2):
   // absent/'' or 'sharko' = Sharko writes and rotates it (default);
   // 'user' = self-managed — the user created the secret by hand and
@@ -229,9 +234,11 @@ export interface ConnectionSecretRow {
   // write to this cluster's secret was built from — absent until this
   // server instance has ever successfully written it.
   applied_revision?: string
-  // self_heals (P2-C3) — will Sharko fix THIS row on its own, without a
-  // human clicking Sync.
-  self_heals: boolean
+  // puts_back_on_its_own (P2-C3) — will Sharko put THIS row back on its own,
+  // without anyone clicking Sync. A deleted connection Sharko manages always
+  // comes back. Called self_heals before LO-127, a name that read like the
+  // managed_cluster_self_heal setting and said the opposite on v4 rows.
+  puts_back_on_its_own: boolean
   // drift_source (P2-C6) — which side moved for an out_of_sync row: 'git'
   // (the intent commit changed since the last successful write) or
   // 'cluster' (the revisions agree but the live secret still differs).
@@ -282,10 +289,10 @@ export interface AddonValuesSecretRow {
   // implying drift when the check itself never completed. Never the
   // reconciler's raw error text — the server maps it before it ships.
   last_check_error?: string
-  // self_heals (P2-C3) — true for every values row except a foreign one:
-  // the ownership gate means Sharko never touches (and so never heals) a
-  // secret it did not create.
-  self_heals: boolean
+  // puts_back_on_its_own (P2-C3) — true for every values row except a foreign
+  // one: the ownership gate means Sharko never touches (and so never puts
+  // back) a secret it did not create.
+  puts_back_on_its_own: boolean
   // consecutive_failures (P2-D) is how many passes in a row this item's
   // check or write attempt itself failed — never for a legitimate finding
   // like out_of_sync or missing. Absent/0 when the last attempt succeeded.
@@ -664,7 +671,7 @@ export interface ClusterHealthStats {
 
 // What an open pull request in the pending table is for. An older server
 // sends none of these, and the row then means "register".
-export type PendingOperation = 'register' | 'adopt' | 'takeover' | 'remove'
+export type PendingOperation = 'register' | 'adopt' | 'takeover' | 'remove' | 'unadopt'
 
 export interface PendingRegistration {
   cluster_name: string

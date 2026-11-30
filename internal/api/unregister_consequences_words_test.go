@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -157,11 +158,24 @@ func TestUnregisterConsequences_SingularAndPlural(t *testing.T) {
 	if got, want := unregisterRunningAppsTitle(3), "3 ArgoCD Applications are deployed there right now"; got != want {
 		t.Errorf("got %q want %q", got, want)
 	}
-	if got, want := unregisterSummary("prod-eu", 1), "Unregistering prod-eu has 1 thing worth reading carefully first. Nothing has been changed yet."; got != want {
+	// LO-96: the count names what it counts (warnings), and says how many
+	// things the list holds when that is a different number.
+	if got, want := unregisterSummary("prod-eu", 1, 1), "Unregistering prod-eu has 1 warning to read carefully first. Nothing has been changed yet."; got != want {
 		t.Errorf("got %q want %q", got, want)
 	}
-	if got, want := unregisterSummary("prod-eu", 2), "Unregistering prod-eu has 2 things worth reading carefully first. Nothing has been changed yet."; got != want {
+	if got, want := unregisterSummary("prod-eu", 2, 2), "Unregistering prod-eu has 2 warnings to read carefully first. Nothing has been changed yet."; got != want {
 		t.Errorf("got %q want %q", got, want)
+	}
+	if got, want := unregisterSummary("prod-eu", 1, 4), "Unregistering prod-eu has 1 warning to read carefully first, out of the 4 things listed below. Nothing has been changed yet."; got != want {
+		t.Errorf("got %q want %q", got, want)
+	}
+	if got, want := unregisterSummary("prod-eu", 0, 3), "Unregistering prod-eu looks straightforward — read the list below, then confirm."; got != want {
+		t.Errorf("got %q want %q", got, want)
+	}
+	for _, s := range []string{unregisterSummary("prod-eu", 1, 4), unregisterSummary("prod-eu", 2, 2)} {
+		if strings.Contains(s, "worth reading") {
+			t.Errorf("the old count wording is back: %q", s)
+		}
 	}
 	if got, want := unregisterForeignConnectionDetail("argocd-cli"), `This cluster's connection is marked as owned by "argocd-cli", not by Sharko.`; got != want {
 		t.Errorf("got %q want %q", got, want)
@@ -184,5 +198,26 @@ func TestUnregisterConsequences_UnknownCluster_Is404WithPlainSentence(t *testing
 	}
 	if strings.Contains(w.Body.String(), "looks straightforward") {
 		t.Fatal("the old claim is back")
+	}
+}
+
+// LO-96, through the endpoint: the summary's numbers are the numbers of the
+// list the same answer carries — the warnings, and every item when the list
+// also holds plain notes.
+func TestUnregisterConsequences_SummaryCountsMatchTheList(t *testing.T) {
+	resp, _ := getConsequences(t, newTakeoverFakeGP(), []*corev1.Secret{takenOverSecret()})
+	warn := 0
+	for _, c := range resp.Consequences {
+		if c.Severity == "warning" {
+			warn++
+		}
+	}
+	if warn == 0 || warn == len(resp.Consequences) {
+		t.Fatalf("this fixture must mix warnings and notes to test the count: %d warnings of %d", warn, len(resp.Consequences))
+	}
+	want := fmt.Sprintf("Unregistering prod-eu has %s to read carefully first, out of the %d things listed below. Nothing has been changed yet.",
+		plural(warn, "warning", "warnings"), len(resp.Consequences))
+	if resp.Summary != want {
+		t.Errorf("summary:\n got %q\nwant %q", resp.Summary, want)
 	}
 }

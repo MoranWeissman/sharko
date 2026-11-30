@@ -205,12 +205,15 @@ type connectionSecretRow struct {
 	// WRITE to this cluster's secret was built from — empty until this
 	// server instance has ever successfully written it.
 	AppliedRevision string `json:"applied_revision,omitempty"`
-	// SelfHeals (P2-C3) reports whether Sharko will repair THIS row on its
-	// own, without a human clicking Sync — derived from the real rule (see
-	// connectionSelfHeals): self-managed connections and v4 repos always
-	// heal; a v3 repo's managed clusters heal only when the
-	// managed_cluster_self_heal setting is on.
-	SelfHeals bool `json:"self_heals"`
+	// PutsBackOnItsOwn (P2-C3) reports whether Sharko puts THIS row back
+	// on its own, without anyone clicking Sync — derived from the real rule
+	// (see connectionPutsBackOnItsOwn): a deleted connection Sharko manages
+	// always comes back; label drift is always put back for a self-managed
+	// connection or a v4 repo, and for a v3 repo's managed clusters only
+	// when the managed_cluster_self_heal setting is on. It used to be
+	// called self_heals, which read like that setting and said the
+	// opposite of it on every v4 row (LO-127).
+	PutsBackOnItsOwn bool `json:"puts_back_on_its_own"`
 	// DriftSource (P2-C6) names which side moved for an out_of_sync row:
 	// "git" (the intent commit changed since the last successful write —
 	// ComparedRevision != AppliedRevision) or "cluster" (the revisions
@@ -292,11 +295,11 @@ type addonValuesSecretRow struct {
 	// error text (see that function's doc comment for why).
 	LastCheckError string `json:"last_check_error,omitempty"`
 
-	// SelfHeals (P2-C3) reports whether Sharko will repair THIS row on its
-	// own: true for every values row except a foreign one (P1-A's
+	// PutsBackOnItsOwn (P2-C3) reports whether Sharko puts THIS row back
+	// on its own: true for every values row except a foreign one (P1-A's
 	// ownership gate means Sharko never touches a secret it did not
 	// create, so it can never self-heal one either).
-	SelfHeals bool `json:"self_heals"`
+	PutsBackOnItsOwn bool `json:"puts_back_on_its_own"`
 	// ConsecutiveFailures (P2-D D3) is the values reconciler's per-item
 	// consecutive-failure count for this cluster+addon pair — how many
 	// passes in a row this item's check or write attempt itself failed
@@ -373,7 +376,7 @@ type managedSecretRow struct {
 	ComparedPath     string `json:"compared_path,omitempty"`
 	DriftSource      string `json:"drift_source,omitempty"`
 
-	SelfHeals           bool `json:"self_heals"`
+	PutsBackOnItsOwn    bool `json:"puts_back_on_its_own"`
 	FightCount          int  `json:"fight_count,omitempty"`
 	ConsecutiveFailures int  `json:"consecutive_failures,omitempty"`
 
@@ -459,7 +462,7 @@ func buildManagedSecretRows(conn []connectionSecretRow, values []addonValuesSecr
 			AppliedRevision:  r.AppliedRevision,
 			ComparedPath:     r.ComparedPath,
 			DriftSource:      r.DriftSource,
-			SelfHeals:        r.SelfHeals,
+			PutsBackOnItsOwn: r.PutsBackOnItsOwn,
 			FightCount:       r.FightCount,
 			LastChecked:      r.LastChecked,
 			LastCheckError:   r.LastCheckError,
@@ -475,7 +478,7 @@ func buildManagedSecretRows(conn []connectionSecretRow, values []addonValuesSecr
 			Addon:               r.Addon,
 			Source:              r.Source,
 			State:               r.State,
-			SelfHeals:           r.SelfHeals,
+			PutsBackOnItsOwn:    r.PutsBackOnItsOwn,
 			ConsecutiveFailures: r.ConsecutiveFailures,
 			LastChecked:         r.LastChecked,
 			LastCheckError:      r.LastCheckError,
@@ -491,11 +494,11 @@ func buildManagedSecretRows(conn []connectionSecretRow, values []addonValuesSecr
 			Addon:     r.Addon,
 			Source:    r.Source,
 			State:     r.State,
-			// An orphan never self-heals — there is no plan claiming it, so
+			// An orphan is never put back — there is no plan claiming it, so
 			// there is nothing for the engine to converge it back toward.
 			// The only future it has is the operator-gated delete.
-			SelfHeals:   false,
-			LastChecked: r.LastChecked,
+			PutsBackOnItsOwn: false,
+			LastChecked:      r.LastChecked,
 		})
 	}
 	sortManagedSecretRowsWorstFirst(rows)
@@ -743,7 +746,7 @@ func (s *Server) handleGetManagedSecrets(w http.ResponseWriter, r *http.Request)
 	resp.ClusterConnectionSecrets = s.buildConnectionSecretRows(r.Context(), listResp.Clusters, repairs, managedSecretsSettings.SelfHealEnabled)
 	// M4 (code review): resp.Engines.AddonValues.Enabled is already computed
 	// above (addonValuesEngineInfo) — reused here instead of re-reading the
-	// settings store a second time, so the row-level SelfHeals promise and
+	// settings store a second time, so the row-level PutsBackOnItsOwn promise and
 	// the engine strip can never disagree about whether the engine is on.
 	resp.AddonValuesSecrets = s.buildAddonValuesSecretRows(listResp.Clusters, repairs, resp.Engines.AddonValues.Enabled)
 
@@ -814,7 +817,6 @@ func (s *Server) buildConnectionSecretRows(ctx context.Context, clusters []model
 			row.AppliedRevision = c.LastReconcile.AppliedRevision
 			row.FightCount = c.LastReconcile.FightCount
 		}
-		row.SelfHeals = connectionSelfHeals(c, row.ComparedPath, v3SelfHealOn)
 
 		// W3-3 + B5: the last check's outcome AND its canonical
 		// reconciliation answer, both from the shared store the background
@@ -836,6 +838,7 @@ func (s *Server) buildConnectionSecretRows(ctx context.Context, clusters []model
 			canonical = rec.Canonical
 		}
 		applyConnectionRowCanonical(&row, canonical)
+		row.PutsBackOnItsOwn = connectionPutsBackOnItsOwn(c, row.State, row.ComparedPath, v3SelfHealOn)
 		// ArgoCD's own health, off the cluster listing this handler already
 		// fetched, through the SAME two mappings the connection page uses:
 		// argoHealthWordFor turns ArgoCD's word into ours, and
@@ -856,26 +859,39 @@ func (s *Server) buildConnectionSecretRows(ctx context.Context, clusters []model
 	return rows
 }
 
-// connectionSelfHeals derives the real self-heal rule for a connection row
-// (P2-C3): which future does this cluster's out-of-sync secret actually
-// have.
+// connectionPutsBackOnItsOwn derives the real rule for a connection row
+// (P2-C3): which future does this cluster's secret actually have, if no
+// one clicks anything.
 //
-//   - A self-managed connection (c.ConnectionManagedBy == "user") always
-//     heals: syncSelfManaged re-applies addon labels onto the user's
+//   - A foreign row is a Secret Sharko does not own: Sharko leaves it
+//     alone, so nothing is put back (LO-127).
+//   - A missing row: the reconciler makes a deleted connection again on
+//     its next check, for every cluster in Git whose connection Sharko
+//     manages, whatever the setting says (createOne is not gated). It never
+//     makes a connection the person manages themselves (LO-127).
+//   - Label drift on a self-managed connection (c.ConnectionManagedBy ==
+//     "user") is always put back: syncSelfManaged re-applies addon labels onto the user's
 //     secret every tick, unconditionally — see reconciler.go's doc comment
 //     on that function.
-//   - A v4 repo (comparedPath == clusterreconciler.V4ManagedClustersPath)
-//     always heals: applyV4AddonLabels converges the addons.sharko.dev/
+//   - Label drift on a v4 repo (comparedPath ==
+//     clusterreconciler.V4ManagedClustersPath) is always put back:
+//     applyV4AddonLabels converges the addons.sharko.dev/
 //     labels every tick, with no setting gate — that is how enable/disable
 //     take effect on a v4 repo.
-//   - A v3, Sharko-managed cluster heals only when the LIVE
+//   - Label drift on a v3, Sharko-managed cluster is put back only when the LIVE
 //     managed_cluster_self_heal setting is on (V3 GF1, opt-in, default
 //     off) — reflected here verbatim, not re-derived.
 //
 // comparedPath being empty (this cluster has never been checked on this
 // server instance) falls through to the v3SelfHealOn answer: a real,
 // grounded server setting is a better default than an invented tri-state.
-func connectionSelfHeals(c models.Cluster, comparedPath string, v3SelfHealOn bool) bool {
+func connectionPutsBackOnItsOwn(c models.Cluster, state, comparedPath string, v3SelfHealOn bool) bool {
+	switch state {
+	case "foreign":
+		return false
+	case "missing":
+		return c.ConnectionManagedBy != "user"
+	}
 	if c.ConnectionManagedBy == "user" {
 		return true
 	}
@@ -1140,13 +1156,13 @@ func (s *Server) buildAddonValuesSecretRows(clusters []models.Cluster, repairs r
 				// (P1-A's ownership gate) — the one exception is a foreign
 				// row, which Sharko will never touch.
 				//
-				// M4 (code review): a row must not also promise self-heal
+				// M4 (code review): a row must not also promise to put itself back
 				// when an admin has switched the engine off (Settings ->
 				// Addon Values Engine) — the locked decision that single-row
 				// Check/Sync stay ungated is not a promise that the periodic
 				// pass will also fix this row, and with the engine off there
 				// is no periodic pass.
-				SelfHeals: engineEnabled && state != "foreign",
+				PutsBackOnItsOwn: engineEnabled && state != "foreign",
 			}
 			if s.secretReconciler != nil {
 				if checkedAt, ok := s.secretReconciler.LastItemChecked(c.Name, addonName); ok {

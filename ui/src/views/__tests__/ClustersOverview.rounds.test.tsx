@@ -244,6 +244,12 @@ describe('ClustersOverview - round S', () => {
     await waitFor(() => expect(hint()).not.toBeNull());
     await openAddClusterAsUser();
     fireEvent.click(await screen.findByRole('button', { name: 'Adopt stage-1' }));
+    // Confirm opens after a preview of the changes (LO-94).
+    mockAdopt.mockResolvedValueOnce({
+      results: [{ name: 'stage-1', status: 'success', dry_run: { effective_addons: [], files_to_write: [], pr_title: 't', secrets_to_create: [] } }],
+    });
+    fireEvent.click(await screen.findByRole('button', { name: /Preview changes/i }));
+    await screen.findByText('Review the changes that will be made.');
     const confirm = await screen.findByRole('button', { name: /Confirm Adoption/i });
     mockGetClusters.mockRejectedValue(new Error('ArgoCD is not answering'));
     fireEvent.click(confirm);

@@ -314,13 +314,15 @@ func (p *KubernetesSecretProvider) ListClusters() ([]ClusterInfo, error) {
 
 	var clusters []ClusterInfo
 	for _, s := range secrets.Items {
-		if _, ok := s.Data["kubeconfig"]; !ok {
+		raw, ok := s.Data["kubeconfig"]
+		if !ok {
 			continue
 		}
 		clusters = append(clusters, ClusterInfo{
 			Name:   s.Name,
 			Region: s.Labels["region"],
 			Tags:   s.Labels,
+			Server: kubeconfigServer(raw),
 		})
 	}
 	return clusters, nil

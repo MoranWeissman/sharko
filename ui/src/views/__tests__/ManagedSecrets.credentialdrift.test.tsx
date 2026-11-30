@@ -129,8 +129,8 @@ const CHECK_FAILED_SENTENCE_FIXTURE = "Sharko could not reach the configured cre
 function baseResponse(overrides: Partial<ManagedSecretsResponse> = {}): ManagedSecretsResponse {
   return {
     cluster_connection_secrets: [
-      { cluster: 'prod-eu', secret_namespace: 'argocd', secret_name: 'prod-eu', state: 'in_sync', source: 'git', self_heals: true },
-      { cluster: 'staging-us', secret_namespace: 'argocd', secret_name: 'staging-us', state: 'in_sync', source: 'git', self_heals: true },
+      { cluster: 'prod-eu', secret_namespace: 'argocd', secret_name: 'prod-eu', state: 'in_sync', source: 'git', puts_back_on_its_own: true },
+      { cluster: 'staging-us', secret_namespace: 'argocd', secret_name: 'staging-us', state: 'in_sync', source: 'git', puts_back_on_its_own: true },
     ],
     addon_values_secrets: [
       {
@@ -140,7 +140,7 @@ function baseResponse(overrides: Partial<ManagedSecretsResponse> = {}): ManagedS
         secret_namespace: 'datadog',
         state: 'in_sync',
         source: 'AWS Secrets Manager',
-        self_heals: true,
+        puts_back_on_its_own: true,
       },
     ],
     engines: {
@@ -211,7 +211,7 @@ describe('credential-check row badge (W3-3 AC9)', () => {
             secret_name: 'prod-eu',
             state: 'in_sync',
             source: 'git',
-            self_heals: true,
+            puts_back_on_its_own: true,
             credential_check: 'drifted',
             credential_check_detail: DRIFTED_SENTENCE,
             credential_checked_at: '2026-08-16T00:00:00Z',
@@ -253,7 +253,7 @@ describe('credential-check row badge (W3-3 AC9)', () => {
             headline: CONNECTION_SENTENCES.headlineConfigurationMatchesEKS,
             health: 'connected',
             source: 'git',
-            self_heals: true,
+            puts_back_on_its_own: true,
             credential_check: 'not_compared',
             credential_check_detail: NOT_COMPARED_SENTENCE_FIXTURE,
             credential_checked_at: '2026-08-16T00:00:00Z',
@@ -296,7 +296,7 @@ describe('credential-check row badge (W3-3 AC9)', () => {
             headline: CONNECTION_SENTENCES.headlineUnknownCheckFailed,
             health: 'connected',
             source: 'git',
-            self_heals: true,
+            puts_back_on_its_own: true,
             credential_check: 'check_failed',
             credential_check_detail: CHECK_FAILED_SENTENCE_FIXTURE,
             credential_checked_at: '2026-08-16T00:00:00Z',
@@ -321,7 +321,7 @@ describe('credential-check row badge (W3-3 AC9)', () => {
             secret_name: 'prod-eu',
             state: 'in_sync',
             source: 'git',
-            self_heals: true,
+            puts_back_on_its_own: true,
             credential_check: 'clear',
             credential_checked_at: '2026-08-16T00:00:00Z',
           },
@@ -362,7 +362,7 @@ describe('credential-check row badge (W3-3 AC9)', () => {
             secret_namespace: 'datadog',
             state: 'in_sync',
             source: 'AWS Secrets Manager',
-            self_heals: true,
+            puts_back_on_its_own: true,
             credential_check: 'drifted',
             credential_check_detail: DRIFTED_SENTENCE,
           } as ManagedSecretsResponse['addon_values_secrets'][number],
@@ -382,9 +382,9 @@ describe('"Cluster connections" tile — drifted count (W3-3 AC9)', () => {
     mockGetManagedSecrets.mockResolvedValue(
       baseResponse({
         cluster_connection_secrets: [
-          { cluster: 'prod-eu', secret_namespace: 'argocd', secret_name: 'prod-eu', state: 'in_sync', source: 'git', self_heals: true, credential_check: 'drifted', credential_check_detail: DRIFTED_SENTENCE },
-          { cluster: 'staging-us', secret_namespace: 'argocd', secret_name: 'staging-us', state: 'in_sync', source: 'git', self_heals: true, credential_check: 'drifted', credential_check_detail: DRIFTED_SENTENCE },
-          { cluster: 'dev-ap', secret_namespace: 'argocd', secret_name: 'dev-ap', state: 'in_sync', source: 'git', self_heals: true, credential_check: 'clear' },
+          { cluster: 'prod-eu', secret_namespace: 'argocd', secret_name: 'prod-eu', state: 'in_sync', source: 'git', puts_back_on_its_own: true, credential_check: 'drifted', credential_check_detail: DRIFTED_SENTENCE },
+          { cluster: 'staging-us', secret_namespace: 'argocd', secret_name: 'staging-us', state: 'in_sync', source: 'git', puts_back_on_its_own: true, credential_check: 'drifted', credential_check_detail: DRIFTED_SENTENCE },
+          { cluster: 'dev-ap', secret_namespace: 'argocd', secret_name: 'dev-ap', state: 'in_sync', source: 'git', puts_back_on_its_own: true, credential_check: 'clear' },
         ],
       }),
     )
@@ -407,7 +407,7 @@ describe('"Cluster connections" tile — drifted count (W3-3 AC9)', () => {
     mockGetManagedSecrets.mockResolvedValue(
       baseResponse({
         cluster_connection_secrets: [
-          { cluster: 'prod-eu', secret_namespace: 'argocd', secret_name: 'prod-eu', state: 'in_sync', source: 'git', self_heals: true, credential_check: 'clear' },
+          { cluster: 'prod-eu', secret_namespace: 'argocd', secret_name: 'prod-eu', state: 'in_sync', source: 'git', puts_back_on_its_own: true, credential_check: 'clear' },
         ],
       }),
     )

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -10,13 +11,14 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/MoranWeissman/sharko/internal/fanout"
+	"github.com/MoranWeissman/sharko/internal/providers"
 )
 
 func init() {
 	addClusterCmd.Flags().String("addons", "", "Comma-separated list of addons to enable")
 	addClusterCmd.Flags().String("region", "", "Cloud region of the cluster (EKS and stored-kubeconfig sources only)")
 	addClusterCmd.Flags().String("creds-source", "", `How Sharko gets the cluster's credentials: "eks-token", "secret-kubeconfig" or "inline-kubeconfig"`)
-	addClusterCmd.Flags().String("kubeconfig-file", "", "Path to a kubeconfig file to hand to Sharko (inline-kubeconfig source only)")
+	addClusterCmd.Flags().String("kubeconfig-file", "", "Path to a kubeconfig file. Only its current context is sent (inline-kubeconfig source only)")
 	addClusterCmd.Flags().String("secret-path", "", "Name or path of the secret that holds the credentials (eks-token and secret-kubeconfig sources)")
 	addClusterCmd.Flags().String("role-arn", "", "AWS role Sharko takes on to reach this cluster (not with inline-kubeconfig)")
 	addClusterCmd.Flags().String("connection-managed-by", "", `Who looks after the ArgoCD cluster secret: "sharko" (default) or "user" (you make it yourself)`)
@@ -53,6 +55,16 @@ const (
 // POST /api/v1/clusters. It does the cheap checks the server also does, so a
 // wrong mix of flags is explained before anything is sent. readFile is passed
 // in so tests do not need real files.
+// kubeconfigFileError is the answer when --kubeconfig-file cannot be cut
+// down to its current context. Exported through its text only.
+func kubeconfigFileError(file string, err error) error {
+	msg := fmt.Sprintf("the kubeconfig file %s cannot be used: %s.", file, err.Error())
+	if errors.Is(err, providers.ErrNoCurrentContext) || errors.As(err, new(*providers.MissingContextError)) {
+		msg += " Pick the cluster with: kubectl config use-context <context> --kubeconfig " + file
+	}
+	return errors.New(msg)
+}
+
 func buildAddClusterBody(name string, addons map[string]bool, region, credsSource, kubeconfigFile, secretPath, roleARN, managedBy string, readFile func(string) ([]byte, error)) (map[string]interface{}, error) {
 	body := map[string]interface{}{
 		"name":   name,
@@ -106,7 +118,13 @@ func buildAddClusterBody(name string, addons map[string]bool, region, credsSourc
 				if strings.TrimSpace(string(data)) == "" {
 					return nil, fmt.Errorf("the kubeconfig file %s is empty", kubeconfigFile)
 				}
-				body["kubeconfig"] = string(data)
+				// Only the current context goes to Sharko (LO-90). The file
+				// may hold every cluster and login on this machine.
+				onlyCurrent, err := providers.KeepOnlyCurrentContext(data)
+				if err != nil {
+					return nil, kubeconfigFileError(kubeconfigFile, err)
+				}
+				body["kubeconfig"] = string(onlyCurrent)
 			}
 		} else {
 			if kubeconfigFile != "" {
@@ -145,7 +163,9 @@ the same choices as the register dialog in the UI.
                      backend. Give its name with --secret-path. --role-arn is
                      optional: it is the AWS role Sharko takes on to read it.
   inline-kubeconfig  You hand Sharko a kubeconfig file once and it stores it.
-                     Give the file with --kubeconfig-file. The token inside can
+                     Give the file with --kubeconfig-file. Only its current
+                     context goes to Sharko; every other cluster and login in
+                     the file stays on your machine. The token inside can
                      run out, so you will need to hand over a new one then.
                      This source is off by default. An admin has to turn on
                      "Allow legacy inline credentials" in Settings first.
@@ -365,6 +385,14 @@ const (
 	updateClusterOperation = "The addon update"
 )
 
+// printLoginKept prints where the cluster's login stays in AWS Secrets
+// Manager. Sharko never deletes it (LO-103); the server says where it is.
+func printLoginKept(line string) {
+	if line != "" {
+		fmt.Printf("  %s\n", line)
+	}
+}
+
 var removeClusterCmd = &cobra.Command{
 	Use:   "remove-cluster <name>",
 	Short: "Deregister a cluster",
@@ -421,6 +449,7 @@ connection stays), or "none" (only the fleet-record entry).`,
 			FailedStep string `json:"failed_step"`
 			Error      string `json:"error"`
 			Message    string `json:"message"`
+			LoginKept  string `json:"login_kept"`
 			Git        *struct {
 				PRUrl  string `json:"pr_url"`
 				Merged bool   `json:"merged"`
@@ -448,6 +477,7 @@ connection stays), or "none" (only the fleet-record entry).`,
 			// "removed" would be untrue here.
 			fmt.Println(waitingForMergeLine(result.Git.PRUrl))
 			fmt.Printf("  Nothing has changed on cluster %s yet. Sharko finishes the removal after the pull request is merged.\n", name)
+			printLoginKept(result.LoginKept)
 			return outcome.ExitError(removeClusterOperation, name)
 		}
 		if outcome.Completed() {
@@ -465,6 +495,7 @@ connection stays), or "none" (only the fleet-record entry).`,
 		if result.Message != "" {
 			fmt.Printf("  %s\n", result.Message)
 		}
+		printLoginKept(result.LoginKept)
 
 		return outcome.ExitError(removeClusterOperation, name)
 	},
@@ -564,6 +595,7 @@ var listClustersCmd = &cobra.Command{
 				Region           string            `json:"region"`
 				ConnectionStatus string            `json:"connection_status"`
 				Labels           map[string]string `json:"labels"`
+				AdoptUnfinished  bool              `json:"adopt_unfinished"`
 			} `json:"clusters"`
 		}
 		if err := json.Unmarshal(respBody, &resp); err != nil {
@@ -610,8 +642,30 @@ var listClustersCmd = &cobra.Command{
 			fmt.Printf("%-*s  %-*s  %-*s  %d\n", nameW, c.Name, statusW, s, regionW, r, addonCount)
 		}
 
+		// LO-110: an adopt cut off after its pull request merged leaves the
+		// cluster in the list while its ArgoCD connection is not Sharko's.
+		// Nothing in the table shows that, so say it and how to finish it.
+		first := true
+		for _, c := range resp.Clusters {
+			if !c.AdoptUnfinished {
+				continue
+			}
+			if first {
+				fmt.Println()
+				first = false
+			}
+			fmt.Println(adoptUnfinishedLine(c.Name))
+		}
+
 		return nil
 	},
+}
+
+// adoptUnfinishedLine is what list-clusters prints for a cluster whose adopt
+// was cut off half way (LO-110). Running adopt again finishes it, with no new
+// pull request.
+func adoptUnfinishedLine(name string) string {
+	return fmt.Sprintf("The adopt of %s did not finish. To finish it, run: sharko adopt %s", name, name)
 }
 
 // clusterStatusWord is the STATUS word list-clusters prints. "not_in_git" is

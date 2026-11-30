@@ -210,13 +210,19 @@ type managedClusterSelfHealResponse struct {
 	// therefore uninstalls the add-on until Sharko puts the label back
 	// (walk 2, finding 3: the setting and the docs said "off", Sharko put the
 	// label back anyway).
+	//
+	// LO-127: each row of GET /system/managed-secrets says, in
+	// puts_back_on_its_own, whether Sharko puts that secret back on its
+	// own. That answer already counts this setting. The row field used to
+	// be called self_heals, so a v4 row said "self_heals: true" next to
+	// this setting's "false" and read like a contradiction.
 	ManagedClusterSelfHeal bool `json:"managed_cluster_self_heal"`
 }
 
 // handleGetManagedClusterSelfHeal godoc
 //
 // @Summary Get managed-cluster self-heal setting
-// @Description Returns the managed-cluster self-heal setting (default false). On a repo in the v4 layout this setting does not matter for add-on labels: Sharko always puts them back on its own, because Git is the record of what runs where. Taking an add-on label off by hand uninstalls the add-on until Sharko puts the label back. On an older layout, false means drift is only reported and true means Sharko puts the labels back.
+// @Description Returns the managed-cluster self-heal setting (default false). On a repo in the v4 layout this setting does not matter for add-on labels: Sharko always puts them back on its own, because Git is the record of what runs where. Taking an add-on label off by hand uninstalls the add-on until Sharko puts the label back. On an older layout, false means drift is only reported and true means Sharko puts the labels back. Each row of GET /system/managed-secrets says in puts_back_on_its_own whether Sharko puts that secret back on its own. That answer already counts this setting, so a row on a v4 repo can say true while this says false.
 // @Tags system
 // @Produce json
 // @Security BearerAuth
@@ -239,7 +245,7 @@ func (s *Server) handleGetManagedClusterSelfHeal(w http.ResponseWriter, r *http.
 // handleSetManagedClusterSelfHeal godoc
 //
 // @Summary Set managed-cluster self-heal setting
-// @Description Sets the managed-cluster self-heal setting. It never turns off the always-on put-back of add-on labels on a repo in the v4 layout; it only decides whether Sharko also puts labels back on an older layout. Admin only.
+// @Description Sets the managed-cluster self-heal setting. It never turns off the always-on put-back of add-on labels on a repo in the v4 layout; it only decides whether Sharko also puts labels back on an older layout. The puts_back_on_its_own field on each managed-secrets row already counts this setting. Admin only.
 // @Tags system
 // @Accept json
 // @Produce json

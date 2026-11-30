@@ -119,7 +119,7 @@ const response: ManagedSecretsResponse = {
       secret_namespace: 'datadog',
       state: 'in_sync',
       source: 'AWS Secrets Manager',
-      self_heals: true,
+      puts_back_on_its_own: true,
     },
     {
       cluster: 'spoke-asia',
@@ -128,7 +128,7 @@ const response: ManagedSecretsResponse = {
       secret_namespace: 'datadog',
       state: 'missing',
       source: 'AWS Secrets Manager',
-      self_heals: true,
+      puts_back_on_its_own: true,
     },
   ],
   engines: {

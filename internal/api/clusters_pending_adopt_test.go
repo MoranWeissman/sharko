@@ -15,15 +15,16 @@ import (
 // pending_registrations with their own operation. The titles are the ones
 // the orchestrator really opens: "<prefix> adopt cluster <name>"
 // (adopt_v4.go, adopt.go) and "<prefix> take over cluster <name>"
-// (takeover.go). "unadopt cluster" stays out of the list.
+// (takeover.go). "unadopt cluster" gets its own "unadopt" row (LO-92) and
+// never reads as an adopt.
 func TestResolvePendingRegistrations_AdoptPRsShowWithOperation(t *testing.T) {
 	gp := &fakeGP{prs: []gitprovider.PullRequest{
 		{ID: 21, Title: "sharko: adopt cluster legacy-1", URL: "https://github.com/org/repo/pull/21", SourceBranch: "sharko/adopt-cluster-legacy-1-ab12"},
 		{ID: 22, Title: "sharko: unadopt cluster legacy-2", URL: "https://github.com/org/repo/pull/22"},
 	}}
 	got := resolvePendingRegistrations(context.Background(), nil, gp, "sharko:")
-	if len(got) != 1 {
-		t.Fatalf("want only the adopt row, got %+v", got)
+	if len(got) != 2 || got[1].ClusterName != "legacy-2" || got[1].Operation != models.PendingOperationUnadopt {
+		t.Fatalf("want the adopt row and the unadopt row, got %+v", got)
 	}
 	want := models.PendingRegistration{
 		ClusterName: "legacy-1",

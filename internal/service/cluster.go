@@ -145,22 +145,29 @@ func (s *ClusterService) readManagedClustersData(ctx context.Context, gp gitprov
 // record in Git (managed-clusters.yaml, v3 or v4 place). An empty or
 // missing file gives an empty set.
 func (s *ClusterService) ManagedClusterNames(ctx context.Context, gp gitprovider.GitProvider) (map[string]struct{}, error) {
-	data, err := s.readManagedClustersData(ctx, gp)
-	if err != nil {
-		return nil, fmt.Errorf("reading managed-clusters.yaml: %w", err)
-	}
-	names := map[string]struct{}{}
-	if data == nil {
-		return names, nil
-	}
-	clusters, err := s.parser.ParseClusterAddons(data)
+	clusters, err := s.ManagedClusters(ctx, gp)
 	if err != nil {
 		return nil, err
 	}
+	names := make(map[string]struct{}, len(clusters))
 	for _, c := range clusters {
 		names[c.Name] = struct{}{}
 	}
 	return names, nil
+}
+
+// ManagedClusters returns every cluster in the fleet record in Git
+// (managed-clusters.yaml, v3 or v4 place), with its secret path. An empty or
+// missing file gives an empty list.
+func (s *ClusterService) ManagedClusters(ctx context.Context, gp gitprovider.GitProvider) ([]models.Cluster, error) {
+	data, err := s.readManagedClustersData(ctx, gp)
+	if err != nil {
+		return nil, fmt.Errorf("reading managed-clusters.yaml: %w", err)
+	}
+	if data == nil {
+		return nil, nil
+	}
+	return s.parser.ParseClusterAddons(data)
 }
 
 // ListClusters returns all clusters with health stats from Git + ArgoCD.
@@ -257,6 +264,7 @@ func (s *ClusterService) listClustersUncached(ctx context.Context, gp gitprovide
 			clusters[i].ServerVersion = ac.ServerVersion
 			clusters[i].ServerURL = ac.Server
 			clusters[i].Adopted, clusters[i].TakenOver = argocdOwnershipMarks(ac)
+			clusters[i].AdoptUnfinished = adoptLooksUnfinished(clusters[i], ac)
 			delete(argocdMap, clusters[i].Name)
 		} else {
 			clusters[i].ConnectionStatus = "missing"
@@ -420,6 +428,7 @@ func (s *ClusterService) GetClusterDetail(ctx context.Context, clusterName strin
 			// the comparison calls, same as the list (EP3 dry run round R,
 			// R10).
 			cluster.Adopted, cluster.TakenOver = argocdOwnershipMarks(argoCluster)
+			cluster.AdoptUnfinished = adoptLooksUnfinished(*cluster, argoCluster)
 			if argoCluster.Name == "in-cluster" || strings.HasPrefix(argoCluster.Server, "https://kubernetes.default") {
 				break
 			}
@@ -514,6 +523,7 @@ func (s *ClusterService) GetClusterComparison(ctx context.Context, clusterName s
 			// the comparison calls, same as the list (EP3 dry run round R,
 			// R10).
 			cluster.Adopted, cluster.TakenOver = argocdOwnershipMarks(argoCluster)
+			cluster.AdoptUnfinished = adoptLooksUnfinished(*cluster, argoCluster)
 			if argoCluster.Name == "in-cluster" || strings.HasPrefix(argoCluster.Server, "https://kubernetes.default") {
 				break
 			}
@@ -1249,6 +1259,16 @@ func argocdOwnershipMarks(ac models.ArgocdCluster) (adopted, takenOver bool) {
 	}
 	takenOver = strings.TrimSpace(ac.Annotations[argosecrets.AnnotationTakenOverAt]) != ""
 	return adopted, takenOver
+}
+
+// adoptLooksUnfinished says whether the cluster's entry was written by an
+// adopt while its ArgoCD connection is still not Sharko's (LO-110). That is
+// an adopt cut off after its pull request merged: Sharko had not taken over
+// the connection yet. The API takes the mark off again while Sharko is
+// still finishing an adopt pull request for the cluster.
+func adoptLooksUnfinished(c models.Cluster, ac models.ArgocdCluster) bool {
+	return c.AddedBy == models.EntryAddedByAdopt &&
+		ac.Labels[argosecrets.LabelManagedBy] != argosecrets.ManagedByValue
 }
 
 // argocdLabelsCopy returns a copy of labels, never nil.

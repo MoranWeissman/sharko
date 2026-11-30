@@ -121,12 +121,17 @@ func (s *Server) FinishAdoptOnPRComplete(ctx context.Context, pr prtracker.PRInf
 	// no mark, the run that changed the connection.
 	markWasOn := models.PendingPRMarkNames(detail.Annotations[markKey], pr.PRID)
 
+	now := time.Now().UTC().Format(time.RFC3339)
 	preserve := true
+	// Only a take over writes the take-over time; an adopt writes its own
+	// adopted-at mark below (LO-99).
+	takenOverAt := ""
 	if kind == prtracker.FinishTakeover {
 		preserve = pr.FollowUp.PreserveLegacyLabels
+		takenOverAt = now
 	}
 	swap, err := s.argoSecretManager.TakeOverClusterSecret(
-		ctx, name, preserve, time.Now().UTC().Format(time.RFC3339), takeoverLegacyLabelKey)
+		ctx, name, preserve, takenOverAt, takeoverLegacyLabelKey)
 	if err == nil && !swap.Found {
 		err = errors.New("the connection disappeared before the swap")
 	}
@@ -142,6 +147,13 @@ func (s *Server) FinishAdoptOnPRComplete(ctx context.Context, pr prtracker.PRInf
 		if err := s.argoSecretManager.SetAnnotation(ctx, name, orchestrator.AnnotationAdopted, "true"); err != nil {
 			slog.Error("adopt finish: took ownership, but could not mark the connection adopted", "cluster", name, "pr", pr.PRID, "error", err)
 			return adoptFinishFailed, err
+		}
+		// Only a record of when; nothing reads it to decide anything. A
+		// finish that runs twice keeps the first time.
+		if detail.Annotations[argosecrets.AnnotationAdoptedAt] == "" {
+			if err := s.argoSecretManager.SetAnnotation(ctx, name, argosecrets.AnnotationAdoptedAt, now); err != nil {
+				slog.Warn("adopt finish: adopted, but could not record when on the connection", "cluster", name, "pr", pr.PRID, "error", err)
+			}
 		}
 		outcome = adoptFinishAdopted
 	}

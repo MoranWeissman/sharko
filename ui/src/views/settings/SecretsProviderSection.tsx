@@ -62,20 +62,27 @@ export const SWITCH_BACKEND_CONFIRM = 'Switch backend'
  */
 const BACKEND_LOGIN_SOURCES = ['secret-kubeconfig', 'eks-token']
 /**
- * A cluster with no recorded login source (an older entry) is tried against the
- * backend first (internal/providers routing: the "" case), so it counts too.
+ * Which clusters a backend switch can hit (LO-102).
+ *
+ * - A cluster whose entry names a backend login (secret-kubeconfig or
+ *   eks-token) counts whoever runs its ArgoCD connection: Sharko's connection
+ *   test and diagnose read that login from the backend for an adopted cluster
+ *   and for one the user manages too (internal/api cred_lookup routing).
+ * - A cluster with no recorded login source (an older entry) is tried against
+ *   the backend first (the "" case), so it counts when Sharko runs its
+ *   connection. An adopted cluster, or one the user manages, with no recorded
+ *   source keeps its login in its own ArgoCD connection, which Sharko falls
+ *   back to, so it does not count.
+ * - A cluster that is not in Git has no entry, so it does not count.
  */
-function readsFromBackend(credsSource: string | undefined): boolean {
-  return !credsSource || BACKEND_LOGIN_SOURCES.includes(credsSource)
+function readsLoginFromBackend(c: ClusterInfo): boolean {
+  if (c.managed === false) return false
+  if (c.creds_source) return BACKEND_LOGIN_SOURCES.includes(c.creds_source)
+  return ownedBySharko(c)
 }
-/**
- * A cluster counts only when Sharko owns its connection. An adopted cluster
- * keeps the ArgoCD connection it already had (Sharko only checks its addon
- * labels), and a cluster the user manages is theirs: neither has a login in
- * the backend that a switch could lose.
- */
+/** Sharko runs this cluster's ArgoCD connection: not adopted, not the user's. */
 function ownedBySharko(c: ClusterInfo): boolean {
-  return c.managed !== false && !c.adopted && (!c.connection_managed_by || c.connection_managed_by === 'sharko')
+  return !c.adopted && (!c.connection_managed_by || c.connection_managed_by === 'sharko')
 }
 /** Said beside a cluster whose login source was never recorded. */
 export const SWITCH_BACKEND_UNRECORDED_NOTE = 'login source not recorded, tried in the backend first'
@@ -94,6 +101,17 @@ async function listAllClusters() {
   }
   return all
 }
+/**
+ * The default AWS role field (LO-101). Only AWS Secrets Manager uses it: Sharko
+ * signs in to an EKS cluster with this role when neither the cluster's stored
+ * EKS details nor its entry in Git name a role. Pinned word for word.
+ */
+export const DEFAULT_ROLE_LABEL = 'Default AWS role (optional)'
+export const DEFAULT_ROLE_HELP =
+  'Sharko signs in to your EKS clusters with this role when a cluster has no role of its own.'
+export const DEFAULT_ROLE_PLACEHOLDER = 'e.g. arn:aws:iam::111122223333:role/sharko'
+const ROLE_PROVIDERS: ReadonlySet<ProviderType> = new Set<ProviderType>(['aws-sm'])
+
 /** Said beside an EKS-token cluster in the list, so the reader knows what is read. */
 export const SWITCH_BACKEND_EKS_NOTE = 'stored EKS details'
 
@@ -104,6 +122,7 @@ interface ProviderFormData {
   provider_type: FormProviderType
   provider_region: string
   provider_prefix: string
+  provider_role_arn: string
   addon_secret_provider_type: FormProviderType
   addon_secret_provider_region: string
   addon_secret_provider_prefix: string
@@ -119,6 +138,21 @@ function isSupported(t: ProviderType): boolean {
 function regionToSend(type: ProviderType | typeof UNKNOWN_PROVIDER, region: string): string | undefined {
   if (type === UNKNOWN_PROVIDER) return region || undefined
   return REGION_PROVIDERS.has(type) ? region || undefined : undefined
+}
+
+// The default AWS role is only sent for AWS Secrets Manager. A typed role is
+// sent without the spaces around it. An empty field is sent as '' only when a
+// role was saved, because a sent empty role clears it on the server; with
+// nothing saved, the key is left out. Other backends never get it.
+function roleToSend(
+  type: ProviderType | typeof UNKNOWN_PROVIDER,
+  role: string,
+  stored: StoredProviderBlock | null,
+): { role_arn?: string } {
+  if (type === UNKNOWN_PROVIDER || !ROLE_PROVIDERS.has(type)) return {}
+  const trimmed = role.trim()
+  if (trimmed) return { role_arn: trimmed }
+  return stored?.role_arn ? { role_arn: '' } : {}
 }
 
 // A prefix is only sent when the provider uses one. A value left over from
@@ -154,6 +188,7 @@ export function SecretsProviderSection() {
     provider_type: '',
     provider_region: '',
     provider_prefix: '',
+    provider_role_arn: '',
     addon_secret_provider_type: '',
     addon_secret_provider_region: '',
     addon_secret_provider_prefix: '',
@@ -228,6 +263,7 @@ export function SecretsProviderSection() {
   const connType = connProvider?.type ?? ''
   const connRegion = connProvider?.region ?? ''
   const connPrefix = connProvider?.prefix ?? ''
+  const connRoleARN = connProvider?.role_arn ?? ''
   const connAddonSecretType = connAddonSecretProvider?.type ?? ''
   const connAddonSecretRegion = connAddonSecretProvider?.region ?? ''
   const connAddonSecretPrefix = connAddonSecretProvider?.prefix ?? ''
@@ -259,6 +295,7 @@ export function SecretsProviderSection() {
       provider_type: providerTypeValue,
       provider_region: connRegion,
       provider_prefix: connPrefix,
+      provider_role_arn: connRoleARN,
       addon_secret_provider_type: addonSecretTypeValue,
       addon_secret_provider_region: connAddonSecretRegion,
       addon_secret_provider_prefix: connAddonSecretPrefix,
@@ -266,7 +303,7 @@ export function SecretsProviderSection() {
     // Auto-expand Advanced if there's a stored prefix (F5)
     setShowAdvanced(!!connPrefix)
     setShowAddonSecretAdvanced(!!connAddonSecretPrefix)
-  }, [hasConnProvider, connType, connRegion, connPrefix, connAddonSecretType, connAddonSecretRegion, connAddonSecretPrefix])
+  }, [hasConnProvider, connType, connRegion, connPrefix, connRoleARN, connAddonSecretType, connAddonSecretRegion, connAddonSecretPrefix])
 
   // Fallback for installs where the provider is configured via env vars
   // only (no provider block on the connection): hydrate type/region from
@@ -290,6 +327,7 @@ export function SecretsProviderSection() {
       provider_type: providerTypeValue,
       provider_region: providerInfo.region || '',
       provider_prefix: fallbackPrefix,
+      provider_role_arn: '',
       addon_secret_provider_type: '',
       addon_secret_provider_region: '',
       addon_secret_provider_prefix: '',
@@ -313,7 +351,7 @@ export function SecretsProviderSection() {
       let eks: string[] = []
       let unrecorded: string[] = []
       try {
-        const hit = (await listAllClusters()).filter((c) => ownedBySharko(c) && readsFromBackend(c.creds_source))
+        const hit = (await listAllClusters()).filter(readsLoginFromBackend)
         names = hit.map((c) => c.name)
         eks = hit.filter((c) => c.creds_source === 'eks-token').map((c) => c.name)
         unrecorded = hit.filter((c) => !c.creds_source).map((c) => c.name)
@@ -567,6 +605,21 @@ export function SecretsProviderSection() {
                   />
                 </div>
               )}
+              {form.provider_type !== '' && form.provider_type !== UNKNOWN_PROVIDER && ROLE_PROVIDERS.has(form.provider_type) && (
+                <div className="sm:col-span-2">
+                  <label className={labelCls} htmlFor="secrets-provider-default-role">{DEFAULT_ROLE_LABEL}</label>
+                  <input
+                    id="secrets-provider-default-role"
+                    className={inputCls}
+                    value={form.provider_role_arn}
+                    onChange={(e) => setForm(prev => ({ ...prev, provider_role_arn: e.target.value }))}
+                    placeholder={DEFAULT_ROLE_PLACEHOLDER}
+                    spellCheck={false}
+                    autoComplete="off"
+                  />
+                  <p className="mt-1 text-sm text-[#3a6a8a] dark:text-gray-400">{DEFAULT_ROLE_HELP}</p>
+                </div>
+              )}
               {form.provider_type !== '' && form.provider_type !== UNKNOWN_PROVIDER && PREFIX_PROVIDERS.has(form.provider_type) && (
                 <div className="sm:col-span-2">
                   <button
@@ -725,9 +778,11 @@ export function SecretsProviderSection() {
 // the block out means "do not touch it", so "None" has to say it out loud.
 const NO_BACKEND = { type: '' }
 
-// The saved block as the server returns it. This screen has no fields for
-// the namespace or the role, so it sends the saved ones back unchanged as
-// long as the backend is still the same one. A different backend starts clean.
+// The saved block as the server returns it. This screen has no field for the
+// namespace, and the addon backend has none for the role, so it sends the
+// saved ones back unchanged as long as the backend is still the same one. A
+// different backend starts clean. The cluster backend's role has its own field
+// now (LO-101); roleToSend, spread after this, wins over the kept one.
 interface StoredProviderBlock {
   type: string
   namespace?: string
@@ -780,6 +835,7 @@ function buildSecretsProviderPayload(
           region: regionToSend(providerForm.provider_type, providerForm.provider_region),
           prefix: prefixToSend(providerForm.provider_type, providerForm.provider_prefix),
           ...keptHiddenFields(resolvedProviderType, storedProvider),
+          ...roleToSend(providerForm.provider_type, providerForm.provider_role_arn, storedProvider),
         }
       : hadProvider
         ? NO_BACKEND

@@ -147,7 +147,7 @@ func TestAdoptV4_RegisteredByShark_SameName_StillABlockedClash(t *testing.T) {
 		t.Fatal(err)
 	}
 	cr := result.Results[0]
-	if cr.Status != "failed" || !strings.Contains(cr.Error, "not ready to take over yet") {
+	if want := "prod-eu is not ready to adopt yet: 1 thing to fix first, and 1 thing to read before you go ahead."; cr.Status != "failed" || cr.Error != want {
 		t.Fatalf("status %q error %q, want the preflight to stop a real name clash", cr.Status, cr.Error)
 	}
 	if len(asm.takenOver) != 0 {

@@ -93,7 +93,7 @@ func (o *Orchestrator) v4RegisteredAndJoinedClusters(ctx context.Context) (names
 // than assume: a failure to read the ApplicationSets is reported as
 // "Sharko could not check", never as "all clear".
 func (o *Orchestrator) gatherAdoptPreflightInputs(ctx context.Context, clusterName, serverURL string) (takeover.Inputs, error) {
-	in := takeover.Inputs{Cluster: clusterName}
+	in := takeover.Inputs{Cluster: clusterName, Action: takeover.ActionAdopt}
 
 	// (a) who owns the existing cluster Secret. Adopting on a v4 repo
 	// requires the same in-cluster install the brownfield-takeover door
@@ -204,7 +204,7 @@ func (o *Orchestrator) adoptSingleClusterV4(ctx context.Context, name, serverURL
 		}
 	}
 
-	build, err := o.buildTakeoverFiles(ctx, name, "")
+	build, err := o.buildTakeoverFiles(ctx, name, "", models.EntryAddedByAdopt)
 	if err != nil {
 		cr.Status = "failed"
 		cr.Error = err.Error()
@@ -386,8 +386,10 @@ func adoptWaitingForMergeMessage(prID int, prURL string) string {
 // partial one, comes back.
 func (o *Orchestrator) finishAdoptOwnership(ctx context.Context, name string, cr AdoptClusterResult) *AdoptClusterResult {
 	log := logging.LoggerFromContext(ctx)
+	// No take-over time: an adopt is not a take over, and it writes its own
+	// adopted-at mark below (LO-99).
 	swap, swapErr := o.argoSecretManager.TakeOverClusterSecret(
-		ctx, name, true, time.Now().UTC().Format(time.RFC3339), adoptLegacyLabelKey)
+		ctx, name, true, "", adoptLegacyLabelKey)
 	if swapErr != nil {
 		log.Error("failed to take ownership of the ArgoCD cluster secret during v4 adoption",
 			"cluster", name, "error", swapErr)
@@ -409,6 +411,12 @@ func (o *Orchestrator) finishAdoptOwnership(ctx context.Context, name string, cr
 		cr.Error = annotErr.Error()
 		cr.Message = AdoptMarkFailedMessage
 		return &cr
+	}
+	// Only a record of when; nothing reads it to decide anything, so a
+	// failure here does not undo a finished adopt.
+	if atErr := o.argoSecretManager.SetAnnotation(ctx, name, AnnotationAdoptedAt, time.Now().UTC().Format(time.RFC3339)); atErr != nil {
+		log.Warn("adopted, but could not record when on the ArgoCD connection",
+			"cluster", name, "error", atErr)
 	}
 	return nil
 }

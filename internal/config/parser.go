@@ -60,6 +60,9 @@ type clusterEntry struct {
 	// (V2-cleanup-62.2), or "" for records that predate the field.
 	// Mirrors models.ManagedClusterEntry.
 	RoleARN string `yaml:"roleArn,omitempty"`
+	// AddedBy: "adopt" or "takeover" when one of those doors wrote the
+	// entry (LO-99), or "". Mirrors models.ManagedClusterEntry.
+	AddedBy string `yaml:"addedBy,omitempty"`
 }
 
 // AddonCatalogV3Spec is the spec body of an enveloped addons-catalog.yaml.
@@ -197,6 +200,7 @@ func (p *Parser) ParseClusterAddons(data []byte) ([]models.Cluster, error) {
 			ConnectionManagedBy: entry.ConnectionManagedBy,
 			CredsSource:         entry.CredsSource,
 			RoleARN:             entry.RoleARN,
+			AddedBy:             entry.AddedBy,
 		}
 		clusters = append(clusters, cluster)
 	}

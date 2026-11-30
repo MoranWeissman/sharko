@@ -68,6 +68,10 @@ type ClusterEntryInput struct {
 	// (V2-cleanup-62.2, eks-token creds source only). "" omits the field
 	// (legacy shape preserved).
 	RoleARN string
+	// AddedBy marks an entry written by an adopt or a take over (LO-99):
+	// models.EntryAddedByAdopt / models.EntryAddedByTakeover. "" omits the
+	// field (a cluster Sharko registered itself).
+	AddedBy string
 }
 
 // AddClusterEntry adds a new cluster to the managed-clusters.yaml spec.
@@ -97,6 +101,7 @@ func AddClusterEntry(data []byte, entry ClusterEntryInput) ([]byte, error) {
 		ConnectionManagedBy: entry.ConnectionManagedBy,
 		CredsSource:         entry.CredsSource,
 		RoleARN:             entry.RoleARN,
+		AddedBy:             entry.AddedBy,
 	}
 	// Always set Labels to a non-nil map when labels are provided, so
 	// the emitted YAML carries `labels: { ... }` rather than `labels: null`.

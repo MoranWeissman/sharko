@@ -443,6 +443,16 @@ type Reconciler struct {
 	tokenRenewalMu sync.Mutex
 	tokenRenewal   map[string]tokenRenewalState
 
+	// lastDesiredMu guards lastDesired and noListWarned. lastDesired is the
+	// cluster list the last pass that read Git found there (nil until a
+	// pass has read Git since the start). A pass that cannot read Git, list
+	// the Secrets or write a label still renews EKS tokens from it (LO-104).
+	// noListWarned stops the "no list yet" log line from repeating on every
+	// pass while Git stays down. In memory only, same as tokenRenewal.
+	lastDesiredMu sync.Mutex
+	lastDesired   map[string]models.ManagedClusterEntry
+	noListWarned  bool
+
 	// appliedRevMu guards appliedRevision — the commit the last SUCCESSFUL
 	// WRITE to each cluster's secret was built from (P2-C1's
 	// generation/observedGeneration pair). In memory only, keyed by
@@ -749,6 +759,9 @@ func (r *Reconciler) pollOnce(ctx context.Context) {
 			// tick.
 			r.stampAbortedTick("git read failed: " + rdErr.Err.Error())
 		}
+		// LO-104: an EKS token lasts 15 minutes, so a Git outage must not
+		// also stop the renewals. Renew from the last list read from Git.
+		r.renewTokensFromLastList(ctx, renewGitUnread)
 		r.recordRunMetrics(engineClusterConnection, start, "failure", 0)
 		r.recordStateGauges()
 		r.recordFightGauge()
@@ -984,6 +997,8 @@ func (r *Reconciler) reconcileDiff(ctx context.Context, gp gitprovider.GitProvid
 			desired[c.Name] = c
 		}
 	}
+	// LO-104: kept for a later pass that cannot read Git.
+	r.rememberDesired(desired)
 
 	// List the actual set (in-argocd, sharko-labeled only).
 	existing, duplicateNames, err := r.listManagedSecretsWithDuplicates(ctx)
@@ -1011,6 +1026,9 @@ func (r *Reconciler) reconcileDiff(ctx context.Context, gp gitprovider.GitProvid
 		// M5a — this pass never reaches the per-cluster work either; see
 		// the pollOnce git-read-failure branch for the full rationale.
 		r.stampAbortedTick("listing ArgoCD cluster secrets failed: " + err.Error())
+		// LO-104: the renewals do not need the list; read each eks-token
+		// cluster's Secret on its own instead.
+		r.renewTokensFromLastList(ctx, renewSecretListFailed)
 		return
 	}
 
@@ -1062,6 +1080,11 @@ func (r *Reconciler) reconcileDiff(ctx context.Context, gp gitprovider.GitProvid
 		// managed_cluster_self_heal setting the block below is gated by.
 		// See syncConnectivityCheckLabel's doc comment.
 		if !r.syncConnectivityCheckLabel(ctx, name, desiredLabels, stats) {
+			// LO-104: the token renewal does not depend on that label, so
+			// a failed label write must not also let the token run out.
+			if secret := existing[name]; secret != nil {
+				r.renewEKSTokenIfOld(ctx, desired[name], secret)
+			}
 			continue
 		}
 		if secret := existing[name]; secret != nil {
@@ -1114,10 +1137,23 @@ func (r *Reconciler) reconcileDiff(ctx context.Context, gp gitprovider.GitProvid
 				// v4 assignments at all (v4 == nil), and even on v4 a drift
 				// that does not involve an addons.sharko.dev/ key falls
 				// through to the opt-in setting below exactly as before.
-				if v4 != nil && driftTouchesV4AddonKeys(drift) {
+				//
+				// LO-95: the same holds for a plain label the cluster's own
+				// labels block in managed-clusters.yaml names (env: prod,
+				// team: payments). Git is where the person put it, so it is
+				// put on the Secret on this tick too — before, it only got
+				// there when the Secret was first made or with self-heal on,
+				// and a label added later left the cluster OutOfSync for good.
+				touchesAddons := v4 != nil && driftTouchesV4AddonKeys(drift)
+				touchesGitLabels := v4 != nil && driftTouchesGitLabels(drift, desired[name].Labels)
+				if touchesAddons || touchesGitLabels {
 					if v4.desiredKnown(name) {
-						r.applyV4AddonLabels(ctx, name, desiredLabels, drift, stats)
-						// applyV4AddonLabels records the outcome itself.
+						if touchesAddons {
+							r.applyV4AddonLabels(ctx, name, desiredLabels, drift, stats)
+						} else {
+							r.applyGitLabels(ctx, name, desiredLabels, drift, stats)
+						}
+						// Both record the outcome themselves.
 						continue
 					}
 					// Sharko could not read this cluster's assignment file
@@ -2006,6 +2042,24 @@ func (r *Reconciler) applyV4AddonLabels(ctx context.Context, name string, desire
 		"cluster", name, "namespace", r.namespace,
 		"path", v4ClusterFilePath(name), "branch", r.branch,
 		"adding", added, "removing", removed, "changing", changed,
+	)
+	r.selfHealManagedCluster(ctx, name, desiredLabels, stats)
+}
+
+// applyGitLabels puts the labels a cluster's own labels block in
+// managed-clusters.yaml names onto its Sharko-owned ArgoCD cluster Secret
+// (LO-95). It is the same write as applyV4AddonLabels — through
+// selfHealManagedCluster, with every protection that carries — and only the
+// log line differs, so the log says which file the change came from.
+func (r *Reconciler) applyGitLabels(ctx context.Context, name string, desiredLabels map[string]string, drift *LabelDrift, stats *reconcileStats) {
+	var added, changed []string
+	if drift != nil {
+		added, changed = drift.Added, drift.Changed
+	}
+	logging.LoggerFromContext(ctx).Info(
+		"[clusterreconciler] putting the labels from managed-clusters.yaml on the cluster Secret",
+		"cluster", name, "namespace", r.namespace, "branch", r.branch,
+		"adding", added, "changing", changed,
 	)
 	r.selfHealManagedCluster(ctx, name, desiredLabels, stats)
 }

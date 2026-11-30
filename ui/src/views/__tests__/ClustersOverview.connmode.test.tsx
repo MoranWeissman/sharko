@@ -158,7 +158,11 @@ describe('ClustersOverview — self-managed connections (V2-cleanup-57.2)', () =
     expect(select.value).toBe('sharko');
     // Both options are present, in plain English (V2-cleanup-92.1 F11).
     expect(screen.getByText('Sharko (default)')).toBeInTheDocument();
-    expect(screen.getByText('Manage a cluster ArgoCD already connects to')).toBeInTheDocument();
+    // LO-98: the second option answers the question above it, "Connection
+    // managed by". The old wording was a verb phrase that did not answer
+    // it, and read as if Sharko leaves every connection under it alone.
+    expect(screen.getByText('Me, or ArgoCD already has it')).toBeInTheDocument();
+    expect(screen.queryByText('Manage a cluster ArgoCD already connects to')).not.toBeInTheDocument();
     // The default hint describes the CHOICE. It deliberately no longer
     // promises what Sharko will do afterwards — see the comment on
     // CONN_OWNERSHIP_HINTS, and the absence pin in

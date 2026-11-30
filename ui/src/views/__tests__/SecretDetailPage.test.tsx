@@ -107,8 +107,8 @@ function renderApp(initialEntries: string[], role = 'operator') {
 
 const response: ManagedSecretsResponse = {
   cluster_connection_secrets: [
-    { cluster: 'prod-eu', secret_namespace: 'argocd', secret_name: 'prod-eu', state: 'in_sync', source: 'git', self_heals: true },
-    { cluster: 'staging-us', secret_namespace: 'argocd', secret_name: 'staging-us', state: 'out_of_sync', source: 'git', self_heals: false },
+    { cluster: 'prod-eu', secret_namespace: 'argocd', secret_name: 'prod-eu', state: 'in_sync', source: 'git', puts_back_on_its_own: true },
+    { cluster: 'staging-us', secret_namespace: 'argocd', secret_name: 'staging-us', state: 'out_of_sync', source: 'git', puts_back_on_its_own: false },
   ],
   addon_values_secrets: [
     {
@@ -118,7 +118,7 @@ const response: ManagedSecretsResponse = {
       secret_namespace: 'datadog',
       state: 'in_sync',
       source: 'AWS Secrets Manager',
-      self_heals: true,
+      puts_back_on_its_own: true,
     },
   ],
   orphaned_secrets: [

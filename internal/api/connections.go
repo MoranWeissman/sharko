@@ -82,7 +82,7 @@ func (s *Server) handleCreateConnection(w http.ResponseWriter, r *http.Request) 
 // handleUpdateConnection godoc
 //
 // @Summary Update connection
-// @Description Updates an existing connection configuration; empty token fields retain their saved values. A request whose `git` or `argocd` block carries none of that block's identifying fields (e.g. a GitOps-settings-only or secrets-provider-only save) is treated as not touching that section — the stored `git`/`argocd` config is kept as-is instead of being overwritten with empty values. Secrets backend rules, for both `provider` (cluster credentials) and `addon_secret_provider` (addon secret values): a block that is left out keeps the saved one; a block whose `type` is empty clears the saved one (for the addon backend that means addon secret values come from the cluster backend again); a block with a `type` replaces the saved one, except that when it names the same backend as the saved one (aliases count as the same) and leaves `namespace` or `role_arn` empty, the saved `namespace` and `role_arn` are kept. A different backend starts clean.
+// @Description Updates an existing connection configuration; empty token fields retain their saved values. A request whose `git` or `argocd` block carries none of that block's identifying fields (e.g. a GitOps-settings-only or secrets-provider-only save) is treated as not touching that section — the stored `git`/`argocd` config is kept as-is instead of being overwritten with empty values. Secrets backend rules, for both `provider` (cluster credentials) and `addon_secret_provider` (addon secret values): a block that is left out keeps the saved one; a block whose `type` is empty clears the saved one (for the addon backend that means addon secret values come from the cluster backend again); a block with a `type` replaces the saved one, except that when it names the same backend as the saved one (aliases count as the same), an empty `namespace` keeps the saved `namespace`, and a block that leaves the `role_arn` key out keeps the saved `role_arn`. A `role_arn` that is sent wins, even an empty one, which clears the saved default AWS role. A `role_arn` that is not an IAM role ARN (`arn:aws:iam::<account>:role/<name>`) is refused with 400. A different backend starts clean.
 // @Tags connections
 // @Accept json
 // @Produce json
@@ -104,11 +104,21 @@ func (s *Server) handleUpdateConnection(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	var req models.CreateConnectionRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	// The body is read once and decoded twice: into the request, and to see
+	// which provider keys were really sent. A role_arn that is sent, even
+	// empty, is the new value (Settings clears the default AWS role that
+	// way); one that is left out keeps the saved role (LO-101).
+	var raw json.RawMessage
+	if err := json.NewDecoder(r.Body).Decode(&raw); err != nil {
 		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
+	var req models.CreateConnectionRequest
+	if err := json.Unmarshal(raw, &req); err != nil {
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
+		return
+	}
+	sent := providerKeysSent(raw)
 	req.Name = name // ensure name matches URL
 
 	// For edits: if token/provider fields are empty, keep existing values
@@ -155,8 +165,8 @@ func (s *Server) handleUpdateConnection(w http.ResponseWriter, r *http.Request) 
 		// type is the explicit way to say "none": it clears the saved
 		// backend. Without this, choosing "None" in Settings could never
 		// remove a backend that was already saved.
-		req.Provider = mergeProviderConfig(req.Provider, saved.Provider)
-		req.AddonSecretProvider = mergeProviderConfig(req.AddonSecretProvider, saved.AddonSecretProvider)
+		req.Provider = mergeProviderConfig(req.Provider, saved.Provider, sent.providerRole)
+		req.AddonSecretProvider = mergeProviderConfig(req.AddonSecretProvider, saved.AddonSecretProvider, sent.addonSecretRole)
 		// Preserve existing GitOps settings when not provided
 		if req.GitOps == nil {
 			req.GitOps = saved.GitOps
@@ -626,14 +636,38 @@ func (s *Server) handleTestConnection(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, result)
 }
 
+// roleKeysSent says which provider blocks of an update request carry a
+// role_arn key at all, empty or not.
+type roleKeysSent struct {
+	providerRole    bool
+	addonSecretRole bool
+}
+
+// providerKeysSent reads the raw update body for role_arn keys. A body that
+// is not an object, or a block that is not one, counts as "not sent": the
+// real decode has already accepted or refused the body.
+func providerKeysSent(raw json.RawMessage) roleKeysSent {
+	var probe struct {
+		Provider            map[string]json.RawMessage `json:"provider"`
+		AddonSecretProvider map[string]json.RawMessage `json:"addon_secret_provider"`
+	}
+	if err := json.Unmarshal(raw, &probe); err != nil {
+		return roleKeysSent{}
+	}
+	_, p := probe.Provider["role_arn"]
+	_, a := probe.AddonSecretProvider["role_arn"]
+	return roleKeysSent{providerRole: p, addonSecretRole: a}
+}
+
 // mergeProviderConfig decides what a connection update does with a provider
 // block. Missing keeps the saved block. An empty type clears it. Anything
-// else replaces it, except that Namespace and RoleARN, which the Settings
-// screen has no fields for, are kept from the saved block when the request
-// leaves them out and still names the same backend. Switching to a different
-// backend starts clean, so a role or namespace never follows the user onto a
-// backend it does not belong to.
-func mergeProviderConfig(req, saved *models.ProviderConfig) *models.ProviderConfig {
+// else replaces it, except that, for the same backend, a Namespace the
+// request leaves empty is kept from the saved block, and so is the RoleARN
+// when the request leaves the role_arn key out (roleSent false). A role_arn
+// that is sent wins, even an empty one: that is how Settings clears the
+// default AWS role. Switching to a different backend starts clean, so a role
+// or namespace never follows the user onto a backend it does not belong to.
+func mergeProviderConfig(req, saved *models.ProviderConfig, roleSent bool) *models.ProviderConfig {
 	if req == nil {
 		return saved
 	}
@@ -645,7 +679,7 @@ func mergeProviderConfig(req, saved *models.ProviderConfig) *models.ProviderConf
 		if merged.Namespace == "" {
 			merged.Namespace = saved.Namespace
 		}
-		if merged.RoleARN == "" {
+		if merged.RoleARN == "" && !roleSent {
 			merged.RoleARN = saved.RoleARN
 		}
 		return &merged

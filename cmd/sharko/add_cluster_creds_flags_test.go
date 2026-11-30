@@ -73,9 +73,39 @@ func TestAddCluster_SecretKubeconfigFlagsReachTheRequestBody(t *testing.T) {
 	}
 }
 
+// twoContextKubeconfig is a whole kubeconfig with two clusters and two
+// logins; current-context picks prod-eu.
+const twoContextKubeconfig = `apiVersion: v1
+kind: Config
+current-context: prod-eu
+clusters:
+- name: prod-eu
+  cluster:
+    server: https://prod-eu.example.invalid
+- name: other-team
+  cluster:
+    server: https://other-team.example.invalid
+contexts:
+- name: prod-eu
+  context:
+    cluster: prod-eu
+    user: prod-eu-user
+- name: other-team
+  context:
+    cluster: other-team
+    user: other-team-user
+users:
+- name: prod-eu-user
+  user:
+    token: fake-token-prod-eu
+- name: other-team-user
+  user:
+    token: fake-token-other-team
+`
+
 func TestAddCluster_InlineKubeconfigFileIsSentAsKubeconfig(t *testing.T) {
 	f := filepath.Join(t.TempDir(), "kc.yaml")
-	if err := os.WriteFile(f, []byte("apiVersion: v1\nkind: Config\n"), 0o600); err != nil {
+	if err := os.WriteFile(f, []byte(twoContextKubeconfig), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	got, err := runAddClusterCapturingBody(t, map[string]string{
@@ -84,13 +114,60 @@ func TestAddCluster_InlineKubeconfigFileIsSentAsKubeconfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	sent, _ := got["kubeconfig"].(string)
+	delete(got, "kubeconfig")
 	want := map[string]any{
 		"name": "prod-eu", "addons": map[string]any{}, "region": "",
 		"creds_source": "inline-kubeconfig", "provider": "kubeconfig",
-		"kubeconfig": "apiVersion: v1\nkind: Config\n",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("body = %v\nwant %v", got, want)
+	}
+	// LO-90: only the current context, its cluster and its login are sent.
+	for _, kept := range []string{"https://prod-eu.example.invalid", "fake-token-prod-eu", "current-context: prod-eu"} {
+		if !strings.Contains(sent, kept) {
+			t.Errorf("the chosen cluster lost %q:\n%s", kept, sent)
+		}
+	}
+	for _, dropped := range []string{"other-team", "fake-token-other-team"} {
+		if strings.Contains(sent, dropped) {
+			t.Errorf("a cluster the person did not choose was sent (%q):\n%s", dropped, sent)
+		}
+	}
+}
+
+// LO-90: a file that does not say which context to use is refused before
+// anything is sent, with a sentence that names the fix and no file content.
+func TestAddCluster_KubeconfigFileWithoutCurrentContext_IsRefused(t *testing.T) {
+	dir := t.TempDir()
+	noCurrent := filepath.Join(dir, "none.yaml")
+	if err := os.WriteFile(noCurrent, []byte(strings.Replace(twoContextKubeconfig, "current-context: prod-eu\n", "", 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wrongCurrent := filepath.Join(dir, "wrong.yaml")
+	if err := os.WriteFile(wrongCurrent, []byte(strings.Replace(twoContextKubeconfig, "current-context: prod-eu", "current-context: gone", 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	notKC := filepath.Join(dir, "bad.yaml")
+	if err := os.WriteFile(notKC, []byte("token: fake-token-leak\n: : :\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct{ file, want string }{
+		{noCurrent, "the kubeconfig file " + noCurrent + " cannot be used: it has no current-context, so Sharko cannot tell which cluster you mean. Pick the cluster with: kubectl config use-context <context> --kubeconfig " + noCurrent},
+		{wrongCurrent, "the kubeconfig file " + wrongCurrent + ` cannot be used: its current-context is "gone", but it has no context with that name. Pick the cluster with: kubectl config use-context <context> --kubeconfig ` + wrongCurrent},
+		{notKC, "the kubeconfig file " + notKC + " cannot be used: it is not a kubeconfig Sharko can read."},
+	}
+	for _, tc := range cases {
+		got, err := runAddClusterCapturingBody(t, map[string]string{"creds-source": "inline-kubeconfig", "kubeconfig-file": tc.file})
+		if err == nil || err.Error() != tc.want {
+			t.Errorf("err = %v\nwant %s", err, tc.want)
+		}
+		if got != nil {
+			t.Errorf("something was sent for %s: %v", tc.file, got)
+		}
+		if err != nil && strings.Contains(err.Error(), "fake-token") {
+			t.Errorf("the file content shows in the error: %v", err)
+		}
 	}
 }
 
@@ -255,5 +332,21 @@ func TestAddClusterHelp_InlineIsOffByDefaultAndRoleArnWording(t *testing.T) {
 	}
 	if strings.Contains(flag.Usage, "eks-token source only") {
 		t.Error("role-arn flag help still says eks-token only")
+	}
+}
+
+// LO-90: the help says only the current context is sent, and no longer says
+// the file is handed over as it is.
+func TestAddCluster_KubeconfigFileHelp_SaysOnlyTheCurrentContextIsSent(t *testing.T) {
+	usage := addClusterCmd.Flags().Lookup("kubeconfig-file").Usage
+	if want := "Path to a kubeconfig file. Only its current context is sent (inline-kubeconfig source only)"; usage != want {
+		t.Errorf("flag help:\n%s\nwant:\n%s", usage, want)
+	}
+	if strings.Contains(usage, "to hand to Sharko") {
+		t.Error("the old flag help is back")
+	}
+	long := strings.Join(strings.Fields(addClusterCmd.Long), " ")
+	if want := "Give the file with --kubeconfig-file. Only its current context goes to Sharko; every other cluster and login in the file stays on your machine."; !strings.Contains(long, want) {
+		t.Errorf("long help does not say:\n%s", want)
 	}
 }

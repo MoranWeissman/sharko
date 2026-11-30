@@ -27,10 +27,15 @@ import (
 // The exact sentences, written out by hand — never built from the format
 // constants, so a change to the words fails here.
 const (
+	// LO-105: when Sharko is not allowed to read the plain name, a secret
+	// path set to a name outside the prefix cannot help, so the advice says
+	// to keep the secret under the prefix instead.
 	wantSecretNotFoundNotAllowed = `Sharko could not find this cluster's secret in your secrets store. ` +
 		`It looked for "sharko/prod-eu", and it is not there. ` +
 		`Sharko is not allowed to read "prod-eu", so it could not look there. ` +
-		`Check the secret's name, or set this cluster's secret path to the exact name.`
+		`Check the secret's name. Keep the secret under "sharko/", and if its name is not "sharko/prod-eu", ` +
+		`set this cluster's secret path to the part after "sharko/". ` +
+		`A secret path outside "sharko/" does not help until Sharko's AWS role is allowed to read that name.`
 	wantSecretNotFoundBoth = `Sharko could not find this cluster's secret in your secrets store. ` +
 		`It looked for "sharko/prod-eu" and "prod-eu", and none of them is there. ` +
 		`Check the secret's name, or set this cluster's secret path to the exact name.`
@@ -73,6 +78,38 @@ func assertNotTheLoginSentence(t *testing.T, where, body string) {
 			t.Errorf("%s still says %q: %s", where, banned, body)
 		}
 	}
+}
+
+// lo105ExactNameAdvice is the old advice for the not-allowed case. It sent
+// people to set a secret path that Sharko is not allowed to read (LO-105).
+const lo105ExactNameAdvice = "set this cluster's secret path to the exact name"
+
+func assertNoExactNameAdvice(t *testing.T, where, body string) {
+	t.Helper()
+	if strings.Contains(body, lo105ExactNameAdvice) {
+		t.Errorf("%s still says %q when Sharko is not allowed to read the plain name: %s", where, lo105ExactNameAdvice, body)
+	}
+}
+
+// LO-105: the prefix in the advice is the store's own prefix, also when the
+// cluster has a secret path of its own.
+func TestSecretNotFoundSentence_NotAllowed_WithASecretPath_LO105(t *testing.T) {
+	p := providers.NewAWSSecretsManagerProviderWithPerNameReadsForTest("clusters/", map[string]error{"team-a/prod": awsDeniedS3()})
+	_, err := p.StoredConnectionFacts("team-a/prod")
+	got, ok := secretNotFoundSentence(err)
+	if !ok {
+		t.Fatalf("no not-found sentence (err %v)", err)
+	}
+	const want = `Sharko could not find this cluster's secret in your secrets store. ` +
+		`It looked for "clusters/team-a/prod", and it is not there. ` +
+		`Sharko is not allowed to read "team-a/prod", so it could not look there. ` +
+		`Check the secret's name. Keep the secret under "clusters/", and if its name is not "clusters/team-a/prod", ` +
+		`set this cluster's secret path to the part after "clusters/". ` +
+		`A secret path outside "clusters/" does not help until Sharko's AWS role is allowed to read that name.`
+	if got != want {
+		t.Errorf("sentence:\n got: %q\nwant: %q", got, want)
+	}
+	assertNoExactNameAdvice(t, "the sentence", got)
 }
 
 func TestSecretNotFoundSentence_ExactWords(t *testing.T) {
@@ -149,6 +186,7 @@ func TestConnectionCheck_MissingSecretUnderThePrefixIsNotALoginProblem(t *testin
 		t.Errorf("sync.reason:\n got: %q\nwant: %q", out.Sync.Reason, wantSecretNotFoundNotAllowed)
 	}
 	assertNotTheLoginSentence(t, "the connection page answer", w.Body.String())
+	assertNoExactNameAdvice(t, "the connection page answer", w.Body.String())
 }
 
 func TestTestCluster_MissingSecretUnderThePrefixSaysNotFound(t *testing.T) {
@@ -165,6 +203,7 @@ func TestTestCluster_MissingSecretUnderThePrefixSaysNotFound(t *testing.T) {
 		t.Errorf("first step = %+v, want the not-found sentence", resp.Steps)
 	}
 	assertNotTheLoginSentence(t, "the test answer", body)
+	assertNoExactNameAdvice(t, "the test answer", body)
 }
 
 func TestDiagnose_MissingSecretUnderThePrefixSaysNotFound(t *testing.T) {
@@ -189,9 +228,30 @@ func TestDiagnose_MissingSecretUnderThePrefixSaysNotFound(t *testing.T) {
 	const want = `Sharko could not find this cluster's secret in your secrets store. ` +
 		`It looked for "sharko/no-override", and it is not there. ` +
 		`Sharko is not allowed to read "no-override", so it could not look there. ` +
-		`Check the secret's name, or set this cluster's secret path to the exact name.`
+		`Check the secret's name. Keep the secret under "sharko/", and if its name is not "sharko/no-override", ` +
+		`set this cluster's secret path to the part after "sharko/". ` +
+		`A secret path outside "sharko/" does not help until Sharko's AWS role is allowed to read that name.`
 	if resp.Error != want {
 		t.Errorf("error:\n got: %q\nwant: %q", resp.Error, want)
 	}
+	assertNoExactNameAdvice(t, "the diagnose answer", w.Body.String())
 	assertNotTheLoginSentence(t, "the diagnose answer", w.Body.String())
+}
+
+// LO-105: the not-allowed case with no prefix known still does not send the
+// person to a secret path Sharko cannot read.
+func TestSecretNotFoundSentence_NotAllowed_NoPrefixKnown_LO105(t *testing.T) {
+	err := credsafe.MarkNotFound(&providers.SecretNotFoundError{Cluster: "prod-eu", Tried: []string{"a/prod-eu"}, NotAllowed: []string{"prod-eu"}})
+	got, ok := secretNotFoundSentence(err)
+	if !ok {
+		t.Fatal("no not-found sentence")
+	}
+	const want = `Sharko could not find this cluster's secret in your secrets store. ` +
+		`It looked for "a/prod-eu", and it is not there. ` +
+		`Sharko is not allowed to read "prod-eu", so it could not look there. ` +
+		`Check the secret's name, and that Sharko's AWS role is allowed to read it.`
+	if got != want {
+		t.Errorf("sentence:\n got: %q\nwant: %q", got, want)
+	}
+	assertNoExactNameAdvice(t, "the sentence", got)
 }
