@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -278,7 +277,7 @@ const statusClientClosedRequest = 499
 // through pages quickly (walk 1, L20).
 func writeDashboardUpstreamError(w http.ResponseWriter, r *http.Request, op string, err error) {
 	if r.Context().Err() != nil {
-		slog.Debug("dashboard read stopped because the page was left", "op", op)
+		logging.LoggerFromContext(r.Context()).Debug("dashboard read stopped because the page was left", "op", op)
 		w.WriteHeader(statusClientClosedRequest)
 		return
 	}

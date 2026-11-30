@@ -26,10 +26,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"strings"
 
 	"github.com/MoranWeissman/sharko/internal/credsafe"
+	"github.com/MoranWeissman/sharko/internal/logging"
 )
 
 // ChartVersionCheckFn answers whether repoURL publishes chart at version.
@@ -155,7 +155,7 @@ func (o *Orchestrator) checkChartVersion(ctx context.Context, addon, repoURL, ch
 		// replaces its words with the error's class, because the raw error
 		// of a chart download repeats the whole address, sign-in details
 		// and all.
-		slog.Warn("chart version check: could not read the chart repository",
+		logging.LoggerFromContext(ctx).Warn("chart version check: could not read the chart repository",
 			"addon", addon, "chart", chart, "version", version, "error", err)
 		switch {
 		case errors.Is(err, ErrChartRepoNeedsLogin):

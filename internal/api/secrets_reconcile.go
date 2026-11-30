@@ -2,12 +2,12 @@ package api
 
 import (
 	"context"
-	"log/slog"
 	"net/http"
 	"time"
 
 	"github.com/MoranWeissman/sharko/internal/audit"
 	"github.com/MoranWeissman/sharko/internal/authz"
+	"github.com/MoranWeissman/sharko/internal/logging"
 )
 
 // secretsEngineNotRunning is the 503 a person reads on every endpoint that
@@ -113,7 +113,7 @@ func (s *Server) handleCheckSecrets(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 		defer cancel()
 		if err := recon.CheckAll(ctx); err != nil {
-			slog.Warn("[secrets] check-all could not run", "error", err, "component", "api")
+			logging.LoggerFromContext(r.Context()).Warn("[secrets] check-all could not run", "error", err, "component", "api")
 		}
 	}()
 

@@ -27,11 +27,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"time"
 
 	"github.com/MoranWeissman/sharko/internal/gitops"
 	"github.com/MoranWeissman/sharko/internal/gitprovider"
+	"github.com/MoranWeissman/sharko/internal/logging"
 	"github.com/MoranWeissman/sharko/internal/models"
 )
 
@@ -250,7 +250,7 @@ func (b *takeoverFilesBuild) unchanged() bool {
 func (o *Orchestrator) findOpenJoinPR(ctx context.Context, name string) (*gitprovider.PullRequest, string, error) {
 	prs, err := o.git.ListPullRequests(ctx, "open")
 	if err != nil {
-		slog.Warn("adopt or take over: could not list open pull requests", "cluster", name, "error", err)
+		logging.LoggerFromContext(ctx).Warn("adopt or take over: could not list open pull requests", "cluster", name, "error", err)
 		return nil, "", OpenPRsUnreadableError(name)
 	}
 	for _, op := range []string{"register", joinOpTakeover, joinOpAdopt} {

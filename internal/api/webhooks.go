@@ -7,11 +7,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"os"
 
 	"github.com/MoranWeissman/sharko/internal/audit"
+	"github.com/MoranWeissman/sharko/internal/logging"
 )
 
 // gitHubPushEvent is the minimal GitHub push event payload we need.
@@ -129,7 +129,7 @@ func (s *Server) handleGitWebhook(w http.ResponseWriter, r *http.Request) {
 		// makes that harder to reach; it does not make it correct. Every
 		// value recorded here is either a constant, a count Sharko computed,
 		// or the branch name out of Sharko's own configuration.
-		slog.Info("External push detected",
+		logging.LoggerFromContext(r.Context()).Info("External push detected",
 			"commits", len(event.Commits),
 			"branch", baseBranch,
 		)
@@ -142,7 +142,7 @@ func (s *Server) handleGitWebhook(w http.ResponseWriter, r *http.Request) {
 		// Trigger secret reconciliation on catalog changes.
 		if s.secretReconciler != nil {
 			s.secretReconciler.Trigger()
-			slog.Info("[webhooks] triggered secret reconcile from push event")
+			logging.LoggerFromContext(r.Context()).Info("[webhooks] triggered secret reconcile from push event")
 		}
 
 		// Record audit entry. User is the constant below rather than a name

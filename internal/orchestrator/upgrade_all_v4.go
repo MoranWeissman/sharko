@@ -34,7 +34,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"path"
 	"sort"
 	"strings"
@@ -43,6 +42,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/config"
 	"github.com/MoranWeissman/sharko/internal/gitops"
 	"github.com/MoranWeissman/sharko/internal/gitprovider"
+	"github.com/MoranWeissman/sharko/internal/logging"
 	"github.com/MoranWeissman/sharko/internal/models"
 	"gopkg.in/yaml.v3"
 )
@@ -255,7 +255,7 @@ func (o *Orchestrator) UpgradeAddonsV4(ctx context.Context, reqs []UpgradeAddonV
 func (o *Orchestrator) loadUpgradeV4State(ctx context.Context, reqs []UpgradeAddonV4Request) (*upgradeV4State, error) {
 	existingCatalog, catalogExists, err := o.readFileForRewrite(ctx, config.AddonCatalogPath)
 	if err != nil {
-		slog.Warn("all-clusters upgrade: could not read the catalog from Git", "error", err)
+		logging.LoggerFromContext(ctx).Warn("all-clusters upgrade: could not read the catalog from Git", "error", err)
 		return nil, newUserFacingError(ErrUpgradeCatalogUnreadable, UpgradeAllCatalogUnreadableMessage(reqs))
 	}
 	if catalogExists && len(bytes.TrimSpace(existingCatalog)) == 0 {
@@ -263,7 +263,7 @@ func (o *Orchestrator) loadUpgradeV4State(ctx context.Context, reqs []UpgradeAdd
 	}
 	spec, err := parseCatalogBody(existingCatalog)
 	if err != nil {
-		slog.Warn("all-clusters upgrade: the catalog does not parse", "error", err)
+		logging.LoggerFromContext(ctx).Warn("all-clusters upgrade: the catalog does not parse", "error", err)
 		return nil, newUserFacingError(ErrUpgradeCatalogUnreadable, UpgradeAllCatalogUnreadableMessage(reqs))
 	}
 	if spec.Addons == nil {
@@ -334,7 +334,7 @@ func (o *Orchestrator) planUpgradeAddonV4(ctx context.Context, state *upgradeV4S
 		}
 		spec, err := models.LoadClusterAddons(state.clusterCurrent[p])
 		if err != nil {
-			slog.Warn("all-clusters upgrade: a cluster file is not valid", "addon", addon, "path", p, "error", err)
+			logging.LoggerFromContext(ctx).Warn("all-clusters upgrade: a cluster file is not valid", "addon", addon, "path", p, "error", err)
 			return newUserFacingError(ErrUpgradeClusterFileInvalid, UpgradeClusterFileInvalidMessage(p, addon))
 		}
 		a, has := spec.Addons[addon]

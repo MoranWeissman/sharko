@@ -20,6 +20,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/credsafe"
 	"github.com/MoranWeissman/sharko/internal/events"
 	"github.com/MoranWeissman/sharko/internal/gitprovider"
+	"github.com/MoranWeissman/sharko/internal/logging"
 	"github.com/MoranWeissman/sharko/internal/models"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
 	"github.com/MoranWeissman/sharko/internal/providers"
@@ -222,7 +223,7 @@ func (s *Server) handleDoctorCluster(w http.ResponseWriter, r *http.Request) {
 	}
 
 	name := r.PathValue("name")
-	slog.Info("[cluster-doctor] starting", "name", name)
+	logging.LoggerFromContext(r.Context()).Info("[cluster-doctor] starting", "name", name)
 
 	ctx, cancel := context.WithTimeout(r.Context(), doctorRunTimeout)
 	defer cancel()
@@ -237,7 +238,7 @@ func (s *Server) handleDoctorCluster(w http.ResponseWriter, r *http.Request) {
 	checks := []doctorCheck{credCheck, secretsCheck, assumeCheck, accessCheck, ownershipCheck, connectivityAppCheck}
 	resp := doctorClusterResponse{Checks: checks, Overall: doctorOverallStatus(checks)}
 
-	slog.Info("[cluster-doctor] complete", "name", name, "overall", resp.Overall)
+	logging.LoggerFromContext(r.Context()).Info("[cluster-doctor] complete", "name", name, "overall", resp.Overall)
 	audit.Enrich(r.Context(), audit.Fields{
 		Event:    "cluster_doctor_run",
 		Resource: fmt.Sprintf("cluster:%s", name),

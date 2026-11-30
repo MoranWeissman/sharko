@@ -3,13 +3,13 @@ package api
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"sort"
 	"strings"
 
 	"github.com/MoranWeissman/sharko/internal/argocd"
 	"github.com/MoranWeissman/sharko/internal/argosecrets"
+	"github.com/MoranWeissman/sharko/internal/logging"
 	"github.com/MoranWeissman/sharko/internal/models"
 	"github.com/MoranWeissman/sharko/internal/observations"
 	"k8s.io/client-go/kubernetes"
@@ -590,7 +590,7 @@ func argocdKnowsCluster(r *http.Request, ac *argocd.Client, name string) bool {
 	}
 	clusters, err := ac.ListClusters(r.Context())
 	if err != nil {
-		slog.Warn("[cluster-get] could not ask ArgoCD whether it knows the cluster", "cluster", name, "error", err)
+		logging.LoggerFromContext(r.Context()).Warn("[cluster-get] could not ask ArgoCD whether it knows the cluster", "cluster", name, "error", err)
 		return false
 	}
 	for _, c := range clusters {

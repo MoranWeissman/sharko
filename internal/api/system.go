@@ -4,13 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"time"
 
 	"github.com/MoranWeissman/sharko/internal/audit"
 	"github.com/MoranWeissman/sharko/internal/authz"
 	"github.com/MoranWeissman/sharko/internal/credsafe"
+	"github.com/MoranWeissman/sharko/internal/logging"
 	"github.com/MoranWeissman/sharko/internal/providers"
 )
 
@@ -50,7 +50,7 @@ func (s *Server) handleGetProviders(w http.ResponseWriter, r *http.Request) {
 			// body and the log line was writing the same text into the pod log.
 			status = "error"
 			statusError = credsafe.Sentence(err)
-			slog.Warn("[provider] HealthCheck failed", "type", displayType, "region", displayRegion, "prefix", displayPrefix, "error", statusError)
+			logging.LoggerFromContext(r.Context()).Warn("[provider] HealthCheck failed", "type", displayType, "region", displayRegion, "prefix", displayPrefix, "error", statusError)
 		}
 	}
 

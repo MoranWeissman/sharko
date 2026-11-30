@@ -12,13 +12,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"path"
 	"sort"
 	"strings"
 
 	"github.com/MoranWeissman/sharko/internal/config"
 	"github.com/MoranWeissman/sharko/internal/gitprovider"
+	"github.com/MoranWeissman/sharko/internal/logging"
 	"github.com/MoranWeissman/sharko/internal/models"
 )
 
@@ -285,7 +285,7 @@ func (o *Orchestrator) DeleteFromCatalog(ctx context.Context, req DeleteFromCata
 func (o *Orchestrator) openCatalogPRs(ctx context.Context) []gitprovider.PullRequest {
 	prs, err := o.git.ListPullRequests(ctx, "open")
 	if err != nil {
-		slog.Warn("catalog removal: could not list open pull requests", "error", err)
+		logging.LoggerFromContext(ctx).Warn("catalog removal: could not list open pull requests", "error", err)
 		return nil
 	}
 	var clash []gitprovider.PullRequest

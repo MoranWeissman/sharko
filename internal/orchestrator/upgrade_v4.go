@@ -20,11 +20,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"sort"
 	"strings"
 
 	"github.com/MoranWeissman/sharko/internal/gitops"
+	"github.com/MoranWeissman/sharko/internal/logging"
 	"github.com/MoranWeissman/sharko/internal/models"
 )
 
@@ -97,7 +97,7 @@ func (o *Orchestrator) UpgradeAddonClustersV4(ctx context.Context, req UpgradeAd
 		if errors.Is(entryErr, ErrCatalogFileEmpty) {
 			return nil, entryErr
 		}
-		slog.Warn("cluster upgrade: could not read the catalog", "addon", req.Addon, "error", entryErr)
+		logging.LoggerFromContext(ctx).Warn("cluster upgrade: could not read the catalog", "addon", req.Addon, "error", entryErr)
 		return nil, newUserFacingError(ErrUpgradeCatalogUnreadable, UpgradeCatalogUnreadableMessage(req.Addon, req.Version))
 	}
 	inCatalog := entryErr == nil
@@ -121,7 +121,7 @@ func (o *Orchestrator) UpgradeAddonClustersV4(ctx context.Context, req UpgradeAd
 		}
 		spec, err := models.LoadClusterAddons(existing)
 		if err != nil {
-			slog.Warn("cluster upgrade: a cluster file is not valid", "addon", req.Addon, "path", clusterPath, "error", err)
+			logging.LoggerFromContext(ctx).Warn("cluster upgrade: a cluster file is not valid", "addon", req.Addon, "path", clusterPath, "error", err)
 			return nil, newUserFacingError(ErrUpgradeClusterFileInvalid, UpgradeClusterFileInvalidMessage(clusterPath, req.Addon))
 		}
 		addonEntry, hasAddon := spec.Addons[req.Addon]

@@ -48,7 +48,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"time"
 
@@ -61,6 +60,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/connectioncompare"
 	"github.com/MoranWeissman/sharko/internal/credsafe"
 	"github.com/MoranWeissman/sharko/internal/lifecycleevents"
+	"github.com/MoranWeissman/sharko/internal/logging"
 	"github.com/MoranWeissman/sharko/internal/models"
 )
 
@@ -369,7 +369,7 @@ func (s *Server) handleRepairConnection(w http.ResponseWriter, r *http.Request) 
 	// The desired state, read at the pinned commit.
 	desired, desiredErr := s.clusterRecon.DesiredConnectionStateAt(ctx, cluster, revisionAtStart)
 	if desiredErr != nil {
-		slog.Warn("[connection-repair] could not read the desired state from git",
+		logging.LoggerFromContext(r.Context()).Warn("[connection-repair] could not read the desired state from git",
 			"cluster", cluster, "branch", branch, "path", desired.ComparedPath)
 		s.failedRepairAudit(r, cluster, "failed: could not read the desired state from git")
 		writeError(w, http.StatusBadGateway, repairFailGitRead)
@@ -403,7 +403,7 @@ func (s *Server) handleRepairConnection(w http.ResponseWriter, r *http.Request) 
 	case apierrors.IsNotFound(getErr):
 		live, liveFound = nil, false
 	case getErr != nil:
-		slog.Warn("[connection-repair] could not read the live connection secret",
+		logging.LoggerFromContext(r.Context()).Warn("[connection-repair] could not read the live connection secret",
 			"cluster", cluster, "namespace", ns)
 		s.failedRepairAudit(r, cluster, "failed: could not read the live connection")
 		writeError(w, http.StatusBadGateway, repairFailWrite)
@@ -501,7 +501,7 @@ func (s *Server) repairFullConnection(
 		// deliberately no fallback to a spec with no credential in it — that is
 		// exactly how a missing token became a changed sign-in method instead of
 		// a refusal.
-		slog.Warn("[connection-repair] could not read this cluster's sign-in details for the write",
+		logging.LoggerFromContext(r.Context()).Warn("[connection-repair] could not read this cluster's sign-in details for the write",
 			"cluster", cluster)
 		s.auditRepairCredentialFailure(r, cluster, credErr)
 		writeError(w, http.StatusBadGateway, credsafe.Sentence(credErr))
@@ -526,7 +526,7 @@ func (s *Server) repairFullConnection(
 	// THE CANONICAL BUILDER, and the only thing that builds a connection Secret.
 	built, buildErr := argosecrets.BuildClusterSecret(spec, ns)
 	if buildErr != nil {
-		slog.Warn("[connection-repair] could not build the expected connection", "cluster", cluster)
+		logging.LoggerFromContext(r.Context()).Warn("[connection-repair] could not build the expected connection", "cluster", cluster)
 		s.failedRepairAudit(r, cluster, "failed: could not build the expected connection")
 		writeError(w, http.StatusBadGateway, repairFailBuild)
 		return
@@ -705,7 +705,7 @@ func (s *Server) repairAddonLabelsOnly(
 		// Kubernetes error here is a Kubernetes error: the credential read on
 		// this path never happens at all, so there is nothing credential-shaped
 		// to leak.
-		slog.Warn("[connection-repair] the labels-only repair did not complete",
+		logging.LoggerFromContext(r.Context()).Warn("[connection-repair] the labels-only repair did not complete",
 			"cluster", cluster, "error", err)
 		s.repairWritePathAudit(r, cluster, detail, tried)
 		writeError(w, status, message)

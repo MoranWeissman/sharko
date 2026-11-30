@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"sort"
 	"strings"
@@ -103,7 +102,7 @@ func (s *Server) handleDiscoverClusters(w http.ResponseWriter, r *http.Request) 
 	var registering map[string]bool
 	if s.argoSecretManager != nil {
 		if secretNames, registering, err = s.argoSecretManager.ClusterSecretIndex(r.Context()); err != nil {
-			slog.Warn("[cluster-discover] could not read ArgoCD's cluster Secrets, sending the list without secret names", "error", err)
+			logging.LoggerFromContext(r.Context()).Warn("[cluster-discover] could not read ArgoCD's cluster Secrets, sending the list without secret names", "error", err)
 			secretNames, registering = nil, nil
 		}
 	}
@@ -163,7 +162,7 @@ func (s *Server) listArgoClustersOrFail(w http.ResponseWriter, r *http.Request, 
 	}
 	// PUBLIC BOUNDARY. err can be a *url.Error carrying the full ArgoCD
 	// base URL, so the answer is the classified sentence, never err's text.
-	slog.Error("listing ArgoCD clusters failed", "handler", logTag, "step", "list-argocd-clusters")
+	logging.LoggerFromContext(r.Context()).Error("listing ArgoCD clusters failed", "handler", logTag, "step", "list-argocd-clusters")
 	writeError(w, http.StatusBadGateway, argoListFailureSentence(argoReadClusters, err))
 	return nil, false
 }
@@ -244,7 +243,7 @@ func (s *Server) handleListProviderClusters(w http.ResponseWriter, r *http.Reque
 	// instead of the backend's raw text; anything else keeps its text.
 	providerClusters, err := s.credProvider().ListClusters()
 	if err != nil {
-		slog.Error("[provider-clusters] listing provider clusters failed", "step", "list-provider-clusters")
+		logging.LoggerFromContext(r.Context()).Error("[provider-clusters] listing provider clusters failed", "step", "list-provider-clusters")
 		writeError(w, http.StatusBadGateway, "failed to list provider clusters: "+credsafe.Sentence(err))
 		return
 	}

@@ -2,7 +2,6 @@ package api
 
 import (
 	"fmt"
-	"log/slog"
 	"net/http"
 	"sort"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/audit"
 	"github.com/MoranWeissman/sharko/internal/authz"
 	"github.com/MoranWeissman/sharko/internal/credsafe"
+	"github.com/MoranWeissman/sharko/internal/logging"
 	"github.com/MoranWeissman/sharko/internal/remoteclient"
 )
 
@@ -48,7 +48,7 @@ func (s *Server) handleListClusterSecrets(w http.ResponseWriter, r *http.Request
 	// case and leaves any other error's text alone.
 	creds, err := s.fetchClusterCredentials(r.Context(), name)
 	if err != nil {
-		slog.Error("[cluster-secrets] listing failed", "cluster", name, "step", "fetch-credentials")
+		logging.LoggerFromContext(r.Context()).Error("[cluster-secrets] listing failed", "cluster", name, "step", "fetch-credentials")
 		writeError(w, http.StatusBadGateway, "fetching cluster credentials: "+credsafe.Sentence(err))
 		return
 	}
@@ -102,7 +102,7 @@ func (s *Server) handleListClusterSecrets(w http.ResponseWriter, r *http.Request
 		if err != nil {
 			// Log but continue — one namespace failing must not hide the
 			// others.
-			slog.Warn("listing secrets in namespace", "namespace", ns, "error", err)
+			logging.LoggerFromContext(r.Context()).Warn("listing secrets in namespace", "namespace", ns, "error", err)
 			failed++
 			lastErr = err
 			continue
@@ -115,7 +115,7 @@ func (s *Server) handleListClusterSecrets(w http.ResponseWriter, r *http.Request
 		// nothing marks its error, so the raw *apierrors.StatusError never
 		// goes into the response body. It is classified by type — the same
 		// three outcomes the doctor's connection-Secret read uses.
-		slog.Error("[cluster-secrets] listing managed secrets failed", "cluster", name, "step", "list-secrets")
+		logging.LoggerFromContext(r.Context()).Error("[cluster-secrets] listing managed secrets failed", "cluster", name, "step", "list-secrets")
 		writeError(w, http.StatusBadGateway, listManagedSecretsSentence(name, lastErr))
 		return
 	}

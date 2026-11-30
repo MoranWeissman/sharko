@@ -21,7 +21,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"path"
 	"sort"
@@ -36,6 +35,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/credsafe"
 	"github.com/MoranWeissman/sharko/internal/gitprovider"
 	"github.com/MoranWeissman/sharko/internal/lifecycleevents"
+	"github.com/MoranWeissman/sharko/internal/logging"
 	"github.com/MoranWeissman/sharko/internal/models"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
 	"github.com/MoranWeissman/sharko/internal/takeover"
@@ -265,7 +265,7 @@ func (s *Server) registeredClusterNames(r *http.Request) (names, joined, olderSh
 		// provider out of the saved connection produced, and on the Git side
 		// that can be net/url quoting a repository URL with the token in it.
 		// One owner for the sentence now; the reason is on the log line.
-		slog.Warn("takeover preflight: no usable Git connection for the active connection")
+		logging.LoggerFromContext(r.Context()).Warn("takeover preflight: no usable Git connection for the active connection")
 		return nil, nil, nil, credsafe.ErrNoActiveGitConnection
 	}
 	branch := s.gitopsConfig().BaseBranch
@@ -478,7 +478,7 @@ func (s *Server) handleClusterTakeover(w http.ResponseWriter, r *http.Request) {
 			// answer waits for that merge, like a take over without
 			// auto-merge; it must not say the take over failed.
 			mergeFailed = true
-			slog.Warn("take over: the pull request is open but the auto-merge did not go through",
+			logging.LoggerFromContext(r.Context()).Warn("take over: the pull request is open but the auto-merge did not go through",
 				"cluster", name, "pr", gitResult.Git.PRID, "error", gitErr)
 		case gitErr == orchestrator.ErrTakeoverNeedsV4Repo, errors.As(gitErr, &waitingErr):
 			writeError(w, http.StatusConflict, gitErr.Error())

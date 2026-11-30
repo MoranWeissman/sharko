@@ -30,7 +30,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"strings"
 
@@ -39,6 +38,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/models"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
 
+	"github.com/MoranWeissman/sharko/internal/logging"
 	"gopkg.in/yaml.v3"
 )
 
@@ -216,7 +216,7 @@ func (s *Server) handleSetAddonValues(w http.ResponseWriter, r *http.Request) {
 			annRes, annErr := orchestrator.AnnotateValues(ctx, valuesBytes, chart, version, s.aiClient)
 			if annErr != nil {
 				if errors.As(annErr, &secretBlock) {
-					slog.Warn("values refresh: ai annotate hard-blocked by secret guard; proceeding with heuristic-only",
+					logging.LoggerFromContext(r.Context()).Warn("values refresh: ai annotate hard-blocked by secret guard; proceeding with heuristic-only",
 						"addon", name, "chart", chart, "version", version,
 						"matches", len(secretBlock.Matches),
 					)

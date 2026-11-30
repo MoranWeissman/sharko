@@ -34,12 +34,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"strings"
 
 	"github.com/MoranWeissman/sharko/internal/audit"
 	"github.com/MoranWeissman/sharko/internal/authz"
+	"github.com/MoranWeissman/sharko/internal/logging"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
 )
 
@@ -259,7 +259,7 @@ func (s *Server) handleAnnotateAddonValues(w http.ResponseWriter, r *http.Reques
 		AISkipReason: annRes.SkipReason,
 	}
 	writeJSON(w, http.StatusOK, withAttributionWarning(resp, tokRes))
-	slog.Info("ai annotate run", "addon", name, "chart", chart, "version", version, "skip_reason", annRes.SkipReason)
+	logging.LoggerFromContext(r.Context()).Info("ai annotate run", "addon", name, "chart", chart, "version", version, "skip_reason", annRes.SkipReason)
 }
 
 // setAIOptOutRequest is the body of the per-addon opt-out toggle.

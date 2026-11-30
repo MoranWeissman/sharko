@@ -69,10 +69,10 @@ package api
 
 import (
 	"errors"
-	"log/slog"
 	"net/http"
 
 	"github.com/MoranWeissman/sharko/internal/credsafe"
+	"github.com/MoranWeissman/sharko/internal/logging"
 )
 
 // chartRepoOp names the outbound operation that failed. It is a type, not a
@@ -138,7 +138,7 @@ func writeChartRepoError(w http.ResponseWriter, r *http.Request, op chartRepoOp,
 	// that was never used.
 	var unsupported *credsafe.UnsupportedRepoURLError
 	if errors.As(err, &unsupported) {
-		slog.Warn("chart repository address is not supported",
+		logging.LoggerFromContext(r.Context()).Warn("chart repository address is not supported",
 			"op", chartRepoOpNames[op],
 			"method", methodForLog(r),
 			"route", routeForLog(r),
@@ -149,7 +149,7 @@ func writeChartRepoError(w http.ResponseWriter, r *http.Request, op chartRepoOp,
 	}
 
 	status := classifyUpstreamError(err)
-	slog.Warn("outbound fetch failed",
+	logging.LoggerFromContext(r.Context()).Warn("outbound fetch failed",
 		"op", chartRepoOpNames[op],
 		"method", methodForLog(r),
 		"route", routeForLog(r),

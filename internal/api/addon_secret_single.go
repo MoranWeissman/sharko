@@ -2,11 +2,11 @@ package api
 
 import (
 	"fmt"
-	"log/slog"
 	"net/http"
 
 	"github.com/MoranWeissman/sharko/internal/audit"
 	"github.com/MoranWeissman/sharko/internal/authz"
+	"github.com/MoranWeissman/sharko/internal/logging"
 )
 
 // addon_secret_single.go — per-row Refresh / Sync for one addon-values
@@ -71,7 +71,7 @@ func (s *Server) handleRefreshAddonValuesSecret(w http.ResponseWriter, r *http.R
 		// This used to pass err.Error() straight to writeError. The raw
 		// detail is logged here, server-side only; the response body gets
 		// the canned sentence.
-		slog.Warn("[secrets] could not check one addon-values secret",
+		logging.LoggerFromContext(r.Context()).Warn("[secrets] could not check one addon-values secret",
 			"cluster", cluster, "addon", addon, "error", err, "component", "api")
 		writeError(w, http.StatusUnprocessableEntity, addonValuesSecretCheckFailureSentence(err.Error()))
 		return
@@ -128,7 +128,7 @@ func (s *Server) handleSyncAddonValuesSecret(w http.ResponseWriter, r *http.Requ
 		// H1 (code review): same fix as Refresh above, sync-side twin
 		// sentence — SyncOne's wrapped errors are never safe to render
 		// straight to the browser. Raw detail goes to the server log only.
-		slog.Warn("[secrets] could not sync one addon-values secret",
+		logging.LoggerFromContext(r.Context()).Warn("[secrets] could not sync one addon-values secret",
 			"cluster", cluster, "addon", addon, "error", err, "component", "api")
 		writeError(w, http.StatusUnprocessableEntity, addonValuesSecretSyncFailureSentence(err.Error()))
 		return

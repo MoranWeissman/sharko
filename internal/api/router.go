@@ -2250,7 +2250,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		Source:   "api",
 		Result:   "success",
 	})
-	slog.Info("user logged in", "username", req.Username, "role", role)
+	logging.LoggerFromContext(r.Context()).Info("user logged in", "username", req.Username, "role", role)
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"token":    token,
 		"username": req.Username,
@@ -2272,7 +2272,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 // is added to the basicAuthMiddleware skip list so this handler — not
 // the 401 response — is what the client sees.
 func (s *Server) handleStaleLoginRoute(w http.ResponseWriter, r *http.Request) {
-	slog.Warn("client hit dead /api/v1/login route — real endpoint is /api/v1/auth/login",
+	logging.LoggerFromContext(r.Context()).Warn("client hit dead /api/v1/login route — real endpoint is /api/v1/auth/login",
 		"path", r.URL.Path,
 		"client_ip", s.clientIP(r),
 	)
@@ -2318,7 +2318,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 		Result:   "success",
 	})
 
-	slog.Info("user logged out", "username", username)
+	logging.LoggerFromContext(r.Context()).Info("user logged out", "username", username)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "logged out"})
 }
 
@@ -2635,7 +2635,7 @@ func (s *Server) removeOldFirstPasswordSecret(r *http.Request, username string) 
 		RequestID: logging.RequestID(r.Context()),
 	}
 	if err != nil {
-		slog.Warn("could not delete the first-password Secret after the password change; the new password is saved",
+		logging.LoggerFromContext(r.Context()).Warn("could not delete the first-password Secret after the password change; the new password is saved",
 			"name", auth.InitialAdminSecretName,
 			"username", username,
 			"error", err)
@@ -2644,7 +2644,7 @@ func (s *Server) removeOldFirstPasswordSecret(r *http.Request, username string) 
 		entry.Result = "failure"
 		entry.Reason = audit.Classify(err)
 	} else {
-		slog.Info("deleted the first-password Secret, because its password no longer works",
+		logging.LoggerFromContext(r.Context()).Info("deleted the first-password Secret, because its password no longer works",
 			"name", auth.InitialAdminSecretName,
 			"username", username)
 		entry.Level = "info"

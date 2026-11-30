@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"regexp"
 	"sort"
@@ -15,6 +14,7 @@ import (
 
 	"github.com/MoranWeissman/sharko/internal/audit"
 	"github.com/MoranWeissman/sharko/internal/authz"
+	"github.com/MoranWeissman/sharko/internal/logging"
 	"github.com/MoranWeissman/sharko/internal/prtracker"
 )
 
@@ -521,7 +521,7 @@ func (s *Server) handleListMergedPRs(w http.ResponseWriter, r *http.Request) {
 				writeServerError(w, http.StatusTooManyRequests, "list_merged_prs", err)
 				return
 			}
-			slog.Warn("[prs] could not read the merged pull requests from the Git host", "error", err)
+			logging.LoggerFromContext(r.Context()).Warn("[prs] could not read the merged pull requests from the Git host", "error", err)
 			writeCodedError(w, http.StatusBadGateway, "pr_provider_unreachable", MergedPRsUnreadableMessage, nil)
 			return
 		}
@@ -590,7 +590,7 @@ func (s *Server) markTrackedMergedPRs(ctx context.Context, items []MergedPRItem)
 	}
 	tracked, err := s.prTracker.ListPRsFiltered(ctx, "merged", "", "", "", nil)
 	if err != nil {
-		slog.Warn("[prs] could not read the tracked pull requests, the merged list goes out without their marks", "error", err)
+		logging.LoggerFromContext(ctx).Warn("[prs] could not read the tracked pull requests, the merged list goes out without their marks", "error", err)
 		return
 	}
 	byID := make(map[int]prtracker.PRInfo, len(tracked))
