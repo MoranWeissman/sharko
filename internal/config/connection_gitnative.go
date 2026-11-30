@@ -387,5 +387,11 @@ func warnArgocdPublicURLOnce(raw, refused string) {
 		return
 	}
 	argocdPublicURLWarned.raw = raw
-	slog.Warn(refused, "env", envConnArgocdPublicURL)
+	// Each reason is its own fixed-text call: the log guard refuses a
+	// message held in a variable.
+	if refused == argocdPublicURLNeedsWebScheme {
+		slog.Warn(argocdPublicURLNeedsWebScheme, "env", envConnArgocdPublicURL)
+		return
+	}
+	slog.Warn(argocdPublicURLNotPlain, "env", envConnArgocdPublicURL)
 }
