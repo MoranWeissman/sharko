@@ -689,6 +689,41 @@ describe('ClustersOverview', () => {
       });
     });
 
+    // LO-103: Sharko never deletes a login it did not put in AWS. The page
+    // says where it stays, word for word from the server.
+    it('says where the login stays in AWS after a removal', async () => {
+      const line =
+        'Sharko does not delete this cluster\'s login. It stays in AWS Secrets Manager in region eu-west-1, under the name "clusters/prod-eu" or "prod-eu". Delete it there if you no longer need it. Until it is deleted in AWS, Test Secrets Store still counts it, and adding clusters from the secrets store offers this cluster again.';
+      mockLocationState.state = {
+        removalPR: {
+          cluster: 'prod-eu',
+          pr_url: 'https://github.com/example/repo/pull/42',
+          pr_id: 42,
+          merged: true,
+          login_kept: line,
+        },
+      };
+      renderView();
+      const note = await screen.findByRole('note');
+      expect(note).toHaveTextContent(line);
+    });
+
+    it('shows no login line when the login is not in AWS', async () => {
+      mockLocationState.state = {
+        removalPR: {
+          cluster: 'prod-eu',
+          pr_url: 'https://github.com/example/repo/pull/42',
+          pr_id: 42,
+          merged: true,
+        },
+      };
+      renderView();
+      await waitFor(() => {
+        expect(screen.getByText(/Cluster "prod-eu" removed/i)).toBeInTheDocument();
+      });
+      expect(screen.queryByText(/AWS Secrets Manager/)).not.toBeInTheDocument();
+    });
+
     it('does not render note when no removalPR state', async () => {
       mockLocationState.state = {};
       renderView();

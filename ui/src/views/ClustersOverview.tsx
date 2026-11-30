@@ -512,6 +512,8 @@ export function ClustersOverview() {
     pr_url?: string;
     pr_id?: number;
     merged: boolean;
+    /** Where the cluster's login stays in AWS Secrets Manager (LO-103). */
+    login_kept?: string;
   } | null>(() => location.state?.removalPR ?? null);
 
   // Test connection state per cluster
@@ -3257,6 +3259,17 @@ export function ClustersOverview() {
           >
             <X className="h-4 w-4" />
           </button>
+        </div>
+      )}
+      {/* LO-103: Sharko never deletes a login it did not put in AWS. Say
+          where it stays, in the server's own words. */}
+      {removalNote?.login_kept && (
+        <div
+          role="note"
+          className="flex items-start gap-2 rounded-lg border border-[#6aade0] bg-[#f0f7ff] p-3 text-sm text-[#0a3a5a] dark:border-blue-700 dark:bg-gray-900 dark:text-gray-300"
+        >
+          <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{removalNote.login_kept}</span>
         </div>
       )}
     </div>

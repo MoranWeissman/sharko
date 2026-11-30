@@ -898,7 +898,7 @@ func (s *Server) handleClusterDropLegacyLabels(w http.ResponseWriter, r *http.Re
 // handleClusterUnregisterConsequences godoc
 //
 // @Summary List what happens if you unregister a cluster
-// @Description Reads out, one by one, what unregistering this cluster will do — what leaves the repo, what happens to its ArgoCD connection, what is deployed there today, and which ApplicationSets may react to the labels a takeover carried over.
+// @Description Reads out, one by one, what unregistering this cluster will do — what leaves the repo, what happens to its ArgoCD connection, what is deployed there today, where its login stays when it is kept in AWS Secrets Manager (id login-in-aws: Sharko never deletes it), and which ApplicationSets may react to the labels a takeover carried over.
 // @Description Writes nothing and deletes nothing. It is the read that comes before the removal.
 // @Tags clusters
 // @Produce json
@@ -1024,6 +1024,18 @@ func (s *Server) handleClusterUnregisterConsequences(w http.ResponseWriter, r *h
 			Title:       "Nothing is deployed there through ArgoCD",
 			Detail:      "No ArgoCD Applications point at this cluster.",
 			WhatItMeans: unregisterNoAppsMeans,
+			Severity:    "info",
+		})
+	}
+
+	// The cluster's login, when it is kept in AWS Secrets Manager. Sharko
+	// does not delete it (LO-103), so the screen says where it stays.
+	if prefix, key, region, ok := s.loginInAWS(ctx, name); ok {
+		resp.Consequences = append(resp.Consequences, UnregisterConsequence{
+			ID:          "login-in-aws",
+			Title:       "Its login stays in AWS Secrets Manager",
+			Detail:      LoginKeptInAWSSentence(prefix, key, region),
+			WhatItMeans: loginKeptInAWSMeans,
 			Severity:    "info",
 		})
 	}

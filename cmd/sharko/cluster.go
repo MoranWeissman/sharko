@@ -374,6 +374,14 @@ const (
 	updateClusterOperation = "The addon update"
 )
 
+// printLoginKept prints where the cluster's login stays in AWS Secrets
+// Manager. Sharko never deletes it (LO-103); the server says where it is.
+func printLoginKept(line string) {
+	if line != "" {
+		fmt.Printf("  %s\n", line)
+	}
+}
+
 var removeClusterCmd = &cobra.Command{
 	Use:   "remove-cluster <name>",
 	Short: "Deregister a cluster",
@@ -430,6 +438,7 @@ connection stays), or "none" (only the fleet-record entry).`,
 			FailedStep string `json:"failed_step"`
 			Error      string `json:"error"`
 			Message    string `json:"message"`
+			LoginKept  string `json:"login_kept"`
 			Git        *struct {
 				PRUrl  string `json:"pr_url"`
 				Merged bool   `json:"merged"`
@@ -457,6 +466,7 @@ connection stays), or "none" (only the fleet-record entry).`,
 			// "removed" would be untrue here.
 			fmt.Println(waitingForMergeLine(result.Git.PRUrl))
 			fmt.Printf("  Nothing has changed on cluster %s yet. Sharko finishes the removal after the pull request is merged.\n", name)
+			printLoginKept(result.LoginKept)
 			return outcome.ExitError(removeClusterOperation, name)
 		}
 		if outcome.Completed() {
@@ -474,6 +484,7 @@ connection stays), or "none" (only the fleet-record entry).`,
 		if result.Message != "" {
 			fmt.Printf("  %s\n", result.Message)
 		}
+		printLoginKept(result.LoginKept)
 
 		return outcome.ExitError(removeClusterOperation, name)
 	},

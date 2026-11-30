@@ -99,6 +99,11 @@ export interface RemoveClusterResult {
   message?: string
   error?: string
   git?: PRWriteResult
+  /**
+   * Set when the cluster's login is kept in AWS Secrets Manager: Sharko
+   * never deletes it, and this says where it stays (LO-103).
+   */
+  login_kept?: string
 }
 
 /**

@@ -319,6 +319,7 @@ func (s *Server) handleRegisterCluster(w http.ResponseWriter, r *http.Request) {
 // @Description Pass cleanup=all (default) to remove Git config and clean up ArgoCD + remote secrets.
 // @Description Pass cleanup=git to remove Git config only. Pass cleanup=none for managed-clusters entry only.
 // @Description Requires yes=true for confirmation. Pass dry_run=true to preview.
+// @Description Sharko never deletes a cluster's login from the secrets backend. When the login is kept in AWS Secrets Manager, login_kept says so and gives the secret name and region.
 // @Description On a v4 repo, the Git side removes the cluster from the root managed-clusters.yaml and deletes cluster-addons/{name}.yaml plus every Helm values file under values/clusters/{name}/ (cleanup=all/git); cleanup=none only removes the managed-clusters.yaml entry. ArgoCD-side behavior (remote secret cleanup, the ArgoCD cluster Secret delete/skip decision) is the same on every repo layout.
 // @Tags clusters
 // @Accept json
@@ -383,6 +384,10 @@ func (s *Server) handleDeregisterCluster(w http.ResponseWriter, r *http.Request)
 		orch.SetArgoSecretManager(&argoManagerAdapter{mgr: s.argoSecretManager}, roleARN)
 	}
 
+	// Read where the login is kept BEFORE the removal: the pull request
+	// below takes the cluster's record out of Git (LO-103).
+	loginPrefix, loginKey, loginRegion, loginInAWS := s.loginInAWS(ctx, name)
+
 	result, orchErr := orch.RemoveCluster(ctx, req)
 	if orchErr != nil {
 		// Removal works on a v4 repo now (v4-coherence-closure lane K —
@@ -403,6 +408,12 @@ func (s *Server) handleDeregisterCluster(w http.ResponseWriter, r *http.Request)
 		}
 		writeError(w, http.StatusBadGateway, orchErr.Error())
 		return
+	}
+
+	// Sharko does not delete a login it did not put in AWS. Say so, and
+	// where it stays, unless nothing happened at all.
+	if loginInAWS && result != nil && result.Status != "failed" {
+		result.LoginKept = LoginKeptInAWSResult(loginPrefix, loginKey, loginRegion)
 	}
 
 	// Dry-run: return preview without side effects.

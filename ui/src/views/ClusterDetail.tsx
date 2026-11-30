@@ -822,6 +822,9 @@ export function ClusterDetail() {
             pr_url: git?.pr_url,
             pr_id: git?.pr_id,
             merged: merged,
+            // Where the cluster's login stays in AWS (LO-103). Sharko
+            // never deletes it; the Clusters page says so.
+            login_kept: result?.login_kept,
           },
         },
       });
