@@ -8,7 +8,7 @@
 //
 // This test mounts ConnectedApp with one existing connection and a
 // `connection_error` repo status, then asserts:
-//   1. the connection-error banner is rendered (with a Settings → Connections
+//   1. the connection-error banner is rendered (with a Settings → Connection
 //      link), and
 //   2. the FirstRunWizard is NOT rendered.
 //
@@ -105,7 +105,7 @@ describe('ConnectedApp connection-error gate (V2-cleanup-50)', () => {
       expect(screen.getByText(/can't reach your Git connection/i)).toBeInTheDocument(),
     )
 
-    // The banner links to Settings → Connections.
+    // The banner links to Settings → Connection.
     const link = screen.getByRole('link', { name: /Settings → Connection$/i })
     expect(link).toHaveAttribute('href', '/settings?section=connections')
 

@@ -314,7 +314,7 @@ UI NotificationBell
 | `upgrade` | New minor/major version found in the Helm repo index for a catalog addon |
 | `security` | Major-version bump detected for a catalog addon (flagged as potentially security-relevant, since major bumps often carry CVE fixes) |
 | `drift` | Same addon has a different version on a cluster than the catalog version |
-| `connection` | Sharko's Git connection or ArgoCD's repo/auth health goes unhealthy (raised by the ConnectionPoller, with a specific title per failure kind — e.g. "ArgoCD can't sync the repo" vs. "ArgoCD rejected Sharko's token") |
+| `connection` | Sharko's Git connection or ArgoCD's repo/auth health goes unhealthy (raised by the ConnectionPoller, with a specific title per failure kind — e.g. "ArgoCD can't sync the repo" vs. "ArgoCD refused Sharko's token") |
 
 Separately, real per-version CVE and breaking-change data (`internal/advisories/`, sourced from ArtifactHub with a local Helm-repo-annotation fallback) feeds the Upgrade Advisor's recommendation cards — this is a different mechanism from the notification types above, and it ships today.
 

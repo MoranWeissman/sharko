@@ -24,7 +24,7 @@ import (
 // TestShapeError_ArgoCDTokenInvalid — error review package 2. A wrapped
 // ArgoCD token error must produce an honest headline (passed through
 // unchanged), a cause naming the actual token problem, a hint pointing at
-// the in-app destination that fixes it (Settings → Connections), and the
+// the in-app destination that fixes it (Settings → Connection), and the
 // auth machine code.
 func TestShapeError_ArgoCDTokenInvalid(t *testing.T) {
 	err := fmt.Errorf("listing argocd applications: %w", argocd.ErrTokenInvalid)
@@ -36,8 +36,8 @@ func TestShapeError_ArgoCDTokenInvalid(t *testing.T) {
 	if cause != argocd.ErrTokenInvalid.Error() {
 		t.Errorf("cause = %q, want the token sentence %q", cause, argocd.ErrTokenInvalid.Error())
 	}
-	if !strings.Contains(hint, "Settings") || !strings.Contains(hint, "Connections") {
-		t.Errorf("hint = %q, want it to name the Settings → Connections destination", hint)
+	if want := "check the ArgoCD token in Settings → Connection and replace it if it's expired."; hint != want {
+		t.Errorf("hint = %q, want exactly %q", hint, want)
 	}
 	if code != string(verify.ERR_AUTH) {
 		t.Errorf("code = %q, want %q (the auth code)", code, verify.ERR_AUTH)
@@ -52,8 +52,8 @@ func TestShapeError_ArgoCDPermissionDenied(t *testing.T) {
 	if cause != argocd.ErrPermissionDenied.Error() {
 		t.Errorf("cause = %q, want the permission sentence %q", cause, argocd.ErrPermissionDenied.Error())
 	}
-	if !strings.Contains(hint, "Settings") || !strings.Contains(hint, "Connections") {
-		t.Errorf("hint = %q, want it to name the Settings → Connections destination", hint)
+	if want := "grant the token the required permission in ArgoCD, or replace it in Settings → Connection."; hint != want {
+		t.Errorf("hint = %q, want exactly %q", hint, want)
 	}
 	if code != string(verify.ERR_RBAC) {
 		t.Errorf("code = %q, want %q", code, verify.ERR_RBAC)

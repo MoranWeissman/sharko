@@ -650,7 +650,7 @@ function StepInit({
   // if a caller doesn't pass it, so this stays backward compatible.
   onEscape?: () => void
   // Closes the wizard WITHOUT navigating to the dashboard, then navigates to
-  // Settings → Connections — used by every credential/permission repoState
+  // Settings → Connection — used by every credential/permission repoState
   // below (unreachable/auth_failed/forbidden/unknown). Review findings r1,
   // H2: these branches used to call `navigate('/settings?...')` followed
   // immediately by `onDone()`, and onDone's own `navigate('/dashboard')`
@@ -826,7 +826,7 @@ function StepInit({
   }, [operationId])
 
   // repoState branches that already render their own "Go to Dashboard" /
-  // "Back to Dashboard" / "Go to Settings → Connections" button — the
+  // "Back to Dashboard" / "Go to Settings → Connection" button — the
   // generic resumed-mode Back button (below) must not ALSO render for
   // these, or the wizard shows two differently-worded ways out at once
   // (wizard copy pass, error review package 1). "initialized" was missing
@@ -989,7 +989,7 @@ function StepInit({
           simply can't reach/compare the repo right now. That's a connection /
           network problem, not a setup problem, so re-initializing won't fix it.
           We deliberately do NOT show the Initialize buttons here; instead we
-          point the user at Settings → Connections. */}
+          point the user at Settings → Connection. */}
       {repoState === 'unreachable' && state === 'idle' && (
         <div className="space-y-3">
           <div className="rounded-xl ring-2 ring-amber-300 bg-amber-50 p-5 dark:bg-amber-900/20">
@@ -999,7 +999,7 @@ function StepInit({
                 ArgoCD can't reach your Git repo right now — this is usually a
                 connection or network problem, not a setup problem.
                 Running setup again won't fix it. Check your connection in Settings →
-                Connections (and your network / proxy).
+                Connection (and your network / proxy).
               </span>
             </p>
             {probeDetail && (
@@ -1015,7 +1015,7 @@ function StepInit({
               className="inline-flex items-center gap-2 rounded-full bg-[#0a2a4a] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#14466e] focus:outline-none focus:ring-2 focus:ring-[#6aade0]"
             >
               <SettingsIcon className="h-4 w-4" />
-              Go to Settings → Connections
+              Go to Settings → Connection
             </button>
             <button
               type="button"
@@ -1029,10 +1029,10 @@ function StepInit({
       )}
 
       {/* Auth-failed state (error review package 1) — repo files exist, but
-          ArgoCD rejected Sharko's token outright (401). This is a credential
+          ArgoCD refused Sharko's token outright (401). This is a credential
           problem, not a broken bootstrap — same shape as the unreachable
           state above: a bold plain sentence, the raw detail as its own
-          dimmer indented line, and a real button to Settings → Connections
+          dimmer indented line, and a real button to Settings → Connection
           (never diagnostics tools). */}
       {repoState === 'auth_failed' && state === 'idle' && (
         <div className="space-y-3">
@@ -1040,8 +1040,8 @@ function StepInit({
             <p className="flex items-start gap-2 text-sm font-medium text-amber-800 dark:text-amber-300">
               <KeyRound className="h-4 w-4 mt-0.5 shrink-0" />
               <span>
-                ArgoCD rejected Sharko's token — it's likely expired or was
-                revoked. Update the token in Settings → Connections.
+                ArgoCD refused Sharko's token — it's likely expired or was
+                revoked. Update the token in Settings → Connection.
               </span>
             </p>
             {probeDetail && (
@@ -1057,7 +1057,7 @@ function StepInit({
               className="inline-flex items-center gap-2 rounded-full bg-[#0a2a4a] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#14466e] focus:outline-none focus:ring-2 focus:ring-[#6aade0]"
             >
               <SettingsIcon className="h-4 w-4" />
-              Go to Settings → Connections
+              Go to Settings → Connection
             </button>
             <button
               type="button"
@@ -1095,7 +1095,7 @@ function StepInit({
               className="inline-flex items-center gap-2 rounded-full bg-[#0a2a4a] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#14466e] focus:outline-none focus:ring-2 focus:ring-[#6aade0]"
             >
               <SettingsIcon className="h-4 w-4" />
-              Go to Settings → Connections
+              Go to Settings → Connection
             </button>
             <button
               type="button"
@@ -1133,7 +1133,7 @@ function StepInit({
               className="inline-flex items-center gap-2 rounded-full bg-[#0a2a4a] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#14466e] focus:outline-none focus:ring-2 focus:ring-[#6aade0]"
             >
               <SettingsIcon className="h-4 w-4" />
-              Go to Settings → Connections
+              Go to Settings → Connection
             </button>
             <button
               type="button"
@@ -1326,7 +1326,7 @@ function StepInit({
           half-created repo state. Done/error states are also non-Back:
           done → "Go to Dashboard"; error → Retry/Skip/"Log in again".
           Also hidden whenever the current repoState already renders its own
-          way out ("Back to Dashboard" / "Go to Settings → Connections") —
+          way out ("Back to Dashboard" / "Go to Settings → Connection") —
           showing a second, differently-worded Back button next to that one
           read as a duplicated control (wizard copy pass, error review
           package 1). */}
@@ -2066,7 +2066,7 @@ export function FirstRunWizard({
   }, [navigate, refreshConnections, onExit])
 
   // Used by the credential/permission repoState branches in StepInit ("Go to
-  // Settings → Connections" — unreachable/auth_failed/forbidden/unknown).
+  // Settings → Connection" — unreachable/auth_failed/forbidden/unknown).
   // Does the same close-out as handleDone (refresh connections, notify the
   // parent) but navigates to Settings instead of the Dashboard. Review
   // findings r1, H2: those buttons used to call `navigate('/settings?...')`

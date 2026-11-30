@@ -293,7 +293,7 @@ func (s *Server) doctorCheckCredentials(ctx context.Context, name string) (docto
 			ID:     doctorCheckConnectionCredentials,
 			Status: doctorStatusFail,
 			Detail: "Sharko has no secrets backend or ArgoCD connection configured, so it cannot read any cluster's connection credentials.",
-			Fix:    "Configure a secrets backend (Vault / AWS Secrets Manager / Kubernetes Secrets) or the built-in ArgoCD connection in Settings -> Connections.",
+			Fix:    "Choose a secrets backend (ArgoCD, AWS Secrets Manager or Kubernetes Secrets) in Settings → Secrets Provider.",
 		}, nil
 	}
 
@@ -366,7 +366,7 @@ func doctorFixForArgoCDError(argoErr *providers.ArgoCDProviderError) string {
 	case providers.ArgoCDProviderCodeUnsupportedAuth:
 		return "Re-register this cluster's connection — its ArgoCD cluster Secret has no recognized authentication field (bearer token, client certificate, or AWS IAM)."
 	default:
-		return "Re-check this cluster's connection in Settings -> Connections."
+		return "Re-check this cluster's connection on the Cluster connections page."
 	}
 }
 
@@ -387,7 +387,7 @@ func (s *Server) doctorCheckAddonSecretPaths(ctx context.Context, clusterName st
 			ID:     doctorCheckAddonSecretPaths,
 			Status: doctorStatusFail,
 			Detail: "Sharko has no active Git connection, so it cannot tell which addons are enabled on this cluster.",
-			Fix:    "Connect a Git repository in Settings -> Connections, then run the doctor again.",
+			Fix:    "Connect a Git repository in Settings → Connection, then run the doctor again.",
 		}
 	}
 
@@ -496,7 +496,7 @@ func (s *Server) doctorCheckAddonSecretPaths(ctx context.Context, clusterName st
 			ID:     doctorCheckAddonSecretPaths,
 			Status: doctorStatusFail,
 			Detail: fmt.Sprintf("This cluster has %s to check, but Sharko has no addon-secret provider configured.", plural(len(refs), "addon secret path", "addon secret paths")),
-			Fix:    "Configure a secrets backend (Vault / AWS Secrets Manager / Kubernetes Secrets) for addon secrets in Settings -> Connections.",
+			Fix:    "Choose a backend for addon secrets (AWS Secrets Manager or Kubernetes Secrets) in Settings → Secrets Provider.",
 		}
 	}
 	secretProvider, err := s.getDoctorAddonSecretProviderFn()(*cfg)
@@ -509,7 +509,7 @@ func (s *Server) doctorCheckAddonSecretPaths(ctx context.Context, clusterName st
 			ID:     doctorCheckAddonSecretPaths,
 			Status: doctorStatusFail,
 			Detail: "Sharko could not build the addon-secret provider.",
-			Fix:    "Check the addon-secret provider configuration in Settings -> Connections.",
+			Fix:    "Check the addon secrets backend in Settings → Secrets Provider.",
 		}
 	}
 
@@ -942,7 +942,7 @@ func (s *Server) doctorCheckConnectivityApp(ctx context.Context, clusterName str
 			ID:     doctorCheckConnectivityApp,
 			Status: doctorStatusFail,
 			Detail: "Sharko has no active ArgoCD connection, so it cannot check for the connectivity-check application.",
-			Fix:    "Configure an ArgoCD connection in Settings -> Connections, then run the doctor again.",
+			Fix:    "Configure an ArgoCD connection in Settings → Connection, then run the doctor again.",
 		}
 	}
 

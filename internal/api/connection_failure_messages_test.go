@@ -51,8 +51,8 @@ func TestConnectionFailure_EveryVariantRendersItsSentence(t *testing.T) {
 		// ── git ──────────────────────────────────────────────────────────
 		{connectionKindGit, verify.ERR_NETWORK, "Sharko can't reach your Git host — the host could not be reached. Check the URL and network access."},
 		{connectionKindGit, verify.ERR_TLS, "Sharko can't reach your Git host — a certificate error occurred while connecting. Check the server's TLS configuration."},
-		{connectionKindGit, verify.ERR_AUTH, "Sharko can't reach your Git host — the Git host rejected the credentials (HTTP 401) — the token may be expired or invalid; regenerate the Git token/PAT in Settings → Connections and try again."},
-		{connectionKindGit, verify.ERR_RBAC, "The Git server accepted the credentials but denied the requested operation. Grant the token permission for this repository on your Git host, or replace it in Settings → Connections."},
+		{connectionKindGit, verify.ERR_AUTH, "Sharko can't reach your Git host — the Git host rejected the credentials (HTTP 401) — the token may be expired or invalid; regenerate the Git token/PAT in Settings → Connection and try again."},
+		{connectionKindGit, verify.ERR_RBAC, "The Git server accepted the credentials but denied the requested operation. Grant the token permission for this repository on your Git host, or replace it in Settings → Connection."},
 		{connectionKindGit, verify.ERR_AWS_STS, "Sharko can't reach your Git host — AWS STS token minting failed — check that Sharko's identity has permission to mint tokens for this cluster and that the cluster region is correctly configured."},
 		{connectionKindGit, verify.ERR_AWS_ASSUME, "Sharko can't reach your Git host — the assume-role attempt failed — check the role's trust policy, ensure Sharko's identity has sts:AssumeRole permission on it, and verify sts:TagSession is granted if using EKS Pod Identity."},
 		{connectionKindGit, verify.ERR_QUOTA, "Sharko can't reach your Git host. Check the connection settings and try again."},

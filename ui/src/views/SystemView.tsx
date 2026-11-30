@@ -15,7 +15,7 @@
 // ui/src/generated/argocd-tested-range.json (kept fresh by a weekly CI job).
 //
 // Everything is read-only: every element links to the existing page where
-// you'd actually act (Settings → Connections, cluster detail). No actions
+// you'd actually act (Settings → Connection, cluster detail). No actions
 // live here.
 
 import { useEffect, useState, type ReactNode } from 'react'
@@ -537,7 +537,7 @@ export function SystemView() {
             detail={sharkoRepo.detail}
             alertDetail={alertDescriptions[NOTIFICATION_CODES.gitConnectionBroken]}
             actionTo="/settings?section=connections"
-            actionLabel="Check in Settings → Connections"
+            actionLabel="Check in Settings → Connection"
           />
           <ArrowCard
             from="ArgoCD"
@@ -554,7 +554,7 @@ export function SystemView() {
             detail={argoRepo.detail}
             alertDetail={alertDescriptions[NOTIFICATION_CODES.argocdRepoBroken]}
             actionTo="/settings?section=connections"
-            actionLabel="Check in Settings → Connections"
+            actionLabel="Check in Settings → Connection"
           />
         </div>
       </section>

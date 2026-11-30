@@ -23,7 +23,7 @@ func (o *Orchestrator) InitRepo(ctx context.Context, req InitRepoRequest) (*Init
 		// never read that name, and since internal/envreg/unknown.go
 		// shipped, setting it stops the server — so the error told the
 		// operator to do the one thing that would make this worse.
-		return nil, fmt.Errorf("this connection has no Git repository URL, so there is nothing to initialize. Set it on the connection (Settings → Connections), or with the SHARKO_CONN_GIT_REPO_URL setting")
+		return nil, fmt.Errorf("this connection has no Git repository URL, so there is nothing to initialize. Set it on the connection (Settings → Connection), or with the SHARKO_CONN_GIT_REPO_URL setting")
 	}
 
 	// Step 1 — Check if repo is already initialized. The engine pin is the
@@ -246,7 +246,7 @@ func (o *Orchestrator) CollectBootstrapFiles(ctx context.Context) (map[string][]
 	if o.gitops.RepoURL == "" {
 		// Same correction as InitRepo above: the name it used to print is
 		// one Sharko never read and now refuses to start with.
-		return nil, fmt.Errorf("this connection has no Git repository URL, so there is nothing to initialize. Set it on the connection (Settings → Connections), or with the SHARKO_CONN_GIT_REPO_URL setting")
+		return nil, fmt.Errorf("this connection has no Git repository URL, so there is nothing to initialize. Set it on the connection (Settings → Connection), or with the SHARKO_CONN_GIT_REPO_URL setting")
 	}
 	// Preflight (Story A1) — same check InitRepo runs, and for the same
 	// reason: this is the async init flow's Step 1 (runInitOperation,

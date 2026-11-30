@@ -91,7 +91,7 @@ export function deriveArgoRepoArrow(repo: RepoStatus | null): ArrowVerdict {
   if (repo.reason === 'argocd_auth_failed') {
     return {
       status: 'unknown',
-      detail: "ArgoCD rejected Sharko's token, so Sharko can't confirm whether the repo is synced.",
+      detail: "ArgoCD refused Sharko's token, so Sharko can't confirm whether the repo is synced.",
     }
   }
   if (repo.reason === 'argocd_unreachable') {
@@ -100,7 +100,7 @@ export function deriveArgoRepoArrow(repo: RepoStatus | null): ArrowVerdict {
       detail: "Sharko couldn't reach ArgoCD to check the repo's sync status.",
     }
   }
-  // H1 (review findings r1): a 403 means ArgoCD rejected Sharko's token for
+  // H1 (review findings r1): a 403 means ArgoCD refused Sharko's token for
   // lacking permission — Sharko never got to look at the engine app, so
   // this is the same "couldn't check" bucket as the two reasons above, not
   // a claim the engine app is actually degraded.

@@ -155,7 +155,7 @@ func (s *Server) listArgoClustersOrFail(w http.ResponseWriter, r *http.Request, 
 	// carries no token or URL — only the operational condition.
 	if errors.Is(err, argocd.ErrPermissionDenied) {
 		s.emitWarning(events.ReasonArgoCDAuthFailed,
-			"Host ArgoCD rejected Sharko's token: the account does not have permission to list clusters.")
+			"Host ArgoCD refused Sharko's token: the account does not have permission to list clusters.")
 	} else {
 		s.emitWarning(events.ReasonArgoCDUnreachable,
 			"Host ArgoCD is unreachable: Sharko could not list clusters from the ArgoCD API.")
@@ -402,12 +402,12 @@ func (s *Server) handleTestCluster(w http.ResponseWriter, r *http.Request) {
 		// unreachable, the *test feature* is unavailable because no
 		// secrets backend is wired up on the active connection. Return a
 		// structured payload so the UI can render a dedicated "test
-		// unavailable" state with a path to Settings → Connections.
+		// unavailable" state with a path to Settings → Secrets Provider.
 		audit.Enrich(r.Context(), clusterTestAuditFields(name, false))
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{
-			"error":      "Cluster connectivity test requires a secrets backend (Vault / AWS Secrets Manager / file-store) on the active connection. Configure one in Settings → Connections to enable testing.",
+			"error":      "Cluster connectivity test needs a secrets backend (ArgoCD, AWS Secrets Manager or Kubernetes Secrets). Choose one in Settings → Secrets Provider to turn testing on.",
 			"error_code": "no_secrets_backend",
-			"hint":       "configure a secrets backend on the active connection via Settings → Connections",
+			"hint":       "choose a secrets backend in Settings → Secrets Provider",
 		})
 		return
 	}

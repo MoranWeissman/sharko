@@ -23,7 +23,7 @@ import (
 // permissionDeniedDetail is the actionable message surfaced when ArgoCD answers
 // the bootstrap-app probe with a 403. Phrased so a user with a scoped token
 // understands the cause is RBAC on their token — NOT a broken bootstrap app.
-const permissionDeniedDetail = "ArgoCD rejected Sharko's token (permission denied) — the token needs permission to read applications. Check your ArgoCD RBAC: the account needs role:admin (or at least applications:get)."
+const permissionDeniedDetail = "ArgoCD refused Sharko's token (permission denied) — the token needs permission to read applications. Check your ArgoCD RBAC: the account needs role:admin (or at least applications:get)."
 
 // The sentences below are the whole of what the init handlers and the
 // bootstrap probe are allowed to say when something upstream of Sharko fails
@@ -73,7 +73,7 @@ const (
 	// tokenInvalidDetail is said when ArgoCD answers the bootstrap probe with
 	// a 401. The token Sharko holds is not accepted at all, so nothing was
 	// learned about the bootstrap application.
-	tokenInvalidDetail = "ArgoCD rejected Sharko's token (the token is not valid, or it has expired). Create a new ArgoCD token and save it in Settings."
+	tokenInvalidDetail = "ArgoCD refused Sharko's token (the token is not valid, or it has expired). Create a new ArgoCD token and save it in Settings → Connection."
 
 	// bootstrapProbeFailedDetail is said when the ArgoCD read failed for a
 	// reason that is neither a permission problem nor a bad token. Sharko
@@ -364,7 +364,7 @@ func (s *Server) runInitOperation(
 			"repo initialized but ArgoCD cannot reach or evaluate the repository: %s", detail))
 		return
 	case RepoStateAuthFailed:
-		// ArgoCD rejected Sharko's token outright (401) when probing the
+		// ArgoCD refused Sharko's token outright (401) when probing the
 		// bootstrap app. This is a credential problem, not a broken
 		// bootstrap — refuse with the actionable token message rather than
 		// asserting anything about the app's health, which Sharko never

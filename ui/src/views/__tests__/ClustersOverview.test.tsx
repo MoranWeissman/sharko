@@ -546,9 +546,9 @@ describe('ClustersOverview', () => {
       const tooltipSource = btn.getAttribute('title') ?? btn.getAttribute('aria-label') ?? '';
       // LO-111: exact words, and the old Vault / file-store / Connections wording is banned.
       expect(tooltipSource).toBe(
-        'Cluster connectivity test is unavailable: no secrets provider is set up yet. Set one up in Settings, under Secrets Provider, to turn it on.',
+        'Cluster connectivity test is unavailable: no secrets provider is set up yet. Set one up in Settings → Secrets Provider to turn it on.',
       );
-      expect(tooltipSource).not.toMatch(/Vault|file-store|Settings\s*→\s*Connections/);
+      expect(tooltipSource).not.toMatch(/Vault|file-store|Settings\s*→\s*Connections|Settings, under/);
     }
   });
 

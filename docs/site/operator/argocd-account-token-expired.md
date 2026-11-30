@@ -27,7 +27,7 @@ this:
 {
   "error": "Bad Gateway",
   "cause": "invalid ArgoCD token — check that the token is correct and not expired",
-  "hint": "check the ArgoCD token in Settings → Connections and replace it if it's expired.",
+  "hint": "check the ArgoCD token in Settings → Connection and replace it if it's expired.",
   "code": "ERR_AUTH"
 }
 ```
@@ -71,7 +71,7 @@ the `curl` command above instead.
 
 If the status is 403, the token is fine but the ArgoCD account lacks a
 permission. The API answer has the code `ERR_RBAC` and the hint
-`grant the token the required permission in ArgoCD, or replace it in Settings → Connections.`
+`grant the token the required permission in ArgoCD, or replace it in Settings → Connection.`
 The UI says, for example:
 
 > Sharko's ArgoCD account is not allowed to list clusters. Grant that
@@ -150,7 +150,7 @@ the missing permission in `argocd-rbac-cm` instead.
 
 ### Put the new token into Sharko in the UI
 
-1. Open **Settings > Connections**.
+1. Open **Settings → Connection**.
 2. In the ArgoCD part of the active connection, paste the new token into
    **Token**.
 3. Click **Save**.

@@ -84,7 +84,7 @@ Expected: 200 confirming "dev" is now active.
 
 ### 1.5 Verify via UI
 
-- Settings → Connections — should show "dev" as active with green ArgoCD/Git status indicators.
+- Settings → Connection — should show "dev" as active with green ArgoCD/Git status indicators.
 
 ---
 
@@ -588,7 +588,7 @@ curl -s -X DELETE "http://localhost:8080/api/v1/tokens/ci-token" \
 
 - Settings → Users — list of users with roles.
 - Settings → API Keys — list of tokens (values never re-shown).
-- Settings → Connections — active connection highlighted.
+- Settings → Connection — active connection highlighted.
 
 ---
 

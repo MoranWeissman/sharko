@@ -452,8 +452,8 @@ export async function registerCluster(data: {
  *
  * Codes:
  *  - `no_secrets_backend`: the active connection has no secrets backend
- *    configured (Vault / AWS Secrets Manager / file-store / ArgoCDProvider).
- *    Configure one in Settings → Connections.
+ *    configured (ArgoCD, AWS Secrets Manager or Kubernetes Secrets).
+ *    Choose one in Settings → Secrets Provider.
  *
  *  - `argocd_provider_iam_required`: the active backend is the built-in
  *    ArgoCDProvider, the cluster's ArgoCD Secret has the AWS-IAM
@@ -1411,7 +1411,7 @@ export async function initRepo(data?: { bootstrap_argocd?: boolean; auto_merge?:
  *   - "unreachable"  — repo files exist but ArgoCD simply CAN'T reach/compare
  *                      the repo right now (a connection/network problem, e.g. a
  *                      corporate Zscaler proxy). Re-initializing won't fix it;
- *                      the fix lives in Settings → Connections. `detail` carries
+ *                      the fix lives in Settings → Connection. `detail` carries
  *                      the ArgoCD diagnostic (e.g. "sync=Unknown health=Error").
  *   - "forbidden"    — repo files exist but ArgoCD rejected the read with a
  *                      403: the token lacks RBAC permission. `detail` carries
@@ -1465,9 +1465,9 @@ export interface InitStatus {
  *   - "error"               — the HTTP probe itself failed client-side.
  *   - "bootstrap_unreachable" — ArgoCD can't reach/evaluate the Git repo.
  *   - "bootstrap_degraded"  — the engine app is missing or genuinely degraded.
- *   - "argocd_auth_failed"  — ArgoCD rejected Sharko's token (401).
+ *   - "argocd_auth_failed"  — ArgoCD refused Sharko's token (401).
  *   - "argocd_unreachable"  — Sharko never got a usable answer from ArgoCD.
- *   - "argocd_forbidden"    — ArgoCD rejected Sharko's token with a 403 (the
+ *   - "argocd_forbidden"    — ArgoCD refused Sharko's token with a 403 (the
  *     token is valid but lacks permission to read applications).
  */
 export type RepoStatusReason =

@@ -31,7 +31,7 @@ const secretsEngineNotRunning = "The part of Sharko that delivers addon secrets 
 // with the 503 above. It also used to write Git in lowercase, and the Git
 // guard could not see it: the guard reads a string as prose only when it opens
 // with a capital letter, and this one opened with "configure".
-const secretsEngineNotRunningHint = "Configure a secrets backend under Settings → Connections, or POST /api/v1/connections/ with the backend config. The engine that reads addon secrets from Git starts once a backend is configured."
+const secretsEngineNotRunningHint = "Choose a secrets backend in Settings → Secrets Provider, or POST /api/v1/connections/ with the backend config. The engine that reads addon secrets from Git starts once a backend is configured."
 
 // handleTriggerReconcile godoc
 //

@@ -1413,7 +1413,7 @@ describe('FirstRunWizard — Step 4 conditional render by repo state (V2-cleanup
 // health=Error. The old "partial" copy told the user to "re-run initialize to
 // repair it" — but re-initializing CAN'T fix a connection problem. The backend
 // now distinguishes this as state="unreachable"; the wizard must show honest
-// connection-problem guidance and point at Settings → Connections instead.
+// connection-problem guidance and point at Settings → Connection instead.
 describe('FirstRunWizard — Step 4 unreachable state (V2-cleanup-51)', () => {
   const getInitStatusMock = () =>
     apiModule.getInitStatus as ReturnType<typeof vi.fn>
@@ -1422,7 +1422,7 @@ describe('FirstRunWizard — Step 4 unreachable state (V2-cleanup-51)', () => {
     getInitStatusMock().mockResolvedValue({ state: 'empty', detail: '' })
   })
 
-  it('unreachable → shows connection-problem copy + a Settings → Connections link, and does NOT show the Initialize buttons', async () => {
+  it('unreachable → shows connection-problem copy + a Settings → Connection link, and does NOT show the Initialize buttons', async () => {
     getInitStatusMock().mockResolvedValueOnce({
       state: 'unreachable',
       detail: 'argocd app "cluster-addons-bootstrap" sync=Unknown health=Error',
@@ -1438,15 +1438,18 @@ describe('FirstRunWizard — Step 4 unreachable state (V2-cleanup-51)', () => {
     expect(
       screen.getByText(/Running setup again won't fix it/i),
     ).toBeInTheDocument()
+    // I2: the sentence names the Settings item the way the page does.
+    expect(document.body.textContent).toContain('Check your connection in Settings → Connection (and your network / proxy).')
+    expect(document.body.textContent).not.toContain('Settings → Connections')
 
     // The ArgoCD detail is surfaced verbatim as secondary text.
     expect(
       screen.getByText(/sync=Unknown health=Error/i),
     ).toBeInTheDocument()
 
-    // A link/button to Settings → Connections is present.
+    // A link/button to Settings → Connection is present.
     expect(
-      screen.getByRole('button', { name: /Go to Settings → Connections/i }),
+      screen.getByRole('button', { name: /^Go to Settings → Connection$/ }),
     ).toBeInTheDocument()
 
     // CRITICAL: the Initialize buttons must NOT be shown — re-init can't fix a
@@ -1595,7 +1598,7 @@ describe('FirstRunWizard — Step 4 auth_failed / forbidden states (error review
     getInitStatusMock().mockResolvedValue({ state: 'empty', detail: '' })
   })
 
-  it('auth_failed → shows the invalid-token copy + a Settings → Connections button, no Set Up buttons', async () => {
+  it('auth_failed → shows the invalid-token copy + a Settings → Connection button, no Set Up buttons', async () => {
     getInitStatusMock().mockResolvedValueOnce({
       state: 'auth_failed',
       detail: 'invalid ArgoCD token — check that the token is correct and not expired',
@@ -1603,14 +1606,18 @@ describe('FirstRunWizard — Step 4 auth_failed / forbidden states (error review
     renderWizard(4)
 
     expect(
-      await screen.findByText(/ArgoCD rejected Sharko's token/i),
+      await screen.findByText(
+        "ArgoCD refused Sharko's token — it's likely expired or was revoked. Update the token in Settings → Connection.",
+      ),
     ).toBeInTheDocument()
     expect(
       screen.getByText(/invalid ArgoCD token — check that the token is correct and not expired/i),
     ).toBeInTheDocument()
     expect(
-      screen.getByRole('button', { name: /Go to Settings → Connections/i }),
+      screen.getByRole('button', { name: /^Go to Settings → Connection$/ }),
     ).toBeInTheDocument()
+    expect(document.body.textContent).not.toContain("rejected Sharko's token")
+    expect(document.body.textContent).not.toContain('Settings → Connections')
     expect(
       screen.queryByRole('button', { name: /Set Up.*Auto-merge/i }),
     ).not.toBeInTheDocument()
@@ -1625,7 +1632,7 @@ describe('FirstRunWizard — Step 4 auth_failed / forbidden states (error review
   // the wizard rendered blank space instead of the server's RBAC message.
   it('forbidden → shows the server\'s RBAC message, not blank space', async () => {
     const rbacMessage =
-      "ArgoCD rejected Sharko's token (permission denied) — the token needs permission to read applications. Check your ArgoCD RBAC: the account needs role:admin (or at least applications:get)."
+      "ArgoCD refused Sharko's token (permission denied) — the token needs permission to read applications. Check your ArgoCD RBAC: the account needs role:admin (or at least applications:get)."
     getInitStatusMock().mockResolvedValueOnce({
       state: 'forbidden',
       detail: rbacMessage,
@@ -1640,7 +1647,7 @@ describe('FirstRunWizard — Step 4 auth_failed / forbidden states (error review
     // The exact RBAC message from the server must render verbatim.
     expect(screen.getByText(rbacMessage)).toBeInTheDocument()
     expect(
-      screen.getByRole('button', { name: /Go to Settings → Connections/i }),
+      screen.getByRole('button', { name: /^Go to Settings → Connection$/ }),
     ).toBeInTheDocument()
     expect(
       screen.queryByRole('button', { name: /Set Up.*Auto-merge/i }),
@@ -1669,14 +1676,14 @@ describe('FirstRunWizard — Step 4 auth_failed / forbidden states (error review
   })
 })
 
-// Review findings r1, H2 — "Go to Settings → Connections" must actually land
+// Review findings r1, H2 — "Go to Settings → Connection" must actually land
 // on Settings, not the Dashboard. Root cause: the click handler called
 // `navigate('/settings?...')` immediately followed by `onDone()`, and
 // onDone's own `navigate('/dashboard')` always won the race — the button
 // silently redirected to the Dashboard every time. One test per affected
 // repoState branch (unreachable was named explicitly as a pre-existing
 // instance; forbidden/auth_failed/unknown share the same fixed code path).
-describe('FirstRunWizard — Step 4 "Go to Settings → Connections" actually navigates to Settings (H2)', () => {
+describe('FirstRunWizard — Step 4 "Go to Settings → Connection" actually navigates to Settings (H2)', () => {
   const getInitStatusMock = () =>
     apiModule.getInitStatus as ReturnType<typeof vi.fn>
 
@@ -1692,7 +1699,7 @@ describe('FirstRunWizard — Step 4 "Go to Settings → Connections" actually na
     renderWizardWithLocationProbe(4)
 
     fireEvent.click(
-      await screen.findByRole('button', { name: /Go to Settings → Connections/i }),
+      await screen.findByRole('button', { name: /^Go to Settings → Connection$/ }),
     )
 
     await waitFor(() => {
@@ -1705,12 +1712,12 @@ describe('FirstRunWizard — Step 4 "Go to Settings → Connections" actually na
   it('forbidden state: clicking the button ends on /settings?section=connections, not /dashboard', async () => {
     getInitStatusMock().mockResolvedValueOnce({
       state: 'forbidden',
-      detail: "ArgoCD rejected Sharko's token (permission denied)",
+      detail: "ArgoCD refused Sharko's token (permission denied)",
     })
     renderWizardWithLocationProbe(4)
 
     fireEvent.click(
-      await screen.findByRole('button', { name: /Go to Settings → Connections/i }),
+      await screen.findByRole('button', { name: /^Go to Settings → Connection$/ }),
     )
 
     await waitFor(() => {
@@ -1728,7 +1735,7 @@ describe('FirstRunWizard — Step 4 "Go to Settings → Connections" actually na
     renderWizardWithLocationProbe(4)
 
     fireEvent.click(
-      await screen.findByRole('button', { name: /Go to Settings → Connections/i }),
+      await screen.findByRole('button', { name: /^Go to Settings → Connection$/ }),
     )
 
     await waitFor(() => {
@@ -1746,7 +1753,7 @@ describe('FirstRunWizard — Step 4 "Go to Settings → Connections" actually na
     renderWizardWithLocationProbe(4)
 
     fireEvent.click(
-      await screen.findByRole('button', { name: /Go to Settings → Connections/i }),
+      await screen.findByRole('button', { name: /^Go to Settings → Connection$/ }),
     )
 
     await waitFor(() => {
@@ -1840,7 +1847,7 @@ describe('FirstRunWizard — Step 4 footer only mentions "go back" when Back is 
 
   it.each([
     ['unreachable', { state: 'unreachable', detail: 'sync=Unknown health=Error' }],
-    ['forbidden', { state: 'forbidden', detail: "ArgoCD rejected Sharko's token (permission denied)" }],
+    ['forbidden', { state: 'forbidden', detail: "ArgoCD refused Sharko's token (permission denied)" }],
     ['auth_failed', { state: 'auth_failed', detail: 'invalid ArgoCD token' }],
     ['unknown', { state: 'unknown', detail: 'listing argocd applications failed: dial tcp: connection refused' }],
     [

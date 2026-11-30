@@ -82,7 +82,7 @@ function PageLoader() {
  *   - "error"            — the HTTP probe itself failed (set by the .catch).
  *
  * V2-cleanup-50: a broken connection must NOT throw the user into the
- * re-bootstrap wizard. It belongs in Settings → Connections, surfaced via a
+ * re-bootstrap wizard. It belongs in Settings → Connection, surfaced via a
  * non-blocking banner.
  */
 export const CONNECTION_ERROR_REASONS = ['connection_error', 'git_rate_limited', 'no_connection', 'error'] as const
@@ -112,7 +112,7 @@ export function isConnectionErrorReason(reason?: string): boolean {
  * connection (TLS/transport/auth failure — `connection_error`/`no_connection`/
  * `error`), we deliberately return false so the user KEEPS their working app
  * instead of being forced to re-bootstrap. A non-blocking banner surfaces the
- * connection problem and points at Settings → Connections.
+ * connection problem and points at Settings → Connection.
  *
  * The only case that still fires is `initialized === false` for a genuine
  * "not set up yet" reason (e.g. "not_bootstrapped", or no reason at all on

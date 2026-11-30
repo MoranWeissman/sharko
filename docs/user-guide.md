@@ -912,7 +912,7 @@ Sharko supports embedding external dashboards (Grafana, Datadog, etc.) in the UI
 
 **"Sharko has no usable ArgoCD connection..."**
 No ArgoCD connection is configured or set as active, or the one that is
-cannot be used. Go to Settings > Connections and add/activate an ArgoCD
+cannot be used. Go to Settings → Connection and add/activate an ArgoCD
 connection. The message is the same for every reason on purpose — the
 reason is on the server log line for that request id, because on the Git
 side the reason can be the access token itself.

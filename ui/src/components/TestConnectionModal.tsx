@@ -36,8 +36,9 @@ function TestUnavailableBanner({ result }: { result: TestClusterUnavailable }) {
     case 'no_secrets_backend':
       title = 'Cluster test unavailable';
       body = result.error;
-      actionTo = '/settings?section=connections';
-      actionLabel = 'Open Settings → Connection';
+      // The secrets backend is chosen under Secrets Provider, not Connection.
+      actionTo = '/settings?section=secrets-provider';
+      actionLabel = 'Open Settings → Secrets Provider';
       break;
     case 'argocd_provider_iam_required':
       title = 'AWS IAM authentication required';

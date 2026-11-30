@@ -993,7 +993,7 @@ describe('ClusterDetail', () => {
       mockTestClusterConnection.mockResolvedValueOnce(
         unavailable(
           'no_secrets_backend',
-          'Cluster connectivity test requires a secrets backend (Vault / AWS Secrets Manager / file-store) on the active connection. Configure one in Settings → Connections to enable testing.',
+          'Cluster connectivity test needs a secrets backend (ArgoCD, AWS Secrets Manager or Kubernetes Secrets). Choose one in Settings → Secrets Provider to turn testing on.',
         ),
       );
       await clickTestAndWaitForBanner('test-unavailable-banner');
@@ -1003,8 +1003,10 @@ describe('ClusterDetail', () => {
       expect(banner).toHaveTextContent('Cluster test unavailable');
       expect(banner).toHaveTextContent(/secrets backend/i);
 
-      const link = screen.getByRole('link', { name: /^Open Settings → Connection$/i });
-      expect(link).toHaveAttribute('href', '/settings?section=connections');
+      // I2: the secrets backend is chosen under Settings → Secrets Provider.
+      const link = screen.getByRole('link', { name: /^Open Settings → Secrets Provider$/ });
+      expect(link).toHaveAttribute('href', '/settings?section=secrets-provider');
+      expect(screen.queryByRole('link', { name: /^Open Settings → Connection$/ })).not.toBeInTheDocument();
     });
 
     it('renders argocd_provider_iam_required banner with IAM setup guide link', async () => {

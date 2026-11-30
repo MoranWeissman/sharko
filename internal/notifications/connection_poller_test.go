@@ -322,7 +322,7 @@ func TestPoller_TitlesAreExact(t *testing.T) {
 	exact := []struct{ name, got, want string }{
 		{"TitleGitConnectionBroken", TitleGitConnectionBroken, "Sharko can't reach your Git connection"},
 		{"TitleArgoRepoBroken", TitleArgoRepoBroken, "ArgoCD can't sync the repo"},
-		{"TitleArgoAuthFailed", TitleArgoAuthFailed, "ArgoCD rejected Sharko's token"},
+		{"TitleArgoAuthFailed", TitleArgoAuthFailed, "ArgoCD refused Sharko's token"},
 		{"TitleArgoUnreachable", TitleArgoUnreachable, "Sharko can't reach ArgoCD"},
 		{"TitleArgoForbidden", TitleArgoForbidden, "ArgoCD refused Sharko's token permission"},
 	}

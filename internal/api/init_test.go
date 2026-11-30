@@ -327,7 +327,7 @@ func TestRunInitOperation_AuthFailed_Fails(t *testing.T) {
 	// own words, arriving here through err.Error(). The sentence is Sharko's
 	// now, and it is typed out in full so a change to the shipped wording has
 	// to be made here too.
-	const wantTokenInvalid = "ArgoCD rejected Sharko's token (the token is not valid, or it has expired). Create a new ArgoCD token and save it in Settings."
+	const wantTokenInvalid = "ArgoCD refused Sharko's token (the token is not valid, or it has expired). Create a new ArgoCD token and save it in Settings → Connection."
 	if !strings.Contains(sess.Error, wantTokenInvalid) {
 		t.Errorf("the refusal is\n  %q\nwant it to carry exactly\n  %q", sess.Error, wantTokenInvalid)
 	}

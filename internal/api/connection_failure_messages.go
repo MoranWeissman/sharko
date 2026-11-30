@@ -303,7 +303,7 @@ func connectionFailureCodeToken(code verify.ErrorCode) string {
 // for a cluster, wrong for a Git host or a secrets store, which is a different
 // credential entirely (review findings r1, M9).
 const (
-	hintAuthGit     = "the Git host rejected the credentials (HTTP 401) — the token may be expired or invalid; regenerate the Git token/PAT in Settings → Connections and try again."
+	hintAuthGit     = "the Git host rejected the credentials (HTTP 401) — the token may be expired or invalid; regenerate the Git token/PAT in Settings → Connection and try again."
 	hintAuthSecrets = "the secrets store rejected the credentials (HTTP 401) — check the secrets-provider credentials and try again."
 )
 
@@ -361,7 +361,7 @@ const gitPermissionRefusal = "The Git server accepted the credentials but denied
 // sentence still has to name the category of thing to go and look at. It
 // names no credential and no provider error detail, and it promises no
 // timeframe.
-const gitPermissionNextStep = "Grant the token permission for this repository on your Git host, or replace it in Settings → Connections."
+const gitPermissionNextStep = "Grant the token permission for this repository on your Git host, or replace it in Settings → Connection."
 
 // argocdCertificateAdvice is the one piece of advice Sharko gives when it
 // does not trust ArgoCD's certificate. Every ArgoCD certificate sentence uses

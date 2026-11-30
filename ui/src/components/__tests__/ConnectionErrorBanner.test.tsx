@@ -8,7 +8,7 @@ import type { RepoStatusReason } from '@/services/api'
 // assertion per reason it handles: the heading it renders, whether the
 // "Review and repair" button appears (only for the engine-app case, per
 // H1: a couldn't-check reason like argocd_forbidden must NOT offer repair),
-// and that the non-repair action always points at Settings → Connections.
+// and that the non-repair action always points at Settings → Connection.
 function renderBanner(reason?: RepoStatusReason, onOpenRepair = vi.fn()) {
   return render(
     <MemoryRouter>
@@ -124,6 +124,13 @@ describe('ConnectionErrorBanner', () => {
     expect(
       screen.getByText("ArgoCD refused Sharko's token permission to read applications."),
     ).toBeInTheDocument()
+    // I2: one name for the Settings item, the one the page uses.
+    expect(
+      screen.getByText(
+        "The token is valid but lacks permission to check the engine app, so Sharko can't confirm whether it's healthy. Grant the token permission, or replace it, in Settings → Connection.",
+      ),
+    ).toBeInTheDocument()
+    expect(document.body.textContent).not.toContain('Settings → Connections')
     expect(screen.queryByRole('button', { name: /review and repair/i })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: /settings/i })).toHaveAttribute('href', '/settings?section=connections')
   })

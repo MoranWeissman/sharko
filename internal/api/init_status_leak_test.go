@@ -426,7 +426,7 @@ func TestInitStatusLeak_ArgocdTokenInvalid_SaysSharkosOwnSentence(t *testing.T) 
 	if body.State != RepoStateAuthFailed {
 		t.Errorf("state = %q, want %q", body.State, RepoStateAuthFailed)
 	}
-	const wantAuthFailed = "ArgoCD rejected Sharko's token (the token is not valid, or it has expired). Create a new ArgoCD token and save it in Settings."
+	const wantAuthFailed = "ArgoCD refused Sharko's token (the token is not valid, or it has expired). Create a new ArgoCD token and save it in Settings → Connection."
 	if body.Detail != wantAuthFailed {
 		t.Errorf("detail is\n  %q\nwant exactly\n  %q", body.Detail, wantAuthFailed)
 	}
@@ -446,7 +446,7 @@ func TestInitStatusLeak_ArgocdForbidden_KeepsThePermissionSentence(t *testing.T)
 	if body.State != RepoStateForbidden {
 		t.Errorf("state = %q, want %q", body.State, RepoStateForbidden)
 	}
-	const wantForbidden = "ArgoCD rejected Sharko's token (permission denied) — the token needs permission to read applications. Check your ArgoCD RBAC: the account needs role:admin (or at least applications:get)."
+	const wantForbidden = "ArgoCD refused Sharko's token (permission denied) — the token needs permission to read applications. Check your ArgoCD RBAC: the account needs role:admin (or at least applications:get)."
 	if body.Detail != wantForbidden {
 		t.Errorf("detail is\n  %q\nwant exactly\n  %q", body.Detail, wantForbidden)
 	}

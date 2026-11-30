@@ -60,7 +60,7 @@ func TestCode_TheProbeCannotChooseTheWords(t *testing.T) {
 	}{
 		{CodeGitConnectionBroken, "Sharko can't reach your Git connection"},
 		{CodeArgoRepoBroken, "ArgoCD can't sync the repo"},
-		{CodeArgoAuthFailed, "ArgoCD rejected Sharko's token"},
+		{CodeArgoAuthFailed, "ArgoCD refused Sharko's token"},
 		{CodeArgoUnreachable, "Sharko can't reach ArgoCD"},
 		{CodeArgoForbidden, "ArgoCD refused Sharko's token permission"},
 	}

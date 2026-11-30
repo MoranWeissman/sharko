@@ -369,7 +369,7 @@ For every page below the rubric is the same:
 
 - [ ] **Audit log viewer** — entries render, filters work, SSE stream opens (Network tab → `audit/stream`).
 
-- [ ] **Settings → Connections** — list, add modal opens, validation works.
+- [ ] **Settings → Connection** — list, add modal opens, validation works.
 
 - [ ] **Settings → Catalog Sources** — list embedded + remote sources, refresh button works.
 
@@ -922,7 +922,7 @@ eval "$(./scripts/sharko-dev.sh argocd-token --service-account --export)"
 
 The subcommand is idempotent — second run reuses the existing port-forward and skips the patch+restart if the capability is already enabled (~1–2 s vs ~30 s on cold-start).
 
-- [ ] In the Sharko UI (<http://localhost:8080>), Settings → Connections → add a new GitHub connection
+- [ ] In the Sharko UI (<http://localhost:8080>), Settings → Connection → add a new GitHub connection
   - URL: your fork
   - PAT: a token with `repo` scope
   - Click Test → expect green checkmark.

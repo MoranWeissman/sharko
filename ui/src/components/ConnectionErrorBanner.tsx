@@ -16,7 +16,7 @@ import { ARGOCD_TOKEN_REFUSED_HEADING } from '@/hooks/useArgoCDAccess'
  * "the repo was never set up", throwing the user into the re-bootstrap
  * wizard. Later, an expired ArgoCD token produced the same false "the engine
  * app already exists but is not healthy" claim. None of that is a setup
- * problem — it belongs in Settings → Connections, or (for a genuinely broken
+ * problem — it belongs in Settings → Connection, or (for a genuinely broken
  * engine app) a user-invited repair screen. So instead of hard-blocking the
  * app or auto-opening the wizard, Sharko keeps the user in their working app
  * and surfaces the actual problem here, with a way to fix it.
@@ -86,7 +86,7 @@ function bannerContent(reason?: RepoStatusReason): BannerContent {
       // and offering one would wrongly imply Sharko found something broken.
       return {
         heading: "ArgoCD refused Sharko's token permission to read applications.",
-        body: "The token is valid but lacks permission to check the engine app, so Sharko can't confirm whether it's healthy. Grant the token permission, or replace it, in Settings → Connections.",
+        body: "The token is valid but lacks permission to check the engine app, so Sharko can't confirm whether it's healthy. Grant the token permission, or replace it, in Settings → Connection.",
         action: 'settings',
       }
     case 'argocd_unreachable':

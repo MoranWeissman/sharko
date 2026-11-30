@@ -54,7 +54,7 @@ func TestPlumbingFreeMessages_ExactText(t *testing.T) {
 		{
 			name:  "secretsEngineNotRunningHint",
 			got:   secretsEngineNotRunningHint,
-			want:  "Configure a secrets backend under Settings → Connections, or POST /api/v1/connections/ with the backend config. The engine that reads addon secrets from Git starts once a backend is configured.",
+			want:  "Choose a secrets backend in Settings → Secrets Provider, or POST /api/v1/connections/ with the backend config. The engine that reads addon secrets from Git starts once a backend is configured.",
 			outOf: "the git-backed secrets engine starts with it",
 		},
 	}

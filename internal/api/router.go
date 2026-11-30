@@ -2870,11 +2870,11 @@ func classifyBoundaryError(err error) (cause, hint, code string) {
 	switch {
 	case errors.Is(err, argocd.ErrTokenInvalid):
 		return argocd.ErrTokenInvalid.Error(),
-			"check the ArgoCD token in Settings → Connections and replace it if it's expired.",
+			"check the ArgoCD token in Settings → Connection and replace it if it's expired.",
 			string(verify.ERR_AUTH)
 	case errors.Is(err, argocd.ErrPermissionDenied):
 		return argocd.ErrPermissionDenied.Error(),
-			"grant the token the required permission in ArgoCD, or replace it in Settings → Connections.",
+			"grant the token the required permission in ArgoCD, or replace it in Settings → Connection.",
 			string(verify.ERR_RBAC)
 	case errors.Is(err, argocd.ErrArgocdNeedsHTTPS), errors.Is(err, argocd.ErrArgocdRedirectToHTTP):
 		// VF-1: ArgoCD redirected between http and https and Sharko refused
@@ -3105,7 +3105,7 @@ func writeMissingProviderError(w http.ResponseWriter) {
 	writeJSON(w, http.StatusServiceUnavailable, map[string]string{
 		"error": "credentials provider is not configured",
 		"code":  "provider_not_configured",
-		"hint":  "configure a secrets provider via Settings → Connections (UI), or POST /api/v1/connections/ with provider config (API)",
+		"hint":  "choose a secrets backend in Settings → Secrets Provider (UI), or POST /api/v1/connections/ with provider config (API)",
 	})
 }
 

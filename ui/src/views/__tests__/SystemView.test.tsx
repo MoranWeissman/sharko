@@ -229,7 +229,8 @@ describe('deriveArgoRepoArrow', () => {
   it('is unknown (not degraded) when ArgoCD rejected Sharko\'s token — a couldn\'t-check state', () => {
     const v = deriveArgoRepoArrow({ initialized: true, bootstrap_synced: false, reason: 'argocd_auth_failed' })
     expect(v.status).toBe('unknown')
-    expect(v.detail).toMatch(/rejected Sharko's token/)
+    expect(v.detail).toBe("ArgoCD refused Sharko's token, so Sharko can't confirm whether the repo is synced.")
+    expect(v.detail).not.toContain('rejected')
   })
   it('is unknown when Sharko could not reach ArgoCD at all', () => {
     const v = deriveArgoRepoArrow({ initialized: true, bootstrap_synced: false, reason: 'argocd_unreachable' })
@@ -651,7 +652,8 @@ describe('SystemView', () => {
 
     await waitFor(() => expect(screen.getByText('System')).toBeInTheDocument())
 
-    const settingsLinks = screen.getAllByRole('link', { name: /Check in Settings/ })
+    // I2: the Settings item is named Connection, singular, as on the Settings page.
+    const settingsLinks = screen.getAllByRole('link', { name: /^Check in Settings → Connection$/ })
     expect(settingsLinks).toHaveLength(2)
     settingsLinks.forEach((l) => expect(l).toHaveAttribute('href', '/settings?section=connections'))
 

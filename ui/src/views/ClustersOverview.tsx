@@ -654,7 +654,7 @@ export function ClustersOverview() {
   // installs that DO have a backend.
   const [clusterTestAvailable, setClusterTestAvailable] = useState(true);
   const TEST_BUTTON_DISABLED_TOOLTIP =
-    'Cluster connectivity test is unavailable: no secrets provider is set up yet. Set one up in Settings, under Secrets Provider, to turn it on.';
+    'Cluster connectivity test is unavailable: no secrets provider is set up yet. Set one up in Settings → Secrets Provider to turn it on.';
 
   // Legacy escape hatch for the "Paste a kubeconfig" registration path
   // (V2-cleanup-89.6; default flipped off by the connection-reconciliation

@@ -44,9 +44,9 @@ describe('BUG-035: testClusterConnection structured 503 handling', () => {
   it('returns a typed "unavailable" result when backend returns 503 + error_code=no_secrets_backend', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       mockResponse(503, {
-        error: 'Cluster connectivity test requires a secrets backend on the active connection. Configure one in Settings → Connections to enable testing.',
+        error: 'Cluster connectivity test needs a secrets backend (ArgoCD, AWS Secrets Manager or Kubernetes Secrets). Choose one in Settings → Secrets Provider to turn testing on.',
         error_code: 'no_secrets_backend',
-        hint: 'configure a secrets backend on the active connection via Settings → Connections',
+        hint: 'choose a secrets backend in Settings → Secrets Provider',
       }),
     )
 
