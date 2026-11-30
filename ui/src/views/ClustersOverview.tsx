@@ -71,6 +71,8 @@ import { DiagnoseModal } from '@/components/DiagnoseModal';
 import { withV } from '@/lib/versionLabel';
 import { ClusterIdentityStrip } from '@/components/ClusterIdentityStrip';
 import { ArgoCDStatusBanner } from '@/components/ArgoCDStatusBanner';
+import { ArgoCDTokenRefusedNote } from '@/components/ArgoCDTokenRefusedNote';
+import { ARGOCD_TOKEN_REFUSED_NOTE, useArgoCDAccess, useOnArgoCDTokenRefusedChange } from '@/hooks/useArgoCDAccess';
 import { showToast } from '@/components/ToastNotification';
 import { AdoptClustersDialog } from '@/components/AdoptClustersDialog';
 import { TakeoverDialog } from '@/components/TakeoverDialog';
@@ -181,8 +183,8 @@ export const EMPTY_CLUSTERS_FILTERED_MESSAGE =
 // ArgoCD did not answer the clusters list. The clusters in Git are still shown,
 // so the page must not say there are none, and must not guess ArgoCD's side.
 export const ARGOCD_STATUS_UNKNOWN_LABEL = 'ArgoCD status unknown';
-export const ARGOCD_STATUS_UNKNOWN_REFUSED =
-  "ArgoCD refused Sharko's login, so ArgoCD's status for these clusters is not known right now.";
+// LO-58: the same sentence every page shows while ArgoCD refuses the token.
+export const ARGOCD_STATUS_UNKNOWN_REFUSED = ARGOCD_TOKEN_REFUSED_NOTE;
 export const ARGOCD_STATUS_UNKNOWN_UNREACHABLE =
   "Sharko could not reach ArgoCD, so ArgoCD's status for these clusters is not known right now.";
 export const ARGOCD_STATUS_UNKNOWN_ERROR =
@@ -735,6 +737,16 @@ export function ClustersOverview() {
   const [capabilities, setCapabilities] = useState<SystemCapabilitiesResponse | null>(null);
   const [capabilitiesLoading, setCapabilitiesLoading] = useState(false);
 
+  // LO-58: the shared "ArgoCD refused Sharko's token" state. When it flips,
+  // the rows load again at once (below), and when this page's own answer
+  // says something else, the shared state is asked again, so the banner and
+  // the rows change together instead of up to 30 seconds apart.
+  const argocdAccess = useArgoCDAccess();
+  const argocdAccessRef = useRef(argocdAccess);
+  useEffect(() => {
+    argocdAccessRef.current = argocdAccess;
+  }, [argocdAccess]);
+
   const fetchData = useCallback(async (requestedBackground = false) => {
     const background = requestedBackground || hasLoadedRef.current;
     try {
@@ -790,6 +802,9 @@ export function ClustersOverview() {
       setArgoCDUnreachable(argoCDUnreachableValue);
       const argocdUnavailableReasonValue = response.argocd_unavailable_reason ?? null;
       setArgocdUnavailableReason(argocdUnavailableReasonValue);
+      if ((argocdUnavailableReasonValue === 'auth_refused') !== argocdAccessRef.current.tokenRefused) {
+        argocdAccessRef.current.recheck();
+      }
 
       // perf S2 write-through — every mutation flow (register/adopt/unadopt/
       // delete-orphan) ends by calling fetchData(), so this one write-through
@@ -954,6 +969,18 @@ export function ClustersOverview() {
       cancelled = true;
     };
   }, [addClusterOpen]);
+
+  useOnArgoCDTokenRefusedChange(
+    useCallback(() => {
+      // Same rule as the poll below: no reload under an open Adopt or Take
+      // ownership window; it runs as soon as the window closes.
+      if (actionDialogOpenRef.current) {
+        reloadFailedWhileDialogOpenRef.current = true;
+        return;
+      }
+      void fetchData(true);
+    }, [fetchData]),
+  );
 
   // Auto-refresh every 30s, but not while the Adopt or Take ownership window
   // is open (S34): the same rule as the cluster page.
@@ -1857,6 +1884,7 @@ export function ClustersOverview() {
 
       {/* ArgoCD Status Banner */}
       <ArgoCDStatusBanner visible={argoCDUnreachable} />
+      {!argocdUnavailableReason && <ArgoCDTokenRefusedNote />}
       {argocdUnavailableReason && (
         <p data-testid="argocd-status-unknown-note" className="text-sm text-amber-700 dark:text-amber-400">
           {argocdUnavailableReason === 'auth_refused'

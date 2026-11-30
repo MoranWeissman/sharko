@@ -66,9 +66,11 @@ describe('ClustersOverview - ArgoCD did not answer (episode 4, finding 2)', () =
     renderView();
     await screen.findByText('prod-eu');
     expect(screen.getAllByTestId('argocd-status-unknown')[0].textContent).toBe('ArgoCD status unknown');
+    // LO-58: the same sentence every page shows while ArgoCD refuses the token.
     expect(screen.getByTestId('argocd-status-unknown-note').textContent).toBe(
-      "ArgoCD refused Sharko's login, so ArgoCD's status for these clusters is not known right now.",
+      "ArgoCD refused Sharko's token, so Sharko cannot read ArgoCD right now. Anything that comes from ArgoCD shows as unknown or not checked until you replace the token in Settings → Connection.",
     );
+    expect(document.body.textContent).not.toContain("ArgoCD refused Sharko's login");
     expect(screen.queryByText(EMPTY)).not.toBeInTheDocument();
   });
 

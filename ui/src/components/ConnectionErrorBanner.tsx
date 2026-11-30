@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, ArrowRight, Wrench, X } from 'lucide-react'
 import type { RepoStatusReason } from '@/services/api'
+import { ARGOCD_TOKEN_REFUSED_HEADING } from '@/hooks/useArgoCDAccess'
 
 /**
  * Non-blocking, dismissible banner shown at the top of the app whenever
@@ -23,6 +24,13 @@ import type { RepoStatusReason } from '@/services/api'
  * The amber/warning styling + AlertTriangle icon + dismiss X mirror the
  * established AttributionNudge / DriftAlertsPanel inline-banner pattern.
  */
+
+/**
+ * LO-58: the banner's body while ArgoCD refuses Sharko's token. Its first
+ * line is ARGOCD_TOKEN_REFUSED_HEADING, the same words every page uses.
+ */
+export const ARGOCD_TOKEN_REFUSED_BANNER_BODY =
+  'The token may have expired, or someone deleted it in ArgoCD. Until you replace it in Settings → Connection, anything that comes from ArgoCD shows as unknown or not checked.'
 
 /** Words of the bar shown while the Git host is limiting Sharko. Pinned by exact text. */
 export const GIT_LIMIT_BANNER_HEADING = "Your Git host is limiting Sharko's requests right now."
@@ -66,8 +74,8 @@ function bannerContent(reason?: RepoStatusReason): BannerContent {
       }
     case 'argocd_auth_failed':
       return {
-        heading: "Sharko's ArgoCD credential is no longer valid.",
-        body: "ArgoCD rejected the token Sharko uses to check on the cluster — the token is likely expired or was revoked.",
+        heading: ARGOCD_TOKEN_REFUSED_HEADING,
+        body: ARGOCD_TOKEN_REFUSED_BANNER_BODY,
         action: 'settings',
       }
     case 'argocd_forbidden':

@@ -86,6 +86,7 @@ export { deriveSharkoRepoArrow, deriveArgoRepoArrow } from '@/lib/repoHealth'
 import type { ArrowStatus, RepoStatus } from '@/lib/repoHealth'
 import { deriveSharkoRepoArrow, deriveArgoRepoArrow } from '@/lib/repoHealth'
 import { apiFailureSentence } from '@/lib/apiFailure'
+import { ArgoCDTokenRefusedNote } from '@/components/ArgoCDTokenRefusedNote'
 
 /**
  * Arrow 3 (per cluster) — Sharko's own direct connection / test state.
@@ -481,6 +482,9 @@ export function SystemView() {
         <p className="mt-1 text-sm text-[#2a5a7a] dark:text-gray-400">
           Read-only health of Git, ArgoCD, and managed clusters.
         </p>
+        {/* LO-58: the "unknown" counts and the version line below share
+            this one reason while ArgoCD refuses Sharko's token. */}
+        <ArgoCDTokenRefusedNote className="mt-2" />
       </div>
 
       {/* Detected ArgoCD version — said once, with an honest warning when it's

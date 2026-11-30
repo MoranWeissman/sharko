@@ -45,6 +45,7 @@ import { CONNECTION_HEALTH_WORDS, connectionHealthWord } from '@/views/connectio
 import { HEALTH_COLUMN_WORDS, healthColumnWord } from '@/views/ManagedSecrets'
 import { RECENT_ACTIVITY_LABEL, ACTIVITY_EMPTY_SENTENCE, ACTIVITY_FETCH_LIMIT, NO_CHANGES_MADE } from '@/views/connectionActivity'
 import { CONNECTION_SENTENCES } from '@/generated/connection-sentences'
+import { ArgoCDAccessProvider, ARGOCD_TOKEN_REFUSED_NOTE } from '@/hooks/useArgoCDAccess'
 
 const mockShowToast = vi.fn()
 vi.mock('@/components/ToastNotification', async () => {
@@ -2163,3 +2164,34 @@ describe('LO-53: the page reads itself again', () => {
   })
 })
 
+
+// LO-58: while ArgoCD refuses Sharko's token, the connection page says the
+// same sentence as every other page, next to its "ArgoCD connection" word.
+describe('a refused ArgoCD token is said the same way here (LO-58)', () => {
+  function renderWithAccess(tokenRefused: boolean) {
+    mockGetConnectionReconciliation.mockResolvedValue(makeView())
+    mockFetchAuditLog.mockResolvedValue({ entries: [] })
+    return render(
+      <ArgoCDAccessProvider value={{ tokenRefused, recheck: vi.fn() }}>
+        <AuthContext.Provider value={authFor('admin')}>
+          <MemoryRouter>
+            <ConnectionReconciliationView cluster="spoke-eu" onRequestSync={vi.fn()} onChanged={vi.fn()} />
+          </MemoryRouter>
+        </AuthContext.Provider>
+      </ArgoCDAccessProvider>,
+    )
+  }
+
+  it('shows the shared sentence inside the summary while the token is refused', async () => {
+    renderWithAccess(true)
+    await waitForView()
+    const note = within(screen.getByTestId('recon-summary')).getByTestId('argocd-token-refused-note')
+    expect(note.textContent).toBe(ARGOCD_TOKEN_REFUSED_NOTE)
+  })
+
+  it('shows nothing extra while ArgoCD takes the token', async () => {
+    renderWithAccess(false)
+    await waitForView()
+    expect(screen.queryByTestId('argocd-token-refused-note')).toBeNull()
+  })
+})

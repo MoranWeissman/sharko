@@ -51,6 +51,7 @@ import { ConfirmationModal } from '@/components/ConfirmationModal'
 import { showToast } from '@/components/ToastNotification'
 import { TimeChip } from '@/components/resource/TimeChip'
 import { TakeoverDialog } from '@/components/TakeoverDialog'
+import { ArgoCDTokenRefusedNote } from '@/components/ArgoCDTokenRefusedNote'
 import {
   ACTIVITY_EMPTY_SENTENCE,
   ACTIVITY_FETCH_LIMIT,
@@ -836,6 +837,9 @@ export function ConnectionReconciliationView({
             ArgoCD connection: <span className="font-medium">{healthWord}</span>
           </span>
         </div>
+        {/* LO-58: "Not checked" above has this one reason while ArgoCD
+            refuses Sharko's token, said the same way as on every page. */}
+        <ArgoCDTokenRefusedNote />
         {qualifier && (
           <p className="text-sm text-[#2a5a7a] dark:text-gray-400" data-testid="recon-sync-qualifier">
             {qualifier}

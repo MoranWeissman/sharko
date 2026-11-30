@@ -402,6 +402,7 @@ import {
 import { SecretsSubnav } from '@/components/SecretsSubnav'
 import { SecretTiles } from './SecretTiles'
 import { ConnectionReconciliationView } from './ConnectionReconciliationView'
+import { ArgoCDTokenRefusedNote } from '@/components/ArgoCDTokenRefusedNote'
 import { CONNECTION_SENTENCES } from '@/generated/connection-sentences'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -3603,6 +3604,9 @@ export function ManagedSecrets({ area }: { area?: SecretsArea } = {}) {
             {SECRET_SYNC_DOC_LINK_TEXT}
           </a>
         </p>
+        {/* LO-58: the HEALTH column's "Not checked" has this one reason
+            while ArgoCD refuses Sharko's token. */}
+        {area !== 'addons' && <ArgoCDTokenRefusedNote className="mt-2" />}
       </div>
 
       {/* SN-3: the navigation between the two subpages — real links that

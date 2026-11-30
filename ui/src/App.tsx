@@ -1,5 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
-import { lazy, Suspense, useState, useEffect, useCallback } from 'react'
+import { lazy, Suspense, useState, useEffect, useCallback, useMemo } from 'react'
 import { Loader2 } from 'lucide-react'
 import { AuthProvider, useAuth } from '@/hooks/useAuth'
 import { ConnectionProvider, useConnections } from '@/hooks/useConnections'
@@ -11,6 +11,7 @@ import { ChangePasswordScreen } from '@/views/ChangePasswordScreen'
 import { FirstRunWizard } from '@/components/FirstRunWizard'
 import { ConnectionErrorBanner } from '@/components/ConnectionErrorBanner'
 import { ClusterLoginBanner } from '@/components/ClusterLoginBanner'
+import { ArgoCDAccessProvider, isArgoCDTokenRefusedReason } from '@/hooks/useArgoCDAccess'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { api } from '@/services/api'
 import type { RepoStatusResponse } from '@/services/api'
@@ -196,6 +197,15 @@ export function ConnectedApp() {
       .catch(() => setRepoStatus({ initialized: false, bootstrap_synced: false, reason: 'error' }))
   }, [])
 
+  // LO-58: the one shared "ArgoCD refused Sharko's token" state every page
+  // reads (see hooks/useArgoCDAccess). It comes from the same answer the
+  // banner reads, so the banner and the pages can never disagree.
+  const tokenRefused = isArgoCDTokenRefusedReason(repoStatus?.reason)
+  const argocdAccess = useMemo(
+    () => ({ tokenRefused, recheck: () => { void fetchRepoStatus() } }),
+    [tokenRefused, fetchRepoStatus],
+  )
+
   // Whether a setup or repair wizard is taking over the screen right now.
   // Read here (above the early returns) so the poll below can look at it.
   const dismissed = sessionStorage.getItem('sharko:dismiss-wizard') === '1'
@@ -301,6 +311,7 @@ export function ConnectedApp() {
   const showConnError = shouldShowConnectionErrorBanner(repoStatus)
 
   return (
+    <ArgoCDAccessProvider value={argocdAccess}>
     <Suspense fallback={<PageLoader />}>
       {/* The banner and the page share one screen-high column, so the banner
           takes its height out of the page instead of pushing the page down
@@ -372,6 +383,7 @@ export function ConnectedApp() {
       </div>
       </div>
     </Suspense>
+    </ArgoCDAccessProvider>
   )
 }
 

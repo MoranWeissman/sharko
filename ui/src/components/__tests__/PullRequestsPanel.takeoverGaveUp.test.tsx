@@ -8,7 +8,7 @@
  *     Pending tab and on the Merged tab.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor, within, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { PullRequestsPanel } from '@/components/PullRequestsPanel'
 import * as api from '@/services/api'
@@ -140,5 +140,40 @@ describe('PullRequestsPanel take over label and gave-up mark (LO-36, LO-67)', ()
     expect(mark).toHaveAttribute('title', PR_GAVE_UP_HINT)
     expect(mark.textContent).toContain(PR_GAVE_UP_LABEL)
     expect(within(rowOf(/fine-two/)).queryByTestId('pr-gave-up')).not.toBeInTheDocument()
+  })
+  it('a merged take over is filed under Clusters by its typed field, not by reading its title (LO-36)', async () => {
+    vi.mocked(api.fetchTrackedPRs).mockResolvedValue({ prs: [] })
+    const merged: Array<Record<string, unknown>> = [
+      {
+        pr_id: 41,
+        pr_url: 'https://git.example.test/org/repo/pull/41',
+        pr_branch: 'sharko/takeover-legacy',
+        // A title that names nothing a title match would know: only the field can file it.
+        pr_title: 'sharko: legacy-eu handover',
+        merged_at: new Date().toISOString(),
+        author: 'admin',
+        takeover: true,
+      },
+    ]
+    for (let i = 0; i < 11; i++) {
+      merged.push({
+        pr_id: 400 + i,
+        pr_url: `https://git.example.test/org/repo/pull/${400 + i}`,
+        pr_branch: `sharko/example-${i}`,
+        pr_title: `sharko: add addon datadog-${i}`,
+        merged_at: new Date().toISOString(),
+        author: 'admin',
+      })
+    }
+    vi.mocked(api.fetchMergedPRs).mockResolvedValue({ prs: merged as never, limit: 100 })
+    renderPanel()
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: 'Merged' })).toHaveAttribute('aria-selected', 'true')
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Clusters' }))
+    await waitFor(() => {
+      expect(screen.getByText(/legacy-eu handover/)).toBeInTheDocument()
+      expect(screen.queryByText(/add addon datadog/)).not.toBeInTheDocument()
+    })
   })
 })

@@ -74,7 +74,9 @@ describe('ConnectionErrorBanner', () => {
 
   it('argocd_auth_failed — heading names the rejected credential, no repair button', () => {
     renderBanner('argocd_auth_failed')
-    expect(screen.getByText("Sharko's ArgoCD credential is no longer valid.")).toBeInTheDocument()
+    // LO-58: the same words every page uses for a refused token.
+    expect(screen.getByText("ArgoCD refused Sharko's token.")).toBeInTheDocument()
+    expect(screen.queryByText("Sharko's ArgoCD credential is no longer valid.")).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /review and repair/i })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: /settings/i })).toHaveAttribute('href', '/settings?section=connections')
   })
@@ -83,9 +85,10 @@ describe('ConnectionErrorBanner', () => {
     renderBanner('argocd_auth_failed')
     expect(
       screen.getByText(
-        'ArgoCD rejected the token Sharko uses to check on the cluster — the token is likely expired or was revoked.',
+        'The token may have expired, or someone deleted it in ArgoCD. Until you replace it in Settings → Connection, anything that comes from ArgoCD shows as unknown or not checked.',
       ),
     ).toBeInTheDocument()
+    expect(screen.queryByText(/ArgoCD rejected the token Sharko uses/)).not.toBeInTheDocument()
     expect(screen.queryByText(/\(401\)/)).not.toBeInTheDocument()
   })
 

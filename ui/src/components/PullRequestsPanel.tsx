@@ -137,6 +137,13 @@ function categoryForOperation(operation: string): CategoryKey | null {
 // wire doesn't carry anything more precise. A title matching nothing falls
 // through to null — it only ever shows up under "All", same as an unknown
 // operation code does on the Pending tab's gray badge.
+// A take over is bucketed by the typed `takeover` field the server sends
+// (LO-36), not by reading its title; every other merged PR still goes by title.
+function categorizeMergedPR(pr: { pr_title: string; takeover?: boolean }): CategoryKey | null {
+  if (pr.takeover) return 'clusters'
+  return categorizeMergedTitle(pr.pr_title)
+}
+
 function categorizeMergedTitle(title: string): CategoryKey | null {
   const t = (title || '').toLowerCase()
 
@@ -151,7 +158,6 @@ function categorizeMergedTitle(title: string): CategoryKey | null {
   // contains "adopt cluster" as a substring.
   if (t.includes('unadopt cluster')) return 'clusters'
   if (t.includes('adopt cluster')) return 'clusters'
-  if (t.includes('take over cluster')) return 'clusters'
   if (t.includes('register cluster')) return 'clusters'
   if (t.includes('remove cluster')) return 'clusters'
   if (t.includes('update addons for cluster')) return 'clusters'
@@ -729,7 +735,7 @@ function MergedTabBody({
   // can't classify.
   const categoryFiltered = useMemo(() => {
     if (category === 'all') return prs
-    return prs.filter((pr) => categorizeMergedTitle(pr.pr_title) === category)
+    return prs.filter((pr) => categorizeMergedPR(pr) === category)
   }, [prs, category])
 
   const visiblePrs = useMemo(() => {
@@ -937,7 +943,7 @@ export function PullRequestsPanel({ cluster, onMergeDetected }: PullRequestsPane
       if (category === 'ai') return (pendingCurrentCount ?? 0) > 0
       return (pendingBaselinePRs ?? []).some((pr) => categoryForOperation(pr.operation) === 'ai')
     }
-    return (mergedPRs ?? []).some((pr) => categorizeMergedTitle(pr.pr_title) === 'ai')
+    return (mergedPRs ?? []).some((pr) => categorizeMergedPR(pr) === 'ai')
   }, [tab, category, pendingCurrentCount, pendingBaselinePRs, mergedPRs])
 
   // S4 — if the selected category is AI and it's no longer real for the
