@@ -2200,6 +2200,12 @@ export interface TrackedPR {
   // run yet comes back with status "finishing". The UI shows it as a plain
   // "Finishing" label.
   status?: string
+  // LO-67: the pull request merged or closed, every try of the work after
+  // it failed, and Sharko stopped trying.
+  finish_gave_up?: boolean
+  // LO-36: a take over keeps the adopt-cluster operation code; this tells
+  // the two apart.
+  takeover?: boolean
 }
 
 export interface TrackedPRsResponse {

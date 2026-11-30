@@ -83,10 +83,8 @@ var prListCmd = &cobra.Command{
 				User       string `json:"user"`
 				LastStatus string `json:"last_status"`
 				GaveUp     bool   `json:"finish_gave_up"`
+				Takeover   bool   `json:"takeover"`
 				CreatedAt  string `json:"created_at"`
-				FollowUp   *struct {
-					Finish string `json:"finish"`
-				} `json:"follow_up"`
 			} `json:"prs"`
 		}
 		if err := json.Unmarshal(respBody, &resp); err != nil {
@@ -102,7 +100,7 @@ var prListCmd = &cobra.Command{
 		idW, statusW, clusterW, opW, userW := 4, 6, 7, 9, 4
 		for i := range resp.PRs {
 			resp.PRs[i].LastStatus = prStatusText(resp.PRs[i].LastStatus, resp.PRs[i].GaveUp)
-			resp.PRs[i].Operation = prOperationName(resp.PRs[i].Operation, resp.PRs[i].FollowUp != nil && resp.PRs[i].FollowUp.Finish == "takeover")
+			resp.PRs[i].Operation = prOperationName(resp.PRs[i].Operation, resp.PRs[i].Takeover)
 		}
 		for _, pr := range resp.PRs {
 			idStr := fmt.Sprintf("#%d", pr.PRID)
@@ -176,10 +174,8 @@ var prStatusCmd = &cobra.Command{
 			CreatedAt  string `json:"created_at"`
 			LastStatus string `json:"last_status"`
 			GaveUp     bool   `json:"finish_gave_up"`
+			Takeover   bool   `json:"takeover"`
 			LastPolled string `json:"last_polled_at"`
-			FollowUp   *struct {
-				Finish string `json:"finish"`
-			} `json:"follow_up"`
 		}
 		if err := json.Unmarshal(respBody, &pr); err != nil {
 			return fmt.Errorf("invalid response: %w", err)
@@ -192,7 +188,7 @@ var prStatusCmd = &cobra.Command{
 		if pr.Cluster != "" {
 			fmt.Printf("  Cluster:   %s\n", pr.Cluster)
 		}
-		fmt.Printf("  Operation: %s\n", prOperationName(pr.Operation, pr.FollowUp != nil && pr.FollowUp.Finish == "takeover"))
+		fmt.Printf("  Operation: %s\n", prOperationName(pr.Operation, pr.Takeover))
 		fmt.Printf("  User:      %s\n", pr.User)
 		fmt.Printf("  Source:    %s\n", pr.Source)
 		fmt.Printf("  Created:   %s\n", pr.CreatedAt)

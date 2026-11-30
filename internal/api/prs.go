@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"sort"
@@ -50,8 +51,18 @@ type PRItem struct {
 	// try to do the work after it failed and Sharko stopped trying. The
 	// status above still says what Git said; this says the work after it
 	// was not done (LO-67).
-	FinishGaveUp bool   `json:"finish_gave_up,omitempty"`
-	LastPolled   string `json:"last_polled_at"`
+	FinishGaveUp bool `json:"finish_gave_up,omitempty"`
+	// Takeover is true when this pull request is a take over of a cluster
+	// another tool managed. A take over keeps the adopt-cluster operation
+	// code (it ends the same way), so this is what tells the two apart for
+	// the people who read the list (LO-36).
+	Takeover   bool   `json:"takeover,omitempty"`
+	LastPolled string `json:"last_polled_at"`
+}
+
+// isTakeoverPR says whether a tracked pull request is a take over.
+func isTakeoverPR(pr prtracker.PRInfo) bool {
+	return pr.FollowUp != nil && pr.FollowUp.Finish == prtracker.FinishTakeover
 }
 
 // Default and hard cap for the ?limit= query parameter on /api/v1/prs.
@@ -150,6 +161,7 @@ func (s *Server) handleListPRs(w http.ResponseWriter, r *http.Request) {
 			LastStatus:   pr.LastStatus,
 			Status:       prtracker.ListStatus(pr),
 			FinishGaveUp: pr.GaveUp,
+			Takeover:     isTakeoverPR(pr),
 			LastPolled:   pr.LastPolled.Format("2006-01-02T15:04:05Z"),
 		})
 	}
@@ -211,6 +223,7 @@ func (s *Server) handleGetPR(w http.ResponseWriter, r *http.Request) {
 		LastStatus:   pr.LastStatus,
 		Status:       prtracker.ListStatus(*pr),
 		FinishGaveUp: pr.GaveUp,
+		Takeover:     isTakeoverPR(*pr),
 		LastPolled:   pr.LastPolled.Format("2006-01-02T15:04:05Z"),
 	})
 }
@@ -308,6 +321,7 @@ func (s *Server) handleRefreshPR(w http.ResponseWriter, r *http.Request) {
 		LastStatus:   pr.LastStatus,
 		Status:       s.refreshedStatus(r.Context(), *pr),
 		FinishGaveUp: pr.GaveUp,
+		Takeover:     isTakeoverPR(*pr),
 		LastPolled:   pr.LastPolled.Format("2006-01-02T15:04:05Z"),
 	})
 }
@@ -406,6 +420,13 @@ type MergedPRItem struct {
 	Operation   string `json:"operation,omitempty"`
 	CreatedAt   string `json:"created_at,omitempty"`
 	MergedAt    string `json:"merged_at,omitempty"`
+	// FinishGaveUp is true when Sharko still tracks this merged pull
+	// request and every try to do the work after it failed, so Sharko
+	// stopped trying. The work after the merge was not done (LO-67).
+	FinishGaveUp bool `json:"finish_gave_up,omitempty"`
+	// Takeover is true when Sharko still tracks this pull request and it is
+	// a take over (LO-36).
+	Takeover bool `json:"takeover,omitempty"`
 }
 
 // MergedPRsResponse wraps the list with a cap-aware count so the UI can show
@@ -525,7 +546,37 @@ func (s *Server) handleListMergedPRs(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// What Sharko itself still knows about these pull requests: a finish
+	// that gave up, and a take over. Read on every call, not cached with the
+	// list, so a mark never lags behind the tracker.
+	s.markTrackedMergedPRs(r.Context(), filtered)
+
 	writeJSON(w, http.StatusOK, MergedPRsResponse{PRs: filtered, Limit: limit})
+}
+
+// markTrackedMergedPRs sets FinishGaveUp and Takeover on the merged rows
+// Sharko still tracks. items is the per-request copy, never the cached
+// slice. A tracker that cannot be read leaves the rows unmarked: the list
+// itself is still true.
+func (s *Server) markTrackedMergedPRs(ctx context.Context, items []MergedPRItem) {
+	if s.prTracker == nil || len(items) == 0 {
+		return
+	}
+	tracked, err := s.prTracker.ListPRsFiltered(ctx, "merged", "", "", "", nil)
+	if err != nil {
+		slog.Warn("[prs] could not read the tracked pull requests, the merged list goes out without their marks", "error", err)
+		return
+	}
+	byID := make(map[int]prtracker.PRInfo, len(tracked))
+	for _, pr := range tracked {
+		byID[pr.PRID] = pr
+	}
+	for i := range items {
+		if pr, ok := byID[items[i].PRID]; ok {
+			items[i].FinishGaveUp = pr.GaveUp
+			items[i].Takeover = isTakeoverPR(pr)
+		}
+	}
 }
 
 // inferCluster pulls the cluster name out of a Sharko-generated PR title or

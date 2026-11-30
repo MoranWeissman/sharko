@@ -13358,6 +13358,10 @@ const docTemplate = `{
                 "description": {
                     "type": "string"
                 },
+                "finish_gave_up": {
+                    "description": "FinishGaveUp is true when Sharko still tracks this merged pull\nrequest and every try to do the work after it failed, so Sharko\nstopped trying. The work after the merge was not done (LO-67).",
+                    "type": "boolean"
+                },
                 "merged_at": {
                     "type": "string"
                 },
@@ -13375,6 +13379,10 @@ const docTemplate = `{
                 },
                 "pr_url": {
                     "type": "string"
+                },
+                "takeover": {
+                    "description": "Takeover is true when Sharko still tracks this pull request and it is\na take over (LO-36).",
+                    "type": "boolean"
                 }
             }
         },
@@ -13481,6 +13489,10 @@ const docTemplate = `{
                         "closed",
                         "finishing"
                     ]
+                },
+                "takeover": {
+                    "description": "Takeover is true when this pull request is a take over of a cluster\nanother tool managed. A take over keeps the adopt-cluster operation\ncode (it ends the same way), so this is what tells the two apart for\nthe people who read the list (LO-36).",
+                    "type": "boolean"
                 },
                 "user": {
                     "type": "string"

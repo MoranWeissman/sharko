@@ -450,7 +450,6 @@ func (s *Server) handleTestCluster(w http.ResponseWriter, r *http.Request) {
 		// (recognised by TYPE, through the %w chain) and leaves every other
 		// error's text alone.
 		safeMsg := credsafe.Sentence(err)
-		slog.Error("[cluster-test] failed", "name", name, "step", "fetch-credentials", "error", safeMsg)
 		// On AWS, say the real cause, picked by the error's TYPES (ep4
 		// round T, T2): no AWS login, the login turned down, or no answer
 		// from AWS. These are the same sentences the Diagnostics page and
@@ -471,6 +470,12 @@ func (s *Server) handleTestCluster(w http.ResponseWriter, r *http.Request) {
 			safeMsg = ClusterTestUnknownMessage(name)
 			errorCode = verify.ErrorCode("ERR_UNKNOWN_CLUSTER")
 		}
+		// The log line says the same sentence the answer says. It used to be
+		// written before the real cause was picked, so the log kept the
+		// general "the server log for this request id says which step
+		// failed" sentence while the answer named the cause (LO-73). Every
+		// sentence here is one of Sharko's own, picked by the error's TYPES.
+		slog.Error("[cluster-test] failed", "name", name, "step", "fetch-credentials", "error", safeMsg)
 		result := verify.Result{
 			Success:      false,
 			Stage:        verifyStageCredentials,

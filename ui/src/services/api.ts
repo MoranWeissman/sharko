@@ -1609,6 +1609,11 @@ export interface MergedPRItem {
   operation?: string
   created_at?: string
   merged_at?: string
+  // LO-67: Sharko still tracks this pull request and the work after the
+  // merge kept failing, so Sharko stopped trying.
+  finish_gave_up?: boolean
+  // LO-36: Sharko still tracks this pull request and it is a take over.
+  takeover?: boolean
 }
 
 export interface MergedPRsResponse {
