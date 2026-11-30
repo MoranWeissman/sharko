@@ -33,6 +33,20 @@ export function personalTokenTestOkMessage(githubLogin: string | undefined, host
   return `Token works: it can read the GitOps repo on ${hostLabel ?? 'your Git host'}`
 }
 
+/**
+ * Leftover LO-29: a saved token used to show nothing, so a token that does
+ * not work was only found out at the next commit. Save now runs the same
+ * test as the Test button and shows its answer. The token stays saved either
+ * way, so the user can replace it or remove it.
+ */
+export function personalTokenSavedOkMessage(githubLogin: string | undefined, hostLabel: string | null): string {
+  return `Token saved. ${personalTokenTestOkMessage(githubLogin, hostLabel)}`
+}
+
+export function personalTokenSavedTestFailedMessage(reason: string): string {
+  return `Token saved, but the test failed: ${reason}`
+}
+
 export function MyAccountSection() {
   // v4.0.4 U2: name the connection's real Git host, not always "GitHub".
   // The GitHub-only bits (token prefixes, scope names) show only on a GitHub
@@ -70,12 +84,23 @@ export function MyAccountSection() {
     setTestResult(null)
     try {
       await api.setMyGitHubToken(token.trim())
-      setToken('')
-      refresh()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to save token')
+      setSaving(false)
+      return
+    }
+    setToken('')
+    try {
+      const res = await api.testMyGitHubToken()
+      setTestResult({ ok: true, msg: personalTokenSavedOkMessage(res.github_login, hostLabel) })
+    } catch (e) {
+      setTestResult({
+        ok: false,
+        msg: personalTokenSavedTestFailedMessage(e instanceof Error && e.message ? e.message : 'Test failed'),
+      })
     } finally {
       setSaving(false)
+      refresh()
     }
   }
 
