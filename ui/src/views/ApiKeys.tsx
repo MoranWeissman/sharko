@@ -14,6 +14,14 @@ import {
 } from '@/components/ui/dialog'
 import type { APIToken } from '@/services/models'
 import { formatLastUsed } from '@/lib/time'
+import {
+  RENEW_DEFAULT_DAYS,
+  RenewDaysChoice,
+  renewButtonHint,
+  renewConfirmText,
+  renewConfirmTitle,
+  renewedNotice,
+} from '@/components/RenewKeyChoice'
 
 // Every new key gets an expiry date. The server default is 90 days; anything
 // picked here must stay between 1 and 365 days.
@@ -78,7 +86,9 @@ export function ApiKeys({ embedded }: { embedded?: boolean } = {}) {
   const [revoking, setRevoking] = useState(false)
   const [revokeError, setRevokeError] = useState<string | null>(null)
 
-  // Renew token
+  // Renew token (LO-30: asks first, with a choice of how long)
+  const [renewTarget, setRenewTarget] = useState<string | null>(null)
+  const [renewDays, setRenewDays] = useState<number>(RENEW_DEFAULT_DAYS)
   const [renewing, setRenewing] = useState<string | null>(null)
   const [renewNotice, setRenewNotice] = useState<string | null>(null)
   const [renewError, setRenewError] = useState<string | null>(null)
@@ -133,20 +143,29 @@ export function ApiKeys({ embedded }: { embedded?: boolean } = {}) {
     }).catch(() => {})
   }, [createdToken])
 
-  const handleRenew = useCallback(async (name: string) => {
-    setRenewing(name)
+  const openRenew = useCallback((name: string) => {
     setRenewNotice(null)
     setRenewError(null)
+    setRenewDays(RENEW_DEFAULT_DAYS)
+    setRenewTarget(name)
+  }, [])
+
+  const handleRenew = useCallback(async () => {
+    if (!renewTarget) return
+    const name = renewTarget
+    const days = renewDays
+    setRenewing(name)
     try {
-      await renewToken(name)
-      setRenewNotice(`"${name}" now runs for another ${DEFAULT_EXPIRY_DAYS} days. The key itself did not change.`)
+      await renewToken(name, days)
+      setRenewNotice(renewedNotice(name, days, 'key'))
       void fetchTokens()
     } catch (e: unknown) {
       setRenewError(e instanceof Error ? e.message : 'Failed to renew key')
     } finally {
       setRenewing(null)
+      setRenewTarget(null)
     }
-  }, [fetchTokens])
+  }, [renewTarget, renewDays, fetchTokens])
 
   const handleRevoke = useCallback(async () => {
     if (!revokeTarget) return
@@ -257,9 +276,9 @@ export function ApiKeys({ embedded }: { embedded?: boolean } = {}) {
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => void handleRenew(token.name)}
+                      onClick={() => openRenew(token.name)}
                       disabled={renewing === token.name}
-                      title={`Give this key another ${DEFAULT_EXPIRY_DAYS} days. The key itself does not change.`}
+                      title={renewButtonHint('key')}
                       className="inline-flex items-center gap-1.5 rounded-md border border-[#5a9dd0] bg-[#f0f7ff] px-2.5 py-1 text-xs font-medium text-[#0a3a5a] hover:bg-[#d6eeff] disabled:opacity-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
                     >
                       {renewing === token.name
@@ -301,6 +320,18 @@ export function ApiKeys({ embedded }: { embedded?: boolean } = {}) {
       {revokeError && (
         <p className="text-sm text-red-600 dark:text-red-400">{revokeError}</p>
       )}
+
+      {/* Renew confirmation (LO-30) */}
+      <ConfirmationModal
+        open={!!renewTarget}
+        onClose={() => setRenewTarget(null)}
+        onConfirm={() => void handleRenew()}
+        title={renewConfirmTitle(renewTarget ?? '')}
+        description={renewConfirmText('key')}
+        confirmText="Renew"
+        loading={renewing !== null}
+        extraContent={<RenewDaysChoice value={renewDays} onChange={setRenewDays} />}
+      />
 
       {/* Revoke confirmation */}
       <ConfirmationModal
