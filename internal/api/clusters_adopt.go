@@ -11,6 +11,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/audit"
 	"github.com/MoranWeissman/sharko/internal/authz"
 	"github.com/MoranWeissman/sharko/internal/lifecycleevents"
+	"github.com/MoranWeissman/sharko/internal/logging"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
 	"github.com/MoranWeissman/sharko/internal/remoteclient"
 
@@ -352,7 +353,15 @@ func (s *Server) handleUnadoptCluster(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusConflict, err.Error())
 			return
 		}
-		writeError(w, http.StatusBadGateway, err.Error())
+		// Sharko stopped before it changed anything: a Git read, or the read
+		// of the adopted mark on the connection, failed. The answer is
+		// Sharko's own sentence plus only the cause shapeError knows is safe;
+		// the error itself goes to the server log with the request id. Before,
+		// the answer was err.Error(), which carried the Git host's or
+		// Kubernetes' own words (MF-LAST 3).
+		logging.LoggerFromContext(r.Context()).Error("un-adopt: Sharko stopped before changing anything",
+			"cluster", name, "error", err)
+		writeErrorWithCause(w, http.StatusBadGateway, UnadoptStoppedMessage(name, err), err)
 		return
 	}
 
@@ -441,6 +450,25 @@ func writeUnadoptFailed(w http.ResponseWriter, result *orchestrator.UnadoptClust
 // Sharko cannot find. Exported so tests pin it by exact text.
 func UnadoptUnknownClusterMessage(name string) string {
 	return fmt.Sprintf("Sharko cannot find a cluster called %q in ArgoCD, so there is nothing to un-adopt. Nothing was changed. Check the name with: sharko list-clusters", name)
+}
+
+// Answers for an un-adopt that stopped before it changed anything (MF-LAST
+// 3). The kind is read from the error's type, never from its words. Tests
+// pin them by exact text.
+const (
+	unadoptStoppedConnectionFmt = "Sharko did not un-adopt cluster %s, because it could not read the cluster's ArgoCD connection to check that Sharko adopted it. Nothing was changed. The server log for this request id has the error Kubernetes gave."
+	unadoptStoppedGitFmt        = "Sharko did not un-adopt cluster %s, because it could not read the cluster's files in Git or work out what to remove from them. Nothing was changed. The server log for this request id has the reason."
+)
+
+// UnadoptStoppedMessage picks the answer for an un-adopt that stopped before
+// it changed anything. Every such stop is either a failed read of the
+// connection (a Kubernetes error) or a failed read of Git.
+func UnadoptStoppedMessage(name string, err error) string {
+	var k8sErr apierrors.APIStatus
+	if errors.As(err, &k8sErr) {
+		return fmt.Sprintf(unadoptStoppedConnectionFmt, name)
+	}
+	return fmt.Sprintf(unadoptStoppedGitFmt, name)
 }
 
 // contains is a simple string contains helper to avoid importing strings in this file.
