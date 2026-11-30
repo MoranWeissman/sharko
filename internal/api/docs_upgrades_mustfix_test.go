@@ -56,6 +56,10 @@ func TestDocsUpgradesMustFixPins(t *testing.T) {
 		{endpoints, "| `cluster_file_invalid` | 422 | A cluster file in `cluster-addons/` is not valid. The message names the file. Nothing was changed. |"},
 		// PRE-UP-6: anything else is the cleaned 502.
 		{endpoints, "Any other failure (most often Git turning the change down) answers `502` with no code and no details. The reason is in the Sharko server log."},
+		// PRE-UP-9: a catalog edit that changes nothing opens no pull request.
+		{upgrades, "An edit that asks for what the entry already has opens no pull request, and the answer is `400 nothing_to_change`."},
+		{endpoints, "`PATCH /api/v1/catalog/addons/{name}` (edit an addon in the catalog) answers `400` with code `nothing_to_change` when the edit asks for what the entry already has, and opens no pull request: \"" +
+			orchestrator.CatalogEditNothingToChangeMessage("<addon>") + "\" That used to open a pull request with no change in it."},
 	}
 	for _, m := range must {
 		if !strings.Contains(docs[m.doc], flatDoc(m.text)) {
