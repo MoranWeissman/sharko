@@ -157,12 +157,14 @@ func (s *Store) ensureInitialAdminK8s(ctx context.Context) (bool, error) {
 	fmt.Fprintln(os.Stdout, "username: "+initialAdminUsername)
 	fmt.Fprintln(os.Stdout, "password:", password)
 	fmt.Fprintln(os.Stdout, "No users were configured, so Sharko created this admin user. Store the password securely.")
-	fmt.Fprintln(os.Stdout, "Retrieve later via: kubectl -n "+s.namespace+" get secret "+InitialAdminSecretName+" -o jsonpath='{.data.password}' | base64 -d")
+	for _, line := range firstPasswordWhereLines(s.namespace, writeInitialAdminSecretEnabled()) {
+		fmt.Fprintln(os.Stdout, line)
+	}
 	fmt.Fprintln(os.Stdout, "=== END INITIAL ADMIN CREDENTIAL ===")
 
 	// Plain-English pointer for log scrapers: username only, never the
 	// password.
-	slog.Info("no users were configured, so Sharko created an admin user — the password was printed once above and is stored in the "+InitialAdminSecretName+" Secret",
+	slog.Info("no users were configured, so Sharko created an admin user — the password was printed once above, and Sharko asks for a new one at the first login",
 		"username", initialAdminUsername,
 		"namespace", s.namespace)
 

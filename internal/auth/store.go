@@ -1233,7 +1233,9 @@ func (s *Store) MaybeLogBootstrapCredential() {
 	fmt.Fprintln(os.Stdout, "username: admin")
 	fmt.Fprintln(os.Stdout, "password:", password)
 	fmt.Fprintln(os.Stdout, "This is the only time this credential will be shown. Store it securely.")
-	fmt.Fprintln(os.Stdout, "Retrieve later via: kubectl -n <ns> get secret sharko-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d")
+	for _, line := range firstPasswordWhereLines(s.namespace, writeInitialAdminSecretEnabled()) {
+		fmt.Fprintln(os.Stdout, line)
+	}
 	fmt.Fprintln(os.Stdout, "=== END BOOTSTRAP ADMIN CREDENTIAL ===")
 
 	// Audit event: username only. NEVER include the password attr here —
@@ -1277,6 +1279,19 @@ func (s *Store) MaybeLogBootstrapCredential() {
 	if _, updateErr := s.clientset.CoreV1().Secrets(s.namespace).Update(ctx, secret, metav1.UpdateOptions{}); updateErr != nil {
 		slog.Warn("failed to remove admin.initialPassword from secret after bootstrap log", "error", updateErr)
 	}
+}
+
+// firstPasswordWhereLines are the start-up block lines that say what happens
+// to the first admin password. Sharko asks for a new one at the first login,
+// and deletes sharko-initial-admin-secret after the change (LO-24), so that
+// Secret holds the password only until then. secretKept is false when the
+// install turned the Secret off (bootstrapAdmin.writeInitialSecret: false).
+func firstPasswordWhereLines(namespace string, secretKept bool) []string {
+	lines := []string{"Sharko asks for a new password at the first login."}
+	if secretKept {
+		lines = append(lines, "Until then, the password is also in the Secret "+InitialAdminSecretName+": kubectl -n "+namespace+" get secret "+InitialAdminSecretName+" -o jsonpath='{.data.password}' | base64 -d")
+	}
+	return lines
 }
 
 // writeInitialAdminSecretEnabled reads SHARKO_WRITE_INITIAL_ADMIN_SECRET and
