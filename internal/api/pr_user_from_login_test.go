@@ -87,7 +87,9 @@ func TestPRUser_AdoptRecordsTheLoggedInUser(t *testing.T) {
 
 // PRE-SV-8: a user name the client sends is thrown away on every path,
 // including the ones that skip the login check. A POST to the health check
-// is one of those, and it still gets an audit row.
+// is one of those. In the real router that POST is a 405, which leaves no
+// audit row (PRE-SV-9), so the audit check below runs the router's own two
+// middlewares, in the router's order, over a handler that answers the POST.
 func TestAuthMiddleware_StripsClientUserOnPathsThatSkipLogin(t *testing.T) {
 	srv := newTestServer()
 	if err := srv.authStore.AddUser("dana", "dana-pass-for-tests", "admin"); err != nil {
@@ -113,12 +115,16 @@ func TestAuthMiddleware_StripsClientUserOnPathsThatSkipLogin(t *testing.T) {
 		}
 	}
 
-	// And through the whole router: the audit row for a POST to the health
-	// check does not carry the name the client sent.
-	router := NewRouter(srv, nil)
+	// And through the audit log: the row for a POST to the health check does
+	// not carry the name the client sent. Same order as NewRouter: the login
+	// check outside, the audit middleware inside it.
+	answers := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	chain := srv.basicAuthMiddleware(srv.auditMiddleware(answers))
 	r := httptest.NewRequest(http.MethodPost, "/api/v1/health", strings.NewReader(`{}`))
 	r.Header.Set("X-Sharko-User", "spoofed-admin")
-	router.ServeHTTP(httptest.NewRecorder(), r)
+	chain.ServeHTTP(httptest.NewRecorder(), r)
 	entries := srv.auditLog.List(50)
 	if len(entries) == 0 {
 		t.Fatal("a POST to the health check wrote no audit row; the check below would prove nothing")

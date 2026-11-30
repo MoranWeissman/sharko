@@ -19,7 +19,7 @@ func TestUpgradeCheckAndAISummary_TargetVersionNotListed_Is400(t *testing.T) {
 	for _, path := range []string{"/api/v1/upgrade/check", "/api/v1/upgrade/ai-summary"} {
 		t.Run(path, func(t *testing.T) {
 			srv, git := newUpgradeWalkServer(t)
-			srv.upgradeSvc = service.NewUpgradeService(ai.NewClient(ai.Config{Provider: ai.ProviderOllama}), nil, "")
+			srv.upgradeSvc = service.NewUpgradeService(ai.NewClient(ai.Config{Provider: ai.ProviderOllama}), nil, "").WithChartFetcher(plainChartFetcherForTest())
 			index := "apiVersion: v1\nentries:\n  podinfo:\n" +
 				"  - version: \"6.7.1\"\n    urls:\n    - \"podinfo-6.7.1.tgz\"\n" +
 				"  - version: \"6.8.0\"\n    urls:\n    - \"podinfo-6.8.0.tgz\"\n"
