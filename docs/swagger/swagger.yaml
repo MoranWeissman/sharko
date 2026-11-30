@@ -6710,7 +6710,10 @@ paths:
         and without dry_run, returns a 400 impact report naming every file the delete
         would touch — the same contract shape as DELETE /api/v1/addons/{name} (the
         v3 door), so a client written against that one confirms this one the same
-        way. dry_run returns a 200 preview with real diffs.'
+        way. dry_run returns a 200 preview with real diffs. While another pull request
+        Sharko opened that changes catalog.yaml is still open, the impact report,
+        the preview and the answer carry a warnings list that names it: once one of
+        the two is merged, Git may not be able to merge the other.'
       parameters:
       - description: Addon name
         in: path
@@ -11732,6 +11735,11 @@ paths:
           schema:
             additionalProperties: true
             type: object
+        "404":
+          description: Add-on is not in the catalog (code not_in_catalog)
+          schema:
+            additionalProperties: true
+            type: object
         "500":
           description: Internal error
           schema:
@@ -11771,6 +11779,11 @@ paths:
             type: object
         "403":
           description: Forbidden — requires addon.list
+          schema:
+            additionalProperties: true
+            type: object
+        "404":
+          description: Add-on is not in the catalog (code not_in_catalog)
           schema:
             additionalProperties: true
             type: object
@@ -11831,6 +11844,16 @@ paths:
           schema:
             additionalProperties: true
             type: object
+        "404":
+          description: Add-on is not in the catalog (code not_in_catalog)
+          schema:
+            additionalProperties: true
+            type: object
+        "409":
+          description: AI is off (code ai_not_configured)
+          schema:
+            additionalProperties: true
+            type: object
         "500":
           description: Internal error
           schema:
@@ -11864,6 +11887,11 @@ paths:
             type: object
         "400":
           description: Bad request
+          schema:
+            additionalProperties: true
+            type: object
+        "404":
+          description: Add-on is not in the catalog (code not_in_catalog)
           schema:
             additionalProperties: true
             type: object

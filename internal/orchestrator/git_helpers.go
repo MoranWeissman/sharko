@@ -112,11 +112,10 @@ func (o *Orchestrator) prMeta(autoMerge *bool, opCode, title, cluster, addon str
 // addon keda on cluster prod-eu") with no file list and no structure — the
 // same string that was already the commit message, read a second time.
 //
-// This is prose for a human, not a machine-read format: nothing in
-// Sharko parses a PR body back (confirmed — the only field any code reads
-// off a PullRequest after creation is the dashboard's plain display of
-// Description/pr.Body; nothing greps it for a marker), so there is nothing
-// here that has to stay byte-for-byte.
+// This is mostly prose for a human. One thing reads it back: a catalog
+// removal looks for open pull requests whose "Files changed" list names
+// catalog.yaml, next to the prBodyFooter line (prChangesCatalog). So the
+// "- <path>" lines and the footer have to stay as they are.
 func buildPRBody(operation string, files map[string][]byte, deletePaths []string) string {
 	var sb strings.Builder
 	sb.WriteString(capitalizeFirst(operation))
@@ -141,9 +140,14 @@ func buildPRBody(operation string, files map[string][]byte, deletePaths []string
 		}
 	}
 
-	sb.WriteString("\nOpened automatically by Sharko.\n")
+	sb.WriteString("\n" + prBodyFooter + "\n")
 	return sb.String()
 }
+
+// prBodyFooter ends every pull request body buildPRBody writes. A catalog
+// removal looks for it to tell the pull requests Sharko opened apart
+// (prChangesCatalog).
+const prBodyFooter = "Opened automatically by Sharko."
 
 // capitalizeFirst upper-cases the first rune of s and leaves the rest
 // untouched — every operation string passed to commitChangesWithMeta is

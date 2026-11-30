@@ -2253,6 +2253,9 @@ export interface DryRunResult {
   pr_title: string
   secrets_to_create?: string[]
   verification?: VerifyResult
+  /** Plain sentences the server sends next to a preview, for example that
+   *  another pull request that changes catalog.yaml is still open. */
+  warnings?: string[]
 }
 
 export interface RegisterClusterResult {

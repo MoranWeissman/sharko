@@ -2131,7 +2131,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Removes one addon's entry from catalog.yaml — and its values/global/{name}.yaml (plus any stray values/clusters/*/{name}.yaml left over from an earlier enable/disable cycle) — as one pull request. Refuses with 409 (code addon_enabled_on_clusters) when the addon is still switched on in any cluster: a delete must never leave a cluster pointing an enabled addon at a catalog entry that no longer exists — switch it off on those clusters first (DELETE /api/v1/v4/clusters/{cluster}/addons/{addon}), then delete it here. Without confirmation (yes: true in the body, or ?confirm=true) and without dry_run, returns a 400 impact report naming every file the delete would touch — the same contract shape as DELETE /api/v1/addons/{name} (the v3 door), so a client written against that one confirms this one the same way. dry_run returns a 200 preview with real diffs.",
+                "description": "Removes one addon's entry from catalog.yaml — and its values/global/{name}.yaml (plus any stray values/clusters/*/{name}.yaml left over from an earlier enable/disable cycle) — as one pull request. Refuses with 409 (code addon_enabled_on_clusters) when the addon is still switched on in any cluster: a delete must never leave a cluster pointing an enabled addon at a catalog entry that no longer exists — switch it off on those clusters first (DELETE /api/v1/v4/clusters/{cluster}/addons/{addon}), then delete it here. Without confirmation (yes: true in the body, or ?confirm=true) and without dry_run, returns a 400 impact report naming every file the delete would touch — the same contract shape as DELETE /api/v1/addons/{name} (the v3 door), so a client written against that one confirms this one the same way. dry_run returns a 200 preview with real diffs. While another pull request Sharko opened that changes catalog.yaml is still open, the impact report, the preview and the answer carry a warnings list that names it: once one of the two is merged, Git may not be able to merge the other.",
                 "consumes": [
                     "application/json"
                 ],
@@ -8924,6 +8924,20 @@ const docTemplate = `{
                             "additionalProperties": true
                         }
                     },
+                    "404": {
+                        "description": "Add-on is not in the catalog (code not_in_catalog)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "409": {
+                        "description": "AI is off (code ai_not_configured)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
                     "500": {
                         "description": "Internal error",
                         "schema": {
@@ -8973,6 +8987,13 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "404": {
+                        "description": "Add-on is not in the catalog (code not_in_catalog)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -9028,6 +9049,13 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Bad request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "404": {
+                        "description": "Add-on is not in the catalog (code not_in_catalog)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -9090,6 +9118,13 @@ const docTemplate = `{
                     },
                     "403": {
                         "description": "Forbidden — requires addon.list",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "404": {
+                        "description": "Add-on is not in the catalog (code not_in_catalog)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true

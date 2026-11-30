@@ -134,12 +134,12 @@ func newUpgradeWalkServer(t *testing.T) (*Server, *upgradeFakeGit) {
 	argoStub := startArgocdStub(t, nil)
 	seedActiveConnectionWithArgo(t, srv, argoStub.URL)
 	srv.connSvc.SetGitProviderOverride(git)
-	srv.chartVersionCheckFn = func(_ context.Context, _, _, version string) (bool, bool, error) {
+	srv.chartVersionCheckFn = func(_ context.Context, _, _, version string) (string, bool, bool, error) {
 		switch version {
 		case "6.7.1", "6.8.0", "6.9.0":
-			return true, true, nil
+			return version, true, true, nil
 		}
-		return false, true, nil
+		return "", false, true, nil
 	}
 	srv.chartDefaultsFn = func(_ context.Context, _, _, version string) ([]byte, error) {
 		return []byte("image:\n  tag: " + version + "\nreplicaCount: 1\n"), nil
@@ -306,8 +306,8 @@ func TestUpgradeRoutes_V4_VersionThatDoesNotExist_Is400BeforeAnyPullRequest(t *t
 // does not call the version wrong.
 func TestUpgradeAddonRoute_V4_ChartRepositoryUnreachable_Is502AndDoesNotBlameTheVersion(t *testing.T) {
 	srv, git := newUpgradeWalkServer(t)
-	srv.chartVersionCheckFn = func(context.Context, string, string, string) (bool, bool, error) {
-		return false, true, errors.New("dial tcp: lookup stefanprodan.github.io: no such host")
+	srv.chartVersionCheckFn = func(context.Context, string, string, string) (string, bool, bool, error) {
+		return "", false, true, errors.New("dial tcp: lookup stefanprodan.github.io: no such host")
 	}
 
 	w := postUpgrade(t, srv, "/api/v1/addons/podinfo/upgrade", "operator", map[string]interface{}{"version": "6.8.0"})
@@ -427,6 +427,7 @@ func TestWriteUpgradeError_Codes(t *testing.T) {
 		{"request invalid", fmt.Errorf("x: %w", orchestrator.ErrUpgradeRequestInvalid), http.StatusBadRequest, CodeInvalidRequest},
 		{"not in catalog", fmt.Errorf("x: %w", orchestrator.ErrV4AddonNotInCatalog), http.StatusNotFound, CodeNotInCatalog},
 		{"half converted repo", fmt.Errorf("x: %w", orchestrator.ErrMixedRepoLayout), http.StatusConflict, CodeRepoLayout},
+		{"catalog unreadable", fmt.Errorf("x: %w", orchestrator.ErrUpgradeCatalogUnreadable), http.StatusBadGateway, CodeCatalogUnreadable},
 		{"git host broke", errors.New("the git host returned 500"), http.StatusBadGateway, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

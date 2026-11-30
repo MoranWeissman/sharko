@@ -179,11 +179,32 @@ describe('AddonDetail — the main Upgrade button (pre-release walk 4)', () => {
     await analyze('6.8.0')
 
     const box = await screen.findByTestId('follows-default')
-    expect(box).toHaveTextContent('1 setting in the global values file move to the new chart defaults')
-    expect(box).toHaveTextContent('Nobody changed these, so an upgrade for all clusters updates them in the same pull request.')
+    expect(box).toHaveTextContent('1 setting in the global values file moves to the new chart defaults')
+    expect(box).toHaveTextContent('Nobody changed it, so an upgrade for all clusters updates it in the same pull request.')
+    // LO-10: one setting "moves", not "move".
+    expect(box).not.toHaveTextContent('1 setting in the global values file move to')
+    expect(box).not.toHaveTextContent('Nobody changed these')
     expect(box).toHaveTextContent('image.tag')
     expect(screen.queryByText(/1 Conflict/)).not.toBeInTheDocument()
     expect(screen.queryByText('Conflicts Found')).not.toBeInTheDocument()
+  })
+
+  it('two settings that follow the chart: "settings ... move"', async () => {
+    vi.mocked(api.checkUpgrade).mockResolvedValueOnce({
+      ...analysis,
+      follows_default: [
+        { path: 'image.tag', type: 'changed', old_value: '6.7.1', new_value: '6.8.0' },
+        { path: 'logLevel', type: 'changed', old_value: 'info', new_value: 'warn' },
+      ],
+    } as never)
+    renderUpgradeTab()
+    await analyze('6.8.0')
+
+    const box = await screen.findByTestId('follows-default')
+    expect(box).toHaveTextContent('2 settings in the global values file move to the new chart defaults')
+    expect(box).toHaveTextContent('Nobody changed these, so an upgrade for all clusters updates them in the same pull request.')
+    expect(box).not.toHaveTextContent('moves to the new chart defaults')
+    expect(box).not.toHaveTextContent('Nobody changed it,')
   })
 
   it('a real conflict says what it means', async () => {

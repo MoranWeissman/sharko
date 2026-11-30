@@ -10,6 +10,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -23,20 +24,32 @@ import (
 // same answer as "the version is not there": Sharko read the repository and
 // what was asked for is not in it. Only a repository Sharko could not read is
 // an error. An oci:// registry cannot be listed, so it is "not checkable".
-func chartVersionExists(ctx context.Context, repoURL, chart, version string) (found, checkable bool, err error) {
+//
+// resolved is the version as the repository spells it ("6.8.0" when
+// "v6.8.0" was typed, or the other way round). The caller writes that one.
+//
+// A repository that asks for a sign-in, or whose list of versions is too big
+// to read, is said as such (orchestrator.ErrChartRepoNeedsLogin /
+// ErrChartIndexTooLarge), so nobody is told to try again when that cannot
+// help.
+func chartVersionExists(ctx context.Context, repoURL, chart, version string) (resolved string, found, checkable bool, err error) {
 	checkCtx, cancel := context.WithTimeout(ctx, chartValuesFetchTimeout)
 	defer cancel()
-	_, found, err = helm.NewFetcher().HasVersion(checkCtx, repoURL, chart, version)
+	resolved, found, err = helm.NewFetcher().HasVersion(checkCtx, repoURL, chart, version)
 	if err != nil {
-		if errors.Is(err, helm.ErrOCIVersionCheckUnsupported) {
-			return false, false, nil
+		switch {
+		case errors.Is(err, helm.ErrOCIVersionCheckUnsupported):
+			return "", false, false, nil
+		case strings.Contains(err.Error(), "not found in repo"):
+			return "", false, true, nil
+		case errors.Is(err, helm.ErrIndexNeedsLogin):
+			return "", false, true, fmt.Errorf("%w: %w", orchestrator.ErrChartRepoNeedsLogin, err)
+		case errors.Is(err, helm.ErrIndexTooLarge):
+			return "", false, true, fmt.Errorf("%w: %w", orchestrator.ErrChartIndexTooLarge, err)
 		}
-		if strings.Contains(err.Error(), "not found in repo") {
-			return false, true, nil
-		}
-		return false, true, err
+		return "", false, true, err
 	}
-	return found, true, nil
+	return resolved, found, true, nil
 }
 
 // chartDefaults is the real orchestrator.ChartDefaultsFn: a chart version's
@@ -72,6 +85,9 @@ const (
 	CodeVersionNotFound     = "version_not_found"
 	CodeChartRepoUnreadable = "chart_repo_unreadable"
 	CodeNothingToChange     = "nothing_to_change"
+	// CodeCatalogUnreadable: catalog.yaml could not be read, so the version
+	// could not be checked (a some-clusters upgrade).
+	CodeCatalogUnreadable = "catalog_unreadable"
 )
 
 // writeUpgradeError maps an upgrade's errors onto honest status codes.
@@ -86,6 +102,8 @@ func writeUpgradeError(w http.ResponseWriter, err error) {
 		writeCodedError(w, http.StatusBadRequest, CodeVersionNotFound, err.Error(), nil)
 	case errors.Is(err, orchestrator.ErrChartVersionLookupFailed):
 		writeCodedError(w, http.StatusBadGateway, CodeChartRepoUnreadable, err.Error(), nil)
+	case errors.Is(err, orchestrator.ErrUpgradeCatalogUnreadable):
+		writeCodedError(w, http.StatusBadGateway, CodeCatalogUnreadable, err.Error(), nil)
 	case errors.Is(err, orchestrator.ErrUpgradeNothingToDo):
 		writeCodedError(w, http.StatusBadRequest, CodeNothingToChange, err.Error(), nil)
 	case errors.Is(err, orchestrator.ErrUpgradeRequestInvalid):

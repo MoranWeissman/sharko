@@ -343,7 +343,7 @@ func (m *mockGitProvider) DeleteFile(_ context.Context, path, _, _ string) error
 	return nil
 }
 
-func (m *mockGitProvider) CreatePullRequest(_ context.Context, title, _, head, _ string) (*gitprovider.PullRequest, error) {
+func (m *mockGitProvider) CreatePullRequest(_ context.Context, title, body, head, base string) (*gitprovider.PullRequest, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.prErr != nil {
@@ -352,7 +352,9 @@ func (m *mockGitProvider) CreatePullRequest(_ context.Context, title, _, head, _
 	pr := &gitprovider.PullRequest{
 		ID:           len(m.prs) + 1,
 		Title:        title,
+		Description:  body,
 		SourceBranch: head,
+		TargetBranch: base,
 		URL:          fmt.Sprintf("https://github.com/example/repo/pull/%d", len(m.prs)+1),
 	}
 	m.prs = append(m.prs, pr)

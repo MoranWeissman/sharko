@@ -261,6 +261,30 @@ function UpgradeWarnings({ warnings }: { warnings?: string[] | null }) {
   )
 }
 
+/** Plain sentences from the server about removing an add-on from the
+ *  catalog, for example that another pull request that changes catalog.yaml
+ *  is still open, so one of the two may not merge. Shown with the preview and
+ *  after the removal. */
+function RemoveWarnings({ warnings }: { warnings?: string[] | null }) {
+  if (!warnings || warnings.length === 0) return null
+  return (
+    <div
+      data-testid="remove-warnings"
+      className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 dark:border-amber-700 dark:bg-amber-950/40"
+    >
+      <p className="flex items-center gap-2 text-sm font-semibold text-amber-800 dark:text-amber-300">
+        <AlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
+        Before you merge
+      </p>
+      <ul className="mt-1 list-disc space-y-1 pl-6 text-sm text-amber-800 dark:text-amber-300">
+        {warnings.map((w) => (
+          <li key={w}>{w}</li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 function UpgradeVersionList({
   addonName,
   currentVersion,
@@ -636,10 +660,14 @@ function InlineUpgradeResults({
           className="mb-4 rounded-lg border border-[#6aade0] bg-white p-4 dark:border-gray-700 dark:bg-gray-900"
         >
           <p className="text-sm font-semibold text-[#0a2a4a] dark:text-gray-100">
-            {(result.follows_default ?? []).length} setting{(result.follows_default ?? []).length !== 1 ? 's' : ''} in the global values file move to the new chart defaults
+            {(result.follows_default ?? []).length === 1
+              ? '1 setting in the global values file moves to the new chart defaults'
+              : `${(result.follows_default ?? []).length} settings in the global values file move to the new chart defaults`}
           </p>
           <p className="mt-0.5 text-xs text-[#2a5a7a] dark:text-gray-400">
-            Nobody changed these, so an upgrade for all clusters updates them in the same pull request.
+            {(result.follows_default ?? []).length === 1
+              ? 'Nobody changed it, so an upgrade for all clusters updates it in the same pull request.'
+              : 'Nobody changed these, so an upgrade for all clusters updates them in the same pull request.'}
           </p>
           <div className="mt-2 space-y-1">
             {(result.follows_default ?? []).slice(0, 8).map((f: ValueDiffEntry) => (
@@ -2114,6 +2142,7 @@ export function AddonDetail() {
               </div>
             )}
             {removePreview && <DryRunPreview result={removePreview} />}
+            {removePreview && <RemoveWarnings warnings={removePreview.warnings} />}
             {removePreviewError && (
               <div
                 role="alert"
@@ -2137,6 +2166,9 @@ export function AddonDetail() {
             mergedLabel={`PR merged — ${name} removed from the catalog`}
             openLabel={`PR open for review — ${name} will be removed once it merges`}
           />
+          <div className="mt-2">
+            <RemoveWarnings warnings={removeResult.warnings} />
+          </div>
         </div>
       )}
 

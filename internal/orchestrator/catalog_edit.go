@@ -164,10 +164,14 @@ func (o *Orchestrator) EditCatalogEntry(ctx context.Context, req EditCatalogEntr
 	// A changed version (or a changed chart address, which changes what the
 	// version means) has to exist before the pull request opens
 	// (chart_version_check.go).
+	// The entry keeps the version as the chart repository spells it.
 	if entry.Version != before.Version || entry.RepoURL != before.RepoURL || entry.Chart != before.Chart {
-		if err := o.checkChartVersion(ctx, req.Name, entry.RepoURL, entry.Chart, entry.Version); err != nil {
+		resolved, err := o.checkChartVersion(ctx, req.Name, entry.RepoURL, entry.Chart, entry.Version)
+		if err != nil {
 			return nil, err
 		}
+		entry.Version = resolved
+		spec.Addons[req.Name] = entry
 	}
 
 	catalogBody, reformatted, err := writeCatalogFile(

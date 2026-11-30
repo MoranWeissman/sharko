@@ -877,7 +877,9 @@ Key changes:
 		if len(rn) > 1500 {
 			rn = rn[:1500] + "\n... (truncated)"
 		}
-		prompt += "\n\nRelease notes for target version:\n" + rn
+		// The notes can cover every version the upgrade moves over, not
+		// only the target (LO-07); their first line says which.
+		prompt += "\n\nRelease notes:\n" + rn
 	}
 
 	prompt += `
