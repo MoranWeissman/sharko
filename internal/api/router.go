@@ -1177,9 +1177,19 @@ func (s *Server) AddDemoUser(username, password, role string) error {
 // either way: a start with zero users no longer runs open (see
 // basicAuthMiddleware), so a failure here should abort startup — a server
 // nobody can log in to helps no one.
+//
+// It then asks the admin for a new password when they still use the one in
+// sharko-initial-admin-secret (an install upgraded from 4.0.x saved no mark
+// for it, DOCS-2). That check only logs a failure: the admin can still log
+// in, and the next start looks again.
 func (s *Server) EnsureInitialAdmin(ctx context.Context) error {
-	_, err := s.authStore.EnsureInitialAdmin(ctx)
-	return err
+	if _, err := s.authStore.EnsureInitialAdmin(ctx); err != nil {
+		return err
+	}
+	if _, err := s.authStore.MarkFirstPasswordStillInUse(ctx); err != nil {
+		slog.Warn("could not save that the admin must pick a new password; Sharko asks anyway until the password changes", "error", err)
+	}
+	return nil
 }
 
 // LoadPersistedAPITokens loads API tokens persisted across restarts (the

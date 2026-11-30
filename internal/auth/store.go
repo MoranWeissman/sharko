@@ -244,6 +244,11 @@ type Store struct {
 	// anything else (see mustChangePasswordSuffix). In Kubernetes mode it
 	// mirrors the `<username>.mustChangePassword` keys in the auth Secret.
 	mustChange map[string]bool
+	// heldMarks keeps a "must pick a new password" mark that could not be
+	// saved, for as long as the user's password hash stays the one named
+	// here. reload reads the Secret back and would drop such a mark at the
+	// next login; with this it holds until the password really changes.
+	heldMarks map[string]string
 
 	// Per-user GitHub PATs, encrypted at rest. See user_tokens.go.
 	// In K8s mode this mirrors the `<username>.github_token` keys in the auth Secret;
@@ -363,6 +368,15 @@ func (s *Store) MustChangePassword(username string) bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.mustChange[username]
+}
+
+// holdMarkLocked keeps username's mark through a reload while their saved
+// password hash is still hash (see heldMarks). The caller holds s.mu.
+func (s *Store) holdMarkLocked(username, hash string) {
+	if s.heldMarks == nil {
+		s.heldMarks = make(map[string]string)
+	}
+	s.heldMarks[username] = hash
 }
 
 // setMustChangeLocked puts the "must pick a new password" mark on username,
@@ -1147,6 +1161,13 @@ func (s *Store) reload() error {
 	}
 
 	s.mu.Lock()
+	for user, hash := range s.heldMarks {
+		if passHash[user] == hash {
+			mustChange[user] = true
+		} else {
+			delete(s.heldMarks, user)
+		}
+	}
 	s.users = users
 	s.passHash = passHash
 	s.mustChange = mustChange

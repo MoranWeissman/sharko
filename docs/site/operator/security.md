@@ -253,7 +253,9 @@ wrong current password changes nothing and does not end the login.
 **A new password at the first login.** A user whose password someone else
 has seen must pick a new one before Sharko does anything else for them: a
 new user, a user whose password an admin reset, the first `admin` from the
-install, and `admin` after `sharko reset-admin`. When they log in, the web
+install, and `admin` after `sharko reset-admin`. After an upgrade from
+4.0.x, `admin` is asked too while it still uses the password in the Secret
+`sharko-initial-admin-secret`. When they log in, the web
 page shows only a form to pick a new password, and a **Log out** button.
 `sharko login` says it too, and `sharko user passwd` changes the password
 from the command line. Until then every other call from that login answers
