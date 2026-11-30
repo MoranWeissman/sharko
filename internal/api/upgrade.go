@@ -75,11 +75,15 @@ func (s *Server) handleListUpgradeVersions(w http.ResponseWriter, r *http.Reques
 // @Param body body models.UpgradeCheckRequest true "Upgrade check request"
 // @Success 200 {object} map[string]interface{} "Upgrade impact analysis"
 // @Failure 400 {object} map[string]interface{} "Bad request"
+// @Failure 403 {object} map[string]interface{} "Forbidden"
 // @Failure 404 {object} map[string]interface{} "Add-on is not in the catalog (code not_in_catalog)"
 // @Failure 500 {object} map[string]interface{} "Internal error"
 // @Failure 503 {object} map[string]interface{} "Service unavailable"
 // @Router /upgrade/check [post]
 func (s *Server) handleCheckUpgrade(w http.ResponseWriter, r *http.Request) {
+	if !authz.RequireWithResponse(w, r, "upgrade.check") {
+		return
+	}
 	var req models.UpgradeCheckRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
@@ -126,11 +130,15 @@ func (s *Server) handleCheckUpgrade(w http.ResponseWriter, r *http.Request) {
 // @Param body body models.UpgradeCheckRequest true "Upgrade check request"
 // @Success 200 {object} map[string]interface{} "AI summary"
 // @Failure 400 {object} map[string]interface{} "Bad request"
+// @Failure 403 {object} map[string]interface{} "Forbidden"
 // @Failure 404 {object} map[string]interface{} "Add-on is not in the catalog (code not_in_catalog)"
 // @Failure 409 {object} map[string]interface{} "AI is off (code ai_not_configured)"
 // @Failure 500 {object} map[string]interface{} "Internal error"
 // @Router /upgrade/ai-summary [post]
 func (s *Server) handleGetAISummary(w http.ResponseWriter, r *http.Request) {
+	if !authz.RequireWithResponse(w, r, "upgrade.ai-summary") {
+		return
+	}
 	var req models.UpgradeCheckRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))

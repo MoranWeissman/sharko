@@ -234,6 +234,15 @@ var ActionRequirements = map[string]Role{
 	// stance as init.status: seeing WHETHER a migration is available is a
 	// read; running one is admin (see migration.migrate above).
 	"migration.status": RoleViewer,
+
+	// The upgrade analysis (POST /api/v1/upgrade/check) and its AI summary
+	// (POST /api/v1/upgrade/ai-summary). Both only read: they compare two
+	// chart versions and change nothing. They are POST only because the
+	// request has a body. Any logged-in user may run them, as before; they
+	// have names of their own so the role table can say so, instead of the
+	// two handlers sitting outside it.
+	"upgrade.check":      RoleViewer,
+	"upgrade.ai-summary": RoleViewer,
 }
 
 // RoleAllows reports whether the given role is sufficient for the action.
