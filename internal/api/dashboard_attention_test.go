@@ -170,3 +170,57 @@ func TestHandleGetAttentionItems_SplitsAddonAndCluster(t *testing.T) {
 		t.Errorf("cluster = %v, want %q", got, "spoke-eu")
 	}
 }
+
+// TestHandleGetAttentionItems_AppWithTwoConditionsIsNamedByTheError is
+// PRE-UI-3. An app that lists a warning first and a ComparisonError second
+// used to be named by the warning (the first condition with a message), so the
+// Dashboard counted it as something calmer than "ArgoCD cannot load the
+// version". The error wins whatever order ArgoCD lists them in, and an error
+// condition with no message still names the app.
+func TestHandleGetAttentionItems_AppWithTwoConditionsIsNamedByTheError(t *testing.T) {
+	cases := []struct {
+		name  string
+		conds []models.AppCondition
+		want  string
+	}{
+		{"warning listed first", []models.AppCondition{
+			{Type: "SharedResourceWarning", Message: "shared"},
+			{Type: "ComparisonError", Message: "cannot compare"},
+		}, "ComparisonError"},
+		{"error listed first", []models.AppCondition{
+			{Type: "ComparisonError", Message: "cannot compare"},
+			{Type: "SharedResourceWarning", Message: "shared"},
+		}, "ComparisonError"},
+		{"error has no message", []models.AppCondition{
+			{Type: "SharedResourceWarning", Message: "shared"},
+			{Type: "ComparisonError"},
+		}, "ComparisonError"},
+		{"only a warning", []models.AppCondition{
+			{Type: "SharedResourceWarning", Message: "shared"},
+		}, "SharedResourceWarning"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := newTestServer()
+			srv.connSvc.SetArgocdClientOverride(&attentionFakeArgocd{
+				apps: []models.ArgocdApplication{{
+					Name: "keda-prod", HealthStatus: "Unknown", SyncStatus: "Unknown",
+					Conditions: tc.conds,
+				}},
+			})
+			router := NewRouter(srv, nil)
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/dashboard/attention", nil))
+			if w.Code != http.StatusOK {
+				t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
+			}
+			var items []AttentionItem
+			if err := json.NewDecoder(w.Body).Decode(&items); err != nil {
+				t.Fatal(err)
+			}
+			if len(items) != 1 || items[0].ErrorType != tc.want {
+				t.Fatalf("error_type = %+v, want %q", items, tc.want)
+			}
+		})
+	}
+}
