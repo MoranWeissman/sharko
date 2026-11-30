@@ -115,6 +115,12 @@ var (
 	// time, and it keeps its own index cache, so nothing it fetched is ever
 	// served from, or into, the unguarded fetcher's cache.
 	typedRepoFetcher = helm.NewFetcherWithClient(security.GuardedClient())
+
+	// typedRepoFetcherPrivateOK is typedRepoFetcher with private networks let
+	// through. Only an operator or an admin on an install that allows chart
+	// repositories inside the network reaches it (chartRepoPrivateAllowedFor,
+	// leftover LO-20); a viewer never does. It keeps its own index cache.
+	typedRepoFetcherPrivateOK = helm.NewFetcherWithClient(security.GuardedClientAllowingPrivateNetworks())
 )
 
 // handleListCatalogVersions godoc

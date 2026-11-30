@@ -63,7 +63,7 @@ sharko login --server https://sharko.your-cluster.com
 # Enter: admin / <initial-password>
 ```
 
-Or open the UI in a browser and use the same credentials. The login page displays the Sharko banner with a product description. You will be prompted to change the password on first login.
+Or open the UI in a browser and use the same credentials. The login page displays the Sharko banner with a product description. Sharko then asks you to pick a new password before it does anything else. On the command line, run `sharko user passwd`.
 
 ---
 

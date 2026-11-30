@@ -11,6 +11,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ConnectionSection } from '@/views/settings/ConnectionSection'
+import { withRole } from '@/test/withRole'
 import { CONNECTION_FAILURE_MESSAGES } from '@/generated/connection-sentences'
 
 const testCredentialsMock = vi.fn()
@@ -62,14 +63,14 @@ describe('ConnectionSection — ArgoCD needs https (L13)', () => {
 
   it('shows the catalog sentence word for word', async () => {
     answerArgocd(NEEDS_HTTPS)
-    render(<ConnectionSection />)
+    render(<ConnectionSection />, { wrapper: withRole('operator') })
     fireEvent.click(screen.getByRole('button', { name: /Test ArgoCD/i }))
     expect(await screen.findByText(NEEDS_HTTPS)).toBeInTheDocument()
   })
 
   it('shows the sentence with the https address the server sent, not the catalog copy', async () => {
     answerArgocd(ADDRESS_FORM)
-    render(<ConnectionSection />)
+    render(<ConnectionSection />, { wrapper: withRole('operator') })
     fireEvent.click(screen.getByRole('button', { name: /Test ArgoCD/i }))
     expect(await screen.findByText(ADDRESS_FORM)).toBeInTheDocument()
     expect(screen.queryByText(NEEDS_HTTPS)).toBeNull()
@@ -87,7 +88,7 @@ describe('ConnectionSection — ArgoCD tried to send Sharko to plain http (LO-7 
     // through the generated file; browser code may not retype them.
     expect(redirectToHTTP).toMatch(/^ArgoCD tried to send Sharko from https to plain http\. /)
     answerArgocd(redirectToHTTP)
-    render(<ConnectionSection />)
+    render(<ConnectionSection />, { wrapper: withRole('operator') })
     fireEvent.click(screen.getByRole('button', { name: /Test ArgoCD/i }))
     expect(await screen.findByText(redirectToHTTP)).toBeInTheDocument()
     expect(
@@ -100,7 +101,7 @@ describe('ConnectionSection — ArgoCD tried to send Sharko to plain http (LO-7 
 // text pinned; the old env-var wording is banned.
 describe('ConnectionSection — ArgoCD token help line', () => {
   it('says what the token is, how to make it, and links to the docs', async () => {
-    render(<ConnectionSection />)
+    render(<ConnectionSection />, { wrapper: withRole('operator') })
     const help = await screen.findByText(/A token for the sharko account in ArgoCD\./)
     expect(help.textContent).toContain(
       'A token for the sharko account in ArgoCD. To make one, open the ArgoCD web page, go to Settings, then Accounts, then sharko, and click Generate New.',

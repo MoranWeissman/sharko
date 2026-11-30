@@ -23,6 +23,11 @@ import type { SystemCapabilitiesResponse } from '@/services/models';
 export const IDENTITY_DOCS_URL =
   'https://sharko.readthedocs.io/en/latest/operator/eks-hub-and-spoke-identity/';
 
+// LO-23: the full identity holds the AWS account number, so the server sends
+// it to admins only. Everyone else sees that Sharko has an AWS identity, and
+// this line instead of the identity itself.
+export const IDENTITY_ADMIN_ONLY_LINE = 'Only an admin can see which AWS identity it is.';
+
 interface ClusterIdentityPanelProps {
   capabilities: SystemCapabilitiesResponse | null;
   loading: boolean;
@@ -56,14 +61,26 @@ export function ClusterIdentityPanel({ capabilities, loading }: ClusterIdentityP
 
       {detected && capabilities && (
         <div className="mt-1 space-y-1" data-testid="identity-detected">
-          <p className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-green-700 dark:text-green-400">
-            <ShieldCheck className="h-4 w-4 shrink-0" />
-            Sharko is running with an AWS identity:{' '}
-            <code className="rounded bg-white/60 px-1 font-mono text-xs text-[#0a2a4a] dark:bg-gray-800 dark:text-gray-200">
-              {capabilities.aws.identity_arn}
-            </code>{' '}
-            ({capabilities.aws.method})
-          </p>
+          {capabilities.aws.identity_arn ? (
+            <p className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-green-700 dark:text-green-400">
+              <ShieldCheck className="h-4 w-4 shrink-0" />
+              Sharko is running with an AWS identity:{' '}
+              <code className="rounded bg-white/60 px-1 font-mono text-xs text-[#0a2a4a] dark:bg-gray-800 dark:text-gray-200">
+                {capabilities.aws.identity_arn}
+              </code>{' '}
+              ({capabilities.aws.method})
+            </p>
+          ) : (
+            <>
+              <p className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-green-700 dark:text-green-400">
+                <ShieldCheck className="h-4 w-4 shrink-0" />
+                Sharko is running with an AWS identity ({capabilities.aws.method}).
+              </p>
+              <p className="text-xs text-[#2a5a7a] dark:text-gray-400" data-testid="identity-admin-only">
+                {IDENTITY_ADMIN_ONLY_LINE}
+              </p>
+            </>
+          )}
           <p className="text-xs text-[#2a5a7a] dark:text-gray-400">
             EKS clusters that trust this identity need no stored credentials.
           </p>

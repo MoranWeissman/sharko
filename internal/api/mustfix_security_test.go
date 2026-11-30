@@ -418,14 +418,45 @@ func TestMustFix_TypedRepoRoutesUseTheGuardedFetcher(t *testing.T) {
 		t.Error("the inside address was connected to")
 	}
 
-	// And the two routes use that fetcher, not the plain one.
+	// The fetcher an operator gets on an install that allows chart
+	// repositories inside the network (leftover LO-20) still never connects
+	// to this machine.
+	charts, err = typedRepoFetcherPrivateOK.ListCharts(ctx, inside.URL)
+	if err == nil || len(charts) != 0 {
+		t.Errorf("the private-networks fetcher read an address on this machine: charts=%v err=%v", charts, err)
+	}
+	if calls.Load() != 0 {
+		t.Error("the inside address was connected to by the private-networks fetcher")
+	}
+
+	// The two routes pick their fetcher with typedRepoCheckFor, which only
+	// ever hands out one of the two guarded fetchers, and a viewer always
+	// the strict one (leftover LO-20 moved the pick there).
+	t.Setenv(chartReposAllowPrivateEnv, "true")
+	viewerReq := withRole(httptest.NewRequest(http.MethodGet, "/", nil), "viewer")
+	if _, f := typedRepoCheckFor(viewerReq); f != typedRepoFetcher {
+		t.Error("a viewer was handed a fetcher other than the strict guarded one")
+	}
+	operatorReq := withRole(httptest.NewRequest(http.MethodGet, "/", nil), "operator")
+	if _, f := typedRepoCheckFor(operatorReq); f != typedRepoFetcherPrivateOK {
+		t.Error("an operator on an install that allows private networks was not handed the private-networks guarded fetcher")
+	}
+	t.Setenv(chartReposAllowPrivateEnv, "")
+	if _, f := typedRepoCheckFor(operatorReq); f != typedRepoFetcher {
+		t.Error("an operator on an install that does not allow private networks was handed a fetcher other than the strict one")
+	}
+
+	// And the two routes use that pick, not the plain fetcher.
 	for file, call := range map[string]string{
-		"catalog_validate.go":    "typedRepoFetcher.ListVersions(",
-		"catalog_repo_charts.go": "typedRepoFetcher.ListCharts(",
+		"catalog_validate.go":    "fetcher.ListVersions(",
+		"catalog_repo_charts.go": "fetcher.ListCharts(",
 	} {
 		src, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if !strings.Contains(string(src), "validate, fetcher := typedRepoCheckFor(r)") {
+			t.Errorf("%s no longer picks its check and fetcher with typedRepoCheckFor", file)
 		}
 		if !strings.Contains(string(src), call) {
 			t.Errorf("%s no longer calls %s", file, call)

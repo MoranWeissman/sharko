@@ -21,6 +21,7 @@ import { ErrorState } from '@/components/ErrorState'
 import { apiFailureSentence } from '@/lib/apiFailure'
 import { ErrorDetail } from '@/components/ErrorDetail'
 import { ARGOCD_TOKEN_HELP, ARGOCD_TOKEN_HELP_URL } from '@/components/argocdTokenHelp'
+import { RoleGuard, OPERATOR_AND_UP } from '@/components/RoleGuard'
 
 interface ConnectionFormData {
   git_url: string
@@ -51,6 +52,17 @@ interface LiveStatus {
 const labelCls = 'block text-sm font-medium text-[#0a3a5a] dark:text-gray-300'
 const inputCls =
   'mt-1 block w-full rounded-lg border border-[#5a9dd0] bg-[#f0f7ff] px-3 py-2 text-sm text-[#0a2a4a] shadow-sm placeholder:text-[#3a6a8a] focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 dark:placeholder:text-[#2a5a7a]'
+
+/**
+ * Leftover LO-33: a viewer saw Test Git, Test ArgoCD, Update Connection and
+ * Initialize, and was refused only after the click. Those buttons now show
+ * only for the roles the server lets press them (operator and admin), and a
+ * viewer reads one of these lines instead.
+ */
+export const CONNECTION_VIEW_ONLY_NOTE =
+  'Your role can look at this connection but not test or change it. Ask an operator or an admin.'
+export const REPO_INIT_VIEW_ONLY_NOTE =
+  'Your role cannot set up the repository. Ask an operator or an admin.'
 
 /** Settings, Connection: the Git host is limiting Sharko, so the repo was not looked at. */
 export const REPO_NOT_CHECKED_GIT_LIMIT =
@@ -301,6 +313,14 @@ export function ConnectionSection() {
             </p>
             <div className="mt-3 space-y-3">
               {initState === 'idle' && (
+                <RoleGuard
+                  roles={OPERATOR_AND_UP}
+                  fallback={
+                    <p data-testid="repo-init-view-only" className="text-sm text-amber-800 dark:text-amber-300">
+                      {REPO_INIT_VIEW_ONLY_NOTE}
+                    </p>
+                  }
+                >
                 <div className="flex items-center gap-3 flex-wrap">
                   <button
                     type="button"
@@ -319,6 +339,7 @@ export function ConnectionSection() {
                     Initialize (manual PR review)
                   </button>
                 </div>
+                </RoleGuard>
               )}
               {initState === 'running' && initSteps.length === 0 && (
                 <div className="flex items-center gap-2 text-sm text-amber-700 dark:text-amber-400">
@@ -474,6 +495,7 @@ export function ConnectionSection() {
               </div>
             </div>
             <div className="mt-3 flex items-center gap-3">
+              <RoleGuard roles={OPERATOR_AND_UP}>
               <button
                 type="button"
                 onClick={() => testCredentials('git')}
@@ -483,6 +505,7 @@ export function ConnectionSection() {
                 {testStatus.git === 'testing' ? <Loader2 className="h-3 w-3 animate-spin" /> : <GitBranch className="h-3 w-3" />}
                 Test Git
               </button>
+              </RoleGuard>
               {testStatus.git === 'ok' && (
                 <span className="flex items-center gap-1 text-sm text-green-600 dark:text-green-400">
                   <CheckCircle className="h-3.5 w-3.5" />
@@ -565,6 +588,7 @@ export function ConnectionSection() {
               </div>
             </div>
             <div className="mt-3 flex items-center gap-3">
+              <RoleGuard roles={OPERATOR_AND_UP}>
               <button
                 type="button"
                 onClick={() => testCredentials('argocd')}
@@ -574,6 +598,7 @@ export function ConnectionSection() {
                 {testStatus.argocd === 'testing' ? <Loader2 className="h-3 w-3 animate-spin" /> : <Server className="h-3 w-3" />}
                 Test ArgoCD
               </button>
+              </RoleGuard>
               {testStatus.argocd === 'ok' && (
                 <span className="flex items-center gap-1 text-sm text-green-600 dark:text-green-400">
                   <CheckCircle className="h-3.5 w-3.5" />
@@ -594,6 +619,14 @@ export function ConnectionSection() {
           <ErrorDetail className="mt-3" error={saveError} fallbackMessage="Save failed" />
         )}
 
+        <RoleGuard
+          roles={OPERATOR_AND_UP}
+          fallback={
+            <p data-testid="connection-view-only" className="mt-6 text-sm text-[#2a5a7a] dark:text-gray-400">
+              {CONNECTION_VIEW_ONLY_NOTE}
+            </p>
+          }
+        >
         <div className="mt-6 flex items-center gap-3">
           <button
             type="submit"
@@ -609,6 +642,7 @@ export function ConnectionSection() {
             </span>
           )}
         </div>
+        </RoleGuard>
       </form>
 
       {/* Initialize Repository */}
@@ -641,6 +675,14 @@ export function ConnectionSection() {
             </p>
             <div className="space-y-3">
               {initState === 'idle' && (
+                <RoleGuard
+                  roles={OPERATOR_AND_UP}
+                  fallback={
+                    <p data-testid="repo-init-view-only" className="text-sm text-[#2a5a7a] dark:text-gray-400">
+                      {REPO_INIT_VIEW_ONLY_NOTE}
+                    </p>
+                  }
+                >
                 <div className="flex items-center gap-3 flex-wrap">
                   <button
                     type="button"
@@ -668,6 +710,7 @@ export function ConnectionSection() {
                     </button>
                   )}
                 </div>
+                </RoleGuard>
               )}
 
               {initState === 'running' && initSteps.length === 0 && (

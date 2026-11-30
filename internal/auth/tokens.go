@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"sort"
+	"strings"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
@@ -205,6 +206,34 @@ func (s *Store) CreateToken(name, role string, expiresInDays int) (string, error
 	return s.CreateTokenFor("", name, role, expiresInDays)
 }
 
+// userNamedLikeLocked returns the user whose name is name in any capitals.
+// The caller holds s.mu (read or write).
+func (s *Store) userNamedLikeLocked(name string) (string, bool) {
+	if _, ok := s.users[name]; ok {
+		return name, true
+	}
+	for u := range s.users {
+		if strings.EqualFold(u, name) {
+			return u, true
+		}
+	}
+	return "", false
+}
+
+// tokenNamedLikeLocked returns the API key whose name is name in any
+// capitals. The caller holds s.mu (read or write).
+func (s *Store) tokenNamedLikeLocked(name string) (string, bool) {
+	if _, ok := s.tokens[name]; ok {
+		return name, true
+	}
+	for k := range s.tokens {
+		if strings.EqualFold(k, name) {
+			return k, true
+		}
+	}
+	return "", false
+}
+
 // CreateTokenFor is CreateToken with the creating user recorded on the token,
 // so a later renew can tell "my token" from "somebody else's". Pass an empty
 // owner when there is no user behind the call (bootstrap, tests) — such a
@@ -242,10 +271,11 @@ func (s *Store) CreateTokenFor(owner, name, role string, expiresInDays int) (str
 		return "", fmt.Errorf("token %q already exists", name)
 	}
 	// A key must never share a name with a user: it would be written down
-	// everywhere as that user.
-	if _, isUser := s.users[name]; isUser {
+	// everywhere as that user. Capitals do not count: a key "Admin" next to
+	// the user "admin" looks like the admin at a glance (leftover LO-26).
+	if user, isUser := s.userNamedLikeLocked(name); isUser {
 		s.mu.RUnlock()
-		return "", fmt.Errorf(TokenNameTakenByUserSentence, name)
+		return "", fmt.Errorf(TokenNameTakenByUserSentence, user)
 	}
 	s.mu.RUnlock()
 
@@ -278,9 +308,9 @@ func (s *Store) CreateTokenFor(owner, name, role string, expiresInDays int) (str
 		s.mu.Unlock()
 		return "", fmt.Errorf("token %q already exists", name)
 	}
-	if _, isUser := s.users[name]; isUser {
+	if user, isUser := s.userNamedLikeLocked(name); isUser {
 		s.mu.Unlock()
-		return "", fmt.Errorf(TokenNameTakenByUserSentence, name)
+		return "", fmt.Errorf(TokenNameTakenByUserSentence, user)
 	}
 	s.tokens[name] = token
 	// Write through to durable storage (no-op when persistence is off).

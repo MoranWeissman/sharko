@@ -1,5 +1,12 @@
 import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from 'react'
-import { getSession, setSession, clearSession, subscribeToLogout, type AuthSession } from '@/lib/authStorage'
+import {
+  getSession,
+  setSession,
+  clearSession,
+  subscribeToLogout,
+  subscribeToMustChangePassword,
+  type AuthSession,
+} from '@/lib/authStorage'
 
 interface AuthContextType {
   token: string | null
@@ -11,6 +18,15 @@ interface AuthContextType {
   isAdmin: boolean
   loading: boolean
   error: string | null
+  /**
+   * True while the logged-in user must pick a new password (leftover LO-24).
+   * The server refuses every other call until then. AuthProvider always
+   * sets both fields; they are optional only so test stand-ins for the
+   * context need not list them.
+   */
+  mustChangePassword?: boolean
+  /** Call after the new password was saved. */
+  passwordChanged?: () => void
 }
 
 export const AuthContext = createContext<AuthContextType | null>(null)
@@ -33,6 +49,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSessionState] = useState<AuthSession>(() => getSession())
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [mustChangePassword, setMustChangePassword] = useState(false)
 
   const { token, username, role } = session
 
@@ -44,26 +61,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     return subscribeToLogout(() => {
       setSessionState(EMPTY_SESSION)
+      setMustChangePassword(false)
     })
   }, [])
 
-  // Verify existing token on mount
+  // Any call the server refused because the user must pick a new password
+  // first (see throwApiError) brings up the screen for it.
+  useEffect(() => {
+    return subscribeToMustChangePassword(() => setMustChangePassword(true))
+  }, [])
+
+  // Check a saved login when the page opens. GET /users/me needs the login
+  // (the health check this used before never looked at it), and it says
+  // whether the user must pick a new password first. Only a 401 ends the
+  // login here: a server that is down or busy does not log anyone out.
   useEffect(() => {
     if (!token) {
       setLoading(false)
       return
     }
-    fetch('/api/v1/health', {
+    let cancelled = false
+    fetch('/api/v1/users/me', {
       headers: { Authorization: `Bearer ${token}` },
     })
-      .then((r) => {
-        if (!r.ok) {
+      .then(async (r) => {
+        if (cancelled) return
+        if (r.status === 401) {
           clearSession()
           setSessionState(EMPTY_SESSION)
+          return
+        }
+        if (r.ok) {
+          const me = (await r.json().catch(() => ({}))) as { must_change_password?: unknown }
+          if (!cancelled) setMustChangePassword(me.must_change_password === true)
         }
       })
       .catch(() => {})
-      .finally(() => setLoading(false))
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
   }, [token])
 
   const login = useCallback(async (user: string, password: string) => {
@@ -82,6 +121,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const nextUsername = data.username || user
     const nextRole = data.role || 'viewer'
     setSession(data.token, nextUsername, nextRole)
+    setMustChangePassword(data.must_change_password === true)
     setSessionState({ token: data.token, username: nextUsername, role: nextRole })
     // See DISMISS_WIZARD_KEY comment — symmetric clearance on login +
     // logout so fresh auth implies a fresh wizard gate.
@@ -103,6 +143,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     clearSession()
     setSessionState(EMPTY_SESSION)
+    setMustChangePassword(false)
     // Clear the wizard-dismiss flag so the next login starts with a clean
     // wizard gate (see DISMISS_WIZARD_KEY comment).
     sessionStorage.removeItem(DISMISS_WIZARD_KEY)
@@ -110,8 +151,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const isAdmin = role === 'admin'
 
+  const passwordChanged = useCallback(() => setMustChangePassword(false), [])
+
   return (
-    <AuthContext.Provider value={{ token, username, role, login, logout, isAuthenticated: !!token, isAdmin, loading, error }}>
+    <AuthContext.Provider
+      value={{
+        token,
+        username,
+        role,
+        login,
+        logout,
+        isAuthenticated: !!token,
+        isAdmin,
+        loading,
+        error,
+        mustChangePassword,
+        passwordChanged,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   )

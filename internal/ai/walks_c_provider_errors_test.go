@@ -142,7 +142,7 @@ func TestAddressSentences_ExactText(t *testing.T) {
 	pins := map[string]string{
 		AddressNeedsHTTPSentence:      "The address must start with http:// or https://.",
 		AddressHasLoginSentence:       "Take the user name and password out of the address. If the provider needs a key, put it in the API key field.",
-		AddressNotAllowedSentence:     "Sharko does not call this address. Addresses that start with 169.254 (and fe80:) belong to the machine's own network setup, and no AI provider lives there.",
+		AddressNotAllowedSentence:     "Sharko does not call this address. Addresses that start with 169.254 or fe80:, and the cloud machine addresses 168.63.129.16, 100.100.100.200, fd00:ec2::254 and fd00:ec2::23, belong to the machine's own network setup, and no AI provider lives there.",
 		AddressCouldNotBeReadSentence: "Sharko could not read this address. Write it like http://ollama.example.com:11434.",
 	}
 	for got, want := range pins {

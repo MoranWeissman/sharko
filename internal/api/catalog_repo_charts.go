@@ -25,7 +25,6 @@ import (
 	"time"
 
 	"github.com/MoranWeissman/sharko/internal/credsafe"
-	"github.com/MoranWeissman/sharko/internal/security"
 )
 
 // repoChartsResponse is the success envelope. On `valid: false` only the
@@ -84,13 +83,15 @@ func (s *Server) handleListRepoCharts(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	// SSRF guard — same policy as /catalog/validate.
-	if err := security.ValidateExternalURL(repo); err != nil {
+	// SSRF guard — same policy as /catalog/validate, private networks
+	// included (leftover LO-20).
+	validate, fetcher := typedRepoCheckFor(r)
+	if err := validate(repo); err != nil {
 		writeJSON(w, http.StatusOK, repoChartsResponse{
 			Valid:     false,
 			Repo:      repo,
 			ErrorCode: validateErrSSRFBlocked,
-			Message:   "this URL is not allowed: " + err.Error(),
+			Message:   typedRepoRefusalMessage(r, repo, err),
 		})
 		return
 	}
@@ -108,7 +109,7 @@ func (s *Server) handleListRepoCharts(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 	defer cancel()
 
-	charts, err := typedRepoFetcher.ListCharts(ctx, normalisedRepo)
+	charts, err := fetcher.ListCharts(ctx, normalisedRepo)
 	if err != nil {
 		writeJSON(w, http.StatusOK, classifyRepoChartsError(err, normalisedRepo))
 		return

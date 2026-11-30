@@ -33,9 +33,15 @@ import (
 // ErrChartIndexTooLarge), so nobody is told to try again when that cannot
 // help.
 func chartVersionExists(ctx context.Context, repoURL, chart, version string) (resolved string, found, checkable bool, err error) {
+	return chartVersionExistsWith(ctx, helm.NewFetcher(), repoURL, chart, version)
+}
+
+// chartVersionExistsWith is chartVersionExists through the given fetcher
+// (wireTypedChartChecks hands it a guarded one).
+func chartVersionExistsWith(ctx context.Context, f *helm.Fetcher, repoURL, chart, version string) (resolved string, found, checkable bool, err error) {
 	checkCtx, cancel := context.WithTimeout(ctx, chartValuesFetchTimeout)
 	defer cancel()
-	resolved, found, err = helm.NewFetcher().HasVersion(checkCtx, repoURL, chart, version)
+	resolved, found, err = f.HasVersion(checkCtx, repoURL, chart, version)
 	if err != nil {
 		switch {
 		case errors.Is(err, helm.ErrOCIVersionCheckUnsupported):
@@ -55,9 +61,14 @@ func chartVersionExists(ctx context.Context, repoURL, chart, version string) (re
 // chartDefaults is the real orchestrator.ChartDefaultsFn: a chart version's
 // own values.yaml, untouched (no AI pass, no rewriting).
 func chartDefaults(ctx context.Context, repoURL, chart, version string) ([]byte, error) {
+	return chartDefaultsWith(ctx, helm.NewFetcher(), repoURL, chart, version)
+}
+
+// chartDefaultsWith is chartDefaults through the given fetcher.
+func chartDefaultsWith(ctx context.Context, f *helm.Fetcher, repoURL, chart, version string) ([]byte, error) {
 	fetchCtx, cancel := context.WithTimeout(ctx, chartValuesFetchTimeout)
 	defer cancel()
-	raw, err := helm.NewFetcher().FetchValues(fetchCtx, repoURL, chart, version)
+	raw, err := f.FetchValues(fetchCtx, repoURL, chart, version)
 	if err != nil {
 		return nil, err
 	}

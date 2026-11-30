@@ -15,6 +15,8 @@ import (
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
+
+	"github.com/MoranWeissman/sharko/internal/auth"
 )
 
 // initialAdminSecretName is the canonical name of the dedicated bootstrap
@@ -26,6 +28,9 @@ const initialAdminSecretName = "sharko-initial-admin-secret"
 // envWriteInitialAdminSecret mirrors auth.EnvWriteInitialAdminSecret. We
 // duplicate the literal for the same reason as initialAdminSecretName.
 const envWriteInitialAdminSecret = "SHARKO_WRITE_INITIAL_ADMIN_SECRET"
+
+// resetAdminPickNewLine is printed under the new admin password.
+const resetAdminPickNewLine = "Sharko asks for a new password the next time you log in as admin."
 
 var resetAdminCmd = &cobra.Command{
 	Use:   "reset-admin",
@@ -70,6 +75,7 @@ NOT recreate it.`,
 		fmt.Printf("New password: %s\n", result.NewPassword)
 		fmt.Println()
 		fmt.Println("WARNING: This password will not be shown again. Store it securely.")
+		fmt.Println(resetAdminPickNewLine)
 		if result.RewroteInitialAdminSecret {
 			fmt.Printf("It is also available via:\n")
 			fmt.Printf("  kubectl get secret %s -n %s -o jsonpath='{.data.password}' | base64 -d\n",
@@ -121,6 +127,10 @@ func runResetAdmin(ctx context.Context, clientset kubernetes.Interface, namespac
 	}
 	secret.Data["admin.password"] = hash
 	delete(secret.Data, "admin.initialPassword")
+	// Leftover LO-24: the new password is printed on a screen, so the admin
+	// must pick their own at the next login. The server reads this mark at
+	// every login.
+	secret.Data[auth.MustChangePasswordKey("admin")] = []byte("true")
 
 	if _, err := clientset.CoreV1().Secrets(namespace).Update(ctx, secret, metav1.UpdateOptions{}); err != nil {
 		return result, fmt.Errorf("failed to update Secret: %w", err)

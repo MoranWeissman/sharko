@@ -23,11 +23,13 @@ import (
 // The mixed-layout check is right to refuse that; the demo was wrong.
 func TestDemoServer_AddToCatalogAndEnable_PreviewAndApply(t *testing.T) {
 	// The real catalog add downloads the chart's values.yaml. Point the
-	// chart at a local server that has nothing, so the test never touches
-	// the network. Sharko then writes its "could not fetch" stub values
-	// file and the add still goes ahead, which is the real behavior.
-	charts := httptest.NewServer(http.NotFoundHandler())
-	defer charts.Close()
+	// chart at a host name that can never resolve (the .invalid ending is
+	// kept for exactly that), so no chart server is ever reached. Sharko
+	// then writes its "could not fetch" stub values file and the add still
+	// goes ahead, which is the real behavior. A local test server cannot be
+	// used here: Sharko refuses a typed chart repository address on its own
+	// machine (leftover LO-20).
+	const chartsURL = "https://charts.sharko-demo-test.invalid"
 
 	for name, cfg := range map[string]ScaleConfig{
 		"default":   DefaultScaleConfig,
@@ -50,7 +52,7 @@ func TestDemoServer_AddToCatalogAndEnable_PreviewAndApply(t *testing.T) {
 
 			catalogEntry := map[string]any{
 				"name":      "demo-test-addon",
-				"repo_url":  charts.URL,
+				"repo_url":  chartsURL,
 				"chart":     "demo-test-addon",
 				"version":   "1.0.0",
 				"namespace": "demo-test-addon",

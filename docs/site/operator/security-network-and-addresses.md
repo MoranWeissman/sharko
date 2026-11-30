@@ -128,10 +128,18 @@ That is work for after the preview. If you need it, say so in a
 
 ## The guard against fetching inside your network {#ssrf-guard-on-url-fetching-endpoints}
 
-Two parts of the **Add Addon** form fetch from an address you type: checking
-a chart (`GET /api/v1/catalog/validate`) and listing the charts in a
-repository (`GET /api/v1/catalog/repo-charts`). Both read the repository's
-`index.yaml`.
+Sharko fetches from a chart repository address that someone types in these
+places:
+
+- checking a chart in the **Add Addon** form (`GET /api/v1/catalog/validate`)
+- listing the charts in a repository (`GET /api/v1/catalog/repo-charts`)
+- adding an add-on to the catalog (`POST /api/v1/catalog/addons`), the
+  preview included
+- changing an add-on's repository address (`PATCH /api/v1/catalog/addons/{name}`)
+- the old v3 add (`POST /api/v1/addons`)
+
+The first two can be used by anyone who is logged in. The last three are for
+operators and admins, and they also download the chart itself.
 
 A logged-in user could try to use this to make Sharko fetch something inside
 your own network, like the Kubernetes API, ArgoCD, or the cloud provider's
@@ -149,20 +157,45 @@ the fetch is refused:
 | `169.254.0.0/16`, `fe80::/10` | Link-local. Cloud metadata services live here. |
 | Multicast and unspecified addresses | Never a real chart repository |
 
-A refused fetch still answers with HTTP 200. The reply has
-`error_code: "ssrf_blocked"`, the same way the form's other failures are
-reported.
+The fixed addresses where some clouds serve a machine's own settings are
+refused too: `168.63.129.16`, `100.100.100.200`, `fd00:ec2::254` and
+`fd00:ec2::23`.
+
+On the two check routes, a refused fetch still answers with HTTP 200. The
+reply has `error_code: "ssrf_blocked"`, the same way the form's other failures
+are reported. Adding, changing and the v3 add answer HTTP 422 with
+`code: "chart_repo_address_blocked"` and say why, and nothing is changed.
 
 The check does not stop at the address you typed. If that address answers
 with a redirect, every address on the way is checked by the same rules, and
 Sharko follows at most five redirects. The real address is checked once more
 at the moment Sharko connects, so a host name that gives a public address
-first and an inside address a moment later is refused too. A fetch stopped on
-the way answers with `error_code: "repo_unreachable"`.
+first and an inside address a moment later is refused too. On the check
+routes, a fetch stopped on the way answers with
+`error_code: "repo_unreachable"`. On an add or a change, it counts the same as
+a repository Sharko could not read.
 
 If Sharko itself goes out through a proxy (`HTTP_PROXY` or `HTTPS_PROXY`), the
 proxy makes the last connection, so the check at connect time cannot see it.
 The check of the typed address and of every redirect still runs.
+
+### Chart repositories inside your network {#chart-repos-inside-your-network}
+
+If your chart repositories live inside your own network, set this in the
+Helm values:
+
+```yaml
+chartRepos:
+  allowPrivateNetworks: true
+```
+
+Then an operator or an admin may use an address in a private network
+(`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`) when they add an
+add-on, change its repository, or check a chart. A viewer's check still
+refuses those addresses. Everything else in the table above stays refused,
+always: this machine, link-local addresses and the cloud machine addresses.
+The setting is off unless it is `true`. It sets
+`SHARKO_CHART_REPOS_ALLOW_PRIVATE=true` on the Sharko pod.
 
 Catalog sources in `SHARKO_CATALOG_URLS` and the catalog sources file have
 their own check for private addresses. On a home lab you can turn that one
@@ -171,8 +204,8 @@ network you do not trust.
 
 ### Allowing only some hosts
 
-To go further, set `SHARKO_URL_ALLOWLIST` to the only host names the form may
-fetch from:
+To go further, set `SHARKO_URL_ALLOWLIST` to the only host names Sharko may
+fetch a typed chart repository address from:
 
 ```yaml
 extraEnv:

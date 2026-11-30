@@ -7,6 +7,7 @@ import { ThemeProvider } from '@/hooks/useTheme'
 import { AddonStatesProvider } from '@/hooks/useAddonStates'
 import { Layout } from '@/components/Layout'
 import { Login } from '@/views/Login'
+import { ChangePasswordScreen } from '@/views/ChangePasswordScreen'
 import { FirstRunWizard } from '@/components/FirstRunWizard'
 import { ConnectionErrorBanner } from '@/components/ConnectionErrorBanner'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
@@ -373,7 +374,7 @@ export function ConnectedApp() {
 }
 
 function AppRoutes() {
-  const { isAuthenticated, loading } = useAuth()
+  const { isAuthenticated, loading, mustChangePassword } = useAuth()
 
   if (loading) {
     return (
@@ -385,6 +386,12 @@ function AppRoutes() {
 
   if (!isAuthenticated) {
     return <Login />
+  }
+
+  // Leftover LO-24: the server refuses everything else until this user picks
+  // a new password, so this screen comes before any provider that loads data.
+  if (mustChangePassword) {
+    return <ChangePasswordScreen />
   }
 
   return (

@@ -4,6 +4,7 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ConnectionSection } from '@/views/settings/ConnectionSection'
+import { withRole } from '@/test/withRole'
 
 const testConnectionMock = vi.fn()
 
@@ -47,7 +48,7 @@ describe('ConnectionSection live marks', () => {
     testConnectionMock.mockImplementation(() => Promise.reject(
       Object.assign(new Error("action 'connection.test' requires role 'operator', you have 'viewer'"), { status: 403 }),
     ))
-    const { container } = render(<ConnectionSection />)
+    const { container } = render(<ConnectionSection />, { wrapper: withRole('operator') })
     const note = await screen.findByTestId('connection-live-note')
     expect(note.textContent).toBe('Your role is not allowed to do this. Ask an operator or an admin.')
     expect(container.querySelectorAll('svg.text-red-500')).toHaveLength(0)
@@ -58,7 +59,7 @@ describe('ConnectionSection live marks', () => {
     testConnectionMock.mockImplementation(() => Promise.reject(
       Object.assign(new Error('rate limit exceeded'), { status: 429, code: 'sharko_rate_limit' }),
     ))
-    const { container } = render(<ConnectionSection />)
+    const { container } = render(<ConnectionSection />, { wrapper: withRole('operator') })
     const note = await screen.findByTestId('connection-live-note')
     expect(note.textContent).toBe(
       'Sharko is getting too many requests from your address right now. Try again in a moment.',
@@ -68,7 +69,7 @@ describe('ConnectionSection live marks', () => {
 
   it('a really failed check keeps its red cross', async () => {
     testConnectionMock.mockImplementation(() => Promise.reject(new Error('Failed to fetch')))
-    const { container } = render(<ConnectionSection />)
+    const { container } = render(<ConnectionSection />, { wrapper: withRole('operator') })
     await waitFor(() => expect(container.querySelectorAll('svg.text-red-500').length).toBeGreaterThan(0))
     expect(screen.queryByTestId('connection-live-note')).not.toBeInTheDocument()
   })

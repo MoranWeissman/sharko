@@ -157,6 +157,9 @@ This is the only time this credential will be shown. Store it securely.
 It is printed only once. A restart does not print it again. Save it in a
 password manager or your secrets store straight away.
 
+The first time you log in with this password, Sharko asks you to pick a new
+one before it does anything else.
+
 #### If you lost the password
 
 Run:
@@ -167,7 +170,8 @@ kubectl exec -n sharko deployment/sharko -- sharko reset-admin
 
 This makes a new random password for `admin` and prints it. It also
 writes it into `sharko-initial-admin-secret`, unless you set
-`bootstrapAdmin.writeInitialSecret: false`.
+`bootstrapAdmin.writeInitialSecret: false`. When you log in with it, Sharko
+asks you to pick a new password before it does anything else.
 
 ### 2. Put your own in the values file (`bootstrapAdmin.password`)
 

@@ -196,6 +196,15 @@ spec:
               value: {{ .Values.catalog.freshness.interval | quote }}
             {{- end }}
             {{- /*
+              Chart repositories inside a private network (chartRepos in
+              values.yaml). Rendered only for a real true, so a quoted
+              "false" never turns it on.
+            */}}
+            {{- if and .Values.chartRepos (eq (toString .Values.chartRepos.allowPrivateNetworks) "true") }}
+            - name: SHARKO_CHART_REPOS_ALLOW_PRIVATE
+              value: "true"
+            {{- end }}
+            {{- /*
               V3 C1: git-native server settings (probe_mode, allow_inline_credentials).
               Emit only when operator explicitly sets the value (tri-state: set → git wins,
               unset → runtime ConfigMap authoritative). Empty string ⇒ no env var ⇒ undeclared.

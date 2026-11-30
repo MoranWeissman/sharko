@@ -53,7 +53,7 @@ import type {
   VerifyResult,
   VersionMatrixResponse,
 } from './models'
-import { getToken, clearSession } from '@/lib/authStorage'
+import { getToken, clearSession, announceMustChangePassword, MUST_CHANGE_PASSWORD_CODE } from '@/lib/authStorage'
 import { NOT_ALLOWED_SENTENCE } from '@/lib/apiFailure'
 
 const BASE_URL = '/api/v1'
@@ -233,6 +233,11 @@ export const CURRENT_PASSWORD_INCORRECT_ERROR = 'current password is incorrect'
 
 async function throwApiError(res: Response): Promise<never> {
   const body = (await res.json().catch(() => ({ error: res.statusText }))) as ApiErrorBody
+  // LO-24: the user must pick a new password before anything else works.
+  // Tell AuthProvider, which then shows the screen for it.
+  if (res.status === 403 && body.code === MUST_CHANGE_PASSWORD_CODE) {
+    announceMustChangePassword()
+  }
   throw new ApiError(res.status, body, res.statusText)
 }
 
@@ -1976,7 +1981,13 @@ export const api = {
   updateUser: (username: string, data: { enabled?: boolean; role?: string }) =>
     fetchJSONMethod<{ username: string; enabled: boolean; role: string }>(`/users/${encodeURIComponent(username)}`, 'PUT', data),
   deleteUser: (username: string) => deleteJSON<void>(`/users/${encodeURIComponent(username)}`),
-  resetPassword: (username: string) => postJSON<{ username: string; temp_password: string }>(`/users/${encodeURIComponent(username)}/reset-password`),
+  // revokeApiKeys: whether the API keys the user created are revoked with the
+  // reset. The server revokes them when this is left out.
+  resetPassword: (username: string, revokeApiKeys = true) =>
+    postJSON<{ username: string; temp_password: string; revoked_api_keys?: string[] }>(
+      `/users/${encodeURIComponent(username)}/reset-password`,
+      { revoke_api_keys: revokeApiKeys },
+    ),
 
   // Embedded dashboards (persisted in K8s ConfigMap)
   getEmbeddedDashboards: () => fetchJSON<{ id: string; name: string; url: string; provider: string }[]>('/embedded-dashboards'),

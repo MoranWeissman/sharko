@@ -36,7 +36,8 @@ func TestDocsMustFixPins(t *testing.T) {
 		{security, "An API key never has more than the role its creator has now"},
 		{security, "every key they created works with the lower role from the next call on"},
 		{security, "An open audit live stream is closed as soon as its login or key is no longer good."},
-		{security, "A reset does not touch the API keys the user created: they keep working."},
+		// LO-21 (story C, no-leftovers round): a reset now revokes the keys.
+		{security, "A reset also revokes the API keys the user created, unless the admin keeps them"},
 		// The saved AI key stays with its address. The sentence is the one the
 		// server answers with (AIKeyNeededForNewAddressSentence).
 		{aiConfig, AIKeyNeededForNewAddressSentence},

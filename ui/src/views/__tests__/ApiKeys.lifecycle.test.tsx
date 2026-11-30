@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { APIToken } from '@/services/models'
@@ -11,7 +11,7 @@ import { ApiKeys } from '@/views/ApiKeys'
  *   1. the expiry date and status show up per key
  *   2. a key with no expiry (made before expiry dates existed) says so
  *      plainly and is NOT shown as expired
- *   3. Renew calls the API and reloads the list
+ *   3. Renew asks first, then calls the API and reloads the list
  *   4. Create sends expires_in_days, defaulting to 90
  *   5. the plaintext is shown once after create
  */
@@ -84,7 +84,7 @@ describe('ApiKeys — token lifecycle', () => {
     expect(screen.queryByText('Expired')).not.toBeInTheDocument()
   })
 
-  it('renews a key and reloads the list', async () => {
+  it('renews a key after the confirm box and reloads the list', async () => {
     const user = userEvent.setup()
     listMock.mockResolvedValue([expiredToken])
     renewMock.mockResolvedValue({ ...expiredToken, status: 'active', expired: false })
@@ -92,12 +92,19 @@ describe('ApiKeys — token lifecycle', () => {
 
     await waitFor(() => expect(screen.getByText('lapsed-key')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: /Renew/i }))
+    // LO-30: the row button only opens the confirm box.
+    expect(renewMock).not.toHaveBeenCalled()
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Renew' }))
 
-    await waitFor(() => expect(renewMock).toHaveBeenCalledWith('lapsed-key', undefined))
+    await waitFor(() => expect(renewMock).toHaveBeenCalledWith('lapsed-key', 90))
     expect(listMock).toHaveBeenCalledTimes(2)
     await waitFor(() =>
-      expect(screen.getByText(/now runs for another 90 days/i)).toBeInTheDocument(),
+      expect(
+        screen.getByText('"lapsed-key" now runs for 90 days from today. The key itself did not change.'),
+      ).toBeInTheDocument(),
     )
+    expect(screen.queryByText(/now runs for another/i)).not.toBeInTheDocument()
   })
 
   it('creates a key with the default 90-day window and shows the value once', async () => {

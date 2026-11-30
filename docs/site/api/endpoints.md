@@ -324,10 +324,12 @@ That difference is deliberate: someone guessing at key names learns nothing.
 
 Two more refusals name the key (both `401`):
 
-- `API token "NAME" cannot be used: the user who created it is disabled`. The key works again when the user is enabled again. When a user is deleted, the keys they created are revoked; the `DELETE /users/{name}` answer lists them in `revoked_api_keys`.
+- `API token "NAME" cannot be used: the user who created it is disabled`. The key works again when the user is enabled again. When a user is deleted, the keys they created are revoked; the `DELETE /users/{name}` answer lists them in `revoked_api_keys`. A password reset (`POST /users/{name}/reset-password`) revokes them too and lists them the same way, unless the body is `{"revoke_api_keys": false}`. A user name that does not exist answers `404` on all three user calls (`PUT`, `DELETE` and the reset).
 - `API token "NAME" cannot be used: a user has the same name. Revoke this token and create one with another name`.
 
 An API key cannot change a password. `POST /auth/update-password` with a key answers `403`: "An API key has no password to change. Log in as the user to change that user's password."
+
+The `POST /auth/login` answer and `GET /users/me` have the field `must_change_password`. When it is `true`, the user must pick a new password with `POST /auth/update-password` first. Until then every call from that login answers `403` with `code: "must_change_password"`, except `POST /auth/update-password`, `POST /auth/logout` and `GET /users/me`. This is true for a new user, after an admin reset the user's password, for the first `admin` from the install and after `sharko reset-admin`. An API key is never refused for this.
 
 `GET /users/me` has the fields `api_key` (true or false) and `auth_type` (`api_key` or `session`). With a key, `username` is the name of the key.
 

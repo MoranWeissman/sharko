@@ -200,11 +200,24 @@ func bootstrapHelmSharkoAuth(t *testing.T, helmHandle *HelmHandle) (*AuthBundle,
 	}
 
 	// 4. POST /api/v1/auth/login → JWT.
-	token, err := loginToHelmSharko(baseURL, user, pass)
+	token, mustChange, err := loginToHelmSharko(baseURL, user, pass)
 	if err != nil {
 		return nil, fmt.Errorf("bootstrapHelmSharkoAuth: login: %w", err)
 	}
 	t.Logf("harness: bootstrap admin login OK [token-len=%d]", len(token))
+
+	// 5. The first admin from the install must pick a new password before
+	// Sharko does anything else for them (LO-24). Pick one, the way a real
+	// admin would, so every later call and every later login works. The
+	// same token goes on working after the change.
+	if mustChange {
+		newPass := randPassword()
+		if err := changeHelmSharkoPassword(baseURL, token, pass, newPass); err != nil {
+			return nil, fmt.Errorf("bootstrapHelmSharkoAuth: pick a new admin password: %w", err)
+		}
+		pass = newPass
+		t.Logf("harness: bootstrap admin picked a new password [password-len=%d]", len(pass))
+	}
 
 	return &AuthBundle{
 		BaseURL:   baseURL,
@@ -533,20 +546,22 @@ func waitForSharkoHealth(t *testing.T, baseURL string, timeout time.Duration) er
 }
 
 // loginToHelmSharko POSTs JSON {username, password} to /api/v1/auth/login
-// and returns the JWT from the response body. Mirrors apiclient.go's
-// Client.Login but is free-standing (no *Client / *Sharko receiver yet —
-// AuthBundle is what the typed Client gets built FROM in Story 13.3).
+// and returns the JWT from the response body, plus whether the answer says
+// the user must pick a new password first (must_change_password, LO-24).
+// Mirrors apiclient.go's Client.Login but is free-standing (no *Client /
+// *Sharko receiver yet — AuthBundle is what the typed Client gets built
+// FROM in Story 13.3).
 //
 // On non-200 the response body (truncated to 256 bytes) is included in the
 // error so credential mismatch / rate-limit / server-error are all
 // distinguishable from the returned error string.
-func loginToHelmSharko(baseURL, user, pass string) (string, error) {
+func loginToHelmSharko(baseURL, user, pass string) (string, bool, error) {
 	body, err := json.Marshal(map[string]string{
 		"username": user,
 		"password": pass,
 	})
 	if err != nil {
-		return "", fmt.Errorf("marshal login body: %w", err)
+		return "", false, fmt.Errorf("marshal login body: %w", err)
 	}
 
 	url := strings.TrimRight(baseURL, "/") + "/api/v1/auth/login"
@@ -554,30 +569,62 @@ func loginToHelmSharko(baseURL, user, pass string) (string, error) {
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
-		return "", fmt.Errorf("build login request: %w", err)
+		return "", false, fmt.Errorf("build login request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 
 	httpClient := &http.Client{Timeout: defaultLoginTimeout}
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("POST %s: %w", url, err)
+		return "", false, fmt.Errorf("POST %s: %w", url, err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 256))
-		return "", fmt.Errorf("POST %s: status=%d body=%s", url, resp.StatusCode, strings.TrimSpace(string(raw)))
+		return "", false, fmt.Errorf("POST %s: status=%d body=%s", url, resp.StatusCode, strings.TrimSpace(string(raw)))
 	}
 
 	var out struct {
-		Token string `json:"token"`
+		Token              string `json:"token"`
+		MustChangePassword bool   `json:"must_change_password"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
-		return "", fmt.Errorf("decode login response: %w", err)
+		return "", false, fmt.Errorf("decode login response: %w", err)
 	}
 	if out.Token == "" {
-		return "", fmt.Errorf("login response missing or empty .token field")
+		return "", false, fmt.Errorf("login response missing or empty .token field")
 	}
-	return out.Token, nil
+	return out.Token, out.MustChangePassword, nil
+}
+
+// changeHelmSharkoPassword POSTs /api/v1/auth/update-password with the
+// login's token. The login stays valid after the change.
+func changeHelmSharkoPassword(baseURL, token, current, next string) error {
+	body, err := json.Marshal(map[string]string{
+		"current_password": current,
+		"new_password":     next,
+	})
+	if err != nil {
+		return fmt.Errorf("marshal update-password body: %w", err)
+	}
+	url := strings.TrimRight(baseURL, "/") + "/api/v1/auth/update-password"
+	ctx, cancel := context.WithTimeout(context.Background(), defaultLoginTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("build update-password request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := (&http.Client{Timeout: defaultLoginTimeout}).Do(req)
+	if err != nil {
+		return fmt.Errorf("POST %s: %w", url, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 256))
+		return fmt.Errorf("POST %s: status=%d body=%s", url, resp.StatusCode, strings.TrimSpace(string(raw)))
+	}
+	return nil
 }

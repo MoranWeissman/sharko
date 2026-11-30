@@ -172,6 +172,9 @@ func TestTheRuleIsAskedForNotCopied(t *testing.T) {
 		"cmd/sharko/addon.go",
 		"internal/api/addons_write.go",
 		"internal/api/catalog_validate.go",
+		// LO-20: a typed chart repository address goes through the same
+		// rule before the private-address check.
+		"internal/api/chart_repo_guard.go",
 		"internal/catalog/catalog_view.go",
 		"internal/config/catalog_repo_url.go",
 		"internal/credsafe/repourl_supported.go",

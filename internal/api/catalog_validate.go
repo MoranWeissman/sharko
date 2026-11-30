@@ -37,7 +37,6 @@ import (
 	"time"
 
 	"github.com/MoranWeissman/sharko/internal/credsafe"
-	"github.com/MoranWeissman/sharko/internal/security"
 )
 
 // validateRequestErrorCode enumerates the structured error codes returned in
@@ -113,13 +112,18 @@ func (s *Server) handleValidateCatalogChart(w http.ResponseWriter, r *http.Reque
 	// SHARKO_URL_ALLOWLIST. Returns 200 + structured failure (matches the
 	// rest of the validation taxonomy) so the UI's switch table doesn't
 	// need to branch on HTTP status.
-	if err := security.ValidateExternalURL(repo); err != nil {
+	//
+	// An operator or an admin on an install that allows chart repositories
+	// inside the network gets that range let through (leftover LO-20); a
+	// viewer never does.
+	validate, fetcher := typedRepoCheckFor(r)
+	if err := validate(repo); err != nil {
 		writeJSON(w, http.StatusOK, catalogValidateResponse{
 			Valid:     false,
 			Repo:      repo,
 			Chart:     chart,
 			ErrorCode: validateErrSSRFBlocked,
-			Message:   "this URL is not allowed: " + err.Error(),
+			Message:   typedRepoRefusalMessage(r, repo, err),
 		})
 		return
 	}
@@ -140,7 +144,7 @@ func (s *Server) handleValidateCatalogChart(w http.ResponseWriter, r *http.Reque
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 	defer cancel()
 
-	versions, err := typedRepoFetcher.ListVersions(ctx, normalisedRepo, chart)
+	versions, err := fetcher.ListVersions(ctx, normalisedRepo, chart)
 	if err != nil {
 		writeJSON(w, http.StatusOK, classifyValidateError(err, normalisedRepo, chart))
 		return

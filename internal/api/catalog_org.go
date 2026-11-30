@@ -219,7 +219,7 @@ func (s *Server) handleGetOrgCatalogAddon(w http.ResponseWriter, r *http.Request
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 404 {object} map[string]interface{} "Cluster not registered (code cluster_not_found)"
 // @Failure 409 {object} map[string]interface{} "The repo is in a layout this endpoint does not write (code repo_layout)"
-// @Failure 422 {object} map[string]interface{} "The addons cannot be added or enabled as asked — see the code field"
+// @Failure 422 {object} map[string]interface{} "The addons cannot be added or enabled as asked — see the code field (code chart_repo_address_blocked when a typed chart repository address is not allowed)"
 // @Failure 502 {object} map[string]interface{} "Gateway error"
 // @Router /catalog/addons [post]
 func (s *Server) handleAddToCatalog(w http.ResponseWriter, r *http.Request) {
@@ -268,6 +268,17 @@ func (s *Server) handleAddToCatalog(w http.ResponseWriter, r *http.Request) {
 				req.EnableOnCluster), nil)
 		return
 	}
+	// A typed chart repository address goes through the same address check
+	// as the viewer's check routes, before Sharko fetches anything from it
+	// (leftover LO-20, chart_repo_guard.go).
+	typedRepos := make([]string, 0, len(req.Addons))
+	for _, a := range req.Addons {
+		typedRepos = append(typedRepos, a.RepoURL)
+	}
+	if refuseBlockedChartRepos(w, r, typedRepos...) {
+		return
+	}
+	allowPrivate := chartRepoPrivateAllowedFor(r)
 
 	ac, err := s.connSvc.GetActiveArgocdClient()
 	if err != nil {
@@ -290,7 +301,7 @@ func (s *Server) handleAddToCatalog(w http.ResponseWriter, r *http.Request) {
 	orch.SetLatestVersionResolver(s.resolveLatestChartVersion)
 	// A version that is not in the chart repository is refused before the
 	// pull request, on the preview too (chart_version_check.go).
-	s.wireChartChecks(orch)
+	s.wireTypedChartChecks(orch, allowPrivate)
 	// Smart-values generation (v4 smartvalues wave): AddToCatalog fetches
 	// each entry's official chart values.yaml itself, once chart+version
 	// are final (which for a from_marketplace entry only happens after
@@ -307,7 +318,7 @@ func (s *Server) handleAddToCatalog(w http.ResponseWriter, r *http.Request) {
 	// what the pull request writes" anyway. When AI comments are switched
 	// on, the preview says so in its warnings.
 	orch.SetChartValuesFetcher(func(fctx context.Context, addonName, repoURL, chart, version string) (orchestrator.ChartValuesFetchResult, error) {
-		return s.fetchChartValuesForV4CatalogOpts(fctx, addonName, repoURL, chart, version, req.DryRun)
+		return s.fetchChartValuesForV4CatalogOpts(fctx, addonName, repoURL, chart, version, req.DryRun, allowPrivate)
 	})
 	result, err := orch.AddToCatalog(ctx, req)
 	if err != nil {
@@ -478,7 +489,7 @@ func writeAddToCatalogError(w http.ResponseWriter, err error) {
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 404 {object} map[string]interface{} "Addon is not in your catalog yet (code not_in_catalog) — add it first"
 // @Failure 409 {object} map[string]interface{} "The repo is in a layout this endpoint does not write (code repo_layout)"
-// @Failure 422 {object} map[string]interface{} "catalog.yaml exists but is blank (code empty_catalog_file), or the edit leaves the entry incomplete (code incomplete_entry, with a problems array)"
+// @Failure 422 {object} map[string]interface{} "catalog.yaml exists but is blank (code empty_catalog_file), the edit leaves the entry incomplete (code incomplete_entry, with a problems array), or the new chart repository address is not allowed (code chart_repo_address_blocked)"
 // @Failure 502 {object} map[string]interface{} "Gateway error"
 // @Router /catalog/addons/{name} [patch]
 func (s *Server) handleEditOrgCatalogAddon(w http.ResponseWriter, r *http.Request) {
@@ -503,6 +514,11 @@ func (s *Server) handleEditOrgCatalogAddon(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	req.Name = name
+	// A new chart repository address is checked before anything is fetched
+	// from it (leftover LO-20, chart_repo_guard.go).
+	if req.RepoURL != nil && refuseBlockedChartRepos(w, r, *req.RepoURL) {
+		return
+	}
 
 	ac, err := s.connSvc.GetActiveArgocdClient()
 	if err != nil {
@@ -518,7 +534,13 @@ func (s *Server) handleEditOrgCatalogAddon(w http.ResponseWriter, r *http.Reques
 	}
 
 	orch := s.attachPRTracker(orchestrator.New(&s.gitMu, nil, ac, git, s.gitopsConfig(), s.repoPaths, nil))
-	s.wireChartChecks(orch)
+	if req.RepoURL != nil {
+		// The version is looked up in the address the caller just typed.
+		s.wireTypedChartChecks(orch, chartRepoPrivateAllowedFor(r))
+	} else {
+		// The address is the one already in the catalog in Git.
+		s.wireChartChecks(orch)
+	}
 	result, err := orch.EditCatalogEntry(ctx, req)
 	if err != nil {
 		writeEditCatalogEntryError(w, err)

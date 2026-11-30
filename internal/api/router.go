@@ -2021,7 +2021,7 @@ func getSessionUser(token string) string {
 // @Accept json
 // @Produce json
 // @Param body body map[string]interface{} true "Login credentials with username and password"
-// @Success 200 {object} map[string]interface{} "Session token, username, and role"
+// @Success 200 {object} map[string]interface{} "Session token, username, role, and must_change_password (true when the user must pick a new password before anything else)"
 // @Failure 400 {object} map[string]interface{} "Bad request"
 // @Failure 401 {object} map[string]interface{} "Invalid credentials"
 // @Failure 429 {object} map[string]interface{} "Too many login attempts"
@@ -2077,7 +2077,14 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		Result:   "success",
 	})
 	slog.Info("user logged in", "username", req.Username, "role", role)
-	writeJSON(w, http.StatusOK, map[string]string{"token": token, "username": req.Username, "role": role})
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"token":    token,
+		"username": req.Username,
+		"role":     role,
+		// True when the user must pick a new password before Sharko does
+		// anything else for this login (leftover LO-24).
+		"must_change_password": s.authStore.MustChangePassword(req.Username),
+	})
 }
 
 // handleStaleLoginRoute serves the dead `/api/v1/login` path with an
@@ -2214,6 +2221,9 @@ func (s *Server) basicAuthMiddleware(next http.Handler) http.Handler {
 			token := strings.TrimPrefix(authHeader, "Bearer ")
 			ok, reason := s.tryAuthenticateToken(r, token)
 			if ok {
+				if s.refuseUntilNewPassword(w, r) {
+					return
+				}
 				next.ServeHTTP(w, r)
 				return
 			}
@@ -2230,6 +2240,9 @@ func (s *Server) basicAuthMiddleware(next http.Handler) http.Handler {
 			if token := r.URL.Query().Get("token"); token != "" {
 				ok, reason := s.tryAuthenticateToken(r, token)
 				if ok {
+					if s.refuseUntilNewPassword(w, r) {
+						return
+					}
 					next.ServeHTTP(w, r)
 					return
 				}
@@ -2243,6 +2256,37 @@ func (s *Server) basicAuthMiddleware(next http.Handler) http.Handler {
 		}
 		writeError(w, http.StatusUnauthorized, "unauthorized")
 	})
+}
+
+// MustChangePasswordSentence is the refusal every call gets from a login
+// whose user must pick a new password first (leftover LO-24).
+const MustChangePasswordSentence = "You must pick a new password before Sharko does anything else for you. Log in to the Sharko web page to change it, or run: sharko user passwd"
+
+// mustChangePasswordCode is the code that goes with
+// MustChangePasswordSentence, so the UI and the CLI can tell this refusal
+// from any other 403.
+const mustChangePasswordCode = "must_change_password"
+
+// refuseUntilNewPassword answers 403 and reports true when the caller logged
+// in as a user who must pick a new password, and asked for anything but the
+// few calls that lead there: change the password, log out, and read who they
+// are. An API key is not refused: it has no password, and the user could
+// not make one while marked.
+func (s *Server) refuseUntilNewPassword(w http.ResponseWriter, r *http.Request) bool {
+	if r.Header.Get(authKindHeader) != authKindLogin {
+		return false
+	}
+	if !s.authStore.MustChangePassword(r.Header.Get("X-Sharko-User")) {
+		return false
+	}
+	switch {
+	case r.Method == http.MethodPost && r.URL.Path == "/api/v1/auth/update-password",
+		r.Method == http.MethodPost && r.URL.Path == "/api/v1/auth/logout",
+		r.Method == http.MethodGet && r.URL.Path == "/api/v1/users/me":
+		return false
+	}
+	writeCodedError(w, http.StatusForbidden, mustChangePasswordCode, MustChangePasswordSentence, nil)
+	return true
 }
 
 // isAuditStreamRequest reports whether r targets the audit Live Tail SSE

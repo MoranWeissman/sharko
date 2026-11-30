@@ -7,6 +7,14 @@ import { ErrorState } from '@/components/ErrorState'
 import { ConfirmationModal } from '@/components/ConfirmationModal'
 import type { APIToken } from '@/services/models'
 import { formatLastUsed } from '@/lib/time'
+import {
+  RENEW_DEFAULT_DAYS,
+  RenewDaysChoice,
+  renewButtonHint,
+  renewConfirmText,
+  renewConfirmTitle,
+  renewedNotice,
+} from '@/components/RenewKeyChoice'
 
 interface UserAccount {
   username: string
@@ -32,8 +40,24 @@ const ROLE_COLORS: Record<string, string> = {
 
 /** What each role may do, as the Users page legend says it. Pinned by exact text. */
 export const ADMIN_LEGEND = '— everything, including users, keys and settings'
+// LO-31: the line now says what an operator can and cannot do, true to the
+// server's role table (internal/authz/authz.go).
 export const OPERATOR_LEGEND =
-  '— register and adopt clusters, turn addons on and off, add addons to the catalog. Cannot remove things, change settings or manage users'
+  "— add and adopt clusters, turn add-ons on and off, add and change add-ons in the catalog, upgrade add-ons, set up Git connections and make their own API keys. Cannot remove clusters, take add-ons out of the catalog, delete connections, manage users or other people's keys, or change the AI setup or the Settings switches"
+
+/** The reset dialog. Pinned by exact text. */
+export const RESET_DIALOG_DESCRIPTION =
+  'They are logged out everywhere and need the new temporary password to get back in.'
+export const RESET_REVOKE_KEYS_LABEL = 'Also revoke the API keys this user created'
+export const RESET_REVOKE_KEYS_HINT =
+  'Leave this on if someone else may have used the account. A revoked key stops working for good.'
+
+/** The line under a new temporary password that names the keys revoked with the reset. */
+export function revokedKeysSentence(names: string[]): string {
+  return names.length === 1
+    ? `This API key they created was revoked: ${names[0]}.`
+    : `These API keys they created were revoked: ${names.join(', ')}.`
+}
 
 export function UserManagement({ embedded }: { embedded?: boolean } = {}) {
   const [users, setUsers] = useState<UserAccount[]>([])
@@ -43,7 +67,11 @@ export function UserManagement({ embedded }: { embedded?: boolean } = {}) {
   const [newUsername, setNewUsername] = useState('')
   const [newRole, setNewRole] = useState('viewer')
   const [tempPassword, setTempPassword] = useState<string | null>(null)
+  const [revokedKeys, setRevokedKeys] = useState<string[]>([])
   const [actionError, setActionError] = useState<string | null>(null)
+  const [resetTarget, setResetTarget] = useState<string | null>(null)
+  const [resetRevokeKeys, setResetRevokeKeys] = useState(true)
+  const [resetting, setResetting] = useState(false)
 
   // Token management state
   const [tokens, setTokens] = useState<APIToken[]>([])
@@ -63,6 +91,8 @@ export function UserManagement({ embedded }: { embedded?: boolean } = {}) {
   const [renewing, setRenewing] = useState<string | null>(null)
   const [renewNotice, setRenewNotice] = useState<string | null>(null)
   const [renewError, setRenewError] = useState<string | null>(null)
+  const [renewTarget, setRenewTarget] = useState<string | null>(null)
+  const [renewDays, setRenewDays] = useState<number>(RENEW_DEFAULT_DAYS)
 
   const fetchTokens = useCallback(async () => {
     try {
@@ -99,6 +129,7 @@ export function UserManagement({ embedded }: { embedded?: boolean } = {}) {
     try {
       const result = await api.createUser({ username: newUsername.trim(), role: newRole })
       setTempPassword(result.temp_password)
+      setRevokedKeys([])
       setNewUsername('')
       setNewRole('viewer')
       setShowAddForm(false)
@@ -128,14 +159,24 @@ export function UserManagement({ embedded }: { embedded?: boolean } = {}) {
     }
   }
 
-  const handleResetPassword = async (username: string) => {
-    if (!confirm(`Reset password for ${username}? They are logged out everywhere and need the new temporary password to get back in.`)) return
+  const handleResetPassword = (username: string) => {
+    setResetRevokeKeys(true)
+    setResetTarget(username)
+  }
+
+  const confirmResetPassword = async () => {
+    if (!resetTarget) return
     setActionError(null)
+    setResetting(true)
     try {
-      const result = await api.resetPassword(username)
+      const result = await api.resetPassword(resetTarget, resetRevokeKeys)
       setTempPassword(result.temp_password)
+      setRevokedKeys(result.revoked_api_keys ?? [])
     } catch (e: unknown) {
       setActionError(e instanceof Error ? e.message : 'Failed to reset password')
+    } finally {
+      setResetting(false)
+      setResetTarget(null)
     }
   }
 
@@ -190,18 +231,28 @@ export function UserManagement({ embedded }: { embedded?: boolean } = {}) {
     }).catch(() => {})
   }
 
-  const handleRenewToken = async (name: string) => {
-    setRenewing(name)
+  // LO-30: Renew asks first, and lets the admin pick how long the token runs.
+  const openRenew = (name: string) => {
     setRenewNotice(null)
     setRenewError(null)
+    setRenewDays(RENEW_DEFAULT_DAYS)
+    setRenewTarget(name)
+  }
+
+  const handleRenewToken = async () => {
+    if (!renewTarget) return
+    const name = renewTarget
+    const days = renewDays
+    setRenewing(name)
     try {
-      await renewToken(name)
-      setRenewNotice(`"${name}" now runs for another ${DEFAULT_EXPIRY_DAYS} days. The token value did not change.`)
+      await renewToken(name, days)
+      setRenewNotice(renewedNotice(name, days, 'token'))
       void fetchTokens()
     } catch (e: unknown) {
       setRenewError(e instanceof Error ? e.message : 'Failed to renew token')
     } finally {
       setRenewing(null)
+      setRenewTarget(null)
     }
   }
 
@@ -285,10 +336,15 @@ export function UserManagement({ embedded }: { embedded?: boolean } = {}) {
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-sm font-semibold text-green-800 dark:text-green-300">Temporary Password</h3>
-              <p className="mt-1 text-sm text-green-600 dark:text-green-400">Share this with the user. They should change it after they log in, on the Account page.</p>
+              <p className="mt-1 text-sm text-green-600 dark:text-green-400">Share this with the user. They must pick a new password when they log in.</p>
               <code className="mt-2 block rounded bg-green-100 px-3 py-2 font-mono text-lg font-bold text-green-900 dark:bg-green-800 dark:text-green-100">
                 {tempPassword}
               </code>
+              {revokedKeys.length > 0 && (
+                <p className="mt-2 text-sm text-green-700 dark:text-green-300">
+                  {revokedKeysSentence(revokedKeys)}
+                </p>
+              )}
             </div>
             <button onClick={() => setTempPassword(null)} className="text-green-500 hover:text-green-700">
               <X className="h-5 w-5" />
@@ -351,7 +407,7 @@ export function UserManagement({ embedded }: { embedded?: boolean } = {}) {
                   autoFocus
                 />
                 <p className="mt-1 text-xs text-[#3a6a8a] dark:text-gray-500">
-                  A user name can use letters, numbers, dots, dashes and underscores, with no spaces.
+                  A user name can use letters, numbers, dots, dashes and underscores, with no spaces, up to 63 characters.
                 </p>
               </div>
               <div className="w-40">
@@ -615,9 +671,9 @@ export function UserManagement({ embedded }: { embedded?: boolean } = {}) {
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => void handleRenewToken(token.name)}
+                          onClick={() => openRenew(token.name)}
                           disabled={renewing === token.name}
-                          title={`Give this token another ${DEFAULT_EXPIRY_DAYS} days. The token itself does not change.`}
+                          title={renewButtonHint('token')}
                           className="inline-flex items-center gap-1.5 rounded-md border border-[#5a9dd0] bg-[#f0f7ff] px-2.5 py-1 text-xs font-medium text-[#0a3a5a] hover:bg-[#d6eeff] disabled:opacity-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
                         >
                           {renewing === token.name
@@ -655,6 +711,18 @@ export function UserManagement({ embedded }: { embedded?: boolean } = {}) {
         <p className="text-sm text-red-600 dark:text-red-400">{revokeError}</p>
       )}
 
+      {/* Renew confirmation (LO-30) */}
+      <ConfirmationModal
+        open={!!renewTarget}
+        onClose={() => setRenewTarget(null)}
+        onConfirm={() => void handleRenewToken()}
+        title={renewConfirmTitle(renewTarget ?? '')}
+        description={renewConfirmText('token')}
+        confirmText="Renew"
+        loading={renewing !== null}
+        extraContent={<RenewDaysChoice value={renewDays} onChange={setRenewDays} />}
+      />
+
       {/* Revoke confirmation modal */}
       <ConfirmationModal
         open={!!revokeTarget}
@@ -665,6 +733,31 @@ export function UserManagement({ embedded }: { embedded?: boolean } = {}) {
         confirmText="Revoke"
         destructive
         loading={revoking}
+      />
+
+      {/* Reset password confirmation */}
+      <ConfirmationModal
+        open={!!resetTarget}
+        onClose={() => setResetTarget(null)}
+        onConfirm={() => void confirmResetPassword()}
+        title={`Reset password for ${resetTarget}?`}
+        description={RESET_DIALOG_DESCRIPTION}
+        confirmText="Reset password"
+        loading={resetting}
+        extraContent={
+          <label className="flex items-start gap-2 text-sm text-[#0a3a5a] dark:text-gray-300">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={resetRevokeKeys}
+              onChange={(e) => setResetRevokeKeys(e.target.checked)}
+            />
+            <span>
+              {RESET_REVOKE_KEYS_LABEL}
+              <span className="block text-xs text-[#3a6a8a] dark:text-gray-500">{RESET_REVOKE_KEYS_HINT}</span>
+            </span>
+          </label>
+        }
       />
     </div>
   )
