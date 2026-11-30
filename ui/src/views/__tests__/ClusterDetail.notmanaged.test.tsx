@@ -189,11 +189,18 @@ describe('ClusterDetail — not managed, against the real comparison answer', ()
     renderPage();
     await user.click(await screen.findByTestId('not-managed-adopt'));
     await screen.findByText('https://legacy.example.com');
-    vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL) => {
+    vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
       const path = url.split('?')[0];
       calls.push(path);
       if (path === '/api/v1/clusters/adopt') {
+        // LO-94: Confirm opens only after a preview, so the preview answers first.
+        const dryRun = typeof init?.body === 'string' && (JSON.parse(init.body) as { dry_run?: boolean }).dry_run;
+        if (dryRun) {
+          return jsonResponse(200, {
+            results: [{ name: NAME, status: 'success', dry_run: { effective_addons: [], files_to_write: [], pr_title: 't', secrets_to_create: [] } }],
+          });
+        }
         return jsonResponse(200, { results: [{ name: NAME, status: 'success', merged: true }] });
       }
       if (path === COMPARISON_URL) return comparison();
@@ -201,6 +208,8 @@ describe('ClusterDetail — not managed, against the real comparison answer', ()
       if (path === '/api/v1/prs') return jsonResponse(200, { prs: [] });
       return jsonResponse(200, {});
     });
+    await user.click(await screen.findByRole('button', { name: /preview changes/i }));
+    await screen.findByText('Review the changes that will be made.');
     await user.click(await screen.findByRole('button', { name: /confirm adoption/i }));
     expect(await screen.findByText('Adoption complete.')).toBeInTheDocument();
     // Still on screen: no reload yet.
