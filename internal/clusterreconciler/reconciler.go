@@ -1074,6 +1074,38 @@ func (r *Reconciler) reconcileDiff(ctx context.Context, gp gitprovider.GitProvid
 		var drift *LabelDrift
 		desiredLabels := desiredAddonLabels(desired[name], v4.labelsFor(name))
 
+		// MF-LAST 1: on a v4 repo whose cluster-addons/<name>.yaml could
+		// not be read this tick, Sharko does not know which addons should
+		// be on. desiredLabels above then names NO addons, so every label
+		// write below would act on a wrong picture: the addon write and the
+		// plain-label write take every addons.sharko.dev/ key off, the
+		// opt-in self-heal does the same (that was the hole: the old code
+		// warned "leaving the labels alone" and then fell through to
+		// self-heal), and the connectivity-check label is worked out from
+		// that same zero count. So nothing is written to this cluster's
+		// labels — not the addon labels, not the plain labels, not the
+		// connectivity-check label, no self-heal, whatever the setting says.
+		// The made-up "drift" is not recorded either: it would list real
+		// addons as labels Git does not name.
+		//
+		// The two things kept are the ones that do not read the assignment
+		// file: the read-only connection-shape notice, and the EKS token
+		// renewal, so the connection does not run out over a Git hiccup
+		// (LO-104).
+		if v4 != nil && !v4.desiredKnown(name) {
+			if secret := existing[name]; secret != nil {
+				r.noticeConnectionShapeDrift(ctx, name, secret, false)
+				r.renewEKSTokenIfOld(ctx, desired[name], secret)
+			}
+			logging.LoggerFromContext(ctx).Warn(
+				"[clusterreconciler] leaving this cluster's labels alone this tick, also with self-heal on — Sharko could not read its addon assignment file, so it does not know which addons should be running",
+				"cluster", name, "namespace", r.namespace,
+				"path", v4ClusterFilePath(name), "branch", r.branch,
+			)
+			r.recordReconcile(name, OutcomeSkipped, AssignmentFileUnreadableTickMessage, nil)
+			continue
+		}
+
 		// Connectivity-check convergence (walk finding: bare spoke) is
 		// independent of addon-label drift and runs unconditionally on
 		// EVERY tick — it must not depend on some OTHER label also being
@@ -1157,28 +1189,19 @@ func (r *Reconciler) reconcileDiff(ctx context.Context, gp gitprovider.GitProvid
 				// A plain label put on the Secret by hand, which Git does not
 				// name, is taken off by either one (labels kept from a take
 				// over stay). On its own it only shows as a difference.
+				// An unreadable assignment file never gets here: the guard at
+				// the top of this loop already skipped the cluster, so on v4
+				// the desired set below is always one Sharko really read.
 				touchesAddons := v4 != nil && driftTouchesV4AddonKeys(drift)
 				touchesGitLabels := v4 != nil && driftTouchesGitLabels(drift, desired[name].Labels)
 				if touchesAddons || touchesGitLabels {
-					if v4.desiredKnown(name) {
-						if touchesAddons {
-							r.applyV4AddonLabels(ctx, name, desiredLabels, drift, stats)
-						} else {
-							r.applyGitLabels(ctx, name, desiredLabels, drift, stats)
-						}
-						// Both record the outcome themselves.
-						continue
+					if touchesAddons {
+						r.applyV4AddonLabels(ctx, name, desiredLabels, drift, stats)
+					} else {
+						r.applyGitLabels(ctx, name, desiredLabels, drift, stats)
 					}
-					// Sharko could not read this cluster's assignment file
-					// this tick, so it does not know which addons should be
-					// on. Converging now would undeploy everything over a
-					// git hiccup or a YAML typo. Report the drift, write
-					// nothing.
-					logging.LoggerFromContext(ctx).Warn(
-						"[clusterreconciler] leaving this cluster's addon labels alone — Sharko could not read its addon assignment file this tick, so it does not know which addons should be running",
-						"cluster", name, "namespace", r.namespace,
-						"path", v4ClusterFilePath(name), "branch", r.branch,
-					)
+					// Both record the outcome themselves.
+					continue
 				}
 
 				// V3 G3: opt-in self-heal for managed clusters. When the

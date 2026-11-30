@@ -72,6 +72,8 @@ There are two kinds of label drift, and Sharko treats them differently.
 
 **Addon labels on a v4 repo — always put back.** On a v4 repo, the addon labels (`addons.sharko.dev/<addon>`) are how an enabled addon reaches the cluster at all. Sharko writes them from `cluster-addons/<cluster>.yaml` after every merge, and on every check it compares them again. If the labels on the Secret differ from the file, Sharko puts them back on that same check. **The self-heal setting does not change this**: it is on even when `managed_cluster_self_heal` is off. A label that was removed, added or changed by hand is back after the next check. The cluster is **OutOfSync** only for that short time, and only if you look in that moment.
 
+If Sharko cannot read a cluster's addon file in Git, it leaves all of that cluster's labels alone on that check, even with self-heal on, and records the check as `skipped`. The **Diff** then says the last check did not compare the labels, with the reason under it.
+
 **Any other drift — only when the setting is on.** For label drift that does not involve an addon label, and for every repo in the older layout, Sharko by default only **detects and warns**: the cluster stays **OutOfSync** until you click **Sync**. You can turn automatic correction on with the `managed_cluster_self_heal` setting (admin-only). When it is on, Sharko re-applies the Git-desired labels on every check.
 
 **Default behavior (setting off), older layout and non-addon labels:**

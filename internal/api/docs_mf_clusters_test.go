@@ -132,3 +132,41 @@ func TestDocsMFClustersAdoptErrorFieldPins(t *testing.T) {
 		}
 	}
 }
+
+// TestDocsMFLastUnreadableAddonFilePins: MF-LAST 1. On a v4 repo, when
+// Sharko cannot read a cluster's addon file in Git, the reconciler writes
+// nothing to that cluster's labels on that check — also with self-heal on —
+// and records the check as skipped. Both pages say it in the same sentence,
+// and neither may say that self-heal or the v4 addon write still runs then.
+func TestDocsMFLastUnreadableAddonFilePins(t *testing.T) {
+	const (
+		reconc = "docs/site/operator/cluster-reconciler.md"
+		drift  = "docs/site/user-guide/drift-and-sync.md"
+	)
+	const sentence = "If Sharko cannot read a cluster's addon file in Git, it leaves all of that cluster's labels alone on that check, even with self-heal on, and records the check as `skipped`."
+	docs := map[string]string{}
+	for _, rel := range []string{reconc, drift} {
+		docs[rel] = flatDoc(readDocForKindPins(t, rel))
+	}
+	must := []struct{ doc, text string }{
+		{reconc, sentence + " The reason in `last_reconcile` says so."},
+		{drift, sentence + " The **Diff** then says the last check did not compare the labels, with the reason under it."},
+	}
+	for _, m := range must {
+		if !strings.Contains(docs[m.doc], m.text) {
+			t.Errorf("%s must say, word for word: %q", m.doc, m.text)
+		}
+	}
+	banned := []string{
+		"leaving labels alone",
+		"self-heal takes the addon labels off when Sharko cannot read",
+		"records the check as `succeeded` when Sharko cannot read",
+	}
+	for rel, doc := range docs {
+		for _, b := range banned {
+			if strings.Contains(doc, b) {
+				t.Errorf("%s says %q — an unreadable addon file means no label write at all", rel, b)
+			}
+		}
+	}
+}
