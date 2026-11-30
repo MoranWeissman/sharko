@@ -26,21 +26,6 @@ import (
 	"github.com/MoranWeissman/sharko/internal/takeover"
 )
 
-// adoptLegacyLabelKey is the legacy-label classifier handed to the
-// ownership swap: it decides which of the live Secret labels belonged to
-// whoever had the connection before Sharko. Mirrors
-// internal/api/clusters_takeover.go's takeoverLegacyLabelKey — duplicated
-// rather than shared because the orchestrator cannot import internal/api
-// (and must not import internal/argosecrets), but both wrap the same pure
-// takeover.SharkoOwnedLabelKey predicate, so the two can never disagree
-// about which labels are Sharko's.
-func adoptLegacyLabelKey(key string) bool {
-	if key == takeover.ArgoCDSecretTypeLabel {
-		return false
-	}
-	return !takeover.SharkoOwnedLabelKey(key)
-}
-
 // v4RegisteredClusterNames reads managed-clusters.yaml and returns the
 // cluster names in it, for the takeover preflight's name-collision check.
 //
@@ -391,7 +376,7 @@ func (o *Orchestrator) finishAdoptOwnership(ctx context.Context, name string, cr
 	// No take-over time: an adopt is not a take over, and it writes its own
 	// adopted-at mark below (LO-99).
 	swap, swapErr := o.argoSecretManager.TakeOverClusterSecret(
-		ctx, name, true, "", adoptLegacyLabelKey)
+		ctx, name, true, "", takeover.IsLegacyLabelKey)
 	if swapErr != nil {
 		log.Error("failed to take ownership of the ArgoCD cluster secret during v4 adoption",
 			"cluster", name, "error", swapErr)

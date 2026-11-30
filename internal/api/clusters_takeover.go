@@ -566,7 +566,7 @@ func (s *Server) handleClusterTakeover(w http.ResponseWriter, r *http.Request) {
 	// argosecrets.TakeOverClusterSecret for why this is not a
 	// create-then-delete.
 	swap, swapErr := s.argoSecretManager.TakeOverClusterSecret(
-		ctx, name, preserve, time.Now().UTC().Format(time.RFC3339), takeoverLegacyLabelKey)
+		ctx, name, preserve, time.Now().UTC().Format(time.RFC3339), takeover.IsLegacyLabelKey)
 	if swapErr != nil {
 		resp.Status = "partial"
 		resp.Message = fmt.Sprintf(
@@ -608,17 +608,6 @@ func (s *Server) handleClusterTakeover(w http.ResponseWriter, r *http.Request) {
 // takeoverMergeFailedSentence is merge_error on a take over whose auto-merge
 // did not go through. The provider's own error goes to the log, not here.
 const takeoverMergeFailedSentence = "Sharko could not merge the pull request on its own. Nothing on the connection has changed. Merge the pull request yourself to finish the take over, or close it to leave things as they are."
-
-// takeoverLegacyLabelKey is the classifier handed to the swap: it decides
-// which of the live labels belonged to the previous owner. Defined here as
-// a one-line bridge so internal/argosecrets does not have to import
-// internal/takeover just to know what a legacy label is.
-func takeoverLegacyLabelKey(key string) bool {
-	if key == takeover.ArgoCDSecretTypeLabel {
-		return false
-	}
-	return !takeover.SharkoOwnedLabelKey(key)
-}
 
 // takeoverWaitingMessage is what a take over says while its pull request
 // waits to be merged. Nothing on the connection has changed yet, so it must

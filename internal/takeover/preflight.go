@@ -214,14 +214,24 @@ func SharkoOwnedLabelKey(key string) bool {
 // dropping it makes ArgoCD forget the cluster exists.
 const ArgoCDSecretTypeLabel = "argocd.argoproj.io/secret-type"
 
+// IsLegacyLabelKey reports whether a label key on a cluster Secret came
+// from whoever managed the cluster before Sharko. ArgoCD's own secret-type
+// marker is not: it is ArgoCD's, and it is never a candidate for dropping.
+//
+// It is the one classifier handed to the ownership swap, by both an adopt
+// finish and a take over (PRE-CL-2). Before, each door had its own copy
+// with its own name, and the adopt finish in internal/api used the one
+// named for take over.
+func IsLegacyLabelKey(key string) bool {
+	return key != ArgoCDSecretTypeLabel && !SharkoOwnedLabelKey(key)
+}
+
 // LegacyLabels splits a live label map down to the keys that came from
-// whoever managed this cluster before Sharko. ArgoCD's own secret-type
-// marker is excluded: it is not the old owner's, it is ArgoCD's, and it is
-// never a candidate for dropping.
+// whoever managed this cluster before Sharko (see IsLegacyLabelKey).
 func LegacyLabels(labels map[string]string) map[string]string {
 	out := map[string]string{}
 	for k, v := range labels {
-		if k == ArgoCDSecretTypeLabel || SharkoOwnedLabelKey(k) {
+		if !IsLegacyLabelKey(k) {
 			continue
 		}
 		out[k] = v
