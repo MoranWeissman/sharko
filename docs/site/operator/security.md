@@ -16,7 +16,7 @@ Sharko limits how fast one client address can call it:
 |------|-------|
 | Signing in (`POST /api/v1/auth/login`) | 5 failed tries per minute for each client address. After that Sharko answers `429` "too many failed login attempts, please try again later". A good login never uses up the allowance |
 | Every request that changes something (`POST`, `PUT`, `PATCH`, `DELETE`) | 30 requests per minute for each client address |
-| Read-only checks that use `POST` (they only look and change nothing) | 60 requests per minute for each client address, counted apart from the 30 above |
+| Checks that use `POST`: the connection, secrets provider and AI tests, the secret check, the upgrade check, and a cluster's diagnose and doctor checks. A cluster's diagnose and doctor checks make a short-lived test namespace or Secret on that cluster and remove it again; the others change nothing. Only a `POST` to one of these counts here | 60 requests per minute for each client address, counted apart from the 30 above |
 
 Rate limiting counts requests per client address. Which address that is depends on **trusted proxy** configuration.
 

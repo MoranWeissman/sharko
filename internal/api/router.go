@@ -1879,10 +1879,12 @@ func newLoginRateLimiter(limit int, window time.Duration) *loginRateLimiter {
 // window. It is separate from the write limit (LO-124).
 const readOnlyCheckLimit = 60
 
-// readOnlyCheckPaths are the POST endpoints that only look and never change
-// anything: the connection tests, the secrets-provider and AI tests, the
-// secret check and the upgrade check. The Diagnostics page runs several of
-// them each time it opens.
+// readOnlyCheckPaths are the POST endpoints that only check something and
+// change nothing Sharko keeps: the connection tests, the secrets-provider and
+// AI tests, the secret check and the upgrade check. The Diagnostics page runs
+// several of them each time it opens. The per-cluster diagnose and doctor
+// checks (see isReadOnlyCheckPath) are not purely looks: on the remote cluster
+// they make a short-lived test namespace or Secret and remove it again.
 var readOnlyCheckPaths = map[string]bool{
 	"/api/v1/connections/test":             true,
 	"/api/v1/connections/test-credentials": true,
@@ -1895,7 +1897,10 @@ var readOnlyCheckPaths = map[string]bool{
 }
 
 // isReadOnlyCheckPath says whether a POST path is one of the read-only checks,
-// including the per-cluster diagnose and doctor checks.
+// including the per-cluster diagnose and doctor checks. path is the path as it
+// was sent (r.URL.EscapedPath()), never the decoded one: a cluster named
+// "x/diagnose" is sent as /api/v1/clusters/x%2Fdiagnose, and decoded it would
+// look like a diagnose check.
 func isReadOnlyCheckPath(path string) bool {
 	if readOnlyCheckPaths[path] {
 		return true
@@ -1928,9 +1933,12 @@ func writeRateLimiter(limit int, window time.Duration, resolveIP func(*http.Requ
 				}
 				// LO-124: a check that only reads has its own, separate
 				// allowance, so opening the Diagnostics page never uses up
-				// the allowance for real changes.
+				// the allowance for real changes. Every check is a POST, so
+				// only a POST gets it: a DELETE or a PUT on a connection or
+				// a cluster that happens to be named "test" or
+				// "x/diagnose" is a real change.
 				limiter := rl
-				if isReadOnlyCheckPath(r.URL.Path) {
+				if r.Method == http.MethodPost && isReadOnlyCheckPath(r.URL.EscapedPath()) {
 					limiter = checkRL
 				}
 				if !limiter.Allow(resolveIP(r)) {
