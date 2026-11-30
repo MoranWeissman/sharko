@@ -59,8 +59,7 @@ func (s *Server) loadOrgCatalog(ctx context.Context, gp gitprovider.GitProvider)
 		return config.AddonCatalogSpec{}, err
 	}
 	if len(bytes.TrimSpace(data)) == 0 {
-		return config.AddonCatalogSpec{}, fmt.Errorf("%w: %s",
-			orchestrator.ErrCatalogFileEmpty, orchestrator.CatalogFileEmptyMessage)
+		return config.AddonCatalogSpec{}, orchestrator.CatalogFileEmptyError()
 	}
 	spec, err := config.LoadAddonCatalog(data)
 	if err != nil {

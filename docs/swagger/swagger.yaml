@@ -5618,6 +5618,11 @@ paths:
           schema:
             additionalProperties: true
             type: object
+        "422":
+          description: catalog.yaml is in the repo but blank (code empty_catalog_file)
+          schema:
+            additionalProperties: true
+            type: object
         "500":
           description: Internal error
           schema:

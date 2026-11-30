@@ -175,7 +175,7 @@ func (o *Orchestrator) DeleteFromCatalog(ctx context.Context, req DeleteFromCata
 		return nil, err
 	}
 	if catalogExists && len(bytes.TrimSpace(existingCatalog)) == 0 {
-		return nil, fmt.Errorf("%w: %s", ErrCatalogFileEmpty, CatalogFileEmptyMessage)
+		return nil, CatalogFileEmptyError()
 	}
 	spec, err := parseCatalogBody(existingCatalog)
 	if err != nil {

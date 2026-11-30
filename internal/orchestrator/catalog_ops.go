@@ -184,6 +184,16 @@ const (
 // surfaces cannot drift (review finding L: this used to be a 502).
 const CatalogFileEmptyMessage = "catalog.yaml is in your repo but has nothing in it — it needs the two header lines first: apiVersion: sharko.dev/v1 and kind: AddonCatalog. Delete the file if you meant to start from scratch; Sharko treats a missing catalog.yaml as an empty catalog."
 
+// CatalogFileEmptyError is the one error every door returns for a
+// catalog.yaml that is in the repo but blank. errors.Is(err,
+// ErrCatalogFileEmpty) is true, so the API still answers 422
+// empty_catalog_file, and err.Error() is CatalogFileEmptyMessage alone. It
+// used to be built as "%w: %s", which read "catalog.yaml is empty:
+// catalog.yaml is in your repo but has nothing in it ..." (PRE-UP-8).
+func CatalogFileEmptyError() error {
+	return newUserFacingError(ErrCatalogFileEmpty, CatalogFileEmptyMessage)
+}
+
 // AddToCatalog writes the given addons into catalog.yaml — and, when
 // EnableOnCluster is set, into cluster-addons/<name>.yaml too — and commits the
 // lot as one pull request.
@@ -264,7 +274,7 @@ func (o *Orchestrator) AddToCatalog(ctx context.Context, req AddToCatalogRequest
 		return nil, err
 	}
 	if catalogExists && len(bytes.TrimSpace(existingCatalog)) == 0 {
-		return nil, fmt.Errorf("%w: %s", ErrCatalogFileEmpty, CatalogFileEmptyMessage)
+		return nil, CatalogFileEmptyError()
 	}
 	spec, err := parseCatalogBody(existingCatalog)
 	if err != nil {
@@ -809,7 +819,7 @@ func (o *Orchestrator) readCatalog(ctx context.Context) (config.AddonCatalogSpec
 		return config.AddonCatalogSpec{}, err
 	}
 	if len(bytes.TrimSpace(data)) == 0 {
-		return config.AddonCatalogSpec{}, fmt.Errorf("%w: %s", ErrCatalogFileEmpty, CatalogFileEmptyMessage)
+		return config.AddonCatalogSpec{}, CatalogFileEmptyError()
 	}
 	return config.LoadAddonCatalog(data)
 }
