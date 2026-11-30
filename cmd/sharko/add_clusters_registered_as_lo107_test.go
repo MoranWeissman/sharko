@@ -20,6 +20,13 @@ func TestAlreadyRegisteredAsLine_Words_LO107(t *testing.T) {
 	}
 }
 
+func TestAddClustersHelp_SaysAClusterUnderAnotherNameIsSkipped_LO107(t *testing.T) {
+	want := "A cluster Sharko already has under\nanother name is skipped, and the command says which name."
+	if !strings.Contains(addClustersCmd.Long, want) {
+		t.Errorf("help lacks %q:\n%s", want, addClustersCmd.Long)
+	}
+}
+
 func TestAddClustersFromProvider_SkipsAClusterKnownUnderAnotherName_LO107(t *testing.T) {
 	var asked []string
 	startCLITestServer(t, func(w http.ResponseWriter, r *http.Request) {

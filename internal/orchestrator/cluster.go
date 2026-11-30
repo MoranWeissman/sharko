@@ -24,6 +24,13 @@ import (
 // that cannot read the cluster list for a reason other than "file not
 // found" (the detail; the message is registerPreviewReadFailedMessage).
 // Arguments: file path, branch, cluster name, the Git error.
+// StepCredentialsUnreadable is the register step that says Sharko could not
+// read the cluster's login: the secrets store refused it or did not answer.
+// It comes with "skip_credentials" (the cluster is registered with no
+// connection) and tells that case apart from a login that is not there
+// (LO-108). IT IS A WIRE VALUE the CLI reads (cmd/sharko/batch.go).
+const StepCredentialsUnreadable = "credentials_unreadable"
+
 const registerPreviewReadFailedFmt = "could not read %s from the %s branch, so Sharko could not show what registering cluster %s would change: %w"
 
 // registerPreviewReadFailedMessage is the message of a RegisterCluster dry
@@ -255,6 +262,9 @@ func (o *Orchestrator) RegisterCluster(ctx context.Context, req RegisterClusterR
 	// credentials available" and every consumer guards on it.
 	var creds *providers.Kubeconfig
 	credsSkippedReason := ""
+	// credsUnreadable is set when the lookup failed for a reason other
+	// than "the login is not there" (LO-108).
+	credsUnreadable := false
 	previewNotRead := false
 	if isInlineSource(credsSource) {
 		// TrimSpace (V2-cleanup-60 L5, generalized by V2-cleanup-88.3): a
@@ -337,6 +347,7 @@ func (o *Orchestrator) RegisterCluster(ctx context.Context, req RegisterClusterR
 				// credentials-backend failure like every other boundary here.
 				creds = nil
 				credsSkippedReason = "credentials lookup failed: " + credsafe.Sentence(fetchErr)
+				credsUnreadable = !credsafe.IsNotFound(fetchErr)
 			} else if creds != nil {
 				steps = append(steps, "fetch_credentials")
 			}
@@ -366,6 +377,12 @@ func (o *Orchestrator) RegisterCluster(ctx context.Context, req RegisterClusterR
 				"cluster", req.Name, "reason", credsSkippedReason)
 		} else {
 			steps = append(steps, "skip_credentials")
+			if credsUnreadable {
+				// The login may be stored: the store refused Sharko or
+				// did not answer. Say so, so it is not reported as
+				// missing (LO-108).
+				steps = append(steps, StepCredentialsUnreadable)
+			}
 			log.Info("registering without Sharko-side credentials — connection-only registration; credentials will be required later if a secret-bearing addon is enabled (V2-cleanup-88.3)",
 				"cluster", req.Name, "reason", credsSkippedReason)
 		}
