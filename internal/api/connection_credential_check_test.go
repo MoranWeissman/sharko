@@ -571,3 +571,26 @@ func TestConnectionCredentialCheckLoop_MissingSecret_IsDrifted(t *testing.T) {
 		t.Errorf("detail = %q, want the fixed sentence", rec.Detail)
 	}
 }
+
+// CT-08 wiring: the newest-wins rule in the store compares startedAt, so the
+// real check (compareClusterConnection) must stamp it. If it stops doing so,
+// every view has a zero start time and the rule silently never applies.
+func TestCompareClusterConnection_StampsStartTime_CT08(t *testing.T) {
+	srv, _, argoClient := comparisonFixture(t, backendManagedYAML, nil, comparisonFakeVault{})
+	seedSyncedLiveSecret(t, srv, argoClient)
+
+	before := time.Now().UTC().Add(-time.Second)
+	view, refusal := srv.compareClusterConnection(context.Background(), comparisonCluster)
+	if refusal != nil {
+		t.Fatalf("the check was refused: %+v", refusal)
+	}
+	if view.startedAt.IsZero() {
+		t.Fatal("the real check returned a view with no start time, so the newest-wins rule can never apply")
+	}
+	if view.startedAt.Before(before) || view.startedAt.After(time.Now().UTC().Add(time.Second)) {
+		t.Errorf("startedAt = %v, not close to now", view.startedAt)
+	}
+	if view.CheckedAt != view.startedAt.Format(time.RFC3339) {
+		t.Errorf("checked_at %q and startedAt %v are not the same moment", view.CheckedAt, view.startedAt)
+	}
+}

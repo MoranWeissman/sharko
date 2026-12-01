@@ -398,3 +398,16 @@ func TestRemoveCluster_InvalidCleanup(t *testing.T) {
 		t.Errorf("unexpected error: %v", err)
 	}
 }
+
+// CT-10: the cleanup check is typed so the API can answer 400, and it runs
+// before anything is read from Git.
+func TestRemoveCluster_BadCleanupIsTypedAndCheckedFirst_CT10(t *testing.T) {
+	orch := New(nil, nil, newMockArgocd(), newMockGitProvider(), defaultGitOps(), defaultPaths(), nil)
+	_, err := orch.RemoveCluster(context.Background(), RemoveClusterRequest{Name: "prod-eu", Cleanup: "bogus", Yes: true})
+	if !IsInvalidCleanupScope(err) {
+		t.Fatalf("err = %v, want an InvalidCleanupScopeError", err)
+	}
+	if want := `invalid cleanup scope "bogus": must be all, git, or none`; err.Error() != want {
+		t.Errorf("error = %q, want %q", err.Error(), want)
+	}
+}

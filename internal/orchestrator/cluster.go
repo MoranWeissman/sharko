@@ -34,6 +34,14 @@ const StepCredentialsUnreadable = "credentials_unreadable"
 // (cmd/sharko/batch.go).
 const StepCredentialsNoStore = "credentials_no_store"
 
+// DryRunMissingSecretWarning is the line a dry run of add-cluster carries when
+// the secret it looked for is not in the secrets store. The register itself
+// would work; the connection test is what fails. Exported so tests pin it by
+// exact text.
+func DryRunMissingSecretWarning(secret string) string {
+	return fmt.Sprintf("The secret %q is not in your secrets store. Registering this cluster would still work, but the connection test will say the login is missing until that secret exists.", secret)
+}
+
 // registerPreviewReadFailedMessage is the message of a RegisterCluster dry
 // run that cannot read the cluster registry for a reason other than "file
 // not found". The answer has the same shape as the real registration's
@@ -277,6 +285,9 @@ func (o *Orchestrator) RegisterCluster(ctx context.Context, req RegisterClusterR
 	// credsNoStore is set when no secrets store is set up, so the login
 	// was never looked for (LO-108).
 	credsNoStore := false
+	// credsMissingSecret is the name of the secret that was looked for and
+	// is not in the secrets store. Empty when nothing is missing.
+	credsMissingSecret := ""
 	previewNotRead := false
 	if isInlineSource(credsSource) {
 		// TrimSpace (V2-cleanup-60 L5, generalized by V2-cleanup-88.3): a
@@ -361,6 +372,9 @@ func (o *Orchestrator) RegisterCluster(ctx context.Context, req RegisterClusterR
 				creds = nil
 				credsSkippedReason = "credentials lookup failed: " + credsafe.Sentence(fetchErr)
 				credsUnreadable = !credsafe.IsNotFound(fetchErr)
+				if !credsUnreadable {
+					credsMissingSecret = credLookupName
+				}
 			} else if creds != nil {
 				steps = append(steps, "fetch_credentials")
 			}
@@ -589,6 +603,10 @@ func (o *Orchestrator) RegisterCluster(ctx context.Context, req RegisterClusterR
 		}
 		if result.Verification != nil {
 			dryResult.Verification = result.Verification
+		}
+
+		if credsMissingSecret != "" && !selfManaged {
+			result.Warnings = append(result.Warnings, DryRunMissingSecretWarning(credsMissingSecret))
 		}
 
 		result.Status = "success"

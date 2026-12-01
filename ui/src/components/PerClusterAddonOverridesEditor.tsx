@@ -61,7 +61,9 @@ function PerClusterAddonOverridesEditorImpl({
   const eligible = useMemo(
     () =>
       addons
-        .filter((a) => a.git_configured || a.argocd_deployed)
+        // Sharko's own connection-check app is not an add-on you can set
+        // values for, so it is never offered here.
+        .filter((a) => a.status !== 'sharko_system' && (a.git_configured || a.argocd_deployed))
         .sort((a, b) => a.addon_name.localeCompare(b.addon_name)),
     [addons],
   )
@@ -217,7 +219,8 @@ function PerClusterAddonOverridesEditorImpl({
  * signature is identical across renders, the editor safely skips the
  * re-render — no event-loop churn, no editor remount, no network churn.
  *
- * Only `addon_name`, `git_configured`, and `argocd_deployed` influence
+ * Only `addon_name`, `git_configured`, `argocd_deployed` and whether the row is
+ * Sharko's own system app influence
  * eligibility; other fields (status, issues, sync status, versions) are
  * irrelevant to the picker and are intentionally ignored.
  */
@@ -225,7 +228,7 @@ function addonsSignature(addons: AddonComparisonStatus[]): string {
   const parts: string[] = []
   for (const a of addons) {
     parts.push(
-      `${a.addon_name}|${a.git_configured ? '1' : '0'}|${a.argocd_deployed ? '1' : '0'}`,
+      `${a.addon_name}|${a.git_configured ? '1' : '0'}|${a.argocd_deployed ? '1' : '0'}|${a.status === 'sharko_system' ? 's' : ''}`,
     )
   }
   return parts.join(',')

@@ -105,6 +105,12 @@ func (o *Orchestrator) RemoveCluster(ctx context.Context, req RemoveClusterReque
 	if req.Name == "" {
 		return nil, &ownWordsError{msg: "cluster name is required"}
 	}
+	// An unknown cleanup value is a caller mistake. Say so before anything
+	// is read from Git or the secrets store.
+	cleanup, scopeErr := NormalizeCleanupScope(req.Cleanup)
+	if scopeErr != nil {
+		return nil, scopeErr
+	}
 	// Fail closed: everything from here can write, and answering "not v4"
 	// wrongly recreates configuration/managed-clusters.yaml on a v4 repo —
 	// the second-registry hijack v4_guard.go describes. Same stance as
@@ -112,15 +118,6 @@ func (o *Orchestrator) RemoveCluster(ctx context.Context, req RemoveClusterReque
 	v4Repo, v4ProbeErr := o.isV4Repo(ctx)
 	if v4ProbeErr != nil {
 		return nil, fmt.Errorf("Sharko stopped before removing a cluster: %w", v4ProbeErr)
-	}
-
-	// Normalize cleanup scope.
-	cleanup := req.Cleanup
-	if cleanup == "" {
-		cleanup = "all"
-	}
-	if cleanup != "all" && cleanup != "git" && cleanup != "none" {
-		return nil, &ownWordsError{msg: fmt.Sprintf("invalid cleanup scope %q: must be all, git, or none", cleanup)}
 	}
 
 	result := &RemoveClusterResult{
@@ -858,4 +855,31 @@ func (o *Orchestrator) ClusterInRegistry(ctx context.Context, name string) (bool
 		}
 	}
 	return false, nil
+}
+
+// InvalidCleanupScopeError is the error for a cleanup value that is not all,
+// git or none. The API layer uses IsInvalidCleanupScope to answer 400.
+type InvalidCleanupScopeError struct{ Value string }
+
+func (e *InvalidCleanupScopeError) Error() string {
+	return fmt.Sprintf("invalid cleanup scope %q: must be all, git, or none", e.Value)
+}
+
+// IsInvalidCleanupScope reports whether err is (or wraps) an
+// *InvalidCleanupScopeError.
+func IsInvalidCleanupScope(err error) bool {
+	var target *InvalidCleanupScopeError
+	return errors.As(err, &target)
+}
+
+// NormalizeCleanupScope turns an empty cleanup value into "all" and refuses
+// anything that is not all, git or none.
+func NormalizeCleanupScope(cleanup string) (string, error) {
+	if cleanup == "" {
+		return "all", nil
+	}
+	if cleanup != "all" && cleanup != "git" && cleanup != "none" {
+		return "", &InvalidCleanupScopeError{Value: cleanup}
+	}
+	return cleanup, nil
 }

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/aws/smithy-go"
 
@@ -184,5 +185,50 @@ func TestCredentialCheckBell_ConnectionAnswerNeverSaysSynced(t *testing.T) {
 		if strings.Contains(body, banned) {
 			t.Errorf("the connection answer carries %q while the check could not finish: %s", banned, body)
 		}
+	}
+}
+
+// CT-08: two checks for one cluster can overlap. The newest one wins, not the
+// one that finishes last. A newer good check is saved first, then an older
+// failed one finishes: it is dropped, the bell stays empty, and the stored
+// state stays the good one.
+func TestCredentialCheckBell_OlderCheckFinishingLastIsDropped(t *testing.T) {
+	bell := notifications.NewStore(10, nil)
+	st := newConnectionCredentialCheckStore(nil, bell)
+	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	older := connectionComparisonView{Status: string(connectioncompare.StatusCheckFailed), FailureReason: failBackendRead, failure: connectioncompare.CheckFailureBackendRead, startedAt: t0}
+	newer := connectionComparisonView{Status: string(connectioncompare.StatusSynced), Scope: "full", startedAt: t0.Add(100 * time.Millisecond)}
+
+	st.record("prod-eu", newer)
+	st.record("prod-eu", older) // started first, finished last
+	if n := len(bell.List()); n != 0 {
+		t.Fatalf("an older failed check put %d entries on the bell, want 0", n)
+	}
+	if got := st.records["prod-eu"].Status; got == credentialCheckFailed {
+		t.Fatalf("stored state is %q: the older failed check replaced the newer good one", got)
+	}
+}
+
+// The normal order still works: an older good check, then a newer failed one,
+// is saved and rings the bell; then a newer good one clears it.
+func TestCredentialCheckBell_NormalOrderStillWorks(t *testing.T) {
+	bell := notifications.NewStore(10, nil)
+	st := newConnectionCredentialCheckStore(nil, bell)
+	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	good := connectionComparisonView{Status: string(connectioncompare.StatusSynced), Scope: "full", startedAt: t0}
+	failed := connectionComparisonView{Status: string(connectioncompare.StatusCheckFailed), FailureReason: failBackendRead, failure: connectioncompare.CheckFailureBackendRead, startedAt: t0.Add(time.Second)}
+	good2 := connectionComparisonView{Status: string(connectioncompare.StatusSynced), Scope: "full", startedAt: t0.Add(2 * time.Second)}
+
+	st.record("prod-eu", good)
+	st.record("prod-eu", failed)
+	if n := len(bell.List()); n != 1 {
+		t.Fatalf("newer failed check gave %d entries, want 1", n)
+	}
+	if st.records["prod-eu"].Status != credentialCheckFailed {
+		t.Fatalf("stored state = %q, want failed", st.records["prod-eu"].Status)
+	}
+	st.record("prod-eu", good2)
+	if n := len(bell.List()); n != 0 {
+		t.Fatalf("newer good check left %d entries, want 0", n)
 	}
 }

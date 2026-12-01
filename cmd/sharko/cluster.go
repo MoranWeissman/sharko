@@ -240,9 +240,10 @@ Examples:
 					Server        string `json:"server"`
 					ServerVersion string `json:"server_version"`
 				} `json:"cluster"`
-				FailedStep string `json:"failed_step"`
-				Error      string `json:"error"`
-				Message    string `json:"message"`
+				FailedStep string   `json:"failed_step"`
+				Error      string   `json:"error"`
+				Message    string   `json:"message"`
+				Warnings   []string `json:"warnings"`
 			}
 			if err := json.Unmarshal(respBody, &result); err != nil {
 				return fmt.Errorf("invalid response: %w", err)
@@ -273,6 +274,9 @@ Examples:
 			}
 
 			printDryRun(result.DryRun)
+			for _, w := range result.Warnings {
+				fmt.Printf("\n  WARNING: %s\n", w)
+			}
 			return nil
 		}
 
