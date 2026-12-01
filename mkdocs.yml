@@ -45,6 +45,7 @@ nav:
   - Release Notes: release-notes.md
   - Glossary: glossary.md
   - Getting Started:
+    - Videos: videos.md
     - Quick Start: getting-started/quickstart.md
     - Installation: getting-started/installation.md
     - First Run: getting-started/first-run.md

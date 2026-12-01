@@ -58,6 +58,7 @@ Larger pieces of work for future releases. Each theme is intent, not commitment.
 - **Grafana dashboard.** Pre-built dashboard JSON for cluster health, addon status, version matrix. v4 ships metrics and alerts.
 - **Backup and restore.** Export the full Sharko configuration to a file and restore it into a fresh install.
 - **External Secrets Operator template.** Reference template for teams that want cluster credentials to flow through ESO instead of Sharko's built-in reconciler.
+- **Connections that you keep in Git.** Today Sharko owns the cluster connection: the ArgoCD cluster Secret is made and kept by Sharko, and a connection that another tool keeps managing is not supported. See [Managing Cluster Connections Yourself](../operator/self-managed-connections.md) for what works now and what to avoid. The planned feature is for teams that must keep the connection in their own Git files. The add-ons of a cluster would be chosen from Sharko's `cluster-addons/<cluster>.yaml` file and sent by cluster name, so Sharko would never write labels on the connection Secret. This needs its own design first.
 - **Cluster templates, upgrade planner, rollback UI, cost visibility.**
 
 ## Explicitly OFF the roadmap

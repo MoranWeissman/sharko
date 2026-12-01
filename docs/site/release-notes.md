@@ -80,6 +80,7 @@ recent release is the first thing readers see.
 - When the chart registry gives a token address that is not a valid address, the first-run setup now says so in plain words. It used to quote the address and the error of the address reader.
 - When Sharko could not read the add-on catalog from Git, `PATCH /api/v1/addons/{name}` now answers `502`. It used to answer `404`, as if the add-on were not in the catalog. An add-on that is not in the catalog still gets `404`, and `POST /api/v1/addons` for an add-on that is already in it still gets `409`. The words of a Git error no longer pick these answers.
 - When Sharko refuses an extra catalog source at startup, the message now names every kind of address that Sharko does not read from: the machine itself, a private network, a link-local address, a cloud machine address, an empty address or multicast. It used to call every refused address private, loopback or link-local, which was wrong for a cloud machine address or a multicast address.
+- `DELETE /api/v1/clusters/{name}` (and `sharko remove-cluster --cleanup`) with a cleanup value that is not `all`, `git` or `none` now answers `400` with the sentence `invalid cleanup scope "<value>": must be all, git, or none`. Sharko checks the value before it does any removal work. It used to answer `502`.
 
 ### Signing in and users
 
@@ -109,6 +110,7 @@ recent release is the first thing readers see.
 - A check that is green but still asks you to do something shows its **What to do** line.
 - Sharko forgets the token-renewal trouble of a cluster you took out of Git.
 - The record of a failed fetch of a cluster's credentials no longer points at a request id that it does not have.
+- **The dry run of a cluster register now warns when the cluster's secret is not in the secrets store.** `sharko add-cluster --dry-run` (and `POST /api/v1/clusters` with `dry_run`) said success and nothing else in that case. It now adds this warning: `The secret "<name>" is not in your secrets store. Registering this cluster would still work, but the connection test will say the login is missing until that secret exists.` The status stays success. The CLI prints the warning as `WARNING: ...` and still exits zero. The warning only shows when Sharko looked for the secret and it is not there. It does not show when Sharko could not read the secrets store, when no secrets store is set up, or when the cluster is self-managed. The real (not dry) register is unchanged.
 
 ### Upgrades
 
@@ -162,6 +164,17 @@ recent release is the first thing readers see.
 - The dev scripts keep a new admin password whose change got no answer, and try it at the next login.
 - `source scripts/dev-rebuild.sh` works from zsh.
 - Many screen words were made plainer. See the user guide pages for each.
+- **The newest credential check wins.** Before, the check that finished last was saved, even when it had started earlier. An old "Sharko can't read the login" note could stay on the bell after a newer check said the login was fine. Now each check remembers when it started, and an older result that finishes late is dropped.
+- **The cluster page counts add-ons that are still deploying.** The page showed Addons 0 and All Addons 0 while a row in the table said Deploying. There is now a Deploying tile and filter, and deploying add-ons count in All Addons.
+- **Sharko's own connection check app is no longer listed in a cluster's Config tab.** It was shown there as an add-on you could set values for. It still shows in the cluster's add-on table.
+- **The left menu box now uses dark colours in dark mode.** On the cluster, add-on and Settings pages it stayed light blue with grey labels. Light mode is unchanged.
+
+### Security
+
+- **Updated libraries in the Sharko server (Go).** `go.opentelemetry.io/otel`, `otel/trace` and `otel/metric` from v1.44.0 to v1.47.0, and the new `otel/log` v1.47.0 that this version of otel needs. The Go tools also moved `go-logr/logr` from v1.4.3 to v1.4.4 and `go.yaml.in/yaml/v3` from v3.0.4 to v3.0.5. All are release versions.
+- **Updated a library used only by tests (not shipped).** `github.com/go-jose/go-jose/v4` from v4.1.4 to v4.1.9. Only the tests of the catalog signing code use it. It is not in the Sharko server.
+- **Updated build tools for the web page (not shipped).** These are used only while the web page is built and tested, and they are not part of what users get. `undici` from 7.30.0 to 7.30.2 (through `jsdom` 29.0.0 to 29.1.1), `minimatch` from 10.2.6 to 11.0.10 (through `eslint` 10.8.1 to 10.16.0 and `typescript-eslint` 8.66.0 to 8.74.0), `cross-spawn` from 7.0.6 to 7.1.2, and `zod` from 4.4.3 to 4.6.7.
+- These updates close every Dependabot alert that was open. There are no known open security alerts on the code that ships: the Go vulnerability check finds nothing reachable from the code, and the audit of the web page packages finds nothing.
 
 ## v4.0.8 — Clearer first-run steps, a kind walkthrough, and true text in the cluster screens
 
