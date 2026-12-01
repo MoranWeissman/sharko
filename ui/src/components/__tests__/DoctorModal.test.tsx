@@ -194,4 +194,17 @@ describe('DoctorModal', () => {
       expect(screen.getByText('cluster not found')).toBeInTheDocument();
     });
   });
+  // LO-45: the sixth check had no name and the raw id showed on screen.
+  it('names the connection check app check and never shows its raw id', async () => {
+    mockDoctorCluster.mockResolvedValue({
+      overall: 'pass',
+      checks: [
+        { id: 'connection-credentials', status: 'pass', detail: 'ok' },
+        { id: 'connectivity-app-drift', status: 'pass', detail: 'fine' },
+      ],
+    } as DoctorClusterResponse);
+    render(<DoctorModal clusterName="prod-eu" open onClose={() => {}} />);
+    expect(await screen.findByText('Connection check app')).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('connectivity-app-drift');
+  });
 });

@@ -14,8 +14,9 @@ Sharko limits how fast one client address can call it:
 
 | What | Limit |
 |------|-------|
-| Signing in (`POST /api/v1/auth/login`) | 5 tries per minute for each client address |
+| Signing in (`POST /api/v1/auth/login`) | 5 failed tries per minute for each client address. After that Sharko answers `429` "too many failed login attempts, please try again later". A good login never uses up the allowance |
 | Every request that changes something (`POST`, `PUT`, `PATCH`, `DELETE`) | 30 requests per minute for each client address |
+| Checks that use `POST`: the connection, secrets provider and AI tests, the secret check, the upgrade check, and a cluster's diagnose and doctor checks. A cluster's diagnose and doctor checks make a short-lived test namespace or Secret on that cluster and remove it again; the others change nothing. Only a `POST` to one of these counts here | 60 requests per minute for each client address, counted apart from the 30 above |
 
 Rate limiting counts requests per client address. Which address that is depends on **trusted proxy** configuration.
 
@@ -104,7 +105,10 @@ kubectl get secret sharko-initial-admin-secret -n sharko \
   -o jsonpath='{.data.password}' | base64 -d
 ```
 
-Read it once and change it right after your first login.
+Read it once. When you log in with it, Sharko asks you to pick a new
+password before it does anything else. Once you have, Sharko deletes the
+`sharko-initial-admin-secret` Secret, because the password in it no longer
+works.
 
 ### No Users Configured
 
@@ -115,7 +119,7 @@ Sharko starts and finds **no** users at all: no accounts from the chart, no
 password, and tells you where to find it:
 
 - **In a cluster:** the password goes into the `sharko-initial-admin-secret` Secret. Read it with the command above. Set `SHARKO_WRITE_INITIAL_ADMIN_SECRET=false` if you want the password to show only in the startup log.
-- **Outside a cluster (the `sharko` binary on your machine):** the password is saved to `~/.sharko/initial-admin.json`. Only your user can read that file. Change the path with `SHARKO_INITIAL_ADMIN_FILE`. The next start uses the same password.
+- **Outside a cluster (the `sharko` binary on your machine):** the password is saved to `~/.sharko/initial-admin.json`. Only your user can read that file. Change the path with `SHARKO_INITIAL_ADMIN_FILE`. The next start uses the same password, so Sharko does not ask you to pick a new one.
 
 Either way, the password is also printed once when the server starts, and
 every API request needs a login from the very first moment. If the user list
@@ -182,6 +186,12 @@ request, not just at login.
 | `operator` | The people who run day-to-day operations | Everything a viewer can do, plus: register/adopt/test/diagnose clusters, enable/disable addons, restart a stuck sync, create/update connections, test connections and credential providers, edit the addon catalog, create API tokens, renew and revoke *their own* tokens, trigger the secrets reconciler, and run the first-time setup. |
 | `admin` | Whoever owns the Sharko install | Everything an operator can do, plus the actions that reach past the caller's own work: delete a connection, remove or unadopt a cluster, remove an addon from the catalog, create/delete/change the role of other users, reset a user's password, revoke or renew *someone else's* token, change AI provider settings and test the AI connection (`POST /ai/test-config` and `POST /ai/test`), save dashboard layouts, edit ArgoCD resource exclusions, create/delete addon secrets, delete a pull request, refresh third-party catalog sources, and flip the security settings (probe mode, inline credentials, self-heal). |
 
+**Sharko's own AWS identity is for admins only.** The full identity holds
+the AWS account number. A viewer or an operator sees on the System page that
+Sharko has an AWS identity, and the line "Only an admin can see which AWS
+identity it is." For them, `GET /api/v1/system/capabilities` leaves out
+`identity_arn`; `detected` and `method` are still there.
+
 **New users and new API tokens get `viewer`** if no role is given. An admin
 has to choose `operator` or `admin` on purpose, both at `POST /api/v1/users`
 and at `POST /api/v1/tokens`.
@@ -203,10 +213,15 @@ admin.
 **Logins and keys follow the user.** Log out ends the login on the server. A
 login also ends when the user is disabled or deleted, when an admin resets the
 password, and when the role changes. When a user changes their own password,
-every other login of theirs ends; the one that made the change stays. A
+every other login of theirs ends; the one that made the change stays. When
+the password is changed outside Sharko, for example by `sharko reset-admin`,
+every login of that user ends within 30 seconds. A
 disabled user is refused on every call, and so is every API key that user
 created. The keys work again when the user is enabled again. Deleting a user
-logs them out and revokes the API keys they created. An open audit live
+logs them out and revokes the API keys they created. The keys are revoked
+first: if they cannot be revoked, the user is not deleted and nothing is
+changed. If the keys are revoked and the delete then stops, the keys stay
+revoked and the answer names them. An open audit live
 stream is closed as soon as its login or key is no longer good. An API key never has more
 than the role its creator has now: when a user's role is lowered, every key
 they created works with the lower role from the next call on, and a key gets
@@ -216,7 +231,10 @@ turns a disabled account back on. A restart of Sharko also ends every browser
 login, because logins are kept in memory.
 
 **A key and a user never share a name.** A key cannot take the name of a
-user, and a user cannot take the name of a key. The audit log and
+user, and a user cannot take the name of a key. Capital letters do not make
+a different name: while a user `admin` exists, a key named `Admin` is
+refused. Two users cannot differ only in capitals either: while a user `bob`
+exists, a new user `Bob` is refused. The audit log and
 `GET /users/me` say when a call came from an API key (`auth_type` is
 `api_key`), and the audit page shows such a row as `NAME (API key)`. An API
 key cannot change a password.
@@ -224,14 +242,37 @@ key cannot change a password.
 **Passwords.** A new password needs at least 12 characters and at most 72,
 and it cannot be the same as the current one. When an admin creates a user or
 resets a password, Sharko shows a temporary password once: "Share this with
-the user. They should change it after they log in, on the Account page."
-Sharko does not force the change. A reset logs the user out everywhere. A
-reset does not touch the API keys the user created: they keep working. If you
-reset a password because someone else may have used the account, also look at
-that user's keys in Settings, API Keys, and revoke the ones you do not know. After
+the user. They must pick a new password when they log in." A reset logs the
+user out everywhere. A
+reset also revokes the API keys the user created, unless the admin keeps them:
+untick **Also revoke the API keys this user created** on the reset screen, add
+`--keep-api-keys` to `sharko user reset-password`, or send
+`{"revoke_api_keys": false}` to `POST /api/v1/users/{username}/reset-password`.
+The keys are revoked first: if they cannot be revoked, the password is not
+reset and nothing is changed. If the keys are revoked and the new password
+then cannot be saved, the password is not reset, the keys stay revoked, and
+the answer names them. After
 a user changes their own password they stay logged in where they made the
 change, and every other place where they were logged in is logged out. A
 wrong current password changes nothing and does not end the login.
+
+**A new password at the first login.** A user whose password someone else
+has seen must pick a new one before Sharko does anything else for them: a
+new user, a user whose password an admin reset, the first `admin` from the
+install, and `admin` after `sharko reset-admin`. After an upgrade from
+4.0.x, `admin` is asked too while it still uses the password in the Secret
+`sharko-initial-admin-secret`. When they log in, the web
+page shows only a form to pick a new password, and a **Log out** button.
+`sharko login` says it too, and `sharko user passwd` changes the password
+from the command line. Until then every other call from that login answers
+`403` with `code: "must_change_password"`: "You must pick a new password
+before Sharko does anything else for you. Log in to the Sharko web page to
+change it, or run: sharko user passwd". Sharko remembers this across a
+restart. An API key is not refused: if the admin kept the user's keys at a
+reset, they keep working. Sharko does not ask for a new password when you
+chose the admin password yourself (`bootstrapAdmin.password`,
+`bootstrapAdmin.existingSecret` or `SHARKO_BOOTSTRAP_ADMIN_PASSWORD`),
+because each start puts that password back.
 
 **Changing a user through the API.** In `PUT /api/v1/users/{username}` a part
 that is left out is kept. Sending only `role` never changes `enabled`.
@@ -243,9 +284,12 @@ buttons and the **Remove** row action of a cluster's addon. **Take
 ownership**, **Un-adopt**, **Remove cluster**, the Settings switches, users
 and other people's keys are for admins only. A viewer sees no **Test
 connection** button. The Users page says it in one line each: Admin
-"— everything, including users, keys and settings"; Operator "— register and
-adopt clusters, turn addons on and off, add addons to the catalog. Cannot
-remove things, change settings or manage users". The user menu at the top
+"— everything, including users, keys and settings"; Operator "— add and
+adopt clusters, turn add-ons on and off, add and change add-ons in the catalog,
+upgrade add-ons, set up Git connections and make their own API keys. Cannot
+remove clusters, take add-ons out of the catalog, delete connections, manage
+users or other people's keys, or change the AI setup or the Settings switches".
+The user menu at the top
 right shows "Signed in as NAME (role)"; its **Account** item opens the page
 where you change your password.
 
@@ -431,7 +475,7 @@ rbac:
 | `ClusterRole` (`sharko`) | cluster-wide | `get/list/watch` on ArgoCD CRDs (Applications, AppProjects, ApplicationSets) — read-only, no write access to the Kubernetes API. Also `get/list` on Nodes if `config.nodeAccess: true` (default). **No Secrets rule.** |
 | `Role` (`sharko-argocd-secrets`), in `rbac.argocdNamespace` | one namespace | Full CRUD on **every** Secret in the ArgoCD namespace, not only the ones Sharko created — this is where Sharko reads and writes the ArgoCD cluster-connection Secrets. |
 | `Role` (`sharko-secrets-provider`), one per namespace in `k8sSecretsProviderNamespaces` (the release namespace is always included, whether or not you list it) | one namespace each | `get/list` on **every** Secret in that namespace — there is no `resourceNames` restriction, so this is not limited to the Secrets Sharko manages. It exists for the **k8s-secrets** cluster-credential provider and/or the **k8s-secrets** addon-secret provider, but it is granted even when neither is configured. |
-| `Role` (`sharko-auth`), in the release namespace | one namespace, mostly name-scoped | **Write** access to Sharko's own operational Secrets (auth store, connections, API tokens), restricted to specific `resourceNames`. Two rules in it are not name-scoped: `create` on Secrets (Kubernetes cannot scope `create` by name) and `get/list/create/update/delete` on ConfigMaps. |
+| `Role` (`sharko-auth`), in the release namespace | one namespace, mostly name-scoped | **Write** access to Sharko's own operational Secrets (auth store, connections, API tokens), restricted to specific `resourceNames`. Two rules in it are not name-scoped: `create` on Secrets (Kubernetes cannot scope `create` by name) and `get/list/create/update/delete` on ConfigMaps. It also gives `create` and `patch` on Events, so Sharko can write its events and count a repeat on the event that is already there. |
 
 **Read this row twice if you install Sharko into a shared namespace.**
 Because the release namespace is always in the `sharko-secrets-provider`

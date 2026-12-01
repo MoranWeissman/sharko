@@ -55,7 +55,7 @@ func TestDeriveProviderFromURL(t *testing.T) {
 			envAllowlist: "",
 			repoURL:      "http://gitfake.default.svc.cluster.local/repo.git",
 			wantErr:      true,
-			errContains:  "unsupported git host",
+			errContains:  "Set the Git provider to one of the three Sharko works with: github, azuredevops or gitea.",
 		},
 		{
 			name:         "malformed URL rejected",
@@ -89,7 +89,7 @@ func TestDeriveProviderFromURL(t *testing.T) {
 			envAllowlist: "  ,, , ",
 			repoURL:      "http://gitfake/repo.git",
 			wantErr:      true,
-			errContains:  "unsupported git host",
+			errContains:  "Set the Git provider to one of the three Sharko works with: github, azuredevops or gitea.",
 		},
 		{
 			name:         "env allowlist: case insensitive match",
@@ -108,14 +108,14 @@ func TestDeriveProviderFromURL(t *testing.T) {
 			envAllowlist: "*.local",
 			repoURL:      "http://gitfake.local/repo.git",
 			wantErr:      true,
-			errContains:  "unsupported git host",
+			errContains:  "Set the Git provider to one of the three Sharko works with: github, azuredevops or gitea.",
 		},
 		{
 			name:         "env allowlist: empty env is a true no-op",
 			envAllowlist: "",
 			repoURL:      "http://anything.invalid/repo.git",
 			wantErr:      true,
-			errContains:  "unsupported git host",
+			errContains:  "Set the Git provider to one of the three Sharko works with: github, azuredevops or gitea.",
 		},
 	}
 
@@ -189,7 +189,7 @@ func TestErrValidation_MessageNoLongerCarriesValidationFailedText(t *testing.T) 
 		{
 			name:        "missing everything",
 			req:         models.CreateConnectionRequest{},
-			errContains: "git.provider",
+			errContains: GitProviderMissingSentence,
 		},
 	}
 
@@ -324,13 +324,43 @@ func TestTestCredentials_UnreadableGitAddressMeansArgoCDNotTested(t *testing.T) 
 
 // Finding 30: the message for a host Sharko cannot place names the way out
 // (give the provider) instead of only listing two supported hosts.
+// LO-128: it names all three providers by the values the API takes, and no
+// longer calls a Gitea host "unsupported".
 func TestDeriveProviderFromURL_UnknownHostSentenceNamesTheWayOut(t *testing.T) {
 	_, err := deriveProviderFromURL("https://gitea.example.test/acme/platform")
 	if err == nil {
 		t.Fatal("want an error for an unknown host")
 	}
-	const want = `unsupported git host "gitea.example.test": Sharko cannot tell which Git product runs there. Set the Git provider (github or gitea), or use a github.com or dev.azure.com address`
+	const want = `Sharko cannot tell which Git provider runs at "gitea.example.test". Set the Git provider to one of the three Sharko works with: github, azuredevops or gitea. Then try again.`
 	if err.Error() != want {
 		t.Errorf("got %q\nwant %q", err.Error(), want)
+	}
+	for _, old := range []string{"unsupported git host", "Set the Git provider (github or gitea)", "Choose the Git provider (GitHub or Gitea)"} {
+		if strings.Contains(err.Error(), old) {
+			t.Errorf("the old words %q came back: %q", old, err.Error())
+		}
+	}
+	if !errors.Is(err, ErrValidation) {
+		t.Errorf("must stay a validation error (400), got %v", err)
+	}
+}
+
+// LO-128: a save with no Git provider and no address names the three
+// providers in a whole sentence, not a field path.
+func TestCreate_NoProviderNoAddress_NamesTheThreeProviders(t *testing.T) {
+	svc := NewConnectionService(config.NewFileStore(t.TempDir() + "/c.yaml"))
+	err := svc.Create(models.CreateConnectionRequest{Git: models.GitRepoConfig{Owner: "acme", Repo: "platform"}})
+	if err == nil {
+		t.Fatal("want an error for a save with no Git provider")
+	}
+	const want = "The Git provider is missing. Set it to one of the three Sharko works with: github, azuredevops or gitea."
+	if err.Error() != want {
+		t.Errorf("got %q\nwant %q", err.Error(), want)
+	}
+	if strings.Contains(err.Error(), "git.provider is required") {
+		t.Errorf("the old field-path words came back: %q", err.Error())
+	}
+	if !errors.Is(err, ErrValidation) {
+		t.Errorf("must stay a validation error (400), got %v", err)
 	}
 }

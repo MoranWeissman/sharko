@@ -1825,7 +1825,7 @@ A removal is a write. Reporting it as "nothing changed" is the same lie in the o
 
 The one thing that changed was the REMOVAL of an addon label git no longer declares. The old code built this list out of the DESIRED labels, so a removal appeared nowhere and a removal-only repair reported zero fields.`, view.FieldsRepaired, want)
 	}
-	if !strings.Contains(view.Message, "1 label(s) changed") {
+	if !strings.Contains(view.Message, "labels changed: 1") {
 		t.Errorf("the message says %q; it must give the real count of labels that changed", view.Message)
 	}
 
@@ -1915,7 +1915,7 @@ func TestRepairLabelsOnly_OneChangeAmongManyReportsExactlyOneField(t *testing.T)
 
 One label out of six was wrong, so one field changed. The old code listed every desired label whenever any one of them changed, so this response claimed six writes for one.`, view.FieldsRepaired, len(view.FieldsRepaired), want)
 	}
-	if !strings.Contains(view.Message, "1 label(s) changed") {
+	if !strings.Contains(view.Message, "labels changed: 1") {
 		t.Errorf("the message says %q; it must give the real count", view.Message)
 	}
 }
@@ -2093,7 +2093,7 @@ That reason's message says Sharko rewrote the stored sign-in details, and this r
 				t.Errorf("the labels-only event message contains %q, which is a claim about the whole connection:\n  %s", forbidden, e)
 			}
 		}
-		if !strings.Contains(e, "1 label(s) rewritten") {
+		if !strings.Contains(e, "labels rewritten: 1") {
 			t.Errorf("the labels-only event does not give the real count of labels:\n  %s", e)
 		}
 		if !strings.Contains(e, "sign-in details were not read or changed") {

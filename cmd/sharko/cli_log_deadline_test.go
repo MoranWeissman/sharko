@@ -250,7 +250,7 @@ func TestCLICommandsThatLogTerminate(t *testing.T) {
 		if !strings.Contains(res.stderr, "deprecated_api_group") {
 			t.Errorf("the deprecation warning is missing from the two-file run\nstderr: %s", res.stderr)
 		}
-		if !strings.Contains(res.stdout, "2 file(s) failed validation") {
+		if !strings.Contains(res.stdout, "2 files failed validation") {
 			t.Errorf("both files should have failed validation\nstdout: %s", res.stdout)
 		}
 	})

@@ -308,6 +308,14 @@ describe('ClustersOverview — "I do" picks from ArgoCD (V2-cleanup-89.3)', () =
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /Confirm Adoption/i })).toBeInTheDocument();
     });
+    // Confirm opens after a preview of the changes (LO-94).
+    mockAdoptClusters.mockResolvedValueOnce({
+      results: [{ name: 'argo-known-cluster', status: 'success', dry_run: { effective_addons: [], files_to_write: [], pr_title: 't', secrets_to_create: [] } }],
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Preview changes/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Confirm Adoption/i })).toBeEnabled();
+    });
     fireEvent.click(screen.getByRole('button', { name: /Confirm Adoption/i }));
 
     await waitFor(() => {

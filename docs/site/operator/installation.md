@@ -122,20 +122,13 @@ kubectl get secret sharko-initial-admin-secret -n sharko \
   -o jsonpath='{.data.password}' | base64 -d
 ```
 
-This Secret always holds the current first password. When you reset the
-password with `sharko reset-admin` (see below), Sharko writes the new one
-into the same Secret, so the same command still works.
-
-Once you have stored the password somewhere safe, you can delete the
-Secret:
-
-```bash
-kubectl delete secret sharko-initial-admin-secret -n sharko
-```
-
-A later `sharko reset-admin` creates it again. If you never want this
-Secret to exist, set `bootstrapAdmin.writeInitialSecret: false` in your
-values file.
+When you log in with this password and pick a new one, Sharko deletes this
+Secret, because the password in it no longer works. A Secret with this name
+that you made yourself is never deleted. If you reset the password with
+`sharko reset-admin` (see below), Sharko writes the new temporary password
+into this Secret again, so the same command works, and the Secret goes again
+once you pick your own. If you never want this Secret to exist, set
+`bootstrapAdmin.writeInitialSecret: false` in your values file.
 
 **From the pod log.** Sharko also prints the password once, when it first
 starts:
@@ -151,11 +144,19 @@ The block looks like this:
 username: admin
 password: <the generated password>
 This is the only time this credential will be shown. Store it securely.
-...
+Sharko asks for a new password at the first login.
+Until then, the password is also in the Secret sharko-initial-admin-secret: kubectl -n <ns> get secret ...
+=== END BOOTSTRAP ADMIN CREDENTIAL ===
 ```
+
+The last-but-one line is there only when Sharko keeps the Secret (the default).
+The block is printed on its own lines, outside the structured log.
 
 It is printed only once. A restart does not print it again. Save it in a
 password manager or your secrets store straight away.
+
+The first time you log in with this password, Sharko asks you to pick a new
+one before it does anything else.
 
 #### If you lost the password
 
@@ -167,7 +168,10 @@ kubectl exec -n sharko deployment/sharko -- sharko reset-admin
 
 This makes a new random password for `admin` and prints it. It also
 writes it into `sharko-initial-admin-secret`, unless you set
-`bootstrapAdmin.writeInitialSecret: false`.
+`bootstrapAdmin.writeInitialSecret: false` or you made that Secret
+yourself: a Secret with this name that Sharko did not make is left as it
+is. When you log in with it, Sharko asks you to pick a new password before
+it does anything else.
 
 ### 2. Put your own in the values file (`bootstrapAdmin.password`)
 
@@ -221,10 +225,15 @@ kubectl rollout restart -n sharko deployment/sharko
 
 ### Changing the password from the UI
 
-After you sign in with the first password, change it: open the user menu
-at the top right, choose **Account**, and fill in **Current Password**,
-**New Password** and **Confirm New Password**. The new password must be
-at least 12 characters.
+When you sign in with a password that Sharko made, the first thing you see is
+the **Pick a new password** screen. Type the password you logged in with, then
+your new password twice, and click **Save new password**. The new password must
+be at least 12 characters. Until you do, Sharko refuses every other request
+with: "You must pick a new password before Sharko does anything else for you.
+Log in to the Sharko web page to change it, or run: sharko user passwd".
+
+For a later change, open the user menu at the top right, choose **Account**,
+and fill in **Current Password**, **New Password** and **Confirm New Password**.
 
 From the API, send `POST /api/v1/auth/update-password` with this body:
 

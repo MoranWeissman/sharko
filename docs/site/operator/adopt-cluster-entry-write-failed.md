@@ -40,7 +40,7 @@ What you can see, from earliest to latest:
 | `failed` | `cluster "<cluster>" not found in ArgoCD — cannot adopt` | The name is wrong, or the cluster is not in ArgoCD |
 | `failed` | `Sharko is not connected to the cluster it runs in ...` | Adopting needs Sharko installed in Kubernetes |
 | `failed` | `getting secret "<cluster>" in namespace "argocd": ...` | Sharko could not read the cluster's ArgoCD Secret. See [Sharko could not tell who owns a cluster's ArgoCD connection](adopt-managed-by-label-read-failed.md) |
-| `failed` | `<cluster> is not ready to take over yet: 1 thing to fix first.` | The checks found something that blocks the adoption. Nothing was written. Step 2 shows how to see which check |
+| `failed` | `<cluster> is not ready to adopt yet: 1 thing to fix first.` (for a take over it says "not ready to take over yet") | The checks found something that blocks the adoption. Nothing was written. Step 2 shows how to see which check |
 | `failed` | `adding "<cluster>" to managed-clusters.yaml: ...` | The cluster list file in Git can't be read. Nothing was written |
 | `failed` | `Git commit failed during adoption` | Sharko could not write to Git. Nothing was written |
 | `partial` | `PR created but merge failed for cluster <cluster>: <PR link>` | The pull request is open but did not merge |
@@ -58,6 +58,11 @@ failed to set adopted annotation on ArgoCD secret — reconciler will retry
 ```sh
 kubectl -n "$SHARKO_NS" logs deploy/sharko --since=1h | grep -E 'adoption|adopted annotation'
 ```
+
+When Sharko could not change the ArgoCD Secret, the `error` field says which kind of failure it
+was, for example "Kubernetes did not let Sharko change the cluster's ArgoCD connection. Check that
+Sharko is allowed to update Secrets in the ArgoCD namespace." The words Kubernetes gave are only in
+the Sharko log line above, not in the answer.
 
 ## Why it happens
 

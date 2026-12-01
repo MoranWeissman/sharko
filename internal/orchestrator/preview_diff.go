@@ -398,10 +398,16 @@ var sharkoHintHeaderLines = map[string]bool{
 }
 
 // sharkoHintPlaceholderRe matches an override hint line with the fixed
-// placeholder value (renderTemplateLine): "# key: <set per cluster>" or
-// "# \"a.b\": <set per cluster>". The key is a values key, which the
-// redacted preview shows in clear anyway; the value is fixed text.
-var sharkoHintPlaceholderRe = regexp.MustCompile(`^# (?:[A-Za-z0-9_.\-]+|"[^"\\]*"): <set per cluster>$`)
+// placeholder value: "# key: <set per cluster>", written nested (two spaces
+// per level after the "# "), or the older flat form with a quoted dotted key
+// ("# \"a.b\": <set per cluster>") that files already in Git still hold. The
+// key is a values key, which the redacted preview shows in clear anyway; the
+// value is fixed text.
+var sharkoHintPlaceholderRe = regexp.MustCompile(`^# (?:  )*(?:[A-Za-z0-9_.\-]+|"[^"\\]*"): <set per cluster>$`)
+
+// sharkoHintParentRe matches the parent line of a nested hint: "# ingress:".
+// It carries a key and no value.
+var sharkoHintParentRe = regexp.MustCompile(`^# (?:  )*(?:[A-Za-z0-9_.\-]+|"[^"\\]*"):$`)
 
 // sharkoCommentAllowed reports whether line is, exactly, a comment line
 // Sharko writes when it scaffolds the values file at path. Only the v4
@@ -419,7 +425,7 @@ func sharkoCommentAllowed(path, line string) bool {
 		if lineIn(clusterValuesStub(addon, cluster), line) || sharkoHintHeaderLines[line] {
 			return true
 		}
-		if sharkoHintPlaceholderRe.MatchString(line) {
+		if sharkoHintPlaceholderRe.MatchString(line) || sharkoHintParentRe.MatchString(line) {
 			return true
 		}
 		return isClusterNameFactHint(line, cluster)
@@ -435,13 +441,15 @@ func sharkoCommentAllowed(path, line string) bool {
 }
 
 // isClusterNameFactHint matches the one hint whose value is a real fact
-// (renderV4TemplateLine): a key ending in "clusterName" set to this
-// file's own cluster name, exactly as Sharko renders it.
+// (v4HintValue): a key ending in "clusterName" set to this file's own
+// cluster name, exactly as Sharko renders it, nested or in the older flat
+// form with a quoted dotted key.
 func isClusterNameFactHint(line, cluster string) bool {
 	body, ok := strings.CutPrefix(line, "# ")
 	if !ok {
 		return false
 	}
+	body = strings.TrimLeft(body, " ")
 	idx := strings.LastIndex(body, ": ")
 	if idx <= 0 {
 		return false
@@ -458,9 +466,9 @@ func isClusterNameFactHint(line, cluster string) bool {
 	if strings.ToLower(segs[len(segs)-1]) != clusterNameFactSuffix {
 		return false
 	}
-	// Rebuild the line the way Sharko writes it; only an exact match counts,
-	// so the value can only ever be this file's own cluster name.
-	return renderV4TemplateLine(key, cluster) == body
+	// Only an exact match of the value counts, so it can only ever be this
+	// file's own cluster name.
+	return body[idx+2:] == clusterNameFactValue(cluster)
 }
 
 // lineIn reports whether line is exactly one of the lines of stub.

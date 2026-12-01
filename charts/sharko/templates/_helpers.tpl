@@ -449,6 +449,32 @@ into the pod in the clear, and "I could not tell" is not permission.
 {{- end }}
 
 {{/*
+sharko.requireWebAddress — an address a person's browser opens has to start
+with https:// or http://.
+
+Call with a list: (list "<values path>" <the value>). It is checked before the
+credential rule, so an address with no scheme gets this sentence and not the
+credential one, which also allows host/path with no scheme.
+
+An empty value is not set, and gives nothing to check. The refusal names the
+setting and never the value, for the same reason the credential rule does not.
+
+connection.argocd.publicURL is the one field that needs it: Sharko builds the
+View in ArgoCD links from it, and without a scheme in front a browser reads
+the link as a page inside Sharko. internal/config/connection_gitnative.go
+(parseArgocdPublicURL) refuses the same values, and logs once why.
+*/}}
+{{- define "sharko.requireWebAddress" -}}
+{{- $field := index . 0 -}}
+{{- $raw := index . 1 | toString | trim -}}
+{{- if ne $raw "" -}}
+{{- if not (or (hasPrefix "https://" $raw) (hasPrefix "http://" $raw)) -}}
+{{- fail (printf "%s must start with https:// or http://, for example https://argocd.example.com. It is the address a browser opens for the View in ArgoCD links." $field) -}}
+{{- end -}}
+{{- end -}}
+{{- end }}
+
+{{/*
 sharko.validateAddresses — every operator-set address the chart writes into
 the Pod, checked in one place so a new one is added next to the others.
 
@@ -469,6 +495,8 @@ of this file, so an address added here and not there — or there and not here
 {{- $ollama := $ai.ollama | default dict -}}
 {{- include "sharko.requireCredentialFreeAddress" (list "connection.git.repoURL" ($git.repoURL | default "")) -}}
 {{- include "sharko.requireCredentialFreeAddress" (list "connection.argocd.serverURL" ($argocd.serverURL | default "")) -}}
+{{- include "sharko.requireWebAddress" (list "connection.argocd.publicURL" ($argocd.publicURL | default "")) -}}
+{{- include "sharko.requireCredentialFreeAddress" (list "connection.argocd.publicURL" ($argocd.publicURL | default "")) -}}
 {{- include "sharko.requireCredentialFreeAddress" (list "ai.baseURL" ($ai.baseURL | default "")) -}}
 {{- include "sharko.requireCredentialFreeAddress" (list "ai.ollama.url" ($ollama.url | default "")) -}}
 {{- end }}

@@ -15,7 +15,10 @@
 # Auth: smoke.sh always logs in fresh at startup via /api/v1/auth/login.
 # Reads admin password from $ADMIN_PW env or ~/.sharko-dev-pw file. If
 # neither is set, hints to run `./scripts/sharko-dev.sh ready` (which
-# bootstraps the dev env including the password file).
+# bootstraps the dev env including the password file). When Sharko asks for
+# a new password (first login, or after `sharko reset-admin`), smoke.sh picks
+# a new random one, changes it, and saves it in ~/.sharko-dev-pw (LO-24,
+# scripts/lib/sharko-login.sh).
 #
 # CLUSTER TARGETING
 #   Every cluster-operating kubectl call goes through kctl() (from
@@ -27,6 +30,7 @@
 #
 # ENV VARS
 #   ADMIN_PW          (optional)               — admin password (falls back to ~/.sharko-dev-pw)
+#   SHARKO_DEV_PW_CACHE (default: ~/.sharko-dev-pw) — file holding the admin password
 #   KIND_CLUSTER_NAME (default: sharko-e2e)    — kind cluster name (target)
 #   SHARKO_NAMESPACE  (default: sharko)         — k8s namespace
 #   SHARKO_LOCAL_PORT (default: 8080)           — host port the kubectl port-forward listens on
@@ -99,6 +103,11 @@ HOST="http://localhost:${SHARKO_LOCAL_PORT}"
 _SMOKE_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/lib/sharko-kube.sh disable=SC1091
 . "${_SMOKE_SCRIPT_DIR}/lib/sharko-kube.sh"
+# The admin login, including the new password Sharko asks for at the first
+# login (LO-24).
+# shellcheck source=scripts/lib/sharko-login.sh disable=SC1091
+. "${_SMOKE_SCRIPT_DIR}/lib/sharko-login.sh"
+SHARKO_DEV_PW_CACHE="${SHARKO_DEV_PW_CACHE:-${HOME}/.sharko-dev-pw}"
 
 # ---- counters ----
 TOTAL=0
@@ -128,35 +137,35 @@ record_skip() {
 }
 
 # ---- sharko_login() ----
-# Reads a fresh Sharko bearer token by POSTing /api/v1/auth/login.
-# Password source: $ADMIN_PW env var → ~/.sharko-dev-pw file → error.
-# Echoes the token to stdout; returns non-zero on failure.
+# Logs in by POSTing /api/v1/auth/login (lib/sharko-login.sh) and sets TOKEN
+# and ADMIN_PW. Runs in this shell, not a subshell, so ADMIN_PW is the
+# password that works now: the new one when Sharko asked for a change.
+# Password source: $ADMIN_PW env var → the cache file → error. When the
+# $ADMIN_PW password is refused, the cache file is tried once.
 sharko_login() {
-    local pw
+    local pw cached=""
+    if [ -r "${SHARKO_DEV_PW_CACHE}" ]; then
+        cached="$(cat "${SHARKO_DEV_PW_CACHE}" 2>/dev/null || true)"
+    fi
     if [ -n "${ADMIN_PW:-}" ]; then
         pw="$ADMIN_PW"
-    elif [ -f "${HOME}/.sharko-dev-pw" ]; then
-        pw="$(cat "${HOME}/.sharko-dev-pw")"
+    elif [ -n "$cached" ]; then
+        pw="$cached"
     else
         echo "no admin password found — set \$ADMIN_PW or run './scripts/sharko-dev.sh ready' to bootstrap" >&2
         return 1
     fi
 
-    local resp
-    resp=$(curl -sS --max-time 10 -X POST "${HOST}/api/v1/auth/login" \
-        -H "Content-Type: application/json" \
-        -d "{\"username\":\"admin\",\"password\":\"${pw}\"}" 2>/dev/null) || {
-        echo "login request failed (network?)" >&2
-        return 1
-    }
-
-    local token
-    token=$(printf '%s' "$resp" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["token"])' 2>/dev/null) || {
-        echo "login response malformed or auth failed: ${resp}" >&2
-        return 1
-    }
-    [ -n "$token" ] || { echo "login returned empty token" >&2; return 1; }
-    printf '%s' "$token"
+    if ! sharko_admin_login "$HOST" "$pw" "${SHARKO_DEV_PW_CACHE}"; then
+        if [ "$SHARKO_LOGIN_STATUS" != "401" ] || [ -z "$cached" ] || [ "$cached" = "$pw" ] \
+           || ! sharko_admin_login "$HOST" "$cached" "${SHARKO_DEV_PW_CACHE}"; then
+            [ -n "$SHARKO_LOGIN_RESPONSE" ] && echo "Sharko answered: ${SHARKO_LOGIN_RESPONSE}" >&2
+            return 1
+        fi
+    fi
+    TOKEN="$SHARKO_LOGIN_TOKEN"
+    ADMIN_PW="$SHARKO_LOGIN_PASSWORD"
+    export ADMIN_PW
 }
 
 # ---- auth bootstrap (V124-5.6: always refresh) ----
@@ -164,7 +173,8 @@ sharko_login() {
 # state every time. No probing, no inherited shell state. If anyone needs
 # to test smoke.sh against a specific pre-minted token, that's a different
 # script (this one always uses admin via /api/v1/auth/login).
-if ! TOKEN=$(sharko_login); then
+TOKEN=""
+if ! sharko_login; then
     echo "${FAIL_MARK} smoke.sh: could not obtain a Sharko auth token." >&2
     echo "       Set \$ADMIN_PW or run './scripts/sharko-dev.sh ready'" >&2
     echo "       to populate ~/.sharko-dev-pw, then retry." >&2
@@ -299,8 +309,7 @@ for entry in "${API_ENDPOINTS[@]}"; do
     path="${entry%|*}"
     expected_key="${entry#*|}"
     body_file=$(mktemp)
-    code=$(curl -sS -o "$body_file" -w '%{http_code}' --max-time 10 \
-        -H "Authorization: Bearer ${TOKEN}" \
+    code=$(sharko_curl "${TOKEN}" -sS -o "$body_file" -w '%{http_code}' --max-time 10 \
         "${HOST}${path}" 2>/dev/null || echo "000")
 
     if [ "$code" != "200" ]; then
@@ -365,9 +374,8 @@ post_check() {
     local body_file
     body_file=$(mktemp)
     local code
-    code=$(curl -sS -o "$body_file" -w '%{http_code}' --max-time 10 \
+    code=$(sharko_curl "${TOKEN}" -sS -o "$body_file" -w '%{http_code}' --max-time 10 \
         -X POST -H "Content-Type: application/json" \
-        -H "Authorization: Bearer ${TOKEN}" \
         -d "$body" \
         "${HOST}${path}" 2>/dev/null || echo "000")
 
@@ -411,9 +419,8 @@ post_check "BUG-017 POST /connections/ {}" \
 # or hit a different validation error (400). Only fail loudly on the regression
 # (501 Not Implemented).
 body_file=$(mktemp)
-code=$(curl -sS -o "$body_file" -w '%{http_code}' --max-time 10 \
+code=$(sharko_curl "${TOKEN}" -sS -o "$body_file" -w '%{http_code}' --max-time 10 \
     -X POST -H "Content-Type: application/json" \
-    -H "Authorization: Bearer ${TOKEN}" \
     -d '{"name":"smoke-pin","server":"https://example.invalid"}' \
     "${HOST}/api/v1/clusters" 2>/dev/null || echo "000")
 case "$code" in

@@ -100,7 +100,7 @@ addons:
 		"schema violations (kind: ClusterAddons)",
 		"enabled",
 		"line 6", // the cert-manager block's only present field ("version")
-		"1 file(s) failed validation",
+		"1 file failed validation",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in output:\n%s", want, out)
@@ -142,7 +142,7 @@ addons:
 		`addon "cert-manager"`,
 		"line 8", // the preserveResourcesOnDeletion key itself
 		"catalog.yaml",
-		"1 file(s) failed validation",
+		"1 file failed validation",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in output:\n%s", want, out)
@@ -186,7 +186,7 @@ addons:
 		`"prod-eu"`,
 		`"staging-us"`,
 		"line 3", // the cluster: key
-		"1 file(s) failed validation",
+		"1 file failed validation",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in output:\n%s", want, out)
@@ -230,7 +230,7 @@ kind: AddonCatalog
 		"✘ " + path + ":",
 		"schema violations (kind: AddonCatalog.v4)",
 		"addons",
-		"1 file(s) failed validation",
+		"1 file failed validation",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in output:\n%s", want, out)
@@ -372,7 +372,7 @@ addons:
 		"✘ " + brokenPath + ":",
 		"file name and the cluster: field disagree",
 		"line 3",
-		"1 file(s) failed validation",
+		"1 file failed validation",
 		// every other file in the repo still gets its own clean verdict
 		"✓ " + filepath.Join(dir, "cluster-addons", "prod-eu.yaml"),
 		"✓ " + filepath.Join(dir, "catalog.yaml"),
@@ -420,5 +420,19 @@ spec:
 	}
 	if !strings.Contains(out, "✓ "+v4Path) {
 		t.Errorf("expected ✓ for v4 file %q, got:\n%s", v4Path, out)
+	}
+}
+
+// LO-83: the help names no source path inside Sharko's own code.
+func TestValidateConfigHelp_NamesNoSourcePath_LO83(t *testing.T) {
+	for _, s := range []string{validateConfigCmd.Short, validateConfigCmd.Long} {
+		for _, bad := range []string{"internal/schema", ".v1.json", "committed"} {
+			if strings.Contains(s, bad) {
+				t.Errorf("help shows %q:\n%s", bad, s)
+			}
+		}
+	}
+	if !strings.Contains(validateConfigCmd.Long, "schemas built into Sharko") {
+		t.Errorf("help should say the schemas are built in:\n%s", validateConfigCmd.Long)
 	}
 }

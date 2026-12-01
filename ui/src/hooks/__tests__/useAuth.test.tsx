@@ -81,7 +81,7 @@ describe('useAuth — BUG-047 sharko:dismiss-wizard lifecycle', () => {
     expect(sessionStorage.getItem(DISMISS_KEY)).toBe('1')
 
     // Mock a successful login response. AuthProvider's verify-token effect
-    // hits /api/v1/health on mount when a token exists; we start with no
+    // hits /api/v1/users/me on mount when a token exists; we start with no
     // token so that effect short-circuits without a fetch call.
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(
@@ -121,7 +121,7 @@ describe('useAuth — BUG-047 sharko:dismiss-wizard lifecycle', () => {
     localStorage.setItem('sharko-auth-user', 'admin')
     localStorage.setItem('sharko-auth-role', 'admin')
 
-    // The verify-token effect hits /api/v1/health on mount — answer with
+    // The verify-token effect hits /api/v1/users/me on mount — answer with
     // 200 so the token sticks long enough for our logout click.
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }),
@@ -213,7 +213,7 @@ describe('useAuth — login survives new tabs (localStorage session)', () => {
     localStorage.setItem('sharko-auth-user', 'admin')
     localStorage.setItem('sharko-auth-role', 'admin')
 
-    // The verify-token effect hits /api/v1/health on mount — answer 200 so
+    // The verify-token effect hits /api/v1/users/me on mount — answer 200 so
     // the token isn't treated as stale.
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response('{}', { status: 200, headers: { 'Content-Type': 'application/json' } }),

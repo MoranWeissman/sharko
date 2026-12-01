@@ -28,3 +28,26 @@ export const PR_FINISHING_LABEL = 'Finishing'
 export function isFinishingPR(pr: { status?: string; last_status?: string }): boolean {
   return (pr.status ?? '').toLowerCase() === 'finishing' || (pr.last_status ?? '').toLowerCase() === 'finishing'
 }
+
+/**
+ * LO-67: the mark on a pull request whose finish gave up: it merged (or
+ * closed), the work Sharko does after it kept failing, and Sharko stopped
+ * trying. Same meaning as the CLI's `pr list` status text.
+ */
+export const PR_GAVE_UP_LABEL = 'Not finished'
+
+/** The hover text on the PR_GAVE_UP_LABEL mark. */
+export const PR_GAVE_UP_HINT =
+  'The work Sharko does after this pull request kept failing, so Sharko stopped trying. Finish it by hand.'
+
+/** True when the server says the work after this pull request was given up. */
+export function isGaveUpPR(pr: { finish_gave_up?: boolean }): boolean {
+  return pr.finish_gave_up === true
+}
+
+/**
+ * LO-36: the badge for a take over pull request, which keeps the
+ * adopt-cluster code. The page calls this action "Take ownership"
+ * everywhere (UI-4).
+ */
+export const PR_TAKEOVER_LABEL = 'Take ownership of cluster'

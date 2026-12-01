@@ -26,7 +26,7 @@ func newIndexServer(t *testing.T, status int) *httptest.Server {
 // could-not-read. The middle one is the caller's typo; the last one is not.
 func TestHasVersion(t *testing.T) {
 	srv := newIndexServer(t, http.StatusOK)
-	f := NewFetcher()
+	f := newPlainFetcherForTest()
 	ctx := context.Background()
 
 	for _, tc := range []struct {
@@ -50,11 +50,11 @@ func TestHasVersion(t *testing.T) {
 	}
 
 	broken := newIndexServer(t, http.StatusInternalServerError)
-	if _, found, err := NewFetcher().HasVersion(ctx, broken.URL, "podinfo", "6.8.0"); err == nil || found {
+	if _, found, err := newPlainFetcherForTest().HasVersion(ctx, broken.URL, "podinfo", "6.8.0"); err == nil || found {
 		t.Errorf("a repository that cannot be read must be an error, not \"not found\": found=%v err=%v", found, err)
 	}
 
-	if _, _, err := NewFetcher().HasVersion(ctx, "oci://registry.example/charts", "podinfo", "6.8.0"); !errors.Is(err, ErrOCIVersionCheckUnsupported) {
+	if _, _, err := newPlainFetcherForTest().HasVersion(ctx, "oci://registry.example/charts", "podinfo", "6.8.0"); !errors.Is(err, ErrOCIVersionCheckUnsupported) {
 		t.Errorf("an oci:// registry must answer the unsupported sentinel, got %v", err)
 	}
 }

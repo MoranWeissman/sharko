@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -15,10 +16,10 @@ import (
 
 // fakeAppSetGetter fakes connectivityAppSetGetter for
 // TestDetectConnectivityCheckDrift — exists controls whether
-// GetApplicationSet succeeds (the legacy AppSet is really there), notFound
-// controls whether it fails with the exact "not found" phrasing
-// *argocd.Client.doGet produces for a 404, and any other case returns an
-// opaque error to exercise the "can't confirm, say nothing" branch.
+// GetApplicationSet succeeds (the legacy AppSet is really there), otherErr
+// makes it fail with that error, and with neither it fails with ArgoCD's
+// typed 404 (argocd.ErrEndpointNotFound, wrapped the way the real client
+// wraps it) to exercise the "engine chart has no check yet" branch.
 type fakeAppSetGetter struct {
 	exists   bool
 	otherErr error
@@ -31,7 +32,7 @@ func (f *fakeAppSetGetter) GetApplicationSet(ctx context.Context, name string) (
 	if f.otherErr != nil {
 		return nil, f.otherErr
 	}
-	return nil, errors.New("ArgoCD endpoint not found (/api/v1/applicationsets/" + name + ") — check the server URL")
+	return nil, fmt.Errorf("getting applicationset %q: %w", name, argocd.ErrEndpointNotFound)
 }
 
 func TestComputeConnectivityVerdict(t *testing.T) {

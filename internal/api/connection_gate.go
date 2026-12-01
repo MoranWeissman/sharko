@@ -48,10 +48,10 @@ package api
 // site that has gone away.
 
 import (
-	"log/slog"
 	"net/http"
 
 	"github.com/MoranWeissman/sharko/internal/credsafe"
+	"github.com/MoranWeissman/sharko/internal/logging"
 )
 
 // writeNoActiveGitConnection answers a request that needed the active Git
@@ -60,14 +60,14 @@ import (
 // It writes 502 with the one fixed sentence and logs which route asked. It
 // accepts nothing that could carry an error's text.
 func writeNoActiveGitConnection(w http.ResponseWriter, r *http.Request) {
-	slog.Warn("no usable Git connection for the active connection",
+	logging.LoggerFromContext(r.Context()).Warn("no usable Git connection for the active connection",
 		"method", methodForLog(r), "route", routeForLog(r))
 	writeError(w, http.StatusBadGateway, credsafe.NoActiveGitConnectionMessage)
 }
 
 // writeNoActiveArgocdConnection is the same for the ArgoCD half.
 func writeNoActiveArgocdConnection(w http.ResponseWriter, r *http.Request) {
-	slog.Warn("no usable ArgoCD connection for the active connection",
+	logging.LoggerFromContext(r.Context()).Warn("no usable ArgoCD connection for the active connection",
 		"method", methodForLog(r), "route", routeForLog(r))
 	writeError(w, http.StatusBadGateway, credsafe.NoActiveArgocdConnectionMessage)
 }
@@ -88,14 +88,14 @@ func writeNoActiveArgocdConnection(w http.ResponseWriter, r *http.Request) {
 // writeNoActiveGitConnectionUnavailable is writeNoActiveGitConnection with the
 // 503 those fifteen sites already returned.
 func writeNoActiveGitConnectionUnavailable(w http.ResponseWriter, r *http.Request) {
-	slog.Warn("no usable Git connection for the active connection",
+	logging.LoggerFromContext(r.Context()).Warn("no usable Git connection for the active connection",
 		"method", methodForLog(r), "route", routeForLog(r), "status", http.StatusServiceUnavailable)
 	writeError(w, http.StatusServiceUnavailable, credsafe.NoActiveGitConnectionMessage)
 }
 
 // writeNoActiveArgocdConnectionUnavailable is the ArgoCD half of the same.
 func writeNoActiveArgocdConnectionUnavailable(w http.ResponseWriter, r *http.Request) {
-	slog.Warn("no usable ArgoCD connection for the active connection",
+	logging.LoggerFromContext(r.Context()).Warn("no usable ArgoCD connection for the active connection",
 		"method", methodForLog(r), "route", routeForLog(r), "status", http.StatusServiceUnavailable)
 	writeError(w, http.StatusServiceUnavailable, credsafe.NoActiveArgocdConnectionMessage)
 }

@@ -26,21 +26,6 @@ import (
 	"github.com/MoranWeissman/sharko/internal/takeover"
 )
 
-// adoptLegacyLabelKey is the legacy-label classifier handed to the
-// ownership swap: it decides which of the live Secret labels belonged to
-// whoever had the connection before Sharko. Mirrors
-// internal/api/clusters_takeover.go's takeoverLegacyLabelKey — duplicated
-// rather than shared because the orchestrator cannot import internal/api
-// (and must not import internal/argosecrets), but both wrap the same pure
-// takeover.SharkoOwnedLabelKey predicate, so the two can never disagree
-// about which labels are Sharko's.
-func adoptLegacyLabelKey(key string) bool {
-	if key == takeover.ArgoCDSecretTypeLabel {
-		return false
-	}
-	return !takeover.SharkoOwnedLabelKey(key)
-}
-
 // v4RegisteredClusterNames reads managed-clusters.yaml and returns the
 // cluster names in it, for the takeover preflight's name-collision check.
 //
@@ -51,33 +36,34 @@ func adoptLegacyLabelKey(key string) bool {
 // internal/api's registeredClusterNames, which this mirrors for the
 // orchestrator side of the adopt door).
 func (o *Orchestrator) v4RegisteredClusterNames(ctx context.Context) ([]string, error) {
-	names, _, err := o.v4RegisteredAndJoinedClusters(ctx)
+	names, _, _, err := o.v4RegisteredAndJoinedClusters(ctx)
 	return names, err
 }
 
 // v4RegisteredAndJoinedClusters is v4RegisteredClusterNames plus the names of
 // the entries an adopt or take over wrote (see models.ManagedClustersSpec.
-// JoinedNames).
-func (o *Orchestrator) v4RegisteredAndJoinedClusters(ctx context.Context) (names, joined []string, err error) {
+// JoinedNames), and the names of the entries that look like an older adopt
+// or take over (models.ManagedClustersSpec.OlderJoinShapedNames, CLUSTERS-4).
+func (o *Orchestrator) v4RegisteredAndJoinedClusters(ctx context.Context) (names, joined, olderShaped []string, err error) {
 	data, err := o.git.GetFileContent(ctx, V4ManagedClustersPath, o.gitops.BaseBranch)
 	if err != nil {
 		if errors.Is(err, gitprovider.ErrFileNotFound) {
-			return nil, nil, nil
+			return nil, nil, nil, nil
 		}
-		return nil, nil, fmt.Errorf("could not read Sharko's own list of clusters from %s: %w", V4ManagedClustersPath, err)
+		return nil, nil, nil, &ClusterListError{Path: V4ManagedClustersPath, Branch: o.gitops.BaseBranch, Err: fmt.Errorf("could not read Sharko's own list of clusters from %s: %w", V4ManagedClustersPath, err)}
 	}
 	if len(data) == 0 {
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
 	spec, err := models.LoadManagedClusters(data)
 	if err != nil {
-		return nil, nil, fmt.Errorf("could not make sense of Sharko's own list of clusters in %s: %w", V4ManagedClustersPath, err)
+		return nil, nil, nil, &ClusterListError{Path: V4ManagedClustersPath, Branch: o.gitops.BaseBranch, Parse: true, Err: fmt.Errorf("could not make sense of Sharko's own list of clusters in %s: %w", V4ManagedClustersPath, err)}
 	}
 	out := make([]string, 0, len(spec.Clusters))
 	for _, c := range spec.Clusters {
 		out = append(out, c.Name)
 	}
-	return out, spec.JoinedNames(), nil
+	return out, spec.JoinedNames(), spec.OlderJoinShapedNames(), nil
 }
 
 // gatherAdoptPreflightInputs assembles the takeover.Inputs snapshot for one
@@ -93,20 +79,20 @@ func (o *Orchestrator) v4RegisteredAndJoinedClusters(ctx context.Context) (names
 // than assume: a failure to read the ApplicationSets is reported as
 // "Sharko could not check", never as "all clear".
 func (o *Orchestrator) gatherAdoptPreflightInputs(ctx context.Context, clusterName, serverURL string) (takeover.Inputs, error) {
-	in := takeover.Inputs{Cluster: clusterName}
+	in := takeover.Inputs{Cluster: clusterName, Action: takeover.ActionAdopt}
 
 	// (a) who owns the existing cluster Secret. Adopting on a v4 repo
 	// requires the same in-cluster install the brownfield-takeover door
 	// requires — without it there is no way to answer "is this cluster
 	// ready", so the cluster fails rather than being adopted blind.
 	if o.argoSecretManager == nil {
-		return in, fmt.Errorf(
+		return in, &ownWordsError{msg: fmt.Sprintf(
 			"Sharko is not connected to the cluster it runs in, so it cannot check whether %q is ready to adopt — adopting on this repo needs an in-cluster install",
-			clusterName)
+			clusterName)}
 	}
 	detail, err := o.argoSecretManager.GetClusterSecretDetail(ctx, clusterName)
 	if err != nil {
-		return in, err
+		return in, &connectionReadFailed{err: err}
 	}
 	in.SecretFound = detail.Found
 	in.Server = detail.Server
@@ -119,10 +105,13 @@ func (o *Orchestrator) gatherAdoptPreflightInputs(ctx context.Context, clusterNa
 	in.AlreadyTakenOver = detail.ManagedBy == "sharko"
 
 	// (b) the ApplicationSets and how they behave on deletion.
+	// The error is a short clause in plain words for the kind of failure,
+	// never Kubernetes' own words (LO L3).
 	if o.appSets == nil {
-		in.ApplicationSetsError = "Sharko has no read access to ApplicationSets in this install"
+		in.ApplicationSetsError = ApplicationSetsNoReaderClause
 	} else if list, listErr := o.appSets.List(ctx); listErr != nil {
-		in.ApplicationSetsError = listErr.Error()
+		LogAnswerFailure(ctx, "read_applicationsets", clusterName, listErr)
+		in.ApplicationSetsError = ApplicationSetsErrorClause(listErr)
 	} else {
 		in.ApplicationSets = list
 	}
@@ -144,12 +133,14 @@ func (o *Orchestrator) gatherAdoptPreflightInputs(ctx context.Context, clusterNa
 	}
 
 	// (d) a name clash with a cluster Sharko already has.
-	names, joined, namesErr := o.v4RegisteredAndJoinedClusters(ctx)
+	names, joined, olderShaped, namesErr := o.v4RegisteredAndJoinedClusters(ctx)
 	if namesErr != nil {
-		in.RegisteredClustersError = namesErr.Error()
+		LogAnswerFailure(ctx, "read_cluster_list", clusterName, namesErr)
+		in.RegisteredClustersError = ClusterListErrorClause(namesErr)
 	}
 	in.RegisteredClusters = names
 	in.JoinedClusters = joined
+	in.OlderJoinShapedClusters = olderShaped
 
 	return in, nil
 }
@@ -166,8 +157,9 @@ func (o *Orchestrator) adoptSingleClusterV4(ctx context.Context, name, serverURL
 
 	in, err := o.gatherAdoptPreflightInputs(ctx, name, serverURL)
 	if err != nil {
+		LogAnswerFailure(ctx, "adopt_check", name, err)
 		cr.Status = "failed"
-		cr.Error = err.Error()
+		cr.Error = adoptCheckError(err)
 		cr.Blockers = []AdoptBlocker{{ID: AdoptBlockerCannotCheck, Message: cr.Error}}
 		return cr
 	}
@@ -204,17 +196,18 @@ func (o *Orchestrator) adoptSingleClusterV4(ctx context.Context, name, serverURL
 		}
 	}
 
-	build, err := o.buildTakeoverFiles(ctx, name, "")
+	build, err := o.buildTakeoverFiles(ctx, name, "", models.EntryAddedByAdopt)
 	if err != nil {
+		LogAnswerFailure(ctx, "adopt_build_files", name, err)
 		cr.Status = "failed"
-		cr.Error = err.Error()
+		cr.Error = takeoverFilesError(err)
 		return cr
 	}
 
 	// The list already has everything an adopt writes: an earlier try was cut
-	// off after its pull request merged and before Sharko took over the
-	// connection. A new pull request would have no changes in it, so finish
-	// what is left instead: take over the ArgoCD connection.
+	// off after its pull request merged and before Sharko started managing
+	// the connection. A new pull request would have no changes in it, so finish
+	// what is left instead: start managing the ArgoCD connection.
 	if build.unchanged() && !in.AlreadyTakenOver {
 		if req.DryRun {
 			cr.Status = "success"
@@ -285,7 +278,7 @@ func (o *Orchestrator) adoptSingleClusterV4(ctx context.Context, name, serverURL
 			log.Warn("could not record the open adopt pull request again",
 				"cluster", name, "pr", existingPR.ID, "error", trackErr)
 			cr.Status = "partial"
-			cr.Error = trackErr.Error()
+			cr.Error = ErrPRNotRecorded.Error()
 			cr.Message = PRNotRecordedMessage("adopt", existingPR.URL)
 			return cr
 		}
@@ -294,7 +287,7 @@ func (o *Orchestrator) adoptSingleClusterV4(ctx context.Context, name, serverURL
 			log.Warn("could not put the adopt waiting mark back on the cluster's ArgoCD connection",
 				"cluster", name, "pr", existingPR.ID, "error", markErr)
 			cr.Status = "partial"
-			cr.Error = markErr.Error()
+			cr.Error = connectionWriteError(markErr)
 			cr.Message = MarkNotWrittenMessage("adopt", name, existingPR.URL)
 			return cr
 		}
@@ -318,22 +311,24 @@ func (o *Orchestrator) adoptSingleClusterV4(ctx context.Context, name, serverURL
 		switch {
 		case errors.Is(gitErr, ErrPRNotRecorded) && gitResult != nil:
 			cr.Status = "partial"
-			cr.Error = gitErr.Error()
+			cr.Error = joinBookkeepingError(gitErr)
 			cr.Message = PRNotRecordedMessage("adopt", gitResult.PRUrl)
 			cr.Git = gitResult
 		case errors.Is(gitErr, ErrMarkNotWritten) && gitResult != nil:
 			cr.Status = "partial"
-			cr.Error = gitErr.Error()
+			cr.Error = joinBookkeepingError(gitErr)
 			cr.Message = MarkNotWrittenMessage("adopt", name, gitResult.PRUrl)
 			cr.Git = gitResult
 		case gitResult != nil:
+			LogAnswerFailure(ctx, "adopt_git", name, gitErr)
 			cr.Status = "partial"
-			cr.Error = gitErr.Error()
+			cr.Error = GitErrorSentence(gitErr)
 			cr.Message = fmt.Sprintf("PR created but merge failed for cluster %s: %s", name, gitResult.PRUrl)
 			cr.Git = gitResult
 		default:
+			LogAnswerFailure(ctx, "adopt_git", name, gitErr)
 			cr.Status = "failed"
-			cr.Error = gitErr.Error()
+			cr.Error = GitErrorSentence(gitErr)
 			cr.Message = "Git commit failed during adoption"
 		}
 		return cr
@@ -380,19 +375,21 @@ func adoptWaitingForMergeMessage(prID int, prURL string) string {
 		capitalizeFirst(PullRequestPhrase(prID)), prURL)
 }
 
-// finishAdoptOwnership takes over the ArgoCD connection and marks it adopted:
+// finishAdoptOwnership makes Sharko manage the ArgoCD connection and marks it adopted:
 // the part of an adopt that comes after the pull request has merged. nil
 // means it worked; otherwise the cluster's result, already filled in as a
 // partial one, comes back.
 func (o *Orchestrator) finishAdoptOwnership(ctx context.Context, name string, cr AdoptClusterResult) *AdoptClusterResult {
 	log := logging.LoggerFromContext(ctx)
+	// No take-over time: an adopt is not a take over, and it writes its own
+	// adopted-at mark below (LO-99).
 	swap, swapErr := o.argoSecretManager.TakeOverClusterSecret(
-		ctx, name, true, time.Now().UTC().Format(time.RFC3339), adoptLegacyLabelKey)
+		ctx, name, true, "", takeover.IsLegacyLabelKey)
 	if swapErr != nil {
 		log.Error("failed to take ownership of the ArgoCD cluster secret during v4 adoption",
 			"cluster", name, "error", swapErr)
 		cr.Status = "partial"
-		cr.Error = swapErr.Error()
+		cr.Error = connectionWriteError(swapErr)
 		cr.Message = "Adoption PR merged but Sharko could not take ownership of the ArgoCD connection. Nothing was deleted; fix the problem and adopt again — it is safe to repeat."
 		return &cr
 	}
@@ -406,9 +403,15 @@ func (o *Orchestrator) finishAdoptOwnership(ctx context.Context, name string, cr
 		log.Error("failed to set adopted annotation on ArgoCD secret — reconciler will retry",
 			"cluster", name, "error", annotErr)
 		cr.Status = "partial"
-		cr.Error = annotErr.Error()
+		cr.Error = connectionWriteError(annotErr)
 		cr.Message = AdoptMarkFailedMessage
 		return &cr
+	}
+	// Only a record of when; nothing reads it to decide anything, so a
+	// failure here does not undo a finished adopt.
+	if atErr := o.argoSecretManager.SetAnnotation(ctx, name, AnnotationAdoptedAt, time.Now().UTC().Format(time.RFC3339)); atErr != nil {
+		log.Warn("adopted, but could not record when on the ArgoCD connection",
+			"cluster", name, "error", atErr)
 	}
 	return nil
 }
@@ -429,13 +432,14 @@ func AdoptAlreadyDoneMessage(name string) string {
 }
 
 // AdoptFinishesEarlierTryMessage is what a dry run says when an earlier
-// adopt was cut off after its pull request merged.
+// adopt was cut off after its pull request merged. Adopt words only: an
+// adopt does not "take over" anything (UI-7).
 func AdoptFinishesEarlierTryMessage(name string) string {
-	return fmt.Sprintf("Sharko already has %s in its list, from an earlier adopt that did not finish. Adopting it again takes over its ArgoCD connection. No pull request is opened.", name)
+	return fmt.Sprintf("Sharko already has %s in its list, from an earlier adopt that did not finish. Adopting it again makes Sharko start managing its ArgoCD connection. No pull request is opened.", name)
 }
 
 // AdoptFinishedEarlierTryMessage is what a real adopt says after it finished
 // an earlier try that was cut off.
 func AdoptFinishedEarlierTryMessage(name string) string {
-	return fmt.Sprintf("Sharko already had %s in its list, from an earlier adopt that did not finish. It has now taken over the ArgoCD connection and marked the cluster adopted. No pull request was needed.", name)
+	return fmt.Sprintf("Sharko already had %s in its list, from an earlier adopt that did not finish. It now manages the ArgoCD connection and has marked the cluster adopted. No pull request was needed.", name)
 }

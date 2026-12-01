@@ -112,9 +112,13 @@ func hasAddonStanzaUserFields(clusterYAML []byte, addonName string) bool {
 // block of a generated global values file and returns the leaf paths it
 // declares (without the addon-name prefix). Exported for tests.
 //
-// Recognizes both the rendered formats:
-//   - `#   "ingress.host": <set per cluster>`  (nested via dotted-key)
-//   - `#   replicaCount: <set per cluster>`    (top-level scalar)
+// Recognizes the rendered formats:
+//   - nested (LO-14):
+//     #   ingress:
+//     #     host: <set per cluster>
+//   - `#   replicaCount: <set per cluster>`      (top-level scalar)
+//   - `#   "ingress.host": <set per cluster>`    (older flat form, which
+//     files already in Git still hold)
 //
 // The function tolerates legacy files without the template marker by
 // returning an empty slice.
@@ -128,6 +132,8 @@ func ExtractClusterTemplateLeaves(globalYAML []byte, addonName string) []string 
 	prefix := "#   "
 
 	out := []string{}
+	// parents[d] is the key at nesting depth d on the way to the line being read.
+	var parents []string
 	for _, raw := range strings.Split(body, "\n") {
 		line := raw
 		// Skip the marker, the "Copy under …" hint, the addon-name
@@ -141,22 +147,34 @@ func ExtractClusterTemplateLeaves(globalYAML []byte, addonName string) []string 
 		if rest == "" {
 			continue
 		}
+		// Nesting depth: two spaces per level.
+		trimmed := strings.TrimLeft(rest, " ")
+		depth := (len(rest) - len(trimmed)) / 2
 		// Lines look like one of:
+		//   ingress:                 (a parent, no value)
+		//   host: <set per cluster>  (a leaf)
 		//   "ingress.host": <set per cluster>
-		//   replicaCount: <set per cluster>
-		colonIdx := strings.LastIndex(rest, ":")
+		colonIdx := strings.LastIndex(trimmed, ":")
 		if colonIdx == -1 {
 			continue
 		}
-		key := strings.TrimSpace(rest[:colonIdx])
-		// Strip wrapping quotes (we render dotted keys with %q).
+		key := strings.TrimSpace(trimmed[:colonIdx])
+		value := strings.TrimSpace(trimmed[colonIdx+1:])
+		// Strip wrapping quotes (the older flat form renders dotted keys with %q).
 		if len(key) >= 2 && key[0] == '"' && key[len(key)-1] == '"' {
 			key = key[1 : len(key)-1]
 		}
 		if key == "" {
 			continue
 		}
-		out = append(out, key)
+		if depth > len(parents) {
+			depth = len(parents)
+		}
+		parents = append(parents[:depth], key)
+		if value == "" {
+			continue // a parent: its leaves follow
+		}
+		out = append(out, strings.Join(parents, "."))
 	}
 	sort.Strings(out)
 	return out
@@ -241,9 +259,9 @@ func renderClusterOverrideHints(addonName string, leaves []string) string {
 	b.WriteString("# ")
 	b.WriteString(addonName)
 	b.WriteString(":\n")
-	for _, leaf := range leaves {
+	for _, line := range renderPlaceholderLines(leaves) {
 		b.WriteString("#   ")
-		b.WriteString(renderTemplateLine(leaf))
+		b.WriteString(line)
 		b.WriteString("\n")
 	}
 	return b.String()
@@ -322,9 +340,12 @@ func renderV4ClusterOverrideHints(leaves []string, clusterName string) string {
 	var b strings.Builder
 	b.WriteString("# --- per-cluster overrides ---\n")
 	b.WriteString("# Uncomment and set a real value for any field this cluster needs to override.\n")
-	for _, leaf := range leaves {
+	lines := renderTemplateLines(leaves, func(dottedPath string) string {
+		return v4HintValue(dottedPath, clusterName)
+	})
+	for _, line := range lines {
 		b.WriteString("# ")
-		b.WriteString(renderV4TemplateLine(leaf, clusterName))
+		b.WriteString(line)
 		b.WriteString("\n")
 	}
 	return b.String()
@@ -345,24 +366,23 @@ const clusterNameFactSuffix = "clustername"
 // once the user uncomments the line.
 var yamlAmbiguousScalar = regexp.MustCompile(`(?i)^(true|false|yes|no|on|off|null|~|[0-9]+)$`)
 
-// renderV4TemplateLine is renderTemplateLine's v4 sibling: same output
-// shape for every leaf EXCEPT one whose final dotted-path segment is the
-// known cluster-name fact, which gets the real cluster name as its value
-// instead of "<set per cluster>". Does not touch renderTemplateLine
-// itself — that function is shared with v3, which has no such fact to
-// fill in.
-func renderV4TemplateLine(dottedPath, clusterName string) string {
+// v4HintValue is the text after the colon of one v4 override hint: the real
+// cluster name for a leaf whose final segment is the known cluster-name fact,
+// the generic placeholder for every other leaf. v3 has no such fact to fill
+// in, so it uses the placeholder (hintPlaceholder) for every leaf.
+func v4HintValue(dottedPath, clusterName string) string {
 	segments := strings.Split(dottedPath, ".")
-	finalSegment := segments[len(segments)-1]
-	if strings.ToLower(finalSegment) != clusterNameFactSuffix {
-		return renderTemplateLine(dottedPath)
+	if strings.ToLower(segments[len(segments)-1]) != clusterNameFactSuffix {
+		return hintPlaceholder
 	}
-	value := clusterName
+	return clusterNameFactValue(clusterName)
+}
+
+// clusterNameFactValue writes a cluster name as a YAML value, in quotes when
+// the bare name would read as a bool, null or number.
+func clusterNameFactValue(clusterName string) string {
 	if yamlAmbiguousScalar.MatchString(clusterName) {
-		value = fmt.Sprintf("%q", clusterName)
+		return fmt.Sprintf("%q", clusterName)
 	}
-	if !strings.Contains(dottedPath, ".") {
-		return fmt.Sprintf("%s: %s", dottedPath, value)
-	}
-	return fmt.Sprintf("%q: %s", dottedPath, value)
+	return clusterName
 }

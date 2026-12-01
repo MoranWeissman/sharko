@@ -20,6 +20,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/credsafe"
 	"github.com/MoranWeissman/sharko/internal/events"
 	"github.com/MoranWeissman/sharko/internal/gitprovider"
+	"github.com/MoranWeissman/sharko/internal/logging"
 	"github.com/MoranWeissman/sharko/internal/models"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
 	"github.com/MoranWeissman/sharko/internal/providers"
@@ -222,7 +223,7 @@ func (s *Server) handleDoctorCluster(w http.ResponseWriter, r *http.Request) {
 	}
 
 	name := r.PathValue("name")
-	slog.Info("[cluster-doctor] starting", "name", name)
+	logging.LoggerFromContext(r.Context()).Info("[cluster-doctor] starting", "name", name)
 
 	ctx, cancel := context.WithTimeout(r.Context(), doctorRunTimeout)
 	defer cancel()
@@ -237,7 +238,7 @@ func (s *Server) handleDoctorCluster(w http.ResponseWriter, r *http.Request) {
 	checks := []doctorCheck{credCheck, secretsCheck, assumeCheck, accessCheck, ownershipCheck, connectivityAppCheck}
 	resp := doctorClusterResponse{Checks: checks, Overall: doctorOverallStatus(checks)}
 
-	slog.Info("[cluster-doctor] complete", "name", name, "overall", resp.Overall)
+	logging.LoggerFromContext(r.Context()).Info("[cluster-doctor] complete", "name", name, "overall", resp.Overall)
 	audit.Enrich(r.Context(), audit.Fields{
 		Event:    "cluster_doctor_run",
 		Resource: fmt.Sprintf("cluster:%s", name),
@@ -293,7 +294,7 @@ func (s *Server) doctorCheckCredentials(ctx context.Context, name string) (docto
 			ID:     doctorCheckConnectionCredentials,
 			Status: doctorStatusFail,
 			Detail: "Sharko has no secrets backend or ArgoCD connection configured, so it cannot read any cluster's connection credentials.",
-			Fix:    "Configure a secrets backend (Vault / AWS Secrets Manager / Kubernetes Secrets) or the built-in ArgoCD connection in Settings -> Connections.",
+			Fix:    "Choose a secrets backend (ArgoCD, AWS Secrets Manager or Kubernetes Secrets) in Settings → Secrets Provider.",
 		}, nil
 	}
 
@@ -335,10 +336,11 @@ func (s *Server) doctorCheckCredentials(ctx context.Context, name string) (docto
 		}
 		// PUBLIC BOUNDARY. A doctor check's Detail goes straight into the API
 		// response, so a credentials-backend error gets the fixed sentence.
+		orchestrator.LogAnswerFailure(ctx, "doctor_credentials", name, err)
 		return doctorCheck{
 			ID:     doctorCheckConnectionCredentials,
 			Status: doctorStatusFail,
-			Detail: fmt.Sprintf("Sharko could not read connection credentials for cluster %q: %s", name, credsafe.Sentence(err)),
+			Detail: fmt.Sprintf("Sharko could not read connection credentials for cluster %q: %s", name, credsafeOr(err, orchestrator.ServerLogHasMoreReason)),
 			Fix:    "Check that the cluster is registered and its credentials still exist at the configured source (secret path or ArgoCD cluster Secret), then try again.",
 		}, nil
 	}
@@ -366,7 +368,7 @@ func doctorFixForArgoCDError(argoErr *providers.ArgoCDProviderError) string {
 	case providers.ArgoCDProviderCodeUnsupportedAuth:
 		return "Re-register this cluster's connection — its ArgoCD cluster Secret has no recognized authentication field (bearer token, client certificate, or AWS IAM)."
 	default:
-		return "Re-check this cluster's connection in Settings -> Connections."
+		return "Re-check this cluster's connection on the Cluster connections page."
 	}
 }
 
@@ -387,7 +389,7 @@ func (s *Server) doctorCheckAddonSecretPaths(ctx context.Context, clusterName st
 			ID:     doctorCheckAddonSecretPaths,
 			Status: doctorStatusFail,
 			Detail: "Sharko has no active Git connection, so it cannot tell which addons are enabled on this cluster.",
-			Fix:    "Connect a Git repository in Settings -> Connections, then run the doctor again.",
+			Fix:    "Connect a Git repository in Settings → Connection, then run the doctor again.",
 		}
 	}
 
@@ -495,8 +497,8 @@ func (s *Server) doctorCheckAddonSecretPaths(ctx context.Context, clusterName st
 		return doctorCheck{
 			ID:     doctorCheckAddonSecretPaths,
 			Status: doctorStatusFail,
-			Detail: fmt.Sprintf("This cluster has %d addon secret path(s) to check, but Sharko has no addon-secret provider configured.", len(refs)),
-			Fix:    "Configure a secrets backend (Vault / AWS Secrets Manager / Kubernetes Secrets) for addon secrets in Settings -> Connections.",
+			Detail: fmt.Sprintf("This cluster has %s to check, but Sharko has no addon-secret provider configured.", plural(len(refs), "addon secret path", "addon secret paths")),
+			Fix:    "Choose a backend for addon secrets (AWS Secrets Manager or Kubernetes Secrets) in Settings → Secrets Provider.",
 		}
 	}
 	secretProvider, err := s.getDoctorAddonSecretProviderFn()(*cfg)
@@ -509,7 +511,7 @@ func (s *Server) doctorCheckAddonSecretPaths(ctx context.Context, clusterName st
 			ID:     doctorCheckAddonSecretPaths,
 			Status: doctorStatusFail,
 			Detail: "Sharko could not build the addon-secret provider.",
-			Fix:    "Check the addon-secret provider configuration in Settings -> Connections.",
+			Fix:    "Check the addon secrets backend in Settings → Secrets Provider.",
 		}
 	}
 
@@ -529,11 +531,11 @@ func (s *Server) doctorCheckAddonSecretPaths(ctx context.Context, clusterName st
 		// never the secret path or key (those can leak the layout of the
 		// backend) and never the secret value.
 		s.emitWarning(events.ReasonAWSSecretsGetFailed,
-			fmt.Sprintf("Secrets backend read failed for cluster %q: Sharko could not read %d of %d addon secret path(s) (first failing addon: %q).", clusterName, failures, len(refs), firstFailure.addon))
+			fmt.Sprintf("Secrets backend read failed for cluster %q: Sharko could not read %d of %s (first failing addon: %q).", clusterName, failures, plural(len(refs), "addon secret path", "addon secret paths"), firstFailure.addon))
 		return doctorCheck{
 			ID:     doctorCheckAddonSecretPaths,
 			Status: doctorStatusFail,
-			Detail: fmt.Sprintf("Sharko cannot read %d of %d addon secret path(s). First failure: addon %q needs key %q at path %q.", failures, len(refs), firstFailure.addon, firstFailure.key, firstFailure.path),
+			Detail: fmt.Sprintf("Sharko cannot read %d of %s. First failure: addon %q needs key %q at path %q.", failures, plural(len(refs), "addon secret path", "addon secret paths"), firstFailure.addon, firstFailure.key, firstFailure.path),
 			Fix:    fmt.Sprintf("Check that the path %q exists in the secrets backend and that Sharko's identity has permission to read it.", firstFailure.path),
 		}
 	}
@@ -541,7 +543,7 @@ func (s *Server) doctorCheckAddonSecretPaths(ctx context.Context, clusterName st
 	return doctorCheck{
 		ID:     doctorCheckAddonSecretPaths,
 		Status: doctorStatusPass,
-		Detail: fmt.Sprintf("Sharko can read all %d addon secret path(s) needed by this cluster's enabled addons.", len(refs)),
+		Detail: fmt.Sprintf("Sharko can read all %s needed by this cluster's enabled addons.", plural(len(refs), "addon secret path", "addon secret paths")),
 	}
 }
 
@@ -601,10 +603,11 @@ func (s *Server) doctorCheckAssumeRole(ctx context.Context, clusterName string) 
 		// Fix still comes from verify.AssumeRoleHint, which reads the real
 		// message to CHOOSE between Sharko's own pre-written hints and never
 		// echoes any part of it — so the operator keeps the useful advice.
+		orchestrator.LogAnswerFailure(ctx, "doctor_assume_role", clusterName, err)
 		return doctorCheck{
 			ID:     doctorCheckAssumeRole,
 			Status: doctorStatusFail,
-			Detail: fmt.Sprintf("Sharko could not assume role %q: %s", roleARN, credsafe.Sentence(err)),
+			Detail: fmt.Sprintf("Sharko could not assume role %q: %s", roleARN, credsafeOr(err, orchestrator.ServerLogHasMoreReason)),
 			Fix:    verify.AssumeRoleHint(err),
 		}
 	}
@@ -691,6 +694,20 @@ func (s *Server) getDoctorK8sClientFn() func(kubeconfig []byte) (kubernetes.Inte
 // assume-role check, the fix message names the L6/L12 distinction: AWS
 // accepted the role, but the cluster's own access control does not yet
 // trust it.
+// eksAccessEntryFix is the doctor's next step for a 401 on an EKS cluster
+// when the role check did not already pass (LO-100).
+// Fix texts the doctor tests compare whole, so a change of advice cannot pass.
+const (
+	doctorFixClusterRBAC      = "Check Sharko's RBAC permissions on this cluster (the Diagnose tool gives a namespace-level permission breakdown)."
+	doctorFixRoleNotTrusted   = "The role works in AWS, but the cluster doesn't trust it yet — add an EKS access entry (or aws-auth mapping) for this role."
+	doctorFixForeignHardFmt   = "In application %q's manifest, make sure it " + orchestrator.ForeignOwnerLabelAdvice + ", or they will fight over this secret. See %s."
+	doctorFixForeignSoftFmt   = "If an ArgoCD application named %q renders this secret from Git, make sure its manifest " + orchestrator.ForeignOwnerLabelAdvice + ". See %s."
+	doctorFixArgoRBACClusters = "Check Sharko's RBAC permissions on ArgoCD — the service account must be able to list clusters."
+	doctorFixArgoRBACApps     = "Check Sharko's RBAC permissions on ArgoCD — the service account must be able to list applications."
+)
+
+const eksAccessEntryFix = "Add an EKS access entry (or an aws-auth mapping) on this cluster for the AWS role Sharko uses, then run the check again."
+
 func (s *Server) doctorCheckClusterAccess(ctx context.Context, clusterName string, creds *providers.Kubeconfig, roleAssumeSucceeded bool) doctorCheck {
 	if creds == nil {
 		return doctorCheck{
@@ -705,12 +722,13 @@ func (s *Server) doctorCheckClusterAccess(ctx context.Context, clusterName strin
 
 	client, err := s.getDoctorK8sClientFn()(creds.Raw)
 	if err != nil {
+		orchestrator.LogAnswerFailure(ctx, "doctor_cluster_client", clusterName, err)
 		return doctorCheck{
 			ID:     doctorCheckClusterAccess,
 			Status: doctorStatusFail,
 			// PUBLIC BOUNDARY. client-go builds this error FROM the credential
 			// material it was handed, so its text can quote part of it back.
-			Detail: "Sharko could not build a Kubernetes client from this cluster's credentials: " + credsafe.Sentence(err),
+			Detail: "Sharko could not build a Kubernetes client from this cluster's credentials: " + credsafeOr(err, orchestrator.ServerLogHasMoreReason),
 			Fix:    "Check that the cluster's stored credentials still point at a reachable API server.",
 		}
 	}
@@ -731,9 +749,16 @@ func (s *Server) doctorCheckClusterAccess(ctx context.Context, clusterName strin
 		}
 	}
 
-	fix := "Check Sharko's RBAC permissions on this cluster (the Diagnose tool gives a namespace-level permission breakdown)."
+	fix := doctorFixClusterRBAC
+	// A 401 on an EKS cluster is the cluster not letting the AWS role in,
+	// which is almost always a missing access entry, not a permission
+	// (RBAC is a 403) and not a stale token (LO-100).
+	if result.ErrorCode == verify.ERR_AUTH && s.clusterIsEKS(ctx, clusterName, creds.Server) {
+		result = result.ForEKS()
+		fix = eksAccessEntryFix
+	}
 	if roleAssumeSucceeded {
-		fix = "The role works in AWS, but the cluster doesn't trust it yet — add an EKS access entry (or aws-auth mapping) for this role."
+		fix = doctorFixRoleNotTrusted
 	}
 	return doctorCheck{
 		ID:     doctorCheckClusterAccess,
@@ -814,14 +839,14 @@ func (s *Server) doctorCheckSecretOwnership(ctx context.Context, clusterName str
 			ID:     doctorCheckSecretOwnership,
 			Status: doctorStatusFail,
 			Detail: fmt.Sprintf("Cluster %q's connection secret is rendered by ArgoCD application %q — that application can overwrite Sharko's addon labels on it.", clusterName, ownership.ForeignOwnerAppName),
-			Fix:    fmt.Sprintf("In application %q's manifest, make sure it doesn't define Sharko's addon labels and doesn't use the Replace sync option, or they will fight over this secret. See %s.", ownership.ForeignOwnerAppName, selfManagedConnectionsDocURL),
+			Fix:    fmt.Sprintf(doctorFixForeignHardFmt, ownership.ForeignOwnerAppName, selfManagedConnectionsDocURL),
 		}
 	}
 	return doctorCheck{
 		ID:     doctorCheckSecretOwnership,
 		Status: doctorStatusWarn,
 		Detail: fmt.Sprintf("Cluster %q's connection secret may be managed by ArgoCD application or Helm release %q — the signal isn't strong enough to be sure it's ArgoCD.", clusterName, ownership.ForeignOwnerAppName),
-		Fix:    fmt.Sprintf("If an ArgoCD application named %q renders this secret from Git, make sure its manifest doesn't define Sharko's addon labels and doesn't use the Replace sync option. See %s.", ownership.ForeignOwnerAppName, selfManagedConnectionsDocURL),
+		Fix:    fmt.Sprintf(doctorFixForeignSoftFmt, ownership.ForeignOwnerAppName, selfManagedConnectionsDocURL),
 	}
 }
 
@@ -931,7 +956,7 @@ func (s *Server) doctorCheckConnectivityApp(ctx context.Context, clusterName str
 			ID:     doctorCheckConnectivityApp,
 			Status: doctorStatusFail,
 			Detail: "Sharko has no active ArgoCD connection, so it cannot check for the connectivity-check application.",
-			Fix:    "Configure an ArgoCD connection in Settings -> Connections, then run the doctor again.",
+			Fix:    "Configure an ArgoCD connection in Settings → Connection, then run the doctor again.",
 		}
 	}
 
@@ -947,7 +972,7 @@ func (s *Server) doctorCheckConnectivityApp(ctx context.Context, clusterName str
 			ID:     doctorCheckConnectivityApp,
 			Status: doctorStatusFail,
 			Detail: argoListFailureSentence(argoReadClusters, err),
-			Fix:    "Check Sharko's RBAC permissions on ArgoCD — the service account must be able to list clusters.",
+			Fix:    doctorFixArgoRBACClusters,
 		}
 	}
 	var clusterEntry *models.ArgocdCluster
@@ -995,7 +1020,7 @@ func (s *Server) doctorCheckConnectivityApp(ctx context.Context, clusterName str
 			ID:     doctorCheckConnectivityApp,
 			Status: doctorStatusFail,
 			Detail: argoListFailureSentence(argoReadApplications, err),
-			Fix:    "Check Sharko's RBAC permissions on ArgoCD — the service account must be able to list applications.",
+			Fix:    doctorFixArgoRBACApps,
 		}
 	}
 

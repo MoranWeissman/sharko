@@ -18,6 +18,7 @@ func init() {
 const (
 	statusArgoRefusedLine     = "ArgoCD:       ArgoCD refused Sharko's login, so Sharko does not know right now if your clusters are healthy."
 	statusArgoUnreachableLine = "ArgoCD:       Sharko could not reach ArgoCD, so Sharko does not know right now if your clusters are healthy."
+	statusArgoErrorLine       = "ArgoCD:       ArgoCD answered Sharko with an error, so Sharko does not know right now if your clusters are healthy."
 	statusArgoNotConnected    = "ArgoCD:       not connected"
 	statusClustersUnknownFmt  = "Clusters:     %d total (health not known)\n"
 )
@@ -74,6 +75,8 @@ var statusCmd = &cobra.Command{
 				fmt.Println(statusArgoRefusedLine)
 			case "unreachable":
 				fmt.Println(statusArgoUnreachableLine)
+			case "answered_with_error":
+				fmt.Println(statusArgoErrorLine)
 			default:
 				fmt.Println(statusArgoNotConnected)
 			}

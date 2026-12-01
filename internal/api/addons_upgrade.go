@@ -26,7 +26,8 @@ import (
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 404 {object} map[string]interface{} "The addon is not in the catalog"
 // @Failure 409 {object} map[string]interface{} "The repo carries two layouts at once and has to be cleaned up first"
-// @Failure 502 {object} map[string]interface{} "Sharko could not reach the Git host or the chart repository (code chart_repo_unreadable)"
+// @Failure 422 {object} map[string]interface{} "catalog.yaml is blank (code empty_catalog_file), or a cluster file is not valid (code cluster_file_invalid)"
+// @Failure 502 {object} map[string]interface{} "Sharko could not reach the Git host or the chart repository (code chart_repo_unreadable), or could not read catalog.yaml (code catalog_unreadable)"
 // @Router /addons/{name}/upgrade [post]
 // handleUpgradeAddon handles POST /api/v1/addons/{name}/upgrade — upgrade an addon version.
 // Body: {"version": "1.15.0"} for global, {"version": "1.15.0", "cluster": "prod-eu"} for per-cluster.
@@ -53,7 +54,7 @@ func (s *Server) handleUpgradeAddon(w http.ResponseWriter, r *http.Request) {
 		AutoMerge *bool  `json:"auto_merge,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 	if req.Version == "" {
@@ -69,7 +70,11 @@ func (s *Server) handleUpgradeAddon(w http.ResponseWriter, r *http.Request) {
 
 	// Tiered resolver, so the pull request carries the caller's attribution
 	// — the same as the some-clusters upgrade below.
-	ctx, git, tokRes, err := s.GitProviderForTier(r.Context(), r, audit.Tier1)
+	// The steps belong together; closing the tab must not cut them in two
+	// (LO-87, same as adopt and take over).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	ctx, git, tokRes, err := s.GitProviderForTier(opCtx, r, audit.Tier1)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
@@ -90,6 +95,7 @@ func (s *Server) handleUpgradeAddon(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if req.DryRun {
+		enrichDryRun(ctx, addonUpgradeCheckedEvent, fmt.Sprintf("addon:%s", addonName), "checked upgrading this add-on without changing anything")
 		writeJSON(w, http.StatusOK, withAttributionWarning(result, tokRes))
 		return
 	}
@@ -122,7 +128,8 @@ func (s *Server) handleUpgradeAddon(w http.ResponseWriter, r *http.Request) {
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 404 {object} map[string]interface{} "An addon is not in the catalog"
 // @Failure 409 {object} map[string]interface{} "The repo carries two layouts at once and has to be cleaned up first"
-// @Failure 502 {object} map[string]interface{} "Sharko could not reach the Git host or the chart repository"
+// @Failure 422 {object} map[string]interface{} "catalog.yaml is blank (code empty_catalog_file), or a cluster file is not valid (code cluster_file_invalid)"
+// @Failure 502 {object} map[string]interface{} "Sharko could not reach the Git host or the chart repository (code chart_repo_unreadable), or could not read catalog.yaml (code catalog_unreadable)"
 // @Router /addons/upgrade-batch [post]
 // handleUpgradeAddonsBatch handles POST /api/v1/addons/upgrade-batch — upgrade multiple addons.
 // Body: {"upgrades": {"cert-manager": "1.15.0", "metrics-server": "0.7.1"}}
@@ -141,7 +148,7 @@ func (s *Server) handleUpgradeAddonsBatch(w http.ResponseWriter, r *http.Request
 		AutoMerge *bool             `json:"auto_merge,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 	if len(req.Upgrades) == 0 {
@@ -155,7 +162,11 @@ func (s *Server) handleUpgradeAddonsBatch(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	ctx, git, tokRes, err := s.GitProviderForTier(r.Context(), r, audit.Tier1)
+	// The steps belong together; closing the tab must not cut them in two
+	// (LO-87, same as adopt and take over).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	ctx, git, tokRes, err := s.GitProviderForTier(opCtx, r, audit.Tier1)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
@@ -195,7 +206,8 @@ func (s *Server) handleUpgradeAddonsBatch(w http.ResponseWriter, r *http.Request
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 403 {object} map[string]interface{} "Forbidden"
 // @Failure 409 {object} map[string]interface{} "The connected repo is still in the v3 format and has to be migrated first"
-// @Failure 502 {object} map[string]interface{} "Sharko could not reach the Git host or the chart repository (code chart_repo_unreadable)"
+// @Failure 422 {object} map[string]interface{} "catalog.yaml is blank (code empty_catalog_file), or a cluster file is not valid (code cluster_file_invalid)"
+// @Failure 502 {object} map[string]interface{} "Sharko could not reach the Git host or the chart repository (code chart_repo_unreadable), or could not read catalog.yaml (code catalog_unreadable)"
 // @Router /addons/{name}/upgrade-clusters [post]
 // handleUpgradeAddonClustersV4 handles POST /api/v1/addons/{name}/upgrade-clusters.
 // Body: {"clusters": ["prod-eu", "staging-us"], "version": "1.15.0", "yes": true}
@@ -218,7 +230,7 @@ func (s *Server) handleUpgradeAddonClustersV4(w http.ResponseWriter, r *http.Req
 
 	var req orchestrator.UpgradeAddonClustersV4Request
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 	req.Addon = addonName
@@ -231,7 +243,11 @@ func (s *Server) handleUpgradeAddonClustersV4(w http.ResponseWriter, r *http.Req
 	// Tiered resolver rather than the legacy provider, so the pull request
 	// this opens carries the caller's attribution and the audit entry gets
 	// its tier stamped (v4-wave2 review L2).
-	ctx, git, tokRes, err := s.GitProviderForTier(r.Context(), r, audit.Tier1)
+	// The steps belong together; closing the tab must not cut them in two
+	// (LO-87, same as adopt and take over).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	ctx, git, tokRes, err := s.GitProviderForTier(opCtx, r, audit.Tier1)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
@@ -248,6 +264,7 @@ func (s *Server) handleUpgradeAddonClustersV4(w http.ResponseWriter, r *http.Req
 	}
 
 	if req.DryRun {
+		enrichDryRun(ctx, addonUpgradeCheckedEvent, fmt.Sprintf("addon:%s", addonName), "checked upgrading this add-on on chosen clusters without changing anything")
 		writeJSON(w, http.StatusOK, withAttributionWarning(result, tokRes))
 		return
 	}

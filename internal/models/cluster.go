@@ -80,18 +80,63 @@ type ManagedClusterEntry struct {
 	// this per-cluster value > the connection-level provider default.
 	// Absent/empty keeps today's behavior byte-identical.
 	RoleARN string `json:"roleArn,omitempty" yaml:"roleArn,omitempty"`
+
+	// AddedBy records which door wrote this entry when it was an adopt or a
+	// take over (LO-99): "adopt" or "takeover". Those doors never fetch
+	// credentials, because the cluster's connection already exists in
+	// ArgoCD. Absent/empty means Sharko registered the cluster itself, or
+	// the entry predates the field. Only this mark lets an adopt that was
+	// cut off half way be told apart from two different clusters that share
+	// a name; a missing credsSource is not proof (old registered entries
+	// have none either).
+	AddedBy string `json:"addedBy,omitempty" yaml:"addedBy,omitempty" jsonschema:"enum=adopt,enum=takeover"`
 }
 
-// JoinedNames returns the names of the entries that were written by an adopt or
-// a take over: they carry no credsSource and no secretPath, because those
-// doors never fetch credentials (the cluster's connection already exists in
-// ArgoCD). A cluster Sharko registered itself always records where its
-// credentials live. The difference is what lets an adopt that was cut off
-// half way be told apart from two different clusters that share a name.
+// The values of ManagedClusterEntry.AddedBy.
+const (
+	EntryAddedByAdopt    = "adopt"
+	EntryAddedByTakeover = "takeover"
+)
+
+// JoinedNames returns the names of the entries that an adopt or a take over
+// wrote, read from their own AddedBy mark (LO-99). It used to guess from an
+// entry with no credsSource and no secretPath, but an old entry Sharko
+// registered before credsSource existed looks the same, and then a different
+// connection with that name was taken over with no pull request. An entry
+// with no mark is never "joined", so the name-clash check stays on for it.
 func (s ManagedClustersSpec) JoinedNames() []string {
 	var out []string
 	for _, c := range s.Clusters {
-		if c.CredsSource == "" && c.SecretPath == "" {
+		if c.AddedBy == EntryAddedByAdopt || c.AddedBy == EntryAddedByTakeover {
+			out = append(out, c.Name)
+		}
+	}
+	return out
+}
+
+// LooksLikeAnOlderJoin says whether the entry has the shape an adopt or a
+// take over wrote before the addedBy mark existed (LO-99): no mark, no login
+// recorded (no credsSource, no secretPath), and not a connection the person
+// manages (no connectionManagedBy). The hub's own in-cluster entry never
+// counts. An old entry Sharko registered itself before credsSource existed
+// has the same shape, so this only ever means "may be": it is never read as
+// "the same cluster" (CLUSTERS-4). The cluster list's ConnectionNotOwned mark
+// and the adopt / take over name check both use this one rule.
+func (e ManagedClusterEntry) LooksLikeAnOlderJoin() bool {
+	if e.Name == "in-cluster" {
+		return false
+	}
+	return e.AddedBy == "" && e.CredsSource == "" && e.SecretPath == "" && e.ConnectionManagedBy == ""
+}
+
+// OlderJoinShapedNames returns the names of the entries that look like an
+// older adopt or take over (LooksLikeAnOlderJoin) — the name check words its
+// refusal for them as "may be the same cluster" instead of "a different
+// cluster" (CLUSTERS-4).
+func (s ManagedClustersSpec) OlderJoinShapedNames() []string {
+	var out []string
+	for _, c := range s.Clusters {
+		if c.LooksLikeAnOlderJoin() {
 			out = append(out, c.Name)
 		}
 	}
@@ -355,8 +400,39 @@ type Cluster struct {
 	Adopted bool `json:"adopted"`
 	// TakenOver is true when the cluster's ArgoCD connection carries
 	// sharko.dev/taken-over-at, i.e. Sharko took it over from another
-	// owner. The UI shows "Remove the old labels" only then.
+	// owner with a take over. An adopt writes sharko.dev/adopted-at
+	// instead (LO-99). The UI shows "Remove the old labels" when this or
+	// Adopted is true.
 	TakenOver bool `json:"taken_over"`
+
+	// AddedBy mirrors the managed-clusters.yaml entry's addedBy mark
+	// (LO-99): "adopt", "takeover" or "". Not sent; AdoptUnfinished,
+	// TakeoverUnfinished and ConnectionNotOwned are what a reader needs
+	// from it.
+	AddedBy string `json:"-" yaml:"addedBy,omitempty"`
+	// AdoptUnfinished is true when an adopt of this cluster was cut off
+	// after its pull request merged (LO-110): the entry is in Git and was
+	// written by adopt, ArgoCD has the connection, but the connection is
+	// not Sharko's yet, and Sharko is not still finishing an adopt pull
+	// request for it. Running adopt again finishes it, with no new pull
+	// request. Read on every list; never stored in Git.
+	AdoptUnfinished bool `json:"adopt_unfinished,omitempty"`
+	// TakeoverUnfinished is the same for a take over (LO-110): the entry
+	// was written by a take over, ArgoCD has the connection, but the
+	// connection is not Sharko's yet, and Sharko is not still finishing a
+	// take over pull request for it. Running take over again finishes it,
+	// with no new pull request. Read on every list; never stored in Git.
+	TakeoverUnfinished bool `json:"takeover_unfinished,omitempty"`
+	// ConnectionNotOwned is true for an entry with no addedBy mark and no
+	// login recorded (no credsSource, no secretPath, not a connection
+	// "managed by you") whose ArgoCD connection exists but is not Sharko's
+	// (LO-99). An adopt or take over cut off in a Sharko version before
+	// the addedBy mark leaves exactly that, and running it again is refused
+	// as a name clash. The way out is to remove the cluster from Sharko,
+	// keeping the connection, then adopt it again. Sharko cannot prove
+	// where such an entry came from, so the page only says what is true and
+	// what to do. Read on every list; never stored in Git.
+	ConnectionNotOwned bool `json:"connection_not_owned,omitempty"`
 
 	// ConnectionManagedBy mirrors the managed-clusters.yaml entry's
 	// connectionManagedBy field onto the API surface (V2-cleanup-57.2).
@@ -570,7 +646,7 @@ type ClusterHealthStats struct {
 // contract). OpenedAt is the upstream PR's createdAt timestamp.
 //
 // Operation says what the open pull request does to the cluster:
-// "register", "adopt", "takeover" or "remove" (EP3-DRYRUN-FIXES API
+// "register", "adopt", "takeover", "remove" or "unadopt" (EP3-DRYRUN-FIXES API
 // contract). PRNumber is the pull request's number on the Git host; it is
 // left out (never 0) when the Git host gave no number.
 type PendingRegistration struct {
@@ -578,7 +654,7 @@ type PendingRegistration struct {
 	PRURL       string `json:"pr_url"`
 	Branch      string `json:"branch"`
 	OpenedAt    string `json:"opened_at"`
-	Operation   string `json:"operation" enums:"register,adopt,takeover,remove"`
+	Operation   string `json:"operation" enums:"register,adopt,takeover,remove,unadopt"`
 	PRNumber    int    `json:"pr_number,omitempty"`
 }
 
@@ -588,6 +664,7 @@ const (
 	PendingOperationAdopt    = "adopt"
 	PendingOperationTakeover = "takeover"
 	PendingOperationRemove   = "remove"
+	PendingOperationUnadopt  = "unadopt"
 )
 
 // OrphanRegistration represents an ArgoCD cluster Secret that has NO
@@ -638,13 +715,16 @@ type ClustersResponse struct {
 	// read worked. While it is set, every cluster from Git is still
 	// managed: true with connection_status "unknown", and no cluster is
 	// counted as ArgoCD-only.
-	ArgocdUnavailableReason string `json:"argocd_unavailable_reason,omitempty" enums:"auth_refused,unreachable"`
+	ArgocdUnavailableReason string `json:"argocd_unavailable_reason,omitempty" enums:"auth_refused,unreachable,answered_with_error"`
 }
 
 // Values of ClustersResponse.ArgocdUnavailableReason.
 const (
 	ArgocdUnavailableAuthRefused = "auth_refused"
 	ArgocdUnavailableUnreachable = "unreachable"
+	// ArgocdUnavailableAnsweredWithError: ArgoCD answered, but with an
+	// error (404, 500, ...). It was reached, so it is not "unreachable".
+	ArgocdUnavailableAnsweredWithError = "answered_with_error"
 )
 
 // ClusterAddonInfo holds combined information about an addon in a specific cluster.

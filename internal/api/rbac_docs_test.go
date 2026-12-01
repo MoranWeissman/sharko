@@ -275,7 +275,7 @@ var rbacRulesAsShipped = []string{
 	`Role-auth | in if .Values.rbac.create | groups= | resources=secrets | names=sharko-api-tokens | verbs=get,update`,
 	`Role-auth | in if .Values.rbac.create | groups= | resources=configmaps | any name | verbs=get,list,create,update,delete`,
 	`Role-auth | in if .Values.rbac.create | groups= | resources=configmaps | names=` + rbacFullnameMarker + ` | verbs=get`,
-	`Role-auth | in if .Values.rbac.create | groups= | resources=events | any name | verbs=create`,
+	`Role-auth | in if .Values.rbac.create | groups= | resources=events | any name | verbs=create,patch`,
 	`Role-secrets-provider | in if .Values.rbac.create > range $ns := ($secretsProviderNamespaces | uniq) | groups= | resources=secrets | any name | verbs=get,list`,
 }
 

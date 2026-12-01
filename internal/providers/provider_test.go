@@ -343,6 +343,17 @@ func TestNewAddonSecretProvider_ArgoCDRefused(t *testing.T) {
 	if !strings.Contains(err.Error(), "cluster-credentials-only") {
 		t.Errorf("expected explicit cluster-credentials-only refusal, got: %v", err)
 	}
+	// LO-72: only aws-sm and k8s-secrets are offered; vault, gcp-sm and
+	// azure-kv are not supported.
+	want := "argocd provider is cluster-credentials-only; configure a separate secrets provider (aws-sm or k8s-secrets) for addon secret values"
+	if err.Error() != want {
+		t.Errorf("error = %q, want exactly %q", err.Error(), want)
+	}
+	for _, banned := range []string{"vault", "gcp-sm", "azure-kv"} {
+		if strings.Contains(err.Error(), banned) {
+			t.Errorf("error offers %q, which is not supported: %v", banned, err)
+		}
+	}
 }
 
 // NewAddonSecretProvider returns the legacy "no provider configured" error

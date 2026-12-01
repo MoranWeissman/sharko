@@ -24,8 +24,8 @@ var adoptCmd = &cobra.Command{
 	Long: `Adopt one or more existing ArgoCD clusters. Sharko adds each cluster to
 managed-clusters.yaml in your Git repo through a pull request. The clusters
 are already in ArgoCD but not yet managed by Sharko. When the pull request is
-merged, Sharko takes over the ArgoCD connection and marks it as adopted. If
-the pull request is closed without a merge, nothing changes on the cluster.
+merged, Sharko starts managing the ArgoCD connection and marks it as adopted.
+If the pull request is closed without a merge, nothing changes on the cluster.
 
 Sharko checks each cluster first, the same way take over does. If it finds
 something you should read (for example an ApplicationSet that could delete

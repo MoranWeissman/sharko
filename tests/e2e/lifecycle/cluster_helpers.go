@@ -269,8 +269,8 @@ func insecureTransport() *http.Transport {
 // v4 bootstrap seeding
 // ---------------------------------------------------------------------------
 
-// seedV4Bootstrap commits the same v4 bootstrap seed InitRepo /
-// CollectBootstrapFiles produce in production (orchestrator.
+// seedV4Bootstrap commits the same v4 bootstrap seed
+// CollectBootstrapFiles produces in production (orchestrator.
 // BuildV4SeedFiles — empty data folders, the engine pin at
 // sharko-engine.yaml, and README.md) into mock, before any cluster
 // endpoint touches the repo.

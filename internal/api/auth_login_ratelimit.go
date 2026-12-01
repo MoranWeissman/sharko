@@ -12,16 +12,31 @@ package api
 import "net/http"
 
 // handleLoginRateLimited applies the per-IP login rate limit and then runs the
-// real login handler. The limit is 5 attempts per IP per minute; a caller over
+// real login handler. The limit is 5 failed attempts per IP per minute; a caller over
 // it gets 429 without the credential ever being checked.
 //
 // Audit and authz classification stay on handleLogin, which this delegates to:
 // handleLogin emits login / login_failed itself and is the auth entry point,
 // so both allowlists name this wrapper for the same written reasons.
 func (s *Server) handleLoginRateLimited(w http.ResponseWriter, r *http.Request) {
-	if s.loginRL != nil && !s.loginRL.Allow(s.clientIP(r)) {
-		writeError(w, http.StatusTooManyRequests, "too many login attempts, please try again later")
+	if s.loginRL == nil {
+		s.handleLogin(w, r)
 		return
 	}
-	s.handleLogin(w, r)
+	ip := s.clientIP(r)
+	// The place is taken BEFORE the password is checked. Checking first and
+	// counting after let many guesses sent at the same moment all see "not
+	// at the limit yet" and all be checked.
+	slot, ok := s.loginRL.Reserve(ip)
+	if !ok {
+		writeError(w, http.StatusTooManyRequests, "too many failed login attempts, please try again later")
+		return
+	}
+	// Only a failed login counts. A good login gives its place back, so a
+	// first login is never refused because of earlier good ones.
+	rec := &statusRecorder{ResponseWriter: w}
+	s.handleLogin(rec, r)
+	if rec.statusCode < 400 {
+		s.loginRL.Release(ip, slot)
+	}
 }

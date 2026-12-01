@@ -11,7 +11,6 @@ import (
 	"github.com/MoranWeissman/sharko/internal/catalog"
 	"github.com/MoranWeissman/sharko/internal/config"
 	"github.com/MoranWeissman/sharko/internal/gitprovider"
-	"github.com/MoranWeissman/sharko/internal/helm"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
 )
 
@@ -113,6 +112,7 @@ type changelogVersionEntry struct {
 // @Failure 400 {object} map[string]interface{} "Bad request"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 404 {object} map[string]interface{} "Addon not found"
+// @Failure 422 {object} map[string]interface{} "catalog.yaml is in the repo but blank (code empty_catalog_file)"
 // @Failure 500 {object} map[string]interface{} "Internal error"
 // @Failure 503 {object} map[string]interface{} "Service unavailable"
 // @Router /addons/{name}/changelog [get]
@@ -149,7 +149,13 @@ func (s *Server) handleGetAddonChangelog(w http.ResponseWriter, r *http.Request)
 
 	chartName, repoURL, currentVersion, err := s.resolveAddonChangelogEntry(r.Context(), gp, name)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		// A blank catalog.yaml is the repo's to fix: the same 422 and the
+		// same one sentence as every other catalog door.
+		if errors.Is(err, orchestrator.ErrCatalogFileEmpty) {
+			writeCodedError(w, http.StatusUnprocessableEntity, CodeEmptyCatalogFile, orchestrator.CatalogFileEmptyMessage, nil)
+			return
+		}
+		writeStepFailure(w, r, http.StatusInternalServerError, "addon_changelog", gitReadFailedSentence("the add-on catalog", err), err)
 		return
 	}
 	if chartName == "" {
@@ -163,7 +169,7 @@ func (s *Server) handleGetAddonChangelog(w http.ResponseWriter, r *http.Request)
 	}
 
 	// Fetch all available versions from the Helm repo
-	fetcher := helm.NewFetcher()
+	fetcher := catalogChartFetcher()
 	chartVersions, err := fetcher.ListVersions(r.Context(), repoURL, chartName)
 	if err != nil {
 		// B13: err is a *url.Error whose text keeps a token written in the

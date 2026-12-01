@@ -73,7 +73,7 @@ const (
 	// path stops at the stored payload. The real limit is that there is no
 	// stored credential to compare against. Pinned by
 	// TestCompare_EKSNotCheckedReasonIsExact.
-	ReasonEKSNoStoredCredential = "The backend stores EKS cluster details, not a reusable sign-in credential. Sharko therefore has no stored credential to compare with `data.config`."
+	ReasonEKSNoStoredCredential = "The backend stores EKS cluster details, not a reusable sign-in credential. Sharko therefore has no stored credential to compare with the credential kept in the Secret."
 	ReasonNoIndependentCopy     = "Sharko has no copy of these details outside the connection itself, so the only thing it could compare them against is the connection — which would always agree and tell you nothing."
 
 	// ReasonLabelPreservedForPreviousOwner covers a label Git declares that a

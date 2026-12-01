@@ -24,7 +24,7 @@ import (
 // TestShapeError_ArgoCDTokenInvalid — error review package 2. A wrapped
 // ArgoCD token error must produce an honest headline (passed through
 // unchanged), a cause naming the actual token problem, a hint pointing at
-// the in-app destination that fixes it (Settings → Connections), and the
+// the in-app destination that fixes it (Settings → Connection), and the
 // auth machine code.
 func TestShapeError_ArgoCDTokenInvalid(t *testing.T) {
 	err := fmt.Errorf("listing argocd applications: %w", argocd.ErrTokenInvalid)
@@ -36,8 +36,8 @@ func TestShapeError_ArgoCDTokenInvalid(t *testing.T) {
 	if cause != argocd.ErrTokenInvalid.Error() {
 		t.Errorf("cause = %q, want the token sentence %q", cause, argocd.ErrTokenInvalid.Error())
 	}
-	if !strings.Contains(hint, "Settings") || !strings.Contains(hint, "Connections") {
-		t.Errorf("hint = %q, want it to name the Settings → Connections destination", hint)
+	if want := "check the ArgoCD token in Settings → Connection and replace it if it's expired."; hint != want {
+		t.Errorf("hint = %q, want exactly %q", hint, want)
 	}
 	if code != string(verify.ERR_AUTH) {
 		t.Errorf("code = %q, want %q (the auth code)", code, verify.ERR_AUTH)
@@ -52,8 +52,8 @@ func TestShapeError_ArgoCDPermissionDenied(t *testing.T) {
 	if cause != argocd.ErrPermissionDenied.Error() {
 		t.Errorf("cause = %q, want the permission sentence %q", cause, argocd.ErrPermissionDenied.Error())
 	}
-	if !strings.Contains(hint, "Settings") || !strings.Contains(hint, "Connections") {
-		t.Errorf("hint = %q, want it to name the Settings → Connections destination", hint)
+	if want := "grant the token the required permission in ArgoCD, or replace it in Settings → Connection."; hint != want {
+		t.Errorf("hint = %q, want exactly %q", hint, want)
 	}
 	if code != string(verify.ERR_RBAC) {
 		t.Errorf("code = %q, want %q", code, verify.ERR_RBAC)
@@ -192,16 +192,24 @@ func TestShapeError_GenericUpstreamError_NoLeakedCause(t *testing.T) {
 	_ = hint // ERR_NETWORK's hint is empty today; not asserted to avoid over-pinning verify's table.
 }
 
-// TestShapeError_StatusError_NotFound_MessagePassesThrough — review findings
-// r1, M3. NotFound is on the bounded-reason allowlist, and client-go's
-// NotFound message is a controlled, structured surface (`namespaces "x" not
-// found") — safe to echo verbatim.
-func TestShapeError_StatusError_NotFound_MessagePassesThrough(t *testing.T) {
-	err := apierrors.NewNotFound(schema.GroupResource{Resource: "namespaces"}, "sharko-test")
+// TestShapeError_StatusError_NotFound_NamesOnlyTheReason — a NotFound used
+// to pass its message through as cause. The message is Kubernetes' words and
+// names the object and its namespace, so the cause now names only the kind of
+// refusal (LO raw API answers).
+func TestShapeError_StatusError_NotFound_NamesOnlyTheReason(t *testing.T) {
+	err := apierrors.NewNotFound(schema.GroupResource{Resource: "secrets"}, "sharko-zz7-users")
+	if !strings.Contains(err.Error(), "sharko-zz7-users") {
+		t.Fatalf("test setup: the raw NotFound should name the object: %v", err)
+	}
 	_, cause, _, _ := shapeError(err, "headline")
 
-	if cause != err.Error() {
-		t.Errorf("cause = %q, want the NotFound message %q to pass through", cause, err.Error())
+	if want := "kubernetes rejected the request (reason: NotFound)"; cause != want {
+		t.Errorf("cause = %q, want %q", cause, want)
+	}
+	for _, raw := range []string{"sharko-zz7-users", "not found", `secrets "`} {
+		if strings.Contains(cause, raw) {
+			t.Errorf("cause carries Kubernetes' own words %q: %q", raw, cause)
+		}
 	}
 }
 
@@ -263,15 +271,40 @@ func TestShapeError_StatusError_AdmissionWebhookDenial_NeverLeaksMessage(t *test
 	}
 }
 
-// TestShapeError_StatusError_Forbidden_MessagePassesThrough — the bounded
-// sibling: a genuine Forbidden (RBAC) StatusError with a plain, controlled
-// message (no webhook mention) still passes its message through as cause.
-func TestShapeError_StatusError_Forbidden_MessagePassesThrough(t *testing.T) {
-	err := apierrors.NewForbidden(schema.GroupResource{Resource: "secrets"}, "my-secret", errors.New("user cannot get resource"))
+// TestShapeError_StatusError_Forbidden_NamesOnlyTheReason — a real RBAC
+// Forbidden names the Secret, the namespace and the service account Sharko
+// runs as. It used to pass through as cause; now the cause names only the
+// kind of refusal, and the message goes to the server log (LO raw API
+// answers).
+func TestShapeError_StatusError_Forbidden_NamesOnlyTheReason(t *testing.T) {
+	err := apierrors.NewForbidden(schema.GroupResource{Resource: "secrets"}, "sharko-users-zz7",
+		errors.New(`User "system:serviceaccount:sharko-ns-zz7:sharko" cannot get resource "secrets" in API group "" in the namespace "sharko-ns-zz7"`))
+	if !strings.Contains(err.Error(), "system:serviceaccount") {
+		t.Fatalf("test setup: the raw Forbidden should name the service account: %v", err)
+	}
 	_, cause, _, _ := shapeError(err, "headline")
 
-	if cause != err.Error() {
-		t.Errorf("cause = %q, want the Forbidden message %q to pass through", cause, err.Error())
+	if want := "kubernetes rejected the request (reason: Forbidden)"; cause != want {
+		t.Errorf("cause = %q, want %q", cause, want)
+	}
+	for _, raw := range []string{"zz7", "system:serviceaccount", "is forbidden", "cannot get resource"} {
+		if strings.Contains(cause, raw) {
+			t.Errorf("cause carries Kubernetes' own words %q: %q", raw, cause)
+		}
+	}
+}
+
+// TestShapeError_StatusError_UnknownReason_NotNamed — a webhook can set a
+// Reason of its own. That is not one of Kubernetes' kinds, so it is not
+// named either.
+func TestShapeError_StatusError_UnknownReason_NotNamed(t *testing.T) {
+	err := &apierrors.StatusError{ErrStatus: metav1.Status{
+		Status: metav1.StatusFailure, Message: "denied: zz7-policy-text",
+		Reason: metav1.StatusReason("zz7-custom-reason"), Code: 403,
+	}}
+	_, cause, _, _ := shapeError(err, "headline")
+	if want := "kubernetes rejected the request"; cause != want {
+		t.Errorf("cause = %q, want %q", cause, want)
 	}
 }
 

@@ -1321,3 +1321,69 @@ func TestClusterService_DetailAndComparison_SayManagedForAClusterInTheRegistry(t
 		t.Error("comparison says managed: false for a cluster the list calls managed")
 	}
 }
+
+// LO-12: a per-cluster file that only holds comments sets nothing, so it is
+// not an override. The page used to show a "Custom overrides" badge for it.
+func TestClusterService_GetConfigDiff_CommentsOnlyFileIsNotAnOverride(t *testing.T) {
+	t.Run("v4", func(t *testing.T) {
+		svc := NewClusterService("")
+		gp := &fakeGP{files: map[string][]byte{
+			orchestrator.EnginePinPath:                  []byte("apiVersion: argoproj.io/v1alpha1\nkind: Application\n"),
+			"values/clusters/prod-eu/cert-manager.yaml": []byte("# nothing set here yet\n# replicaCount: 3\n"),
+			"values/global/cert-manager.yaml":           []byte("replicaCount: 2\n"),
+			"values/clusters/prod-eu/real.yaml":         []byte("# note\nreplicaCount: 3\n"),
+			"values/global/real.yaml":                   []byte("replicaCount: 2\n"),
+		}}
+		resp, err := svc.GetConfigDiff(context.Background(), "prod-eu", gp)
+		if err != nil {
+			t.Fatalf("GetConfigDiff: %v", err)
+		}
+		got := map[string]bool{}
+		for _, d := range resp.AddonDiffs {
+			got[d.AddonName] = d.HasOverrides
+		}
+		if got["cert-manager"] {
+			t.Error("cert-manager: a comments-only file must not count as an override")
+		}
+		if !got["real"] {
+			t.Error("real: a file with a setting that differs must still count as an override")
+		}
+	})
+	t.Run("v3", func(t *testing.T) {
+		svc := NewClusterService("")
+		gp := &fakeGP{files: map[string][]byte{
+			"configuration/addons-clusters-values/prod-eu.yaml":    []byte("cert-manager: {}\nmetrics-server:\n  args: [a]\n"),
+			"configuration/addons-global-values/cert-manager.yaml": []byte("replicaCount: 2\n"),
+		}}
+		resp, err := svc.GetConfigDiff(context.Background(), "prod-eu", gp)
+		if err != nil {
+			t.Fatalf("GetConfigDiff: %v", err)
+		}
+		got := map[string]bool{}
+		for _, d := range resp.AddonDiffs {
+			got[d.AddonName] = d.HasOverrides
+		}
+		if got["cert-manager"] || !got["metrics-server"] {
+			t.Errorf("got %v, want cert-manager false and metrics-server true", got)
+		}
+	})
+}
+
+func TestValuesHaveSettings(t *testing.T) {
+	cases := map[string]bool{
+		"":                   false,
+		"\n\n":               false,
+		"# only a comment\n": false,
+		"null\n":             false,
+		"{}\n":               false,
+		"a: 1\n":             true,
+		"# c\na: 1\n":        true,
+		"- 1\n":              true,
+		"a: [unclosed\n":     true,
+	}
+	for in, want := range cases {
+		if got := valuesHaveSettings(in); got != want {
+			t.Errorf("valuesHaveSettings(%q) = %v, want %v", in, got, want)
+		}
+	}
+}

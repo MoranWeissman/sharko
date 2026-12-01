@@ -38,13 +38,21 @@ function relativeTime(isoString: string): string {
 }
 
 /**
+ * The amber badge for a deploy check that failed. It says "Deploy check", not
+ * "Connectivity", on purpose: ArgoCD can still be connected (the cluster page
+ * can say so in the amber box next to it), and "Connectivity check failed"
+ * read as the opposite (LO-63). Pinned by exact text.
+ */
+export const CHECK_FAILED_BADGE_TEXT = 'Deploy check failed';
+
+/**
  * ConnectivityBadge renders the ArgoCD-deployed connectivity check verdict
  * and the Sharko connectivity test result for a cluster.
  *
  * Priority:
  *  1. 'verified_argocd' or 'verified_check' → green "Connectivity verified ✓"
  *  2. 'check_pending' → blue "Connectivity check running…" + detail
- *  3. 'check_failed' → amber "Connectivity check failed" + detail
+ *  3. 'check_failed' → amber "Deploy check failed" + detail
  *  4. Nothing (empty/absent) → render nothing (ArgoCD status rendering stays as-is)
  *
  * Secondary: when sharkoStatus is present, show a line about Sharko's reach test.
@@ -122,7 +130,7 @@ function renderPrimary(status?: string, detail?: string) {
   if (status === 'check_failed') {
     const tooltipContent = detail
       ? detail
-      : 'Connectivity check failed — inspect the connectivity-check Application in ArgoCD for details';
+      : 'The test app could not be deployed to this cluster. Open the connectivity-check Application in ArgoCD for details.';
     return (
       <TooltipProvider>
         <Tooltip>
@@ -132,7 +140,7 @@ function renderPrimary(status?: string, detail?: string) {
               data-detail={detail || undefined}
             >
               <XCircle className="h-3 w-3" />
-              Connectivity check failed
+              {CHECK_FAILED_BADGE_TEXT}
             </span>
           </TooltipTrigger>
           <TooltipContent>

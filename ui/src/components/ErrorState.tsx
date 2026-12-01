@@ -10,7 +10,7 @@ interface ErrorStateProps {
    * compatible: callers that only pass `message` render exactly as before. */
   detail?: string;
   /** A named action distinct from the generic "Try Again" retry button —
-   * e.g. "Open Settings → Connections" for an error whose fix lives
+   * e.g. "Open Settings → Connection" for an error whose fix lives
    * elsewhere in the app. */
   action?: ErrorStateAction;
   onRetry?: () => void;

@@ -1,10 +1,10 @@
 package api
 
 import (
-	"net/url"
-	"strings"
+	"context"
 
 	"github.com/MoranWeissman/sharko/internal/models"
+	"github.com/MoranWeissman/sharko/internal/verify"
 )
 
 // Target-cluster platform values (V2-cleanup-88.1). See
@@ -13,14 +13,6 @@ const (
 	targetPlatformEKS     = "eks"
 	targetPlatformUnknown = "unknown"
 )
-
-// eksServerURLSuffix is the hostname suffix ArgoCD-registered EKS API
-// server URLs carry, e.g. "https://ABCDEF.gr7.us-east-1.eks.amazonaws.com".
-// Same pattern the UI's ClusterTypeBadge classifies on
-// (ui/src/components/ClusterTypeBadge.tsx) — kept in lockstep so the
-// backend-derived field and the frontend's own cosmetic badge never
-// disagree about what "looks like EKS" means.
-const eksServerURLSuffix = ".eks.amazonaws.com"
 
 // computeTargetPlatform derives whether a registered cluster looks like
 // EKS. It is a pure, cheap, string-only computation with NO network calls
@@ -54,16 +46,25 @@ func computeTargetPlatform(serverURL, credsSource string) string {
 }
 
 // hasEKSServerURL reports whether serverURL's hostname ends in
-// eksServerURLSuffix. Parses via net/url (falling back to the raw string
-// on a malformed URL) so a coincidental substring elsewhere in the URL
-// (query string, path) never produces a false positive.
+// ".eks.amazonaws.com" — the same pattern the UI's ClusterTypeBadge
+// classifies on (ui/src/components/ClusterTypeBadge.tsx), kept in lockstep
+// so the backend-derived field and the badge never disagree about what
+// "looks like EKS" means. The check itself lives in verify.IsEKSServer, so
+// the connection test's EKS wording (LO-100) and this field use one rule.
 func hasEKSServerURL(serverURL string) bool {
-	if serverURL == "" {
-		return false
+	return verify.IsEKSServer(serverURL)
+}
+
+// clusterIsEKS reports whether the named cluster is an EKS cluster, by the
+// same two signals as computeTargetPlatform: its API server address is an
+// EKS one, or its managed-clusters.yaml record says its login is an EKS
+// token. The connection test and the doctor ask it only after a 401
+// (LO-100), so the Git read behind the second signal happens on that
+// failure and never on a passing check.
+func (s *Server) clusterIsEKS(ctx context.Context, name, server string) bool {
+	if hasEKSServerURL(server) {
+		return true
 	}
-	host := serverURL
-	if u, err := url.Parse(serverURL); err == nil && u.Hostname() != "" {
-		host = u.Hostname()
-	}
-	return strings.HasSuffix(strings.ToLower(host), eksServerURLSuffix)
+	_, credsSource, _ := s.credentialRouting(ctx, name)
+	return computeTargetPlatform(server, credsSource) == targetPlatformEKS
 }

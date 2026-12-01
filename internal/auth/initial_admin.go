@@ -13,6 +13,7 @@ import (
 	"gopkg.in/yaml.v3"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/util/retry"
 )
 
 // newUsersConfigMap builds the <secretName>-users ConfigMap carrying the
@@ -137,6 +138,7 @@ func (s *Store) ensureInitialAdminK8s(ctx context.Context) (bool, error) {
 	if err := s.ensureAdminAccountInConfigMap(ctx); err != nil {
 		return false, err
 	}
+	s.noteOwnHash(initialAdminUsername, string(hash))
 	if err := s.ensureAdminPasswordInSecret(ctx, hash); err != nil {
 		return false, err
 	}
@@ -146,6 +148,9 @@ func (s *Store) ensureInitialAdminK8s(ctx context.Context) (bool, error) {
 	s.mu.Lock()
 	s.users[initialAdminUsername] = &UserAccount{Username: initialAdminUsername, Enabled: true, Role: "admin"}
 	s.passHash[initialAdminUsername] = string(hash)
+	// The password is printed and saved in a Secret others can read, so
+	// the admin must pick their own at the first login (leftover LO-24).
+	s.setMustChangeLocked(initialAdminUsername, true)
 	s.mu.Unlock()
 
 	// Banner to stdout, NEVER through slog — same contract as
@@ -154,12 +159,14 @@ func (s *Store) ensureInitialAdminK8s(ctx context.Context) (bool, error) {
 	fmt.Fprintln(os.Stdout, "username: "+initialAdminUsername)
 	fmt.Fprintln(os.Stdout, "password:", password)
 	fmt.Fprintln(os.Stdout, "No users were configured, so Sharko created this admin user. Store the password securely.")
-	fmt.Fprintln(os.Stdout, "Retrieve later via: kubectl -n "+s.namespace+" get secret "+InitialAdminSecretName+" -o jsonpath='{.data.password}' | base64 -d")
+	for _, line := range firstPasswordWhereLines(s.namespace, writeInitialAdminSecretEnabled()) {
+		fmt.Fprintln(os.Stdout, line)
+	}
 	fmt.Fprintln(os.Stdout, "=== END INITIAL ADMIN CREDENTIAL ===")
 
 	// Plain-English pointer for log scrapers: username only, never the
 	// password.
-	slog.Info("no users were configured, so Sharko created an admin user — the password was printed once above and is stored in the "+InitialAdminSecretName+" Secret",
+	slog.Info("no users were configured, so Sharko created an admin user — the password was printed once above, and Sharko asks for a new one at the first login",
 		"username", initialAdminUsername,
 		"namespace", s.namespace)
 
@@ -247,6 +254,7 @@ func (s *Store) ensureAdminAccountInConfigMap(ctx context.Context) error {
 
 // ensureAdminPasswordInSecret writes the bcrypt hash into the Sharko auth
 // Secret (key admin.password), creating the Secret when it does not exist.
+// The "must pick a new password" mark goes in with it (leftover LO-24).
 func (s *Store) ensureAdminPasswordInSecret(ctx context.Context, hash []byte) error {
 	secClient := s.clientset.CoreV1().Secrets(s.namespace)
 	secret, err := secClient.Get(ctx, s.secretName, metav1.GetOptions{})
@@ -264,7 +272,8 @@ func (s *Store) ensureAdminPasswordInSecret(ctx context.Context, hash []byte) er
 			},
 			Type: corev1SecretTypeOpaque,
 			Data: map[string][]byte{
-				initialAdminUsername + ".password": hash,
+				initialAdminUsername + ".password":          hash,
+				MustChangePasswordKey(initialAdminUsername): []byte("true"),
 			},
 		}
 		if _, err := secClient.Create(ctx, created, metav1.CreateOptions{}); err != nil {
@@ -284,6 +293,7 @@ func (s *Store) ensureAdminPasswordInSecret(ctx context.Context, hash []byte) er
 		secret.Data = make(map[string][]byte)
 	}
 	secret.Data[initialAdminUsername+".password"] = hash
+	secret.Data[MustChangePasswordKey(initialAdminUsername)] = []byte("true")
 	if _, err := secClient.Update(ctx, secret, metav1.UpdateOptions{}); err != nil {
 		return fmt.Errorf("update auth Secret %s/%s: %w", s.namespace, s.secretName, err)
 	}
@@ -383,4 +393,95 @@ func initialAdminFilePath() (string, error) {
 		return "", fmt.Errorf("resolving home directory for initial admin file (set %s to override): %w", EnvInitialAdminFile, err)
 	}
 	return filepath.Join(home, ".sharko", "initial-admin.json"), nil
+}
+
+// FirstPasswordStillInUseLog is the log line Sharko writes when an admin
+// still signs in with the password in sharko-initial-admin-secret, so it
+// asks for a new one (DOCS-2).
+const FirstPasswordStillInUseLog = "the admin still uses the password in sharko-initial-admin-secret, so Sharko asks for a new one at the next login"
+
+// MarkFirstPasswordStillInUse asks the admin for a new password when they
+// still use the one Sharko made or `sharko reset-admin` printed (DOCS-2).
+//
+// Sharko 4.0.x printed that password and kept it in sharko-initial-admin-secret,
+// but saved no "must pick a new password" mark. After an upgrade, nothing
+// asked the admin to change it. So at every start Sharko looks: when the
+// Secret carries Sharko's own labels and its password still matches the
+// user's saved hash, the mark is saved, exactly as at a first install.
+//
+// It does nothing, and answers (false, nil), when:
+//   - Sharko is not running in Kubernetes (demo mode never calls it);
+//   - the installer chose the admin password (SHARKO_BOOTSTRAP_ADMIN_PASSWORD
+//     is set): each start puts that password back, so asking is no use;
+//   - there is no such Secret, or someone else made it (no Sharko labels);
+//   - the user in it does not exist, or is already asked;
+//   - the password in it no longer matches (the admin picked their own).
+//
+// It answers (true, nil) when it put the mark on. If saving the mark fails,
+// the mark still holds in memory until that user's password changes (reload
+// keeps it), and the next start looks again; the error is returned so the
+// caller can log it.
+func (s *Store) MarkFirstPasswordStillInUse(ctx context.Context) (bool, error) {
+	if s.mode != ModeK8s || s.clientset == nil {
+		return false, nil
+	}
+	if os.Getenv(EnvBootstrapAdminPassword) != "" {
+		return false, nil
+	}
+	initial, err := s.clientset.CoreV1().Secrets(s.namespace).Get(ctx, InitialAdminSecretName, metav1.GetOptions{})
+	if err != nil {
+		if apierrorsIsNotFound(err) {
+			return false, nil
+		}
+		return false, fmt.Errorf("read %s/%s: %w", s.namespace, InitialAdminSecretName, err)
+	}
+	if !isSharkoMadeInitialAdminSecret(initial) {
+		return false, nil
+	}
+	username := string(initial.Data["username"])
+	password := initial.Data["password"]
+	if username == "" || len(password) == 0 {
+		return false, nil
+	}
+
+	s.mu.RLock()
+	_, exists := s.users[username]
+	hash := s.passHash[username]
+	marked := s.mustChange[username]
+	s.mu.RUnlock()
+	if !exists || hash == "" || marked {
+		return false, nil
+	}
+	if bcrypt.CompareHashAndPassword([]byte(hash), password) != nil {
+		return false, nil
+	}
+
+	s.mu.Lock()
+	s.setMustChangeLocked(username, true)
+	s.holdMarkLocked(username, hash)
+	s.mu.Unlock()
+	slog.Info(FirstPasswordStillInUseLog, "username", username, "namespace", s.namespace)
+
+	secrets := s.clientset.CoreV1().Secrets(s.namespace)
+	saveErr := retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		fresh, err := secrets.Get(ctx, s.secretName, metav1.GetOptions{})
+		if err != nil {
+			return err
+		}
+		if string(fresh.Data[username+".password"]) != hash {
+			// The password changed in between: the first one is not in
+			// use any more, so there is nothing to mark.
+			return nil
+		}
+		if fresh.Data == nil {
+			fresh.Data = make(map[string][]byte)
+		}
+		fresh.Data[MustChangePasswordKey(username)] = []byte("true")
+		_, err = secrets.Update(ctx, fresh, metav1.UpdateOptions{})
+		return err
+	})
+	if saveErr != nil {
+		return true, fmt.Errorf("save the must-change mark for %s: %w", username, saveErr)
+	}
+	return true, nil
 }

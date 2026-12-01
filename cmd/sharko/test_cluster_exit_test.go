@@ -32,6 +32,16 @@ func TestTestCluster_ExitCodeAndNotTestedLine(t *testing.T) {
 			bannedText: []string{"Reachable: no\n", "Reachable: yes"},
 		},
 		{
+			name: "Sharko has no cluster with that name",
+			body: map[string]interface{}{
+				"name": "prod-eu", "reachable": false, "stage": "credentials",
+				"error_code": "ERR_UNKNOWN_CLUSTER", "error_message": "Sharko has no cluster called \"prod-eu\".",
+			},
+			wantErr:    `the connection test for "prod-eu" could not run`,
+			wantLines:  []string{"Cluster: prod-eu", "Reachable: not tested. Sharko has no cluster with this name.", "Error: Sharko has no cluster called \"prod-eu\"."},
+			bannedText: []string{"could not read this cluster's login", "Reachable: no\n"},
+		},
+		{
 			name: "the cluster did not answer",
 			body: map[string]interface{}{
 				"name": "prod-eu", "reachable": false, "stage": "connectivity",

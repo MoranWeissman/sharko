@@ -1,5 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
-import { lazy, Suspense, useState, useEffect, useCallback } from 'react'
+import { lazy, Suspense, useState, useEffect, useCallback, useMemo } from 'react'
 import { Loader2 } from 'lucide-react'
 import { AuthProvider, useAuth } from '@/hooks/useAuth'
 import { ConnectionProvider, useConnections } from '@/hooks/useConnections'
@@ -7,8 +7,11 @@ import { ThemeProvider } from '@/hooks/useTheme'
 import { AddonStatesProvider } from '@/hooks/useAddonStates'
 import { Layout } from '@/components/Layout'
 import { Login } from '@/views/Login'
+import { ChangePasswordScreen } from '@/views/ChangePasswordScreen'
 import { FirstRunWizard } from '@/components/FirstRunWizard'
 import { ConnectionErrorBanner } from '@/components/ConnectionErrorBanner'
+import { ClusterLoginBanner } from '@/components/ClusterLoginBanner'
+import { ArgoCDAccessProvider, isArgoCDTokenRefusedReason } from '@/hooks/useArgoCDAccess'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { api } from '@/services/api'
 import type { RepoStatusResponse } from '@/services/api'
@@ -79,7 +82,7 @@ function PageLoader() {
  *   - "error"            — the HTTP probe itself failed (set by the .catch).
  *
  * V2-cleanup-50: a broken connection must NOT throw the user into the
- * re-bootstrap wizard. It belongs in Settings → Connections, surfaced via a
+ * re-bootstrap wizard. It belongs in Settings → Connection, surfaced via a
  * non-blocking banner.
  */
 export const CONNECTION_ERROR_REASONS = ['connection_error', 'git_rate_limited', 'no_connection', 'error'] as const
@@ -109,7 +112,7 @@ export function isConnectionErrorReason(reason?: string): boolean {
  * connection (TLS/transport/auth failure — `connection_error`/`no_connection`/
  * `error`), we deliberately return false so the user KEEPS their working app
  * instead of being forced to re-bootstrap. A non-blocking banner surfaces the
- * connection problem and points at Settings → Connections.
+ * connection problem and points at Settings → Connection.
  *
  * The only case that still fires is `initialized === false` for a genuine
  * "not set up yet" reason (e.g. "not_bootstrapped", or no reason at all on
@@ -193,6 +196,15 @@ export function ConnectedApp() {
       // initialized flag is misreported elsewhere).
       .catch(() => setRepoStatus({ initialized: false, bootstrap_synced: false, reason: 'error' }))
   }, [])
+
+  // LO-58: the one shared "ArgoCD refused Sharko's token" state every page
+  // reads (see hooks/useArgoCDAccess). It comes from the same answer the
+  // banner reads, so the banner and the pages can never disagree.
+  const tokenRefused = isArgoCDTokenRefusedReason(repoStatus?.reason)
+  const argocdAccess = useMemo(
+    () => ({ tokenRefused, recheck: () => { void fetchRepoStatus() } }),
+    [tokenRefused, fetchRepoStatus],
+  )
 
   // Whether a setup or repair wizard is taking over the screen right now.
   // Read here (above the early returns) so the poll below can look at it.
@@ -299,6 +311,7 @@ export function ConnectedApp() {
   const showConnError = shouldShowConnectionErrorBanner(repoStatus)
 
   return (
+    <ArgoCDAccessProvider value={argocdAccess}>
     <Suspense fallback={<PageLoader />}>
       {/* The banner and the page share one screen-high column, so the banner
           takes its height out of the page instead of pushing the page down
@@ -310,6 +323,7 @@ export function ConnectedApp() {
           onOpenRepair={() => setRepairWizardOpen(true)}
         />
       )}
+      <ClusterLoginBanner />
       <div className="min-h-0 flex-1">
       <Routes>
         <Route path="/" element={<Layout />}>
@@ -369,11 +383,12 @@ export function ConnectedApp() {
       </div>
       </div>
     </Suspense>
+    </ArgoCDAccessProvider>
   )
 }
 
 function AppRoutes() {
-  const { isAuthenticated, loading } = useAuth()
+  const { isAuthenticated, loading, mustChangePassword } = useAuth()
 
   if (loading) {
     return (
@@ -385,6 +400,12 @@ function AppRoutes() {
 
   if (!isAuthenticated) {
     return <Login />
+  }
+
+  // Leftover LO-24: the server refuses everything else until this user picks
+  // a new password, so this screen comes before any provider that loads data.
+  if (mustChangePassword) {
+    return <ChangePasswordScreen />
   }
 
   return (

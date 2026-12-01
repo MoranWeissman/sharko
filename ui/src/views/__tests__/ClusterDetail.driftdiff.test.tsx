@@ -213,6 +213,30 @@ describe('ClusterDetail — label drift diff (V3 G2)', () => {
     expect(screen.getByText(/This secret has 1 addon label that Git doesn't expect/)).toBeInTheDocument();
     expect(screen.getByText(/sharko\.addon\.old-addon/)).toBeInTheDocument();
     expect(screen.queryByText(/Removed in Git \(present on cluster\)/)).not.toBeInTheDocument();
+    // CLUSTERS-2: a label that is on the connection but not in Git is taken
+    // off by the next label write. The page says so, word for word.
+    expect(screen.getByTestId('drift-removed-taken-off').textContent).toBe(
+      "Sharko takes these off the next time it writes this cluster's labels, and Sync addon labels takes them off too. To keep one, add it to this cluster's labels in Git.",
+    );
+  });
+
+  it('says nothing about taking labels off when no label is on the connection but missing from Git (CLUSTERS-2)', async () => {
+    mockGetClusterComparison.mockResolvedValue(
+      baseComparisonResponse({
+        label_drift: {
+          added: ['sharko.addon.new-one'],
+        },
+      }),
+    );
+    renderView();
+
+    await waitFor(() => {
+      expect(screen.getByText('prod-eu')).toBeInTheDocument();
+    });
+
+    openDiff();
+    expect(screen.getByText(/This secret is missing 1 addon label that Git expects/)).toBeInTheDocument();
+    expect(screen.queryByTestId('drift-removed-taken-off')).not.toBeInTheDocument();
   });
 
   it('shows a plain-words sentence + the raw keys when label_drift.changed is populated', async () => {

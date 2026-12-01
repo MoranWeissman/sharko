@@ -124,12 +124,17 @@ var loginCmd = &cobra.Command{
 			return fmt.Errorf("login failed (HTTP %d): %s", resp.StatusCode, msg)
 		}
 
-		var loginResp map[string]string
+		// A struct, not a map of strings: the answer also carries
+		// must_change_password, which is true or false (leftover LO-24).
+		var loginResp struct {
+			Token              string `json:"token"`
+			MustChangePassword bool   `json:"must_change_password"`
+		}
 		if err := json.Unmarshal(respBody, &loginResp); err != nil {
 			return fmt.Errorf("invalid login response: %w", err)
 		}
 
-		token := loginResp["token"]
+		token := loginResp.Token
 		if token == "" {
 			return fmt.Errorf("login response missing token")
 		}
@@ -144,9 +149,16 @@ var loginCmd = &cobra.Command{
 		}
 
 		fmt.Printf("Logged in as %s. Token saved to %s\n", username, configPath())
+		if loginResp.MustChangePassword {
+			fmt.Println(loginMustChangeLine)
+		}
 		return nil
 	},
 }
+
+// loginMustChangeLine is printed after a login whose user must pick a new
+// password first. Until then Sharko refuses every other call.
+const loginMustChangeLine = "You must pick a new password before Sharko does anything else for you. Run: sharko user passwd"
 
 // terminalIO abstracts the subset of golang.org/x/term that
 // readPasswordSafeWith depends on. The interface exists so tests can inject a

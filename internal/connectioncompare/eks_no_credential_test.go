@@ -144,7 +144,7 @@ There was no expected value to compare against, so neither "same" nor "different
 // That suggested the check creates them, and the read-only check creates nothing
 // — so that idea is banned by name below, not only by exact text.
 func TestCompare_EKSNotCheckedReasonIsExact(t *testing.T) {
-	const want = "The backend stores EKS cluster details, not a reusable sign-in credential. Sharko therefore has no stored credential to compare with `data.config`."
+	const want = "The backend stores EKS cluster details, not a reusable sign-in credential. Sharko therefore has no stored credential to compare with the credential kept in the Secret."
 
 	policy := Classify(ClassifyInput{
 		CredsSource:                  models.CredsSourceEKSToken,
@@ -288,4 +288,13 @@ func itoa(n int) string {
 		n /= 10
 	}
 	return string(digits)
+}
+
+// LO-75: the sentences the user reads carry no backticks and no field path.
+func TestEKSSentencesHaveNoBackticksOrFieldPath_LO75(t *testing.T) {
+	for _, s := range []string{ReasonEKSNoStoredCredential, LimitReasonEKSNoStoredCredential} {
+		if strings.Contains(s, "`") || strings.Contains(s, "data.config") {
+			t.Errorf("sentence shows backticks or data.config: %q", s)
+		}
+	}
 }

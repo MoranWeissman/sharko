@@ -30,16 +30,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"strings"
 
 	"github.com/MoranWeissman/sharko/internal/audit"
 	"github.com/MoranWeissman/sharko/internal/authz"
-	"github.com/MoranWeissman/sharko/internal/helm"
 	"github.com/MoranWeissman/sharko/internal/models"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
 
+	"github.com/MoranWeissman/sharko/internal/logging"
 	"gopkg.in/yaml.v3"
 )
 
@@ -116,7 +115,7 @@ func (s *Server) handleSetAddonValues(w http.ResponseWriter, r *http.Request) {
 
 	var req setAddonValuesRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 	// Validate YAML only on the manual-edit path. The refresh path
@@ -148,8 +147,12 @@ func (s *Server) handleSetAddonValues(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
 	// Tier 2: configuration change — prefer per-user PAT, fall back to service token.
-	ctx, git, tokRes, err := s.GitProviderForTier(r.Context(), r, audit.Tier2)
+	ctx, git, tokRes, err := s.GitProviderForTier(opCtx, r, audit.Tier2)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
@@ -158,7 +161,7 @@ func (s *Server) handleSetAddonValues(w http.ResponseWriter, r *http.Request) {
 	// Existence check: surface a 404 instead of a confusing PR-against-an-unknown-addon.
 	addon, gerr := s.addonSvc.GetAddonDetail(ctx, name, git, ac)
 	if gerr != nil {
-		writeError(w, http.StatusBadGateway, "looking up addon: "+gerr.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "look_up_addon", gitReadFailedSentence("the add-on catalog", gerr), gerr)
 		return
 	}
 	if addon == nil {
@@ -182,7 +185,7 @@ func (s *Server) handleSetAddonValues(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "addon catalog entry is missing chart/repo/version metadata required to refresh from upstream")
 			return
 		}
-		raw, ferr := helm.NewFetcher().FetchValues(ctx, repoURL, chart, version)
+		raw, ferr := catalogChartFetcher().FetchValues(ctx, repoURL, chart, version)
 		if ferr != nil {
 			// B13 — the chart download's error text carries the repo token.
 			writeChartRepoError(w, r, chartRepoFetchValues, ferr)
@@ -217,7 +220,7 @@ func (s *Server) handleSetAddonValues(w http.ResponseWriter, r *http.Request) {
 			annRes, annErr := orchestrator.AnnotateValues(ctx, valuesBytes, chart, version, s.aiClient)
 			if annErr != nil {
 				if errors.As(annErr, &secretBlock) {
-					slog.Warn("values refresh: ai annotate hard-blocked by secret guard; proceeding with heuristic-only",
+					logging.LoggerFromContext(r.Context()).Warn("values refresh: ai annotate hard-blocked by secret guard; proceeding with heuristic-only",
 						"addon", name, "chart", chart, "version", version,
 						"matches", len(secretBlock.Matches),
 					)
@@ -255,12 +258,13 @@ func (s *Server) handleSetAddonValues(w http.ResponseWriter, r *http.Request) {
 	// refresh) rather than the generic values-edit default.
 	result, err := orch.SetGlobalAddonValuesWithOp(ctx, name, yamlPayload, prOperation, prTitle, req.AutoMerge, req.DryRun)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "set_addon_values", orchestratorFailureSentence(err), err)
 		return
 	}
 
 	// Dry-run: return preview without side effects.
 	if req.DryRun {
+		enrichDryRun(ctx, clusterAddonValuesCheckedEvent, fmt.Sprintf("addon:%s", name), "checked changing these values without changing anything")
 		writeJSON(w, http.StatusOK, result)
 		return
 	}
@@ -309,7 +313,7 @@ func (s *Server) handleSetClusterAddonValues(w http.ResponseWriter, r *http.Requ
 
 	var req setClusterAddonValuesRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 	if strings.TrimSpace(req.Values) != "" {
@@ -336,7 +340,11 @@ func (s *Server) handleSetClusterAddonValues(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	ctx, git, tokRes, err := s.GitProviderForTier(r.Context(), r, audit.Tier2)
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	ctx, git, tokRes, err := s.GitProviderForTier(opCtx, r, audit.Tier2)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
@@ -352,12 +360,13 @@ func (s *Server) handleSetClusterAddonValues(w http.ResponseWriter, r *http.Requ
 			writeError(w, http.StatusUnprocessableEntity, err.Error())
 			return
 		}
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "set_cluster_addon_values", orchestratorFailureSentence(err), err)
 		return
 	}
 
 	// Dry-run: return preview without side effects.
 	if req.DryRun {
+		enrichDryRun(ctx, clusterAddonValuesCheckedEvent, fmt.Sprintf("cluster:%s addon:%s", cluster, addonName), "checked changing these values without changing anything")
 		writeJSON(w, http.StatusOK, result)
 		return
 	}
@@ -405,7 +414,7 @@ func (s *Server) handleGetAddonValuesSchema(w http.ResponseWriter, r *http.Reque
 	// shows the file and says where to change it.
 	resp, err := s.addonSvc.GetAddonValuesAndSchema(r.Context(), name, gp)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "get_addon_values", gitReadFailedSentence("the add-on's values", err), err)
 		return
 	}
 
@@ -496,7 +505,7 @@ func (s *Server) handleGetClusterAddonValues(w http.ResponseWriter, r *http.Requ
 	// values/clusters/<cluster>/<addon>.yaml, marked read_only.
 	resp, err := s.clusterSvc.GetClusterAddonValues(r.Context(), cluster, addonName, gp)
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "get_cluster_addon_values", gitReadFailedSentence("the cluster's values for this add-on", err), err)
 		return
 	}
 

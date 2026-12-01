@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { AdoptClustersDialog, ackIdsFor } from '../AdoptClustersDialog'
+import { AdoptClustersDialog, ackIdsFor, ADOPTING_PROGRESS_TEXT } from '../AdoptClustersDialog'
 import type { Cluster } from '@/services/models'
 import * as api from '@/services/api'
 import type { TestClusterUnavailable } from '@/services/api'
@@ -38,6 +38,19 @@ vi.mock('@/services/api', async () => {
 const CREDENTIALS_BACKEND_SENTENCE =
   "Sharko could not read this cluster's sign-in details from the configured credentials source. " +
   'The server log for this request id says which step failed.'
+
+// LO-94: Confirm opens only after a preview of the same clusters. This runs
+// one preview (an answer with a diff and nothing to read) so a test can go
+// on to confirm. It queues its own answer first, so call it before queueing
+// the answer the confirm should get.
+const PREVIEW_DIFF = { effective_addons: [], files_to_write: [], pr_title: 't', secrets_to_create: [] }
+async function previewFirst(names: string[], user: { click: (el: Element) => Promise<void> } = userEvent) {
+  vi.mocked(api.adoptClusters).mockResolvedValueOnce({
+    results: names.map((name) => ({ name, status: 'success', dry_run: PREVIEW_DIFF })),
+  } as never)
+  await user.click(await screen.findByRole('button', { name: /preview changes/i }))
+  await screen.findByText('Review the changes that will be made.')
+}
 
 describe('AdoptClustersDialog', () => {
   const mockOnClose = vi.fn()
@@ -87,9 +100,9 @@ describe('AdoptClustersDialog', () => {
         expect(screen.getByText('Not verified')).toBeInTheDocument()
       })
 
-      // Check the confirm button is enabled (cluster is selected)
-      const confirmButton = screen.getByRole('button', { name: /confirm adoption/i })
-      expect(confirmButton).not.toBeDisabled()
+      // The cluster is still selected: Preview changes can run for it.
+      expect(screen.getByRole('button', { name: /preview changes/i })).not.toBeDisabled()
+      expect(screen.getByText('1 selected for adoption')).toBeInTheDocument()
     })
 
     it('keeps informational-not-verified clusters selected when the credential lookup failed', async () => {
@@ -118,9 +131,9 @@ describe('AdoptClustersDialog', () => {
         expect(screen.getByText('Not verified')).toBeInTheDocument()
       })
 
-      // Check the confirm button is enabled (cluster is selected)
-      const confirmButton = screen.getByRole('button', { name: /confirm adoption/i })
-      expect(confirmButton).not.toBeDisabled()
+      // The cluster is still selected: Preview changes can run for it.
+      expect(screen.getByRole('button', { name: /preview changes/i })).not.toBeDisabled()
+      expect(screen.getByText('1 selected for adoption')).toBeInTheDocument()
     })
 
     // ── The decision is the STAGE, and nothing else ──────────────────────
@@ -157,7 +170,8 @@ describe('AdoptClustersDialog', () => {
       await waitFor(() => {
         expect(screen.getByText('Not verified')).toBeInTheDocument()
       })
-      expect(screen.getByRole('button', { name: /confirm adoption/i })).not.toBeDisabled()
+      expect(screen.getByRole('button', { name: /preview changes/i })).not.toBeDisabled()
+      expect(screen.getByText('1 selected for adoption')).toBeInTheDocument()
     })
 
     it('still fails a cluster the server DID reach, however much its message reads like a credentials problem', async () => {
@@ -259,7 +273,8 @@ describe('AdoptClustersDialog', () => {
         expect(screen.getByText('Not verified')).toBeInTheDocument()
       })
 
-      // Click confirm
+      // Look at the changes, then confirm.
+      await previewFirst(['prod-cluster'])
       const confirmButton = screen.getByRole('button', { name: /confirm adoption/i })
       await userEvent.click(confirmButton)
 
@@ -445,7 +460,8 @@ describe('AdoptClustersDialog', () => {
         expect(screen.getByText('Reachable')).toBeInTheDocument()
       })
 
-      // Confirm adoption
+      // Look at the changes, then confirm.
+      await previewFirst(['prod-cluster'])
       const confirmButton = screen.getByRole('button', { name: /confirm adoption/i })
       await userEvent.click(confirmButton)
 
@@ -502,7 +518,8 @@ describe('AdoptClustersDialog', () => {
         expect(screen.getByText('Reachable')).toBeInTheDocument()
       })
 
-      // Confirm adoption
+      // Look at the changes, then confirm.
+      await previewFirst(['prod-cluster'])
       const confirmButton = screen.getByRole('button', { name: /confirm adoption/i })
       await userEvent.click(confirmButton)
 
@@ -516,6 +533,39 @@ describe('AdoptClustersDialog', () => {
       expect(prLink).toBeInTheDocument()
       expect(prLink).toHaveAttribute('href', 'https://example.test/pr/1')
     })
+  })
+
+  // LO-46: while the adopt request runs, the dialog says plainly it is working.
+  it('shows a plain progress line with a spinner while adopting', async () => {
+    vi.mocked(api.isTestClusterUnavailable).mockReturnValue(false)
+    vi.mocked(api.testClusterConnection).mockResolvedValue({
+      success: true,
+      stage: 'connectivity',
+      duration_ms: 100,
+      reachable: true,
+      server_version: '1.29.3',
+    })
+    vi.mocked(api.adoptClusters).mockReturnValue(new Promise(() => {}) as never)
+    render(
+      <AdoptClustersDialog
+        open={true}
+        onClose={mockOnClose}
+        clusters={[mockCluster1]}
+        onSuccess={mockOnSuccess}
+        onDiagnose={mockOnDiagnose}
+      />,
+    )
+    await waitFor(() => expect(screen.getByText('Reachable')).toBeInTheDocument())
+    expect(screen.queryByTestId('adopt-progress')).toBeNull()
+    // LO-94: Confirm opens only after a preview of the same clusters.
+    await previewFirst(['prod-cluster'])
+    expect(screen.queryByTestId('adopt-progress')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: /confirm adoption/i }))
+    const line = await screen.findByTestId('adopt-progress')
+    expect(line).toHaveAttribute('role', 'status')
+    expect(line.textContent).toBe('Sharko is adopting the cluster. This takes a few seconds. Please wait.')
+    expect(ADOPTING_PROGRESS_TEXT).toBe('Sharko is adopting the cluster. This takes a few seconds. Please wait.')
+    expect(line.querySelector('svg.animate-spin')).not.toBeNull()
   })
 
   // V3-TX-A3 — Preview on every PR-opening operation. Surface 1: Adopt.
@@ -709,6 +759,9 @@ describe('AdoptClustersDialog', () => {
 
     it('finding 13: a 409 for a new warning shows it to tick, then goes ahead', async () => {
       reachable()
+      const user = userEvent.setup()
+      open1()
+      await previewFirst(['prod-cluster'], user)
       vi.mocked(api.adoptClusters).mockRejectedValueOnce(
         new api.ApiError(
           409,
@@ -732,8 +785,6 @@ describe('AdoptClustersDialog', () => {
           'Conflict',
         ),
       )
-      const user = userEvent.setup()
-      open1()
       await user.click(await screen.findByRole('button', { name: /confirm adoption/i }))
       expect(await screen.findByText('Another tool owns this connection today.')).toBeInTheDocument()
       const confirm = screen.getByRole('button', { name: /confirm adoption/i })
@@ -758,6 +809,7 @@ describe('AdoptClustersDialog', () => {
       } as never)
       const user = userEvent.setup()
       open1()
+      await previewFirst(['prod-cluster'], user)
       await user.click(await screen.findByRole('button', { name: /confirm adoption/i }))
       const link = await screen.findByRole('link', { name: /view pull request/i })
       expect(link).toHaveAttribute('href', 'https://git/pr/3')
@@ -793,6 +845,7 @@ describe('AdoptClustersDialog', () => {
       } as never)
       const user = userEvent.setup()
       openWith([mockCluster1])
+      await previewFirst(['prod-cluster'], user)
       await user.click(await screen.findByRole('button', { name: /confirm adoption/i }))
       const row = await screen.findByTestId('adopt-result-prod-cluster')
       expect(row).toHaveTextContent('Pull request opened, waiting for merge')
@@ -810,6 +863,7 @@ describe('AdoptClustersDialog', () => {
       } as never)
       const user = userEvent.setup()
       openWith([mockCluster1])
+      await previewFirst(['prod-cluster'], user)
       await user.click(await screen.findByRole('button', { name: /confirm adoption/i }))
       await screen.findByTestId('adopt-result-prod-cluster')
       expect(screen.queryByText('Adoption complete.')).not.toBeInTheDocument()
@@ -823,6 +877,7 @@ describe('AdoptClustersDialog', () => {
       } as never)
       const user = userEvent.setup()
       openWith([mockCluster1])
+      await previewFirst(['prod-cluster'], user)
       await user.click(await screen.findByRole('button', { name: /confirm adoption/i }))
       expect(await screen.findByText('Adoption complete.')).toBeInTheDocument()
       expect(screen.getByText('Adopted')).toBeInTheDocument()
@@ -840,6 +895,7 @@ describe('AdoptClustersDialog', () => {
       } as never)
       const user = userEvent.setup()
       openWith([mockCluster1])
+      await previewFirst(['prod-cluster'], user)
       await user.click(await screen.findByRole('button', { name: /confirm adoption/i }))
       const row = await screen.findByTestId('adopt-result-prod-cluster')
       expect(row).toHaveAttribute('data-outcome', 'partial')
@@ -921,6 +977,13 @@ describe('AdoptClustersDialog', () => {
       const rowBoxes = screen.getAllByRole('checkbox')
       await user.click(rowBoxes[1])
       expect(screen.queryByText(/ArgoCD has no connection saved for staging\./)).not.toBeInTheDocument()
+      // The blocker no longer holds Confirm back, but prod alone was never
+      // previewed (the preview stopped on staging). Look first (LO-94).
+      expect(screen.getByRole('button', { name: /confirm adoption/i })).toBeDisabled()
+      expect(screen.getByTestId('adopt-preview-first')).toHaveTextContent(
+        'Click Preview changes first to see what will change. Then you can confirm.',
+      )
+      await previewFirst(['prod-cluster'], user)
       expect(screen.getByRole('button', { name: /confirm adoption/i })).toBeEnabled()
     })
 
@@ -1060,22 +1123,19 @@ describe('AdoptClustersDialog — round S', () => {
     await user.click(screen.getByRole('button', { name: /preview changes/i }))
     await user.click(await screen.findByTestId('adopt-warning-appset-team'))
     await user.click(screen.getByRole('button', { name: /back/i }))
-    // Now pick staging again and confirm. Staging's warnings were never shown.
+    // Now pick staging again. Staging's warnings were never shown, and the
+    // two clusters together were never previewed: Confirm stays grey
+    // (LO-94), so the tick on prod cannot go out for staging.
     await user.click(screen.getByRole('checkbox', { name: 'Select staging-cluster' }))
-    vi.mocked(api.adoptClusters).mockRejectedValueOnce(
-      conflict({
-        error: 'needs acknowledgement',
-        code: 'unacknowledged_findings',
-        unacknowledged_findings: ['appset-team'],
-        warnings: [{ id: 'appset-team', message: 'The team ApplicationSet picks prod.' }],
-        results: [
-          { name: 'prod-cluster', status: 'skipped', warnings: [{ id: 'appset-team', message: 'The team ApplicationSet picks prod.' }] },
-          { name: 'staging-cluster', status: 'skipped', warnings: [{ id: 'appset-team', message: 'The team ApplicationSet picks staging.' }] },
-        ],
-      }),
-    )
-    await user.click(screen.getByRole('button', { name: /confirm adoption/i }))
-    expect(api.adoptClusters).toHaveBeenLastCalledWith({ clusters: ['prod-cluster', 'staging-cluster'], acknowledged_findings: [] })
+    expect(screen.getByRole('button', { name: /confirm adoption/i })).toBeDisabled()
+    expect(screen.getByTestId('adopt-preview-first')).toBeInTheDocument()
+    vi.mocked(api.adoptClusters).mockResolvedValueOnce({
+      results: [
+        { name: 'prod-cluster', status: 'success', warnings: [{ id: 'appset-team', message: 'The team ApplicationSet picks prod.' }], dry_run: preview },
+        { name: 'staging-cluster', status: 'success', warnings: [{ id: 'appset-team', message: 'The team ApplicationSet picks staging.' }], dry_run: preview },
+      ],
+    } as never)
+    await user.click(screen.getByRole('button', { name: /preview changes/i }))
     // Staging's copy shows, not ticked; prod's tick stays.
     expect(await screen.findByText('The team ApplicationSet picks staging.')).toBeInTheDocument()
     expect(warningOn('prod-cluster', 'appset-team')).toBeChecked()
@@ -1143,6 +1203,7 @@ describe('AdoptClustersDialog — round S', () => {
     vi.mocked(api.adoptClusters).mockResolvedValue({ results: [] } as never)
     const user = userEvent.setup()
     openWith([prod])
+    await previewFirst(['prod-cluster'], user)
     await user.click(await screen.findByRole('button', { name: /confirm adoption/i }))
     expect(await screen.findByText('Nothing was adopted. Sharko sent back no answer for any cluster. Try again.')).toBeInTheDocument()
     expect(screen.queryByText('Pull request opened, waiting for merge.')).not.toBeInTheDocument()
@@ -1159,6 +1220,7 @@ describe('AdoptClustersDialog — round S', () => {
     )
     const user = userEvent.setup()
     openWith([prod])
+    await previewFirst(['prod-cluster'], user)
     await user.click(await screen.findByRole('button', { name: /confirm adoption/i }))
     expect(await screen.findByTestId('adopt-error')).toHaveTextContent(sentence)
     const link = screen.getByRole('link', { name: /View PR #12/ })
@@ -1172,9 +1234,56 @@ describe('AdoptClustersDialog — round S', () => {
     vi.mocked(api.adoptClusters).mockRejectedValue(conflict({ error: sentence, code: 'other_pr_open', pr_url: 'https://git/pr/x' }))
     const user = userEvent.setup()
     openWith([prod])
+    await previewFirst(['prod-cluster'], user)
     await user.click(await screen.findByRole('button', { name: /confirm adoption/i }))
     const link = await screen.findByRole('link', { name: /View PR/ })
     expect(link).toHaveAttribute('href', 'https://git/pr/x')
     expect(document.body.textContent).not.toMatch(/#0\b/)
+  })
+})
+
+// LO-94: "Confirm Adoption" could be clicked before Preview was run, so a
+// person could open an adopt pull request without seeing what it changes.
+describe('AdoptClustersDialog — preview before confirm (LO-94)', () => {
+  const prod: Cluster = { name: 'prod-cluster', labels: {}, server_url: 'https://prod.example.com', managed: false }
+  const staging: Cluster = { name: 'staging-cluster', labels: {}, server_url: 'https://staging.example.com', managed: false }
+  const openWith = (clusters: Cluster[]) =>
+    render(<AdoptClustersDialog open={true} onClose={vi.fn()} clusters={clusters} onSuccess={vi.fn()} onDiagnose={vi.fn()} />)
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(api.adoptClusters).mockReset()
+    vi.mocked(api.isTestClusterUnavailable).mockReturnValue(false)
+    vi.mocked(api.testClusterConnection).mockResolvedValue({ success: true, reachable: true, server_version: 'v1.31.0' } as never)
+  })
+
+  it('keeps Confirm grey and says so until the changes were previewed', async () => {
+    const user = userEvent.setup()
+    openWith([prod])
+    const confirm = await screen.findByRole('button', { name: 'Confirm Adoption' })
+    expect(confirm).toBeDisabled()
+    expect(screen.getByTestId('adopt-preview-first')).toHaveTextContent(
+      /^Click Preview changes first to see what will change\. Then you can confirm\.$/,
+    )
+    await user.click(confirm)
+    expect(api.adoptClusters).not.toHaveBeenCalled()
+
+    await previewFirst(['prod-cluster'], user)
+    expect(screen.getByRole('button', { name: 'Confirm Adoption' })).toBeEnabled()
+    // Back to the list: the same clusters were previewed, so Confirm stays open.
+    await user.click(screen.getByRole('button', { name: /back/i }))
+    expect(screen.getByRole('button', { name: 'Confirm Adoption' })).toBeEnabled()
+    expect(screen.queryByTestId('adopt-preview-first')).not.toBeInTheDocument()
+  })
+
+  it('asks for a new preview when the picked clusters change', async () => {
+    const user = userEvent.setup()
+    openWith([prod, staging])
+    await previewFirst(['prod-cluster', 'staging-cluster'], user)
+    expect(screen.getByRole('button', { name: /confirm adoption \(2\)/i })).toBeEnabled()
+    await user.click(screen.getByRole('button', { name: /back/i }))
+    await user.click(screen.getByRole('checkbox', { name: 'Select staging-cluster' }))
+    expect(screen.getByRole('button', { name: /confirm adoption \(1\)/i })).toBeDisabled()
+    expect(screen.getByTestId('adopt-preview-first')).toBeInTheDocument()
   })
 })

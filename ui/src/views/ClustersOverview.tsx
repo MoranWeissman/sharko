@@ -1,3 +1,4 @@
+import { TimeChip } from '@/components/resource/TimeChip'
 import { useState, useEffect, useMemo, useCallback, useRef, type ReactNode } from 'react';
 import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import {
@@ -70,6 +71,8 @@ import { DiagnoseModal } from '@/components/DiagnoseModal';
 import { withV } from '@/lib/versionLabel';
 import { ClusterIdentityStrip } from '@/components/ClusterIdentityStrip';
 import { ArgoCDStatusBanner } from '@/components/ArgoCDStatusBanner';
+import { ArgoCDTokenRefusedNote } from '@/components/ArgoCDTokenRefusedNote';
+import { ARGOCD_TOKEN_REFUSED_NOTE, useArgoCDAccess, useOnArgoCDTokenRefusedChange } from '@/hooks/useArgoCDAccess';
 import { showToast } from '@/components/ToastNotification';
 import { AdoptClustersDialog } from '@/components/AdoptClustersDialog';
 import { TakeoverDialog } from '@/components/TakeoverDialog';
@@ -180,22 +183,59 @@ export const EMPTY_CLUSTERS_FILTERED_MESSAGE =
 // ArgoCD did not answer the clusters list. The clusters in Git are still shown,
 // so the page must not say there are none, and must not guess ArgoCD's side.
 export const ARGOCD_STATUS_UNKNOWN_LABEL = 'ArgoCD status unknown';
-export const ARGOCD_STATUS_UNKNOWN_REFUSED =
-  "ArgoCD refused Sharko's login, so ArgoCD's status for these clusters is not known right now.";
+// LO-58: the same sentence every page shows while ArgoCD refuses the token.
+export const ARGOCD_STATUS_UNKNOWN_REFUSED = ARGOCD_TOKEN_REFUSED_NOTE;
 export const ARGOCD_STATUS_UNKNOWN_UNREACHABLE =
   "Sharko could not reach ArgoCD, so ArgoCD's status for these clusters is not known right now.";
+export const ARGOCD_STATUS_UNKNOWN_ERROR =
+  "ArgoCD answered Sharko with an error, so ArgoCD's status for these clusters is not known right now.";
 export const EMPTY_CLUSTERS_ARGOCD_DOWN_MESSAGE =
   'There are no clusters in Git yet. Separately, ArgoCD is not answering Sharko, so Sharko cannot tell what ArgoCD knows. Fix the ArgoCD connection, then refresh.';
 
+/**
+ * LO-61: what Sharko's own test says, said next to the ArgoCD pill. While
+ * ArgoCD cannot answer, this is the one thing the row still knows, so it must
+ * not be hidden.
+ */
+export const SHARKO_TEST_REACHABLE_CHIP = 'Sharko test: reachable';
+export const SHARKO_TEST_FAILING_CHIP = 'Sharko test: failing';
+export const SHARKO_TEST_NOT_RUN_CHIP = 'Sharko test: not run';
+export function sharkoTestChipText(
+  cluster: { sharko_status?: string; test_failing?: boolean },
+  latest?: ClusterLatestTest,
+): string {
+  if (latest) {
+    if (latest.notVerified) return SHARKO_TEST_NOT_RUN_CHIP;
+    return latest.success ? SHARKO_TEST_REACHABLE_CHIP : SHARKO_TEST_FAILING_CHIP;
+  }
+  if (!cluster.sharko_status) return SHARKO_TEST_NOT_RUN_CHIP;
+  return cluster.test_failing ? SHARKO_TEST_FAILING_CHIP : SHARKO_TEST_REACHABLE_CHIP;
+}
+
 /** The status word on a cluster row while ArgoCD cannot say anything about it. */
-function ArgoCDStatusUnknownPill() {
+function ArgoCDStatusUnknownPill({ sharkoTest }: { sharkoTest: string }) {
+  const failing = sharkoTest === SHARKO_TEST_FAILING_CHIP;
   return (
-    <span
-      data-testid="argocd-status-unknown"
-      className="inline-flex items-center gap-1.5 rounded-full bg-[#e0f0ff] px-2.5 py-1 text-xs font-medium text-[#3a6a8a] dark:bg-gray-700 dark:text-gray-300"
-    >
-      <span className="h-2 w-2 rounded-full bg-[#5a8aaa] dark:bg-gray-400" aria-hidden="true" />
-      {ARGOCD_STATUS_UNKNOWN_LABEL}
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      {/* Amber, not grey: Sharko cannot see ArgoCD's side, and that is
+          something to look at, not a blank. */}
+      <span
+        data-testid="argocd-status-unknown"
+        className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
+      >
+        <span className="h-2 w-2 rounded-full bg-amber-500 dark:bg-amber-400" aria-hidden="true" />
+        {ARGOCD_STATUS_UNKNOWN_LABEL}
+      </span>
+      <span
+        data-testid="argocd-unknown-sharko-test"
+        className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${
+          failing
+            ? 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300'
+            : 'bg-[#e0f0ff] text-[#3a6a8a] dark:bg-gray-700 dark:text-gray-300'
+        }`}
+      >
+        {sharkoTest}
+      </span>
     </span>
   );
 }
@@ -346,6 +386,16 @@ function latestTestResultOf(r: unknown): ClusterLatestTest | undefined {
 export const AVAILABLE_CHECK_FAILED =
   "Sharko could not check which other clusters ArgoCD knows. Refresh to try again.";
 
+// LO-58: when ArgoCD refuses Sharko's token, a refresh cannot fix it, so the
+// page says what to change instead of "Refresh to try again". The server's
+// two sentences for this (argoListFailureSentence) start with these words.
+export const AVAILABLE_TOKEN_REFUSED =
+  "ArgoCD refused Sharko's token, so Sharko could not check which other clusters it knows. Replace the ArgoCD token in Settings → Connection. Refreshing will not fix this.";
+const ARGOCD_REFUSAL_PREFIXES = [
+  "ArgoCD refused Sharko's token",
+  "Sharko's ArgoCD account is not allowed to list",
+];
+
 // The two sentences the server sends when Sharko has no usable Git or ArgoCD
 // connection (internal/credsafe, pinned there by exact text). A refresh does
 // not fix that, so the page does not say "Refresh to try again" for it.
@@ -364,7 +414,7 @@ export function unadoptDescription(name: string): string {
   return `Un-adopt opens a pull request that takes "${name}" off the list of clusters Sharko manages. It does not delete the ArgoCD connection. Click Preview changes to see what the pull request changes.`;
 }
 
-export type AvailableStatus = 'pending' | 'ok' | 'failed' | 'skipped';
+export type AvailableStatus = 'pending' | 'ok' | 'failed' | 'refused' | 'skipped';
 
 /**
  * Sorts a failed GET /clusters/available into "say it could not check"
@@ -372,12 +422,13 @@ export type AvailableStatus = 'pending' | 'ok' | 'failed' | 'skipped';
  * (403), and a set-up with no usable connection is not fixed by a refresh:
  * neither is a failure the user can fix from this page (EP3 round S, S27).
  */
-export function availableFailureKind(err: unknown): 'failed' | 'skipped' {
+export function availableFailureKind(err: unknown): 'failed' | 'refused' | 'skipped' {
   // Read the fields, not `instanceof`: many tests mock the api module.
   const status = (err as { status?: unknown } | null)?.status;
   if (status === 401 || status === 403) return 'skipped';
   const message = err instanceof Error ? err.message : '';
   if (typeof status === 'number' && NO_USABLE_CONNECTION_ERRORS.includes(message)) return 'skipped';
+  if (ARGOCD_REFUSAL_PREFIXES.some((p) => message.startsWith(p))) return 'refused';
   return 'failed';
 }
 
@@ -386,14 +437,19 @@ export function availableFailureKind(err: unknown): 'failed' | 'skipped' {
 export const PICKER_ENTER_BY_HAND = 'Enter a different cluster by hand';
 
 // What an open pull request in the pending table is for.
-const PENDING_OPERATION_LABEL: Record<string, string> = {
+export const PENDING_OPERATION_LABEL: Record<string, string> = {
   register: 'Register',
   adopt: 'Adopt',
   takeover: 'Take ownership',
   remove: 'Remove',
+  unadopt: 'Un-adopt',
 };
 // An operation this page does not know yet (a newer server).
 const PENDING_OPERATION_OTHER = 'Change';
+
+/** Help under the Role ARN box in the Register dialog. Pinned by exact text. */
+export const ROLE_ARN_HELP =
+  "Only fill this in to connect through a different AWS role. If you leave it empty, Sharko uses its own AWS login."
 
 export function ClustersOverview() {
   const [allClusters, setAllClusters] = useState<Cluster[]>([]);
@@ -511,6 +567,8 @@ export function ClustersOverview() {
     pr_url?: string;
     pr_id?: number;
     merged: boolean;
+    /** Where the cluster's login stays in AWS Secrets Manager (LO-103). */
+    login_kept?: string;
   } | null>(() => location.state?.removalPR ?? null);
 
   // Test connection state per cluster
@@ -553,7 +611,8 @@ export function ClustersOverview() {
   //               usable connection yet. Nothing to say about it here.
   // Only 'ok' lets the Add Cluster dialog say "Sharko checked ArgoCD".
   const [availableStatus, setAvailableStatus] = useState<AvailableStatus>('pending');
-  const availableFailed = availableStatus === 'failed';
+  const availableFailed = availableStatus === 'failed' || availableStatus === 'refused';
+  const availableFailedText = availableStatus === 'refused' ? AVAILABLE_TOKEN_REFUSED : AVAILABLE_CHECK_FAILED;
   // Each call gets a number. Only the answer to the newest call is used, so
   // a slow, older answer never replaces a newer one.
   const availableSeqRef = useRef(0);
@@ -587,8 +646,7 @@ export function ClustersOverview() {
 
   // Capability flag for the per-cluster Test button. Driven by
   // /api/v1/health.cluster_test_available (true when a secrets backend —
-  // Vault / AWS Secrets Manager / file-store / ArgoCDProvider auto-default
-  // — is configured on the active connection). When false, the backend
+  // a secrets provider (or the ArgoCD auto-default) is set up). When false, the backend
   // returns 503 + error_code=no_secrets_backend for POST
   // /clusters/{name}/test, so we render the button disabled with a
   // tooltip explaining how to enable it. Defaults to `true` so the first
@@ -596,7 +654,7 @@ export function ClustersOverview() {
   // installs that DO have a backend.
   const [clusterTestAvailable, setClusterTestAvailable] = useState(true);
   const TEST_BUTTON_DISABLED_TOOLTIP =
-    'Cluster connectivity test is unavailable: no secrets backend (Vault / AWS Secrets Manager / file-store) is configured on the active connection. Configure one in Settings → Connections to enable.';
+    'Cluster connectivity test is unavailable: no secrets provider is set up yet. Set one up in Settings → Secrets Provider to turn it on.';
 
   // Legacy escape hatch for the "Paste a kubeconfig" registration path
   // (V2-cleanup-89.6; default flipped off by the connection-reconciliation
@@ -679,6 +737,16 @@ export function ClustersOverview() {
   const [capabilities, setCapabilities] = useState<SystemCapabilitiesResponse | null>(null);
   const [capabilitiesLoading, setCapabilitiesLoading] = useState(false);
 
+  // LO-58: the shared "ArgoCD refused Sharko's token" state. When it flips,
+  // the rows load again at once (below), and when this page's own answer
+  // says something else, the shared state is asked again, so the banner and
+  // the rows change together instead of up to 30 seconds apart.
+  const argocdAccess = useArgoCDAccess();
+  const argocdAccessRef = useRef(argocdAccess);
+  useEffect(() => {
+    argocdAccessRef.current = argocdAccess;
+  }, [argocdAccess]);
+
   const fetchData = useCallback(async (requestedBackground = false) => {
     const background = requestedBackground || hasLoadedRef.current;
     try {
@@ -734,6 +802,9 @@ export function ClustersOverview() {
       setArgoCDUnreachable(argoCDUnreachableValue);
       const argocdUnavailableReasonValue = response.argocd_unavailable_reason ?? null;
       setArgocdUnavailableReason(argocdUnavailableReasonValue);
+      if ((argocdUnavailableReasonValue === 'auth_refused') !== argocdAccessRef.current.tokenRefused) {
+        argocdAccessRef.current.recheck();
+      }
 
       // perf S2 write-through — every mutation flow (register/adopt/unadopt/
       // delete-orphan) ends by calling fetchData(), so this one write-through
@@ -898,6 +969,18 @@ export function ClustersOverview() {
       cancelled = true;
     };
   }, [addClusterOpen]);
+
+  useOnArgoCDTokenRefusedChange(
+    useCallback(() => {
+      // Same rule as the poll below: no reload under an open Adopt or Take
+      // ownership window; it runs as soon as the window closes.
+      if (actionDialogOpenRef.current) {
+        reloadFailedWhileDialogOpenRef.current = true;
+        return;
+      }
+      void fetchData(true);
+    }, [fetchData]),
+  );
 
   // Auto-refresh every 30s, but not while the Adopt or Take ownership window
   // is open (S34): the same rule as the cluster page.
@@ -1280,8 +1363,9 @@ export function ClustersOverview() {
     try {
       const result = await unadoptCluster(unadoptTarget);
       const { prUrl } = extractPR(result);
-      // v4.0.4 review fix: the server answers 200 with status "failed" when
-      // the Git step did not happen — that is not a success.
+      // An un-adopt that did not happen now answers 502 or 409 and lands in
+      // the catch below (LO-91). An older server answered 200 with status
+      // "failed"; that is still read here as a failure, never a success.
       const failure = writeFailureMessage(result, UNADOPT_FAILED_FALLBACK);
       if (failure) {
         setUnadoptResult({ error: failure });
@@ -1773,7 +1857,7 @@ export function ClustersOverview() {
           )}
           {availableFailed && (
             <p data-testid="argocd-known-failed" className="mt-1 text-sm text-amber-700 dark:text-amber-400">
-              {AVAILABLE_CHECK_FAILED}
+              {availableFailedText}
             </p>
           )}
         </div>
@@ -1800,11 +1884,14 @@ export function ClustersOverview() {
 
       {/* ArgoCD Status Banner */}
       <ArgoCDStatusBanner visible={argoCDUnreachable} />
+      {!argocdUnavailableReason && <ArgoCDTokenRefusedNote />}
       {argocdUnavailableReason && (
         <p data-testid="argocd-status-unknown-note" className="text-sm text-amber-700 dark:text-amber-400">
           {argocdUnavailableReason === 'auth_refused'
             ? ARGOCD_STATUS_UNKNOWN_REFUSED
-            : ARGOCD_STATUS_UNKNOWN_UNREACHABLE}
+            : argocdUnavailableReason === 'answered_with_error'
+              ? ARGOCD_STATUS_UNKNOWN_ERROR
+              : ARGOCD_STATUS_UNKNOWN_UNREACHABLE}
         </p>
       )}
 
@@ -1898,7 +1985,10 @@ export function ClustersOverview() {
                 className="w-full rounded-md border border-[#5a9dd0] bg-[#f0f7ff] px-3 py-2 text-sm focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
               >
                 <option value="sharko">Sharko (default)</option>
-                <option value="user">Manage a cluster ArgoCD already connects to</option>
+                {/* LO-98: the option answers "Connection managed by". Adopt
+                  * and Take ownership, in the picker under it, hand the
+                  * connection to Sharko; their windows say so. */}
+                <option value="user">Me, or ArgoCD already has it</option>
               </select>
               <p className="mt-1 text-sm text-[#2a5a7a] dark:text-gray-400">
                 {CONN_OWNERSHIP_HINTS[connManagedBy]}
@@ -2042,7 +2132,7 @@ export function ClustersOverview() {
                 data-testid="discovered-check-failed"
                 className="text-sm text-amber-700 dark:text-amber-400"
               >
-                {AVAILABLE_CHECK_FAILED}
+                {availableFailedText}
               </p>
             )}
 
@@ -2103,7 +2193,7 @@ export function ClustersOverview() {
                       * (V2-cleanup-89.6) — the server rejects it anyway, so don't
                       * offer an option that will only 403. */}
                     {allowInlineCredentials && (
-                      <option value="inline-kubeconfig">Paste kubeconfig (stored)</option>
+                      <option value="inline-kubeconfig">Paste a kubeconfig</option>
                     )}
                     <option value="secret-kubeconfig">Kubeconfig from a secrets backend</option>
                     <option value="eks-token">Amazon EKS — Use a short-lived token from AWS</option>
@@ -2184,7 +2274,7 @@ export function ClustersOverview() {
                     type="text"
                     value={addClusterSecretPath}
                     onChange={(e) => setAddClusterSecretPath(e.target.value)}
-                    placeholder="e.g. k8s-my-cluster or secret/data/clusters/my-cluster"
+                    placeholder="e.g. k8s-my-cluster"
                     className="w-full rounded-md border border-[#5a9dd0] px-3 py-2 text-sm focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder-[#5a8aaa]"
                   />
                   <p className="mt-1 text-sm text-[#2a5a7a] dark:text-gray-500">
@@ -2236,7 +2326,7 @@ export function ClustersOverview() {
                     className="w-full rounded-md border border-[#5a9dd0] px-3 py-2 text-sm focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:placeholder-[#5a8aaa]"
                   />
                   <p className="mt-1 text-sm text-[#2a5a7a] dark:text-gray-500">
-                    Cross-account override — leave empty to use the identity shown above.
+                    {ROLE_ARN_HELP}
                   </p>
                 </div>
                 <div>
@@ -2681,7 +2771,7 @@ export function ClustersOverview() {
                       {p.branch || '--'}
                     </td>
                     <td className="px-6 py-3 text-sm text-[#2a5a7a] dark:text-gray-400">
-                      {p.opened_at || '--'}
+                      <TimeChip iso={p.opened_at} />
                     </td>
                     <td className="px-6 py-3">
                       {p.pr_url ? (
@@ -2752,7 +2842,7 @@ export function ClustersOverview() {
                       {o.server_url || '--'}
                     </td>
                     <td className="px-6 py-3 text-sm text-[#2a5a7a] dark:text-gray-400">
-                      {o.last_seen_at || '--'}
+                      <TimeChip iso={o.last_seen_at} />
                     </td>
                     <td className="px-6 py-3">
                       <RoleGuard adminOnly>
@@ -2888,7 +2978,7 @@ export function ClustersOverview() {
                             popover breaks down ArgoCD connection, deploy
                             check, Sharko test, and connection ownership. */}
                         {argocdUnavailableReason ? (
-                          <ArgoCDStatusUnknownPill />
+                          <ArgoCDStatusUnknownPill sharkoTest={sharkoTestChipText(cluster, latestTestOf(testResults[cluster.name], pageRunRef.current[cluster.name]?.own))} />
                         ) : (
                         <ClusterStatusSummary
                           connectionStatus={cluster.connection_status}
@@ -3018,7 +3108,7 @@ export function ClustersOverview() {
                     {/* ONE composite status pill per card (V2-cleanup-61.2,
                         D4) — details live in the accessible popover. */}
                     {argocdUnavailableReason ? (
-                      <ArgoCDStatusUnknownPill />
+                      <ArgoCDStatusUnknownPill sharkoTest={sharkoTestChipText(cluster, latestTestOf(testResults[cluster.name], pageRunRef.current[cluster.name]?.own))} />
                     ) : (
                     <ClusterStatusSummary
                       connectionStatus={cluster.connection_status}
@@ -3252,6 +3342,17 @@ export function ClustersOverview() {
           >
             <X className="h-4 w-4" />
           </button>
+        </div>
+      )}
+      {/* LO-103: Sharko never deletes a login it did not put in AWS. Say
+          where it stays, in the server's own words. */}
+      {removalNote?.login_kept && (
+        <div
+          role="note"
+          className="flex items-start gap-2 rounded-lg border border-[#6aade0] bg-[#f0f7ff] p-3 text-sm text-[#0a3a5a] dark:border-blue-700 dark:bg-gray-900 dark:text-gray-300"
+        >
+          <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{removalNote.login_kept}</span>
         </div>
       )}
     </div>

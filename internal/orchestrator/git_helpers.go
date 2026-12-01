@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/MoranWeissman/sharko/internal/audit"
 	"github.com/MoranWeissman/sharko/internal/events"
 	"github.com/MoranWeissman/sharko/internal/gitprovider"
 	"github.com/MoranWeissman/sharko/internal/logging"
@@ -59,9 +60,9 @@ func (o *Orchestrator) readFileForRewrite(ctx context.Context, filePath string) 
 	if errors.Is(err, gitprovider.ErrFileNotFound) {
 		return nil, false, nil
 	}
-	return nil, false, fmt.Errorf(
+	return nil, false, &gitReadError{path: filePath, branch: o.gitops.BaseBranch, err: fmt.Errorf(
 		"could not read %s from the %s branch, so Sharko stopped instead of rewriting that file from scratch and losing whatever is in it: %w",
-		filePath, o.gitops.BaseBranch, err)
+		filePath, o.gitops.BaseBranch, err)}
 }
 
 // fileAction returns "update" if the file exists on the base branch, "create" otherwise.
@@ -112,11 +113,10 @@ func (o *Orchestrator) prMeta(autoMerge *bool, opCode, title, cluster, addon str
 // addon keda on cluster prod-eu") with no file list and no structure — the
 // same string that was already the commit message, read a second time.
 //
-// This is prose for a human, not a machine-read format: nothing in
-// Sharko parses a PR body back (confirmed — the only field any code reads
-// off a PullRequest after creation is the dashboard's plain display of
-// Description/pr.Body; nothing greps it for a marker), so there is nothing
-// here that has to stay byte-for-byte.
+// This is mostly prose for a human. One thing reads it back: a catalog
+// removal looks for open pull requests whose "Files changed" list names
+// catalog.yaml, next to the prBodyFooter line (prChangesCatalog). So the
+// "- <path>" lines and the footer have to stay as they are.
 func buildPRBody(operation string, files map[string][]byte, deletePaths []string) string {
 	var sb strings.Builder
 	sb.WriteString(capitalizeFirst(operation))
@@ -141,9 +141,14 @@ func buildPRBody(operation string, files map[string][]byte, deletePaths []string
 		}
 	}
 
-	sb.WriteString("\nOpened automatically by Sharko.\n")
+	sb.WriteString("\n" + prBodyFooter + "\n")
 	return sb.String()
 }
+
+// prBodyFooter ends every pull request body buildPRBody writes. A catalog
+// removal looks for it to tell the pull requests Sharko opened apart
+// (prChangesCatalog).
+const prBodyFooter = "Opened automatically by Sharko."
 
 // capitalizeFirst upper-cases the first rune of s and leaves the rest
 // untouched — every operation string passed to commitChangesWithMeta is
@@ -256,7 +261,7 @@ func (o *Orchestrator) commitChangesWithMeta(ctx context.Context, files map[stri
 	branchName := fmt.Sprintf("%s%s-%s", o.gitops.BranchPrefix, sanitized, suffix)
 
 	if err := o.git.CreateBranch(ctx, branchName, o.gitops.BaseBranch); err != nil {
-		return nil, fmt.Errorf("creating branch %q: %w", branchName, err)
+		return nil, &gitStepError{step: gitStepBranch, branch: branchName, err: fmt.Errorf("creating branch %q: %w", branchName, err)}
 	}
 
 	commitMsg := fmt.Sprintf("%s %s", o.gitops.CommitPrefix, operation)
@@ -264,14 +269,14 @@ func (o *Orchestrator) commitChangesWithMeta(ctx context.Context, files map[stri
 	if len(files) > 0 {
 		if err := o.git.BatchCreateFiles(ctx, files, branchName, commitMsg); err != nil {
 			o.dropStrayBranch(ctx, branchName)
-			return nil, fmt.Errorf("writing files on branch %q: %w", branchName, err)
+			return nil, &gitStepError{step: gitStepWrite, branch: branchName, err: fmt.Errorf("writing files on branch %q: %w", branchName, err)}
 		}
 	}
 
 	for _, path := range deletePaths {
 		if err := o.git.DeleteFile(ctx, path, branchName, commitMsg); err != nil {
 			o.dropStrayBranch(ctx, branchName)
-			return nil, fmt.Errorf("deleting file %q on branch %q: %w", path, branchName, err)
+			return nil, &gitStepError{step: gitStepDelete, branch: branchName, path: path, err: fmt.Errorf("deleting file %q on branch %q: %w", path, branchName, err)}
 		}
 	}
 
@@ -284,7 +289,7 @@ func (o *Orchestrator) commitChangesWithMeta(ctx context.Context, files map[stri
 		o.emitWarning(events.ReasonPROpenFailed,
 			fmt.Sprintf("Failed to open a pull request for operation %q: the Git provider rejected the request.", operation))
 		o.dropStrayBranch(ctx, branchName)
-		return nil, fmt.Errorf("creating pull request: %w", err)
+		return nil, &gitStepError{step: gitStepPR, branch: branchName, err: fmt.Errorf("creating pull request: %w", err)}
 	}
 
 	// A provider that left the number out still gives the address, so the
@@ -321,7 +326,7 @@ func (o *Orchestrator) commitChangesWithMeta(ctx context.Context, files map[stri
 		}
 		user := meta.User
 		if user == "" {
-			user = "system"
+			user = prUser(ctx)
 		}
 		source := meta.Source
 		if source == "" {
@@ -475,4 +480,14 @@ func titleNamesCluster(title, pattern string) bool {
 func isClusterNameChar(c byte) bool {
 	return c == '-' || c == '.' || c == '_' ||
 		(c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+}
+
+// prUser is the name a tracked pull request carries as its user: the person
+// who asked for the work when the request carried one, "system" only when
+// nobody did (LO-36). Before this every pull request said "system".
+func prUser(ctx context.Context) string {
+	if name := audit.ActorFromContext(ctx); name != "" {
+		return name
+	}
+	return "system"
 }

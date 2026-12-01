@@ -254,7 +254,7 @@ func (s *K8sStore) DeleteConnection(name string) error {
 	}
 
 	if len(connections) == len(data.Connections) {
-		return fmt.Errorf("connection %q not found", name)
+		return connectionNotFoundError{name}
 	}
 
 	data.Connections = connections

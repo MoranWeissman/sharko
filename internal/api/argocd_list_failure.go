@@ -93,6 +93,10 @@ func argoListFailureSentence(subject argoReadSubject, err error) string {
 		// (argocd.ErrArgocdRedirectToHTTP). It names no address: the http
 		// address ArgoCD sent Sharko to is ArgoCD's words, not Sharko's.
 		return "ArgoCD tried to send Sharko from https to plain http, so Sharko did not list " + noun + ". Sharko does not follow that, so the ArgoCD token is never sent unencrypted. Check the ArgoCD address on the connection in Settings and any proxy in front of ArgoCD, then try again."
+	case errors.Is(err, argocd.ErrAnsweredWithError):
+		// SERVER-10: ArgoCD answered, with an error status. Sharko did reach
+		// it, so the general "could not reach" sentence below is wrong here.
+		return "ArgoCD answered Sharko with an error, so Sharko did not list " + noun + ". Check that ArgoCD is running and healthy, and that the ArgoCD address on the connection in Settings points at the ArgoCD server itself, then try again."
 	case errors.Is(err, argocd.ErrTLSCertificateNotTrusted):
 		// L16: the same advice as the connection test's certificate
 		// sentence, word for word (argocdCertificateAdvice).

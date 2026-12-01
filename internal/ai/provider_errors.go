@@ -2,6 +2,7 @@ package ai
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -42,7 +43,39 @@ func (c *Client) httpError(provider string, status int, body []byte) error {
 	if said := providerSaid(body, c.config.APIKey); said != "" {
 		msg += fmt.Sprintf(" The provider said: %q", said)
 	}
-	return fmt.Errorf("%s", msg)
+	return &ownWordsError{msg: msg}
+}
+
+// ownWordsError is an error whose text is Sharko's own: a sentence Sharko
+// wrote, with no other error's words inside it (a request that could not
+// be built or did not complete, said through credsafe.PlainFailureReason;
+// the answer to a status other than 200, built above; no provider set). An
+// API answer may carry it as it is (FailureSentence).
+type ownWordsError struct{ msg string }
+
+func (e *ownWordsError) Error() string { return e.msg }
+
+// ownWordsf is fmt.Errorf for a sentence that is Sharko's own. It takes no
+// %w: an error inside would bring its own words.
+func ownWordsf(format string, args ...any) error {
+	return &ownWordsError{msg: fmt.Sprintf(format, args...)}
+}
+
+// FailedSeeLogSentence is what an answer says when a call to the AI
+// provider failed in a way Sharko has no sentence of its own for, for
+// example an answer Sharko could not read. The error goes to the server log.
+const FailedSeeLogSentence = "Sharko could not get an answer from the AI provider. The server log has more detail."
+
+// FailureSentence is the text an API answer carries for a failed call to
+// the AI provider: the error itself when it is Sharko's own sentence, else
+// FailedSeeLogSentence. It never passes on the words of an error that is
+// not Sharko's own, such as a JSON parser's.
+func FailureSentence(err error) string {
+	var own *ownWordsError
+	if errors.As(err, &own) {
+		return own.msg
+	}
+	return FailedSeeLogSentence
 }
 
 // statusMeaning is Sharko's plain sentence for a status code.

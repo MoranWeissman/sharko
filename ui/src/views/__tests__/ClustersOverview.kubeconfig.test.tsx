@@ -178,7 +178,7 @@ describe('ClustersOverview — creds-reframe-2 credential source', () => {
     expect(screen.queryByText(/Secret name \/ path/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Secret Path/)).not.toBeInTheDocument();
     expect(
-      screen.getByPlaceholderText(/k8s-my-cluster or secret\/data\/clusters/i),
+      screen.getByPlaceholderText('e.g. k8s-my-cluster'),
     ).toBeInTheDocument();
     expect(screen.getByText(/holds this cluster's kubeconfig/i)).toBeInTheDocument();
     // No inline kubeconfig textarea on this path.
@@ -230,7 +230,9 @@ describe('ClustersOverview — creds-reframe-2 credential source', () => {
     fireEvent.change(screen.getByPlaceholderText(/prod-us-east-1/i), {
       target: { value: 'stored-cluster' },
     });
-    fireEvent.change(screen.getByPlaceholderText(/k8s-my-cluster or secret\/data\/clusters/i), {
+    // LO-111: the placeholder is a plain name; the Vault-style path is banned.
+    expect(screen.queryByPlaceholderText(/secret\/data\/clusters/i)).toBeNull();
+    fireEvent.change(screen.getByPlaceholderText('e.g. k8s-my-cluster'), {
       target: { value: 'secret/data/clusters/stored-cluster' },
     });
 

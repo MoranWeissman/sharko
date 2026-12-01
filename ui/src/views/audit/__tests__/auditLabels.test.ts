@@ -11,9 +11,42 @@ import {
 } from '@/views/audit/auditLabels';
 
 describe('auditLabels', () => {
+  // LO-24: Sharko deletes the first-password Secret after the change.
+  it('names the first-password Secret rows in plain words', () => {
+    expect(eventPhrase('initial_admin_secret_deleted')).toBe('deleted the Secret with the first admin password');
+    expect(eventPhrase('initial_admin_secret_delete_failed')).toBe('could not delete the Secret with the first admin password');
+    expect(actionSentence({ user: 'sharko', event: 'initial_admin_secret_deleted' })).not.toMatch(/Initial admin secret/);
+  });
+
   it('maps a known event code to its friendly phrase', () => {
     expect(EVENT_LABELS['addon_enabled_on_cluster']).toBe('enabled an addon on a cluster');
     expect(eventPhrase('cluster_registered')).toBe('registered a cluster');
+  });
+
+  it('says a previewed cluster change changed nothing (LO-34)', () => {
+    expect(eventPhrase('cluster_register_checked')).toBe('previewed registering a cluster (nothing changed)');
+    expect(eventPhrase('cluster_remove_checked')).toBe('previewed removing a cluster (nothing changed)');
+    expect(eventPhrase('cluster_update_checked')).toBe('previewed changing a cluster (nothing changed)');
+  });
+
+  it('says a previewed un-adopt changed nothing (PRE-CL-3)', () => {
+    expect(eventPhrase('cluster_unadopt_checked')).toBe('previewed un-adopting a cluster (nothing changed)');
+    expect(eventPhrase('cluster_unadopt_checked')).not.toBe(eventPhrase('cluster_unadopted'));
+  });
+
+  it('says every previewed change changed nothing (SERVER-8) and names the credentials test (PRE-SV-10)', () => {
+    const checked = [
+      'addon_add_checked', 'addon_remove_checked', 'addon_configure_checked', 'addon_upgrade_checked',
+      'addon_enable_checked', 'addon_disable_checked', 'default_addons_checked',
+      'catalog_addon_edit_checked', 'catalog_addon_remove_checked', 'cluster_takeover_checked',
+      'cluster_legacy_labels_drop_checked', 'engine_pin_upgrade_checked', 'repo_migration_checked',
+      'cluster_addon_values_edit_checked',
+    ];
+    for (const code of checked) {
+      expect(eventPhrase(code)).toMatch(/^previewed .* \(nothing changed\)$/);
+    }
+    expect(eventPhrase('credentials_tested')).toBe('tested the Git and ArgoCD credentials (nothing changed)');
+    expect(eventPhrase('credentials_tested')).not.toBe('credentials tested');
   });
 
   it('de-snake-cases an unknown code (never blank)', () => {

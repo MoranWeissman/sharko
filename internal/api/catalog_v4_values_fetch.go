@@ -1,8 +1,10 @@
 // catalog_v4_values_fetch.go — the ChartValuesFetcherFn wiring for
 // AddToCatalog's v4 smart-values generation (v4 smartvalues wave).
 //
-// AddToCatalog (internal/orchestrator/catalog_ops.go) calls this once per
-// addon it is about to scaffold values/global/<addon>.yaml for, with the
+// AddToCatalog (internal/orchestrator/catalog_ops.go) calls the fetcher that
+// handleAddToCatalog (catalog_org.go) sets up with
+// fetchChartValuesForV4CatalogOpts, once per addon it is about to scaffold
+// values/global/<addon>.yaml for, with the
 // entry's FINAL chart+version already resolved (including the
 // from_marketplace "fill in the newest version" case). This file owns the
 // one thing the orchestrator package deliberately does not: the HTTP
@@ -18,7 +20,6 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/MoranWeissman/sharko/internal/helm"
 	"github.com/MoranWeissman/sharko/internal/logging"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
 )
@@ -31,27 +32,29 @@ import (
 // chart repo or registry) and gets the same budget.
 const chartValuesFetchTimeout = 8 * time.Second
 
-// fetchChartValuesForV4Catalog is the orchestrator.ChartValuesFetcherFn
-// wired into AddToCatalog. A fetch failure is returned verbatim — the
-// orchestrator's v4GenerateGlobalValues falls back to the honest
-// fetch-failed stub, so the add never fails because of this. AI
-// annotation runs only when a provider is configured and the "annotate
-// on seed" toggle is effectively on, exactly the v3 AddAddon rule
+// fetchChartValuesForV4CatalogOpts is the orchestrator.ChartValuesFetcherFn
+// body that handleAddToCatalog wires into AddToCatalog. A fetch failure
+// is returned verbatim — the orchestrator's v4GenerateGlobalValues falls back
+// to the honest fetch-failed stub, so the add never fails because of this. AI
+// annotation runs only when a provider is configured and the "annotate on
+// seed" toggle is effectively on, exactly the v3 AddAddon rule
 // (s.aiClient.AnnotateOnSeedEnabled()); a secret-leak block downgrades to
-// heuristic-only output (never fails the add) and gets its own audit
-// entry, same as the v3 door.
-func (s *Server) fetchChartValuesForV4Catalog(ctx context.Context, addonName, repoURL, chart, version string) (orchestrator.ChartValuesFetchResult, error) {
-	return s.fetchChartValuesForV4CatalogOpts(ctx, addonName, repoURL, chart, version, false)
-}
-
-// fetchChartValuesForV4CatalogOpts is the body of the fetcher. skipAI is set
-// for a preview: the chart download still happens (so the preview shows the
-// same file content the pull request will write), the AI comment pass does not.
-func (s *Server) fetchChartValuesForV4CatalogOpts(ctx context.Context, addonName, repoURL, chart, version string, skipAI bool) (orchestrator.ChartValuesFetchResult, error) {
+// heuristic-only output (never fails the add) and gets its own audit entry,
+// same as the v3 door.
+//
+// skipAI is set for a preview: the chart download still happens (so the
+// preview shows the same file content the pull request will write), the AI
+// comment pass does not.
+//
+// The repository address may be one the caller typed, so the download goes
+// through the guarded client (leftover LO-20). allowPrivate lets a private
+// network through, for an install and a caller that may use one
+// (chartRepoPrivateAllowedFor).
+func (s *Server) fetchChartValuesForV4CatalogOpts(ctx context.Context, addonName, repoURL, chart, version string, skipAI, allowPrivate bool) (orchestrator.ChartValuesFetchResult, error) {
 	fetchCtx, cancel := context.WithTimeout(ctx, chartValuesFetchTimeout)
 	defer cancel()
 
-	raw, err := helm.NewFetcher().FetchValues(fetchCtx, repoURL, chart, version)
+	raw, err := typedChartRepoFetcher(allowPrivate).FetchValues(fetchCtx, repoURL, chart, version)
 	if err != nil {
 		return orchestrator.ChartValuesFetchResult{}, err
 	}

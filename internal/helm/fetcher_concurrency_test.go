@@ -66,7 +66,7 @@ func TestFetcher_SharedBetweenGoroutines(t *testing.T) {
 	repos := []string{repoA.url, repoB.url}
 
 	// ONE Fetcher. This is the whole point of the test.
-	f := NewFetcher()
+	f := newPlainFetcherForTest()
 	ctx := context.Background()
 
 	start := make(chan struct{})
@@ -162,7 +162,7 @@ func TestFetcher_ConcurrentColdIndexReadsAndWrites(t *testing.T) {
 	const goroutines = 24
 
 	repo := startFakeRepo(t, []indexEntry{{"1.2.3", "shared"}})
-	f := NewFetcher()
+	f := newPlainFetcherForTest()
 	ctx := context.Background()
 
 	start := make(chan struct{})

@@ -199,6 +199,8 @@ The registration step deliberately sends `role_arn` in the `POST /api/v1/cluster
 
 At the end you get a **handover block**: the two port-forward commands (Sharko UI and ArgoCD UI on the hub), where each admin password lives, the spoke/podinfo state, and the running-cost line. Everything you need to poke around — or record the GIF.
 
+Sharko asks for a new password at the first login. The script picks the hub password at that first login and saves it in `EKS_TEST_HUB_PW_FILE` (default `~/.sharko-eks-hub-pw`, mode 0600). Set `EKS_TEST_HUB_PW_FILE` to use another file. The script reads that file before it reads the Secret.
+
 ### The GIF shot-list (~30–60 seconds)
 
 You record this yourself (standing rule: you drive the UI). Suggested sequence, in order:

@@ -2,7 +2,6 @@ package api
 
 import (
 	"fmt"
-	"log/slog"
 	"net/http"
 	"sort"
 	"strings"
@@ -12,6 +11,8 @@ import (
 	"github.com/MoranWeissman/sharko/internal/audit"
 	"github.com/MoranWeissman/sharko/internal/authz"
 	"github.com/MoranWeissman/sharko/internal/credsafe"
+	"github.com/MoranWeissman/sharko/internal/logging"
+	"github.com/MoranWeissman/sharko/internal/orchestrator"
 	"github.com/MoranWeissman/sharko/internal/remoteclient"
 )
 
@@ -48,8 +49,9 @@ func (s *Server) handleListClusterSecrets(w http.ResponseWriter, r *http.Request
 	// case and leaves any other error's text alone.
 	creds, err := s.fetchClusterCredentials(r.Context(), name)
 	if err != nil {
-		slog.Error("[cluster-secrets] listing failed", "cluster", name, "step", "fetch-credentials")
-		writeError(w, http.StatusBadGateway, "fetching cluster credentials: "+credsafe.Sentence(err))
+		logging.LoggerFromContext(r.Context()).Error("[cluster-secrets] listing failed", "cluster", name, "step", "fetch-credentials")
+		writeStepFailure(w, r, http.StatusBadGateway, "cluster_secrets_credentials",
+			"fetching cluster credentials: "+credsafeOr(err, credsafe.Message), err)
 		return
 	}
 
@@ -62,7 +64,8 @@ func (s *Server) handleListClusterSecrets(w http.ResponseWriter, r *http.Request
 		// added there and this line starts leaking, with nothing here to
 		// notice. credsafe.Sentence makes the intent local and checkable, and
 		// matches what clusters_doctor.go already does for the same call.
-		writeError(w, http.StatusBadGateway, "connecting to cluster: "+credsafe.Sentence(err))
+		writeStepFailure(w, r, http.StatusBadGateway, "cluster_secrets_client",
+			"connecting to cluster: "+credsafeOr(err, orchestrator.ServerLogHasMoreReason), err)
 		return
 	}
 
@@ -102,7 +105,7 @@ func (s *Server) handleListClusterSecrets(w http.ResponseWriter, r *http.Request
 		if err != nil {
 			// Log but continue — one namespace failing must not hide the
 			// others.
-			slog.Warn("listing secrets in namespace", "namespace", ns, "error", err)
+			logging.LoggerFromContext(r.Context()).Warn("listing secrets in namespace", "namespace", ns, "error", err)
 			failed++
 			lastErr = err
 			continue
@@ -115,7 +118,7 @@ func (s *Server) handleListClusterSecrets(w http.ResponseWriter, r *http.Request
 		// nothing marks its error, so the raw *apierrors.StatusError never
 		// goes into the response body. It is classified by type — the same
 		// three outcomes the doctor's connection-Secret read uses.
-		slog.Error("[cluster-secrets] listing managed secrets failed", "cluster", name, "step", "list-secrets")
+		logging.LoggerFromContext(r.Context()).Error("[cluster-secrets] listing managed secrets failed", "cluster", name, "step", "list-secrets")
 		writeError(w, http.StatusBadGateway, listManagedSecretsSentence(name, lastErr))
 		return
 	}
@@ -182,7 +185,7 @@ func (s *Server) handleRefreshClusterSecrets(w http.ResponseWriter, r *http.Requ
 		// hint + error), with the code naming the real missing precondition:
 		// the git-backed secrets reconciler, which only exists once a
 		// secrets provider is configured.
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{
+		writeUnavailable(w, map[string]string{
 			"error": secretsEngineNotRunning,
 			"code":  secretsEngineNotConfiguredCode,
 			"hint":  secretsEngineNotRunningHint,
@@ -208,7 +211,7 @@ func (s *Server) handleRefreshClusterSecrets(w http.ResponseWriter, r *http.Requ
 	audit.Enrich(r.Context(), audit.Fields{
 		Event:    "cluster_secret_synced",
 		Resource: fmt.Sprintf("cluster:%s", name),
-		Detail:   fmt.Sprintf("refreshed %d secret(s) from the Git catalog, %d failed", len(refreshed), len(failed)),
+		Detail:   fmt.Sprintf("refreshed %s from the Git catalog, %d failed", plural(len(refreshed), "secret", "secrets"), len(failed)),
 	})
 
 	if refreshed == nil {

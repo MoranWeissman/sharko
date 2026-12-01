@@ -70,7 +70,7 @@ func (s *Server) handleAgentChat(w http.ResponseWriter, r *http.Request) {
 		PageContext string `json:"page_context"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request")
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 
@@ -136,7 +136,7 @@ func (s *Server) handleAgentChat(w http.ResponseWriter, r *http.Request) {
 
 	response, err := sess.agent.Chat(r.Context(), message, callerRole(r))
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeStepFailure(w, r, http.StatusInternalServerError, "ai_chat", ai.FailureSentence(err), err)
 		return
 	}
 
@@ -163,7 +163,7 @@ func (s *Server) handleAgentReset(w http.ResponseWriter, r *http.Request) {
 		SessionID string `json:"session_id"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request")
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 

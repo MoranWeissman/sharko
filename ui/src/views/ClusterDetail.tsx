@@ -57,6 +57,7 @@ import {
   SYNC_ADDON_LABELS_NOTHING_TO_APPLY,
   SYNC_ADDON_LABELS_HINT,
   syncAddonLabelsConfirmText,
+  resyncToastType,
 } from '@/components/ClusterActionHints';
 import { InfoHint } from '@/components/InfoHint';
 import { LoadingState } from '@/components/LoadingState';
@@ -189,6 +190,17 @@ function relativeTime(isoString: string): string {
 const SYNC_POLL_MAX_ATTEMPTS = 4;
 const SYNC_POLL_INTERVAL_MS = 2000;
 
+// LO-41: a green "Synced" and a green "No differences" are only honest while
+// the check behind them is fresh. A label can be taken off by hand a second
+// after the check ran. Older than this, the pill and the tick turn neutral
+// (the words "as of the last check, ..." stay).
+export const SYNC_FRESH_WINDOW_MS = 10_000;
+export function isSyncCheckFresh(isoTime: string | undefined, nowMs: number = Date.now()): boolean {
+  if (!isoTime) return false;
+  const t = new Date(isoTime).getTime();
+  return !Number.isNaN(t) && nowMs - t < SYNC_FRESH_WINDOW_MS;
+}
+
 // Map GitOps sync states to severity levels and colors from clusterStatus.ts contract.
 // Synced → good (green), OutOfSync → attention (amber), Sync failed → problem (red),
 // Reconciling → pending (blue), Not synced yet → unknown (neutral/gray).
@@ -286,6 +298,10 @@ export const SECRETS_PROVIDER_SETTINGS_ROUTE = '/settings?section=secrets-provid
 export const DIAGNOSTICS_NOT_CHECKED_HEADING = "Sharko could not check its connections just now";
 /** Label of the status-row field that says when Sharko last looked. Pinned by exact text. */
 export const DRIFT_LAST_CHECK_LABEL = 'Last checked';
+// LO-59: this pill is about the add-on choices (labels) Git and the cluster
+// agree on. The connection page has its own "Out of sync" about the login, so
+// a bare "Sync status" read like the two pages disagreed.
+export const ADDON_CHOICE_LABEL = 'Add-on choice';
 /** Note beside the Synced / Out of sync pill: the pill is the last check's answer, not a live one. */
 export function syncAsOfNote(when: string): string {
   return `as of the last check, ${when}`;
@@ -298,18 +314,93 @@ export const DIFF_NO_DIFFERENCES = "No differences found at the last check — t
 /** Diff panel, when the last check failed: it compared nothing, so "no differences" would be false. */
 export const DIFF_LAST_CHECK_FAILED =
   "The last check failed, so Sharko does not know whether this secret's addon labels match Git.";
+/**
+ * The Add-on choice pill when the last check was skipped. Nothing was
+ * compared, so the pill never says "Synced" then (LO L1).
+ */
+export const SYNC_SKIPPED_LABEL = 'Skipped';
+/** Last checked, after a skipped check that came with no reason. Never "OK". */
+export const LAST_CHECK_SKIPPED_NO_REASON = 'skipped, nothing was compared';
 /** Diff panel, when the last check was skipped (for example the Secret is not there yet). */
 export const DIFF_LAST_CHECK_SKIPPED =
   "The last check did not compare this secret's addon labels with Git.";
+/**
+ * Under the labels that are on the connection but not in Git. Git is the
+ * truth for those labels: every label write takes them off, also with
+ * self-heal off, so say so before it happens (CLUSTERS-2).
+ */
+export const DIFF_REMOVED_TAKEN_OFF =
+  "Sharko takes these off the next time it writes this cluster's labels, and Sync addon labels takes them off too. To keep one, add it to this cluster's labels in Git.";
 export const DIAGNOSTICS_SECRETS_FIX_SENTENCE =
   'Check your secrets store settings in Settings → Secrets Provider, then test it there.';
 /** The docs page that shows how to give Sharko an AWS login off EKS. */
 export const AWS_LOGIN_DOCS_URL =
   'https://sharko.readthedocs.io/en/latest/operator/configuration/#aws-login';
 export const AWS_LOGIN_DOCS_LINK_TEXT = 'Give Sharko an AWS login';
+/** The remove window's box that keeps the cluster's ArgoCD connection (LO-51). */
+export const KEEP_ARGO_CONNECTION_LABEL = "Keep this cluster's connection in ArgoCD"
+export const KEEP_ARGO_CONNECTION_HELP =
+  'Sharko stops managing the cluster, but ArgoCD keeps its login and anything it already runs there. Only the Sharko label comes off.'
+
+/** The docs page that moves a pasted kubeconfig into a secrets store. */
+export const INLINE_MIGRATE_DOCS_URL =
+  'https://sharko.readthedocs.io/en/latest/operator/migrate-inline-credentials/';
+export const INLINE_MIGRATE_LINK_TEXT = 'Move it to a secrets store';
+/** Header line for a cluster whose login is a pasted kubeconfig. Pinned by exact text. */
+export const INLINE_CREDS_NOTE =
+  'This cluster uses a pasted kubeconfig that is kept only in ArgoCD. If that ArgoCD Secret is lost, so is the login.';
+/** Settings: what stands in for the secret name on a pasted-kubeconfig cluster. */
+export const INLINE_SETTINGS_LABEL = 'Cluster login';
+export const INLINE_SETTINGS_VALUE = 'Pasted kubeconfig, kept only in ArgoCD. It has no secret name.';
 export const NOT_MANAGED_TITLE = "Sharko doesn't manage this cluster yet";
+/** LO-12: says where a person changes the per-cluster values. */
+export const CONFIG_OVERRIDES_EDIT_SENTENCE =
+  'To change these values, edit the cluster files in your Git repo.';
+// The banner on a cluster whose adopt was cut off after its pull request
+// merged (LO-110). Pinned by exact text in
+// ClusterDetail.adoptunfinished.test.tsx. Adopt words only: an adopt does
+// not "take over" anything (UI-7).
+export const ADOPT_UNFINISHED_TITLE = 'The adopt of this cluster did not finish';
+export const ADOPT_UNFINISHED_TEXT =
+  "Its pull request merged, but Sharko has not started managing the cluster's ArgoCD connection yet. " +
+  'Finishing the adopt does that. No new pull request is opened.';
+export const ADOPT_FINISH_LABEL = 'Finish adopt';
+// The same banner for a take over cut off the same way (LO-110). The
+// page calls this action "Take ownership" everywhere (UI-4). Pinned in
+// ClusterDetail.unfinishedjoin.test.tsx.
+export const TAKEOVER_UNFINISHED_TITLE = 'Taking ownership of this cluster did not finish';
+export const TAKEOVER_UNFINISHED_TEXT =
+  "Its pull request merged, but Sharko does not own the cluster's ArgoCD connection yet. " +
+  'Finish taking ownership to do that. No new pull request is opened.';
+export const TAKEOVER_FINISH_LABEL = 'Finish taking ownership';
+// The banner on a cluster an adopt or take over of an older version left
+// half done (LO-99). Running it again is refused, so the way out is to
+// remove it from Sharko, keep its ArgoCD connection, and adopt it again.
+export const CONNECTION_NOT_OWNED_TITLE = "Sharko does not own this cluster's ArgoCD connection";
+export const CONNECTION_NOT_OWNED_TEXT =
+  "This cluster is in Sharko's list, but its ArgoCD connection is not Sharko's. " +
+  'This happens when an older version of Sharko was cut off while adopting it or taking ownership of it. ' +
+  'To finish it, remove the cluster from Sharko and keep its ArgoCD connection. ' +
+  'Once that pull request is merged, adopt it again.';
+export const CONNECTION_NOT_OWNED_ACTION_LABEL = 'Remove from Sharko, keep the connection';
 export function notManagedDescription(name: string): string {
   return `ArgoCD already knows "${name}". Adopt it to bring it under Sharko, or take ownership of its connection.`;
+}
+
+/**
+ * LO-11: true when the cluster list says this cluster is in ArgoCD and not
+ * managed by Sharko. False for anything else, including a list that cannot be
+ * read: the caller then asks for the comparison like before.
+ */
+async function listedAsNotManaged(name: string): Promise<boolean> {
+  if (typeof api.getClusters !== 'function') return false;
+  try {
+    const resp = await api.getClusters();
+    const hit = resp?.clusters?.find((c) => c.name === name);
+    return hit !== undefined && hit.managed === false;
+  } catch {
+    return false;
+  }
 }
 
 export function ClusterDetail() {
@@ -346,7 +437,11 @@ export function ClusterDetail() {
   // page then offers Adopt and Take ownership instead of "not found". Decided
   // by the code in the body, never by the sentence.
   const [notManaged, setNotManaged] = useState(false);
+  // The same fact for the loader, which must not depend on a render.
+  const notManagedRef = useRef(false);
   const [notManagedAdoptOpen, setNotManagedAdoptOpen] = useState(false);
+  // The Adopt dialog opened from the "adopt did not finish" banner (LO-110).
+  const [finishAdoptOpen, setFinishAdoptOpen] = useState(false);
   // The address ArgoCD has for a cluster Sharko does not manage, from
   // /clusters/available. Shown in the Adopt dialog. Empty when unknown.
   // Kept with the cluster name it belongs to. The page stays mounted when
@@ -430,6 +525,8 @@ export function ClusterDetail() {
   // button unlocks. Defaults to false so a freshly-opened modal always
   // starts locked, never briefly enabled before the panel reports in.
   const [consequencesReady, setConsequencesReady] = useState(false);
+  // LO-51: keep the cluster's ArgoCD connection when taking it out of Sharko.
+  const [keepArgoConnection, setKeepArgoConnection] = useState(false);
 
   // Brownfield takeover (v4 Wave 2, Epic 6). Both dialogs start on a
   // read — the preflight for the takeover, a dry run for the label drop —
@@ -653,6 +750,22 @@ export function ClusterDetail() {
         setNotManaged(false);
         togglesSeededRef.current = false;
       }
+      // LO-11: ask the cluster list first when the page is opened (and on
+      // reloads of the not-managed page). A cluster the list says Sharko does
+      // not manage has no comparison, so asking for it only fills the browser
+      // console with a 404. The list is the answer; the comparison 404 stays
+      // as the fallback when the list cannot say.
+      if (!background || notManagedRef.current) {
+        const listed = await listedAsNotManaged(name);
+        if (listed) {
+          setData(null);
+          setError(notManagedDescription(name));
+          setErrorStatus(404);
+          setNotManaged(true);
+          notManagedRef.current = true;
+          return undefined;
+        }
+      }
       // Fetch cluster-scoped open PRs alongside the comparison so the
       // addons table can render per-row pending-PR badges. The .catch
       // keeps the page rendering when the PR-tracker is disabled.
@@ -668,6 +781,7 @@ export function ClusterDetail() {
       setError(null);
       setErrorStatus(null);
       setNotManaged(false);
+      notManagedRef.current = false;
 
       // Bucket pending PRs by addon so ComparisonRow can look up its own
       // row in O(1). PRs without an `addon` field (cluster register/
@@ -716,8 +830,11 @@ export function ClusterDetail() {
         const active = (connections as ConnectionsListResponse).connections.find(
           (c) => c.name === (connections as ConnectionsListResponse).active_connection || c.is_active
         );
-        if (active?.argocd_server_url) {
-          setArgocdBaseURL(active.argocd_server_url.replace(/\/$/, ''));
+        // Links use only the public address from the Helm chart, never the
+        // address Sharko itself calls (often inside the cluster).
+        const publicURL = (connections as ConnectionsListResponse).argocd_public_url;
+        if (publicURL) {
+          setArgocdBaseURL(publicURL.replace(/\/$/, ''));
         }
         if (active?.git_provider === 'github' && active.git_repo_identifier) {
           setGitRepoBase(`https://github.com/${active.git_repo_identifier}`);
@@ -739,12 +856,13 @@ export function ClusterDetail() {
             : `Failed to load comparison for cluster: ${name}`,
         );
         setErrorStatus(e instanceof ApiError ? e.status : null);
-        setNotManaged(
+        const isNotManaged =
           e instanceof ApiError &&
-            e.status === 404 &&
-            e.body?.code === 'not_managed' &&
-            e.body?.argocd_known === true,
-        );
+          e.status === 404 &&
+          e.body?.code === 'not_managed' &&
+          e.body?.argocd_known === true;
+        setNotManaged(isNotManaged);
+        notManagedRef.current = isNotManaged;
       }
       return undefined;
     } finally {
@@ -779,14 +897,16 @@ export function ClusterDetail() {
     setRemovePreviewLoading(true);
     setRemovePreviewError(null);
     try {
-      const result = await deregisterCluster(name, undefined, true);
+      const result = await (keepArgoConnection
+        ? deregisterCluster(name, undefined, true, 'git')
+        : deregisterCluster(name, undefined, true));
       setRemovePreview(result);
     } catch (e: unknown) {
       setRemovePreviewError(e instanceof Error ? e.message : 'Failed to generate preview');
     } finally {
       setRemovePreviewLoading(false);
     }
-  }, [name]);
+  }, [name, keepArgoConnection]);
 
   const handleRemoveCluster = useCallback(async () => {
     if (!name) return;
@@ -794,7 +914,9 @@ export function ClusterDetail() {
     setRemoveError(null);
     try {
       // Let the global GitOps auto-merge setting decide — don't pass an override.
-      const result = await deregisterCluster(name);
+      const result = await (keepArgoConnection
+        ? deregisterCluster(name, undefined, false, 'git')
+        : deregisterCluster(name));
       // deregisterCluster wraps its PR fields under `git` — hand THAT to the
       // banner (extractPR reads pr_url/pr_id/merged off the object it's given).
       const git = result?.git ?? null;
@@ -822,6 +944,9 @@ export function ClusterDetail() {
             pr_url: git?.pr_url,
             pr_id: git?.pr_id,
             merged: merged,
+            // Where the cluster's login stays in AWS (LO-103). Sharko
+            // never deletes it; the Clusters page says so.
+            login_kept: result?.login_kept,
           },
         },
       });
@@ -829,7 +954,7 @@ export function ClusterDetail() {
       setRemoveError(e instanceof Error ? e.message : 'Failed to remove cluster');
       setRemoving(false);
     }
-  }, [name, navigate]);
+  }, [name, navigate, keepArgoConnection]);
 
   const hasToggleChanges = useMemo(() => {
     return Object.keys(addonToggles).some((k) => addonToggles[k] !== originalToggles[k]);
@@ -984,7 +1109,7 @@ export function ClusterDetail() {
     setResyncing(true);
     try {
       const result = await resyncClusterLabels(name);
-      showToast(result.message, 'success');
+      showToast(result.message, resyncToastType(result.outcome));
       setResyncModalOpen(false);
       await fetchData(true);
     } catch (err) {
@@ -1164,7 +1289,7 @@ export function ClusterDetail() {
   // On the not-managed page those dialogs live inside the error screen, and
   // a reload that finds the cluster managed would take them off the screen
   // in the middle of the flow. The page reloads when the dialog closes.
-  const actionDialogOpen = notManagedAdoptOpen || takeoverOpen;
+  const actionDialogOpen = notManagedAdoptOpen || takeoverOpen || finishAdoptOpen;
   useEffect(() => {
     if (actionDialogOpen) return;
     const intervalMs = hasActiveAddon ? 10_000 : 30_000;
@@ -1196,6 +1321,14 @@ export function ClusterDetail() {
   const notManagedClusters = useMemo<Cluster[]>(
     () => (name ? [{ name, labels: {}, managed: false, server_url: notManagedServerURL }] : []),
     [name, notManagedServerURL],
+  );
+
+  // The cluster the "Finish adopt" button hands the Adopt dialog. Built from
+  // strings only, so it stays the same array while the page reloads.
+  const finishAdoptServerURL = data?.cluster?.server_url;
+  const finishAdoptClusters = useMemo<Cluster[]>(
+    () => (name ? [{ name, labels: {}, managed: true, server_url: finishAdoptServerURL }] : []),
+    [name, finishAdoptServerURL],
   );
 
   const closeNotManagedDialog = useCallback((close: () => void) => {
@@ -1549,8 +1682,16 @@ CLUSTER_NOT_FOUND_DESCRIPTION
             * can now turn off install-wide. A light nudge toward the
             * GitOps-clean alternative; not a warning or a blocker. */}
           {data?.cluster?.creds_source === 'inline-kubeconfig' && (
-            <p className="mt-1 text-sm text-[#5a8aaa] dark:text-gray-500">
-              Registered with pasted credentials — consider migrating to a secret-store pointer.
+            <p className="mt-1 text-sm text-[#5a8aaa] dark:text-gray-500" data-testid="inline-creds-note">
+              {INLINE_CREDS_NOTE}{' '}
+              <a
+                href={INLINE_MIGRATE_DOCS_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline hover:text-teal-600"
+              >
+                {INLINE_MIGRATE_LINK_TEXT}
+              </a>
             </p>
           )}
           {/* HD1 (V3) removed the bare refresh button, betting the 30s
@@ -1657,6 +1798,18 @@ CLUSTER_NOT_FOUND_DESCRIPTION
             onClose={() => setDropLabelsOpen(false)}
             onDone={() => setConfigFetched(false)}
           />
+          <AdoptClustersDialog
+            open={finishAdoptOpen}
+            onClose={() => closeNotManagedDialog(() => setFinishAdoptOpen(false))}
+            clusters={finishAdoptClusters}
+            onSuccess={() => {
+              reloadOnDialogCloseRef.current = true;
+            }}
+            onDiagnose={() => {
+              setFinishAdoptOpen(false);
+              setActiveSection('diagnostics');
+            }}
+          />
         </>
       )}
 
@@ -1666,6 +1819,7 @@ CLUSTER_NOT_FOUND_DESCRIPTION
           setRemoveModalOpen(false);
           setRemovePreview(null);
           setRemovePreviewError(null);
+          setKeepArgoConnection(false);
         }}
         onConfirm={handleRemoveCluster}
         title={`Remove cluster "${name}"?`}
@@ -1686,9 +1840,26 @@ CLUSTER_NOT_FOUND_DESCRIPTION
               <UnregisterConsequencesPanel
                 clusterName={name}
                 open={removeModalOpen}
+                keepConnection={keepArgoConnection}
                 onReadyChange={setConsequencesReady}
               />
             )}
+            <label className="flex items-start gap-2 text-sm text-[#0a3a5a] dark:text-gray-300">
+              <input
+                type="checkbox"
+                data-testid="keep-argo-connection"
+                className="mt-0.5"
+                checked={keepArgoConnection}
+                onChange={(e) => {
+                  setKeepArgoConnection(e.target.checked)
+                  setRemovePreview(null)
+                }}
+              />
+              <span>
+                <span className="font-medium">{KEEP_ARGO_CONNECTION_LABEL}</span>
+                <span className="block text-xs text-[#3a6a8a] dark:text-gray-400">{KEEP_ARGO_CONNECTION_HELP}</span>
+              </span>
+            </label>
             {!removePreview && !removePreviewLoading && (
               <button
                 type="button"
@@ -1775,6 +1946,92 @@ CLUSTER_NOT_FOUND_DESCRIPTION
             <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">{TOKEN_RENEWAL_BANNER_TITLE}</p>
             <p className="mt-0.5 text-sm text-amber-700 dark:text-amber-400">{tokenRenewalProblem}</p>
           </div>
+        </div>
+      )}
+
+      {data.cluster.adopt_unfinished === true && (
+        <div
+          className="flex flex-wrap items-start justify-between gap-3 rounded-xl border-2 border-amber-300 bg-amber-50 px-5 py-4 dark:border-amber-700 dark:bg-amber-900/20"
+          role="status"
+          data-testid="adopt-unfinished-banner"
+        >
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+            <div>
+              <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">{ADOPT_UNFINISHED_TITLE}</p>
+              <p className="mt-0.5 text-sm text-amber-700 dark:text-amber-400">{ADOPT_UNFINISHED_TEXT}</p>
+            </div>
+          </div>
+          <RoleGuard roles={OPERATOR_AND_UP}>
+            <button
+              type="button"
+              data-testid="finish-adopt"
+              onClick={() => setFinishAdoptOpen(true)}
+              className="inline-flex shrink-0 items-center gap-2 rounded-md bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-700 dark:bg-teal-700 dark:hover:bg-teal-600"
+            >
+              {ADOPT_FINISH_LABEL}
+            </button>
+          </RoleGuard>
+        </div>
+      )}
+
+      {data.cluster.takeover_unfinished === true && (
+        <div
+          className="flex flex-wrap items-start justify-between gap-3 rounded-xl border-2 border-amber-300 bg-amber-50 px-5 py-4 dark:border-amber-700 dark:bg-amber-900/20"
+          role="status"
+          data-testid="takeover-unfinished-banner"
+        >
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+            <div>
+              <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">{TAKEOVER_UNFINISHED_TITLE}</p>
+              <p className="mt-0.5 text-sm text-amber-700 dark:text-amber-400">{TAKEOVER_UNFINISHED_TEXT}</p>
+            </div>
+          </div>
+          {/* Admin only, like the take over button itself. */}
+          <RoleGuard roles={['admin']}>
+            <button
+              type="button"
+              data-testid="finish-takeover"
+              onClick={() => setTakeoverOpen(true)}
+              className="inline-flex shrink-0 items-center gap-2 rounded-md bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-700 dark:bg-teal-700 dark:hover:bg-teal-600"
+            >
+              {TAKEOVER_FINISH_LABEL}
+            </button>
+          </RoleGuard>
+        </div>
+      )}
+
+      {data.cluster.connection_not_owned === true && (
+        <div
+          className="flex flex-wrap items-start justify-between gap-3 rounded-xl border-2 border-amber-300 bg-amber-50 px-5 py-4 dark:border-amber-700 dark:bg-amber-900/20"
+          role="status"
+          data-testid="connection-not-owned-banner"
+        >
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+            <div>
+              <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">{CONNECTION_NOT_OWNED_TITLE}</p>
+              <p className="mt-0.5 text-sm text-amber-700 dark:text-amber-400">{CONNECTION_NOT_OWNED_TEXT}</p>
+            </div>
+          </div>
+          {/* Admin only, like removing a cluster. It opens the remove
+            * dialog with "keep the connection" already ticked; nothing
+            * happens until that dialog's own confirm. */}
+          <RoleGuard roles={['admin']}>
+            <button
+              type="button"
+              data-testid="remove-keep-connection"
+              onClick={() => {
+                setRemoveError(null);
+                setKeepArgoConnection(true);
+                setRemoveModalOpen(true);
+              }}
+              className="inline-flex shrink-0 items-center gap-2 rounded-md bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-700 dark:bg-teal-700 dark:hover:bg-teal-600"
+            >
+              {CONNECTION_NOT_OWNED_ACTION_LABEL}
+            </button>
+          </RoleGuard>
         </div>
       )}
 
@@ -1950,10 +2207,19 @@ CLUSTER_NOT_FOUND_DESCRIPTION
           syncStatusLabel = 'Sync failed';
           syncState = 'failed';
         } else if (lastRec?.outcome === 'skipped') {
-          syncStatusLabel = 'Synced';
-          syncState = 'synced';
+          // A skipped check compared nothing and wrote nothing (for example
+          // Sharko could not read this cluster's addon file in Git), so it is
+          // never "Synced". Neutral, not green: nothing is known to be wrong
+          // and nothing is known to be right.
+          syncStatusLabel = SYNC_SKIPPED_LABEL;
+          syncState = 'unknown';
         }
-        const { bgClass, textClass } = getSyncStatusStyle(syncState);
+        // LO-41: green only while the check is fresh; an older "Synced" is
+        // drawn neutral because the labels may have changed since.
+        const checkFresh = isSyncCheckFresh(lastRec?.time);
+        const { bgClass, textClass } = getSyncStatusStyle(
+          syncState === 'synced' && !checkFresh ? 'unknown' : syncState,
+        );
 
         return (
           <div className="space-y-3 rounded-lg ring-2 ring-[#6aade0] bg-[#f0f7ff] px-5 py-4 dark:ring-gray-700 dark:bg-gray-800">
@@ -2040,11 +2306,11 @@ CLUSTER_NOT_FOUND_DESCRIPTION
               </button>
             </div>
 
-            {/* Status row — Sync status, Last sync, Connection (ArgoCD's own report). */}
+            {/* Status row — Add-on choice, Last sync, Connection (ArgoCD's own report). */}
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-[#3a6a8a] dark:text-gray-400">
               <div className="flex items-center gap-1.5">
-                <span className="text-[10px] uppercase tracking-wide text-[#5a8aaa] dark:text-gray-500">Sync status</span>
-                <span className={`inline-flex items-center rounded-full px-2 py-0.5 font-medium ${bgClass} ${textClass}`}>
+                <span className="text-[10px] uppercase tracking-wide text-[#5a8aaa] dark:text-gray-500" data-testid="addon-choice-label">{ADDON_CHOICE_LABEL}</span>
+                <span data-testid="addon-choice-pill" className={`inline-flex items-center rounded-full px-2 py-0.5 font-medium ${bgClass} ${textClass}`}>
                   {syncStatusLabel}
                 </span>
                 {lastRec && (
@@ -2056,11 +2322,15 @@ CLUSTER_NOT_FOUND_DESCRIPTION
               <div className="flex items-center gap-1.5">
                 <span className="text-[10px] uppercase tracking-wide text-[#5a8aaa] dark:text-gray-500">{DRIFT_LAST_CHECK_LABEL}</span>
                 {lastRec ? (
-                  <span title={new Date(lastRec.time).toLocaleString()}>
+                  <span data-testid="last-checked-value" title={new Date(lastRec.time).toLocaleString()}>
                     {relativeTime(lastRec.time)}
                     {lastRec.outcome === 'failed'
                       ? ` — ${lastRec.message || 'failed'}`
-                      : ' — OK'}
+                      : lastRec.outcome === 'skipped'
+                        // The reason is the server's own sentence, shown as
+                        // sent. A skipped check is never "OK".
+                        ? ` — ${lastRec.message || LAST_CHECK_SKIPPED_NO_REASON}`
+                        : ' — OK'}
                   </span>
                 ) : (
                   <span>Not checked yet</span>
@@ -2104,8 +2374,16 @@ CLUSTER_NOT_FOUND_DESCRIPTION
                   </div>
                 ) : !hasDrift ? (
                   <div className="flex items-center gap-2">
-                    <CheckCircle className="h-4 w-4 shrink-0 text-green-600 dark:text-green-400" />
-                    <p className="text-sm font-medium text-green-700 dark:text-green-400">{DIFF_NO_DIFFERENCES}</p>
+                    <CheckCircle
+                      data-testid="diff-no-differences-icon"
+                      className={`h-4 w-4 shrink-0 ${checkFresh ? 'text-green-600 dark:text-green-400' : 'text-[#5a8aaa] dark:text-gray-500'}`}
+                    />
+                    <p
+                      data-testid="diff-no-differences-text"
+                      className={`text-sm font-medium ${checkFresh ? 'text-green-700 dark:text-green-400' : 'text-[#2a5a7a] dark:text-gray-300'}`}
+                    >
+                      {DIFF_NO_DIFFERENCES}
+                    </p>
                   </div>
                 ) : (
                   <div className="space-y-2.5">
@@ -2123,6 +2401,9 @@ CLUSTER_NOT_FOUND_DESCRIPTION
                           This secret has {removed.length} addon label{removed.length === 1 ? '' : 's'} that Git doesn't expect.
                         </p>
                         <p className="mt-0.5 font-mono text-xs text-[#5a8aaa] dark:text-gray-500">{removed.join(', ')}</p>
+                        <p data-testid="drift-removed-taken-off" className="mt-0.5 text-xs text-[#5a8aaa] dark:text-gray-500">
+                          {DIFF_REMOVED_TAKEN_OFF}
+                        </p>
                       </div>
                     )}
                     {changed.length > 0 && (
@@ -2838,6 +3119,26 @@ CLUSTER_NOT_FOUND_DESCRIPTION
           {activeSection === 'settings' && (
             <div className="space-y-4">
               <h3 className="text-lg font-semibold text-[#0a2a4a] dark:text-gray-100">Cluster Settings</h3>
+              {data.cluster.creds_source === 'inline-kubeconfig' ? (
+                <div
+                  data-testid="inline-settings-row"
+                  className="flex items-center gap-2 rounded-lg ring-2 ring-[#6aade0] bg-[#f0f7ff] px-4 py-3 shadow-sm dark:ring-gray-700 dark:bg-gray-800"
+                >
+                  <KeyRound className="h-4 w-4 text-teal-500" />
+                  <div className="min-w-0 flex-1">
+                    <HelperText className="text-xs">{INLINE_SETTINGS_LABEL}</HelperText>
+                    <p className="text-sm font-semibold text-[#0a2a4a] dark:text-gray-100">{INLINE_SETTINGS_VALUE}</p>
+                    <a
+                      href={INLINE_MIGRATE_DOCS_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-xs text-teal-600 underline hover:text-teal-800 dark:text-teal-400"
+                    >
+                      {INLINE_MIGRATE_LINK_TEXT}
+                    </a>
+                  </div>
+                </div>
+              ) : (
               <div className="flex items-center gap-2 rounded-lg ring-2 ring-[#6aade0] bg-[#f0f7ff] px-4 py-3 shadow-sm dark:ring-gray-700 dark:bg-gray-800">
                 <KeyRound className="h-4 w-4 text-teal-500" />
                 <div className="min-w-0 flex-1">
@@ -2955,6 +3256,7 @@ CLUSTER_NOT_FOUND_DESCRIPTION
                   )}
                 </div>
               </div>
+              )}
             </div>
           )}
         </div>
@@ -3282,7 +3584,7 @@ interface ConfigOverridesPanelProps {
   onRetry: () => void;
 }
 
-function ConfigOverridesPanel({ data, loading, error, onRetry }: ConfigOverridesPanelProps) {
+export function ConfigOverridesPanel({ data, loading, error, onRetry }: ConfigOverridesPanelProps) {
   if (loading) {
     return <LoadingState message="Loading config overrides..." />;
   }
@@ -3301,12 +3603,18 @@ function ConfigOverridesPanel({ data, loading, error, onRetry }: ConfigOverrides
         <p className="text-[#2a5a7a] dark:text-gray-400">
           This cluster uses all global defaults — no per-cluster overrides found.
         </p>
+        <p className="mt-2 text-sm text-[#3a6a8a] dark:text-gray-500" data-testid="config-overrides-edit-hint">
+          {CONFIG_OVERRIDES_EDIT_SENTENCE}
+        </p>
       </div>
     );
   }
 
   return (
     <div className="space-y-6">
+      <p className="text-sm text-[#3a6a8a] dark:text-gray-500" data-testid="config-overrides-edit-hint">
+        {CONFIG_OVERRIDES_EDIT_SENTENCE}
+      </p>
       {/* Per-addon diffs — tree view only */}
       {overriddenAddons.map((entry) => (
         <div

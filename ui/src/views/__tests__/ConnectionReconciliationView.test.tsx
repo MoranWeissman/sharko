@@ -22,7 +22,7 @@
 //    own request is in flight, and nothing persists it.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor, fireEvent, within } from '@testing-library/react'
+import { render, screen, waitFor, fireEvent, within, act } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { AuthContext } from '@/hooks/useAuth'
 import type { AuditEntry, ConnectionReconciliation } from '@/services/models'
@@ -45,6 +45,7 @@ import { CONNECTION_HEALTH_WORDS, connectionHealthWord } from '@/views/connectio
 import { HEALTH_COLUMN_WORDS, healthColumnWord } from '@/views/ManagedSecrets'
 import { RECENT_ACTIVITY_LABEL, ACTIVITY_EMPTY_SENTENCE, ACTIVITY_FETCH_LIMIT, NO_CHANGES_MADE } from '@/views/connectionActivity'
 import { CONNECTION_SENTENCES } from '@/generated/connection-sentences'
+import { ArgoCDAccessProvider, ARGOCD_TOKEN_REFUSED_NOTE } from '@/hooks/useArgoCDAccess'
 
 const mockShowToast = vi.fn()
 vi.mock('@/components/ToastNotification', async () => {
@@ -399,6 +400,7 @@ describe('page-state matrix v3 — headline, qualifier, offered action per row',
     // Routine success renders compactly (ruling 5).
     expect(screen.getByTestId('recon-conditions-compact')).toBeTruthy()
     expect(screen.getByTestId('recon-conditions-compact').textContent).toContain('All 6 checks passed.')
+    expect(within(screen.getByTestId('recon-conditions-compact')).queryByTestId('recon-routine-icon-ok')).not.toBeNull()
     // A healthy state has NO repair action, no sync action, no plan section.
     expect(screen.queryByTestId('recon-action-repair')).toBeNull()
     expect(screen.queryByTestId('recon-action-sync')).toBeNull()
@@ -461,7 +463,7 @@ describe('page-state matrix v3 — headline, qualifier, offered action per row',
         },
         plan: {
           action: 'repair_connection',
-          action_scopes: ['metadata.labels', 'data.name', 'data.server', 'data.config'],
+          action_scopes: ['data.server'],
           reviewed_commit: FULL_SHA,
           requires_approval: S.planApproval,
         },
@@ -488,7 +490,9 @@ describe('page-state matrix v3 — headline, qualifier, offered action per row',
     // The confirm shows the desired revision (short form) and the exact
     // non-sensitive scopes the action changes (ruling 3).
     expect(screen.getByText(new RegExp(`Desired revision: ${FULL_SHA.slice(0, 7)}`))).toBeTruthy()
-    expect(screen.getByText(/It changes: metadata\.labels, data\.name, data\.server, data\.config\./)).toBeTruthy()
+    // LO-57: only the field that differs is named, never all four.
+    expect(screen.getByText(/It changes: data\.server\./)).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/It changes:[^.]*data\.name/)
     const confirmButton = screen.getAllByRole('button').find((b) => b.textContent === 'Repair connection' && b !== repair)
     expect(confirmButton).toBeTruthy()
     fireEvent.click(confirmButton!)
@@ -581,7 +585,7 @@ describe('page-state matrix v3 — headline, qualifier, offered action per row',
         },
         plan: {
           action: 'repair_connection',
-          action_scopes: ['metadata.labels', 'data.name', 'data.server', 'data.config'],
+          action_scopes: ['data.server'],
           reviewed_commit: FULL_SHA,
           requires_approval: S.planApproval,
         },
@@ -619,7 +623,7 @@ describe('page-state matrix v3 — headline, qualifier, offered action per row',
         },
         plan: {
           action: 'repair_connection',
-          action_scopes: ['metadata.labels', 'data.name', 'data.server', 'data.config'],
+          action_scopes: ['data.server'],
           reviewed_commit: FULL_SHA,
           requires_approval: S.planApproval,
           automatic: S.planAutoLabels,
@@ -1128,6 +1132,19 @@ describe('Recent activity since Sharko started', () => {
     const link = screen.getByTestId('recon-view-audit-log')
     expect(link.textContent).toBe('View audit log')
     expect(link.getAttribute('href')).toContain('/audit?cluster=spoke-eu')
+  })
+
+  it('reads the list again once the check answers, so the check\'s own line shows without reopening the page (LO-38)', async () => {
+    // The first read happens while the check is still running, so the line
+    // the check writes is not there yet. The read after the answer has it.
+    mockFetchAuditLog.mockReset()
+    mockFetchAuditLog.mockResolvedValueOnce({ entries: [] })
+    renderView(makeView(), 'admin', [
+      auditEntry('connection_credential_drift_detected', { user: 'dana', source: 'ui', level: 'warn', changes: 'not_applicable' }),
+    ])
+    await waitForView()
+    await waitFor(() => expect(screen.getByTestId('recon-activity-entry-0').textContent).toContain('Credential drift noticed'))
+    expect(screen.getByTestId('recon-activity-entry-0').textContent).not.toContain('Background reconciler')
   })
 
   it('NEVER renders a raw event id: reads and unmapped events are skipped entirely', async () => {
@@ -1731,6 +1748,13 @@ describe('P6 — foreign-owned: the boundary is stated once, and the takeover do
     expect(screen.getByTestId('recon-sync-headline').textContent).toBe(CONNECTION_SENTENCES.headlineUnknownCheckFailed)
     expect(screen.getByTestId('recon-sync-reason').textContent).toBe(S.failBackendRead)
 
+    // LO-63: the "other checks passed. The check did not finish." line must not
+    // carry a green tick. It carries the amber mark.
+    const routine = screen.getByTestId('recon-conditions-compact')
+    expect(routine.textContent).toContain(CONNECTION_SENTENCES.condCheckDidNotFinish)
+    expect(within(routine).queryByTestId('recon-routine-icon-unfinished')).not.toBeNull()
+    expect(within(routine).queryByTestId('recon-routine-icon-ok')).toBeNull()
+
     // The three facts the server now sends, and no ownership row among them.
     // BREAK TEST 8 aims here too.
     expect(renderedConditionIds()).toEqual(['argocd_connection', 'credential_reference', 'git_definition'])
@@ -2106,5 +2130,68 @@ describe('both surfaces read ONE health-word table', () => {
     expect(CONNECTION_HEALTH_WORDS.unavailable).toBe('Unavailable')
     expect(CONNECTION_HEALTH_WORDS.not_checked).toBe('Not checked')
     expect(CONNECTION_HEALTH_WORDS.unknown).toBe('Unknown')
+  })
+})
+
+// LO-53: the open connection page reads itself again, so a login that stops
+// working shows up without anyone pressing Check.
+describe('LO-53: the page reads itself again', () => {
+  it('asks for the connection again on its own timer, once a minute', async () => {
+    const spy = vi.spyOn(globalThis, 'setInterval')
+    try {
+      renderView(makeView())
+      await waitForView()
+      expect(mockGetConnectionReconciliation).toHaveBeenCalledTimes(1)
+      const timer = spy.mock.calls.find((c) => c[1] === 60_000)
+      expect(timer, 'a 60 second timer was set').toBeTruthy()
+      await act(async () => {
+        ;(timer![0] as () => void)()
+      })
+      await waitFor(() => expect(mockGetConnectionReconciliation).toHaveBeenCalledTimes(2))
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('a viewer, who cannot read the page, sets no timer', async () => {
+    const spy = vi.spyOn(globalThis, 'setInterval')
+    try {
+      renderView(makeView(), 'viewer')
+      expect(spy.mock.calls.find((c) => c[1] === 60_000)).toBeUndefined()
+    } finally {
+      spy.mockRestore()
+    }
+  })
+})
+
+
+// LO-58: while ArgoCD refuses Sharko's token, the connection page says the
+// same sentence as every other page, next to its "ArgoCD connection" word.
+describe('a refused ArgoCD token is said the same way here (LO-58)', () => {
+  function renderWithAccess(tokenRefused: boolean) {
+    mockGetConnectionReconciliation.mockResolvedValue(makeView())
+    mockFetchAuditLog.mockResolvedValue({ entries: [] })
+    return render(
+      <ArgoCDAccessProvider value={{ tokenRefused, recheck: vi.fn() }}>
+        <AuthContext.Provider value={authFor('admin')}>
+          <MemoryRouter>
+            <ConnectionReconciliationView cluster="spoke-eu" onRequestSync={vi.fn()} onChanged={vi.fn()} />
+          </MemoryRouter>
+        </AuthContext.Provider>
+      </ArgoCDAccessProvider>,
+    )
+  }
+
+  it('shows the shared sentence inside the summary while the token is refused', async () => {
+    renderWithAccess(true)
+    await waitForView()
+    const note = within(screen.getByTestId('recon-summary')).getByTestId('argocd-token-refused-note')
+    expect(note.textContent).toBe(ARGOCD_TOKEN_REFUSED_NOTE)
+  })
+
+  it('shows nothing extra while ArgoCD takes the token', async () => {
+    renderWithAccess(false)
+    await waitForView()
+    expect(screen.queryByTestId('argocd-token-refused-note')).toBeNull()
   })
 })

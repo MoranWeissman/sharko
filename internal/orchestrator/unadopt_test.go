@@ -48,8 +48,13 @@ func TestUnadoptCluster_NotAdopted(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for non-adopted cluster")
 	}
-	if !strings.Contains(err.Error(), "was not adopted") {
-		t.Errorf("unexpected error: %v", err)
+	want := `cluster "cluster-a" was not adopted by Sharko, so there is nothing to give back. Use remove-cluster instead`
+	if err.Error() != want {
+		t.Errorf("error = %q, want exactly %q", err.Error(), want)
+	}
+	// LO-71: the answer used to name an internal annotation.
+	if strings.Contains(err.Error(), "annotation") || strings.Contains(err.Error(), "sharko.dev") {
+		t.Errorf("the answer names an internal annotation: %v", err)
 	}
 }
 

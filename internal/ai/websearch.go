@@ -10,7 +10,25 @@ import (
 	"time"
 
 	"github.com/MoranWeissman/sharko/internal/credsafe"
+	"github.com/MoranWeissman/sharko/internal/security"
 )
+
+// webSearchURL is the search address. A test may point it somewhere else.
+var webSearchURL = "https://html.duckduckgo.com/html/"
+
+// maxWebSearchBytes is the most of a search answer Sharko reads. A results
+// page is well under 1 MB; anything past this is not read at all.
+const maxWebSearchBytes = 1 << 20
+
+// newWebSearchClient builds the client for a search (PRE-AUTH-3). It is the
+// guarded client for an address no caller typed: a redirect to an inside
+// address, or a name that starts answering with one, is refused. A test may
+// swap it.
+var newWebSearchClient = func() *http.Client {
+	c := security.UntypedAddressClient(false)
+	c.Timeout = 5 * time.Second
+	return c
+}
 
 // WebSearch performs a web search using DuckDuckGo HTML search (no API key needed).
 // It returns formatted results as a string, limited to maxResults entries.
@@ -22,9 +40,9 @@ func WebSearch(ctx context.Context, query string, maxResults int) (string, error
 		maxResults = 5
 	}
 
-	searchURL := "https://html.duckduckgo.com/html/?q=" + url.QueryEscape(query)
+	searchURL := webSearchURL + "?q=" + url.QueryEscape(query)
 
-	client := &http.Client{Timeout: 5 * time.Second}
+	client := newWebSearchClient()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, searchURL, nil)
 	if err != nil {
 		// The search address carries the user's query in it, and a
@@ -41,7 +59,7 @@ func WebSearch(ctx context.Context, query string, maxResults int) (string, error
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxWebSearchBytes))
 	if err != nil {
 		return "", fmt.Errorf("reading search response: %w", err)
 	}

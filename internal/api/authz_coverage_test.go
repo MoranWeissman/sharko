@@ -84,8 +84,11 @@ var authzAllowlist = map[string]string{
 	// of the request body, and a viewer used it to find out what answers on
 	// the cluster network. They gate on ai.test-config / ai.test (admin).
 	// Do NOT move them back here either.
-	"handleGetAISummary": "read-only analysis endpoint, POST only because it accepts a large body (also audit-exempt)",
-	"handleCheckUpgrade": "read-only version/compatibility analysis (upgradeSvc.CheckUpgrade); no persisted state",
+	//
+	// The upgrade check and its AI summary, the last two, came out in the
+	// must-fix round (2026-11-30, PRE-AUTH-8). They are still open to every
+	// logged-in user, but through named actions in the role table
+	// (upgrade.check, upgrade.ai-summary) rather than from outside it.
 }
 
 func TestAuthzCoverage(t *testing.T) {

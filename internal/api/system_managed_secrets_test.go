@@ -1099,18 +1099,53 @@ func TestHandleGetManagedSecrets_AddonValuesEngine_NoErrorLeavesClusterAndTimeEm
 	}
 }
 
-// TestConnectionSelfHeals_DerivationBothKinds pins P2-C3's real rule for a
-// connection row's self_heals promise: self-managed and v4 always heal
-// regardless of the setting; a v3, Sharko-managed cluster heals only when
-// the live managed_cluster_self_heal setting says so.
-func TestConnectionSelfHeals_DerivationBothKinds(t *testing.T) {
+// TestConnectionPutsBackOnItsOwn_DerivationBothKinds pins P2-C3's real rule
+// for a connection row's puts_back_on_its_own promise: label drift on a
+// self-managed connection or a v4 repo is always put back regardless of the
+// setting; on a v3, Sharko-managed cluster only when the live
+// managed_cluster_self_heal setting says so. LO-127: a deleted connection
+// Sharko manages always comes back, a foreign one never is touched.
+func TestConnectionPutsBackOnItsOwn_DerivationBothKinds(t *testing.T) {
 	cases := []struct {
 		name         string
 		cluster      models.Cluster
+		state        string
 		comparedPath string
 		v3SelfHealOn bool
 		want         bool
 	}{
+		{
+			name:         "a deleted connection Sharko manages comes back, v3 and setting off",
+			cluster:      models.Cluster{},
+			state:        "missing",
+			comparedPath: clusterreconciler.DefaultManagedClustersPath,
+			v3SelfHealOn: false,
+			want:         true,
+		},
+		{
+			name:         "a deleted connection Sharko manages comes back, never checked",
+			cluster:      models.Cluster{},
+			state:        "missing",
+			comparedPath: "",
+			v3SelfHealOn: false,
+			want:         true,
+		},
+		{
+			name:         "Sharko never makes a self-managed connection again",
+			cluster:      models.Cluster{ConnectionManagedBy: "user"},
+			state:        "missing",
+			comparedPath: clusterreconciler.V4ManagedClustersPath,
+			v3SelfHealOn: true,
+			want:         false,
+		},
+		{
+			name:         "a foreign Secret is left alone, even on v4",
+			cluster:      models.Cluster{},
+			state:        "foreign",
+			comparedPath: clusterreconciler.V4ManagedClustersPath,
+			v3SelfHealOn: true,
+			want:         false,
+		},
 		{
 			name:         "self-managed connection always heals, setting off",
 			cluster:      models.Cluster{ConnectionManagedBy: "user"},
@@ -1156,8 +1191,12 @@ func TestConnectionSelfHeals_DerivationBothKinds(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := connectionSelfHeals(tc.cluster, tc.comparedPath, tc.v3SelfHealOn); got != tc.want {
-				t.Errorf("connectionSelfHeals() = %v, want %v", got, tc.want)
+			state := tc.state
+			if state == "" {
+				state = "out_of_sync"
+			}
+			if got := connectionPutsBackOnItsOwn(tc.cluster, state, tc.comparedPath, tc.v3SelfHealOn); got != tc.want {
+				t.Errorf("connectionPutsBackOnItsOwn() = %v, want %v", got, tc.want)
 			}
 		})
 	}
@@ -1218,12 +1257,12 @@ func TestConnectionDriftSource_BothDirections(t *testing.T) {
 	}
 }
 
-// TestHandleGetManagedSecrets_AddonValuesSecretRow_SelfHeals pins P2-C3 for
-// the values side: every row self-heals except a foreign one, taken all
+// TestHandleGetManagedSecrets_AddonValuesSecretRow_PutsBackOnItsOwn pins P2-C3 for
+// the values side: every row is put back except a foreign one, taken all
 // the way through the endpoint (mirrors
 // TestHandleGetManagedSecrets_AddonValuesSecretRow_ForeignSurfacesOnTheRow's
 // shape).
-func TestHandleGetManagedSecrets_AddonValuesSecretRow_SelfHeals(t *testing.T) {
+func TestHandleGetManagedSecrets_AddonValuesSecretRow_PutsBackOnItsOwn(t *testing.T) {
 	argo := newStubArgoSrv(t, []map[string]interface{}{
 		{"name": "prod-eu", "server": "https://prod-eu.example.com"},
 	}, http.StatusOK)
@@ -1259,12 +1298,12 @@ func TestHandleGetManagedSecrets_AddonValuesSecretRow_SelfHeals(t *testing.T) {
 	for _, row := range body.AddonValuesSecrets {
 		switch row.Addon {
 		case "datadog":
-			if row.SelfHeals {
-				t.Error("a foreign row must never self-heal — Sharko doesn't touch what it didn't create")
+			if row.PutsBackOnItsOwn {
+				t.Error("a foreign row is never put back — Sharko doesn't touch what it didn't create")
 			}
 		case "eso":
-			if !row.SelfHeals {
-				t.Error("an owned row self-heals — the values engine always repairs what it owns")
+			if !row.PutsBackOnItsOwn {
+				t.Error("an owned row is put back — the values engine always repairs what it owns")
 			}
 		}
 	}
@@ -1295,7 +1334,7 @@ func TestBuildManagedSecretRows_MergesAndTagsEachKind(t *testing.T) {
 		ComparedRevision: "abc1234",
 		ComparedPath:     "configuration/managed-clusters.yaml",
 		AppliedRevision:  "def5678",
-		SelfHeals:        true,
+		PutsBackOnItsOwn: true,
 		DriftSource:      "git",
 		FightCount:       4,
 	}}
@@ -1307,7 +1346,7 @@ func TestBuildManagedSecretRows_MergesAndTagsEachKind(t *testing.T) {
 		State:               "missing",
 		Source:              "AWS Secrets Manager",
 		LastChecked:         "2026-08-01T00:05:00Z",
-		SelfHeals:           true,
+		PutsBackOnItsOwn:    true,
 		ConsecutiveFailures: 2,
 	}}
 

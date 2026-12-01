@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/kubernetes/fake"
 )
@@ -119,7 +121,7 @@ func assertNoPRAddress(t *testing.T, res *RegisterClusterResult) {
 func TestRegisterPartialMessage_ArgoWriteFailed_StopsBeforeSecretsAndPR(t *testing.T) {
 	git := newMockGitProvider()
 	asm := newMockArgoSecretManager()
-	asm.ensureErr = errors.New("secrets is forbidden: cannot create resource")
+	asm.ensureErr = apierrors.NewForbidden(schema.GroupResource{Resource: "secrets"}, "prod-eu", errors.New("cannot create resource"))
 	o := New(nil, nil, newMockArgocd(), git, autoMergeGitOps(), defaultPaths(), nil)
 	o.SetArgoSecretManager(asm, "")
 	o.SetSecretManagement(defaultSecretDefs(), defaultSecretFetcher(), fakeClientFactory())
@@ -127,8 +129,13 @@ func TestRegisterPartialMessage_ArgoWriteFailed_StopsBeforeSecretsAndPR(t *testi
 	res := registerInline(t, o)
 	assertRegisterMessage(t, res, "write_argocd_secret",
 		"Sharko could not save the cluster's connection in ArgoCD, so it stopped before creating addon secrets or opening a pull request. Nothing was changed on the cluster and nothing was committed to Git. Check that Sharko can write Secrets in the ArgoCD namespace, then try again.")
-	if res.Error != "secrets is forbidden: cannot create resource" {
-		t.Errorf("error = %q, want the ArgoCD write error", res.Error)
+	// LO L3: the error says what kind of failure it was in Sharko's words;
+	// Kubernetes' own words stay in the server log.
+	if res.Error != ConnectionWriteNotAllowedError {
+		t.Errorf("error = %q, want %q", res.Error, ConnectionWriteNotAllowedError)
+	}
+	if strings.Contains(res.Error, "is forbidden") || strings.Contains(res.Error, "cannot create resource") {
+		t.Errorf("the error still carries Kubernetes' words: %q", res.Error)
 	}
 	if len(git.prs) != 0 {
 		t.Errorf("a pull request was opened: %d", len(git.prs))

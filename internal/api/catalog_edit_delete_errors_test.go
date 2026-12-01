@@ -33,7 +33,7 @@ func TestWriteEditCatalogEntryError_Codes(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rw := httptest.NewRecorder()
-			writeEditCatalogEntryError(rw, tc.err)
+			writeEditCatalogEntryError(rw, httptest.NewRequest(http.MethodPost, "/", nil), tc.err)
 			if rw.Code != tc.wantStatus {
 				t.Fatalf("status = %d, want %d; body = %s", rw.Code, tc.wantStatus, rw.Body.String())
 			}
@@ -63,7 +63,7 @@ func TestWriteEditCatalogEntryError_IncompleteEntryCarriesProblems(t *testing.T)
 	// MissingRequiredFieldError is returned by catalog.ValidateCatalogEntry
 	// directly (not wrapped by the orchestrator) — see EditCatalogEntry.
 	err := &catalog.MissingRequiredFieldError{Addon: "cert-manager", Field: "chart"}
-	writeEditCatalogEntryError(rw, err)
+	writeEditCatalogEntryError(rw, httptest.NewRequest(http.MethodPost, "/", nil), err)
 	if rw.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("status = %d, want 422; body = %s", rw.Code, rw.Body.String())
 	}
@@ -102,7 +102,7 @@ func TestWriteDeleteFromCatalogError_Codes(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rw := httptest.NewRecorder()
-			writeDeleteFromCatalogError(rw, tc.err)
+			writeDeleteFromCatalogError(rw, httptest.NewRequest(http.MethodPost, "/", nil), tc.err)
 			if rw.Code != tc.wantStatus {
 				t.Fatalf("status = %d, want %d; body = %s", rw.Code, tc.wantStatus, rw.Body.String())
 			}
@@ -124,7 +124,7 @@ func TestWriteDeleteFromCatalogError_Codes(t *testing.T) {
 func TestWriteDeleteFromCatalogError_BlockedNamesClusters(t *testing.T) {
 	t.Parallel()
 	rw := httptest.NewRecorder()
-	writeDeleteFromCatalogError(rw, &orchestrator.CatalogDeleteBlockedError{
+	writeDeleteFromCatalogError(rw, httptest.NewRequest(http.MethodPost, "/", nil), &orchestrator.CatalogDeleteBlockedError{
 		Addon:    "cert-manager",
 		Clusters: []string{"prod-eu", "staging-eu"},
 	})
@@ -158,7 +158,7 @@ func TestWriteDeleteFromCatalogError_BlockedNamesClusters(t *testing.T) {
 func TestWriteDeleteFromCatalogError_ConfirmationCarriesImpactReport(t *testing.T) {
 	t.Parallel()
 	rw := httptest.NewRecorder()
-	writeDeleteFromCatalogError(rw, &orchestrator.CatalogDeleteConfirmationError{
+	writeDeleteFromCatalogError(rw, httptest.NewRequest(http.MethodPost, "/", nil), &orchestrator.CatalogDeleteConfirmationError{
 		Addon:        "cert-manager",
 		FilesRemoved: []string{"catalog.yaml", "values/global/cert-manager.yaml"},
 	})
@@ -183,5 +183,48 @@ func TestWriteDeleteFromCatalogError_ConfirmationCarriesImpactReport(t *testing.
 	}
 	if len(body.Impact.FilesRemoved) != 2 {
 		t.Errorf("impact.files_removed = %+v, want 2 entries", body.Impact.FilesRemoved)
+	}
+}
+
+// LO-09 (story A of epic NO-LEFTOVERS-2026-11-29): the impact report also
+// carries the warning that another pull request changing catalog.yaml is
+// still open, and leaves the field out when there is none.
+func TestWriteDeleteFromCatalogError_ConfirmationCarriesWarnings(t *testing.T) {
+	t.Parallel()
+	const warning = `Pull request #1 ("sharko: remove reloader from the catalog") also changes catalog.yaml and is still open. ` +
+		"Once one of the two is merged, Git may not be able to merge the other. Merge or close it before you merge this removal."
+	for _, tc := range []struct {
+		name     string
+		warnings []string
+	}{
+		{"one open", []string{warning}},
+		{"none open", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rw := httptest.NewRecorder()
+			writeDeleteFromCatalogError(rw, httptest.NewRequest(http.MethodPost, "/", nil), &orchestrator.CatalogDeleteConfirmationError{
+				Addon:        "podinfo",
+				FilesRemoved: []string{"catalog.yaml"},
+				Warnings:     tc.warnings,
+			})
+			var body map[string]json.RawMessage
+			if err := json.NewDecoder(rw.Body).Decode(&body); err != nil {
+				t.Fatalf("decode: %v", err)
+			}
+			raw, ok := body["warnings"]
+			if tc.warnings == nil {
+				if ok {
+					t.Errorf("no warnings, so no field: %s", raw)
+				}
+				return
+			}
+			var got []string
+			if err := json.Unmarshal(raw, &got); err != nil {
+				t.Fatalf("warnings: %v (%s)", err, raw)
+			}
+			if len(got) != 1 || got[0] != warning {
+				t.Errorf("warnings = %q, want %q", got, []string{warning})
+			}
+		})
 	}
 }

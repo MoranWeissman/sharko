@@ -207,7 +207,60 @@ import (
 // decides whether a per-cluster values file is wrapped under the add-on's
 // name, by asking the global values file what the chart's top settings are.
 // Neither makes a log call, and neither searches for credential characters.
-const wantSweptGoFiles = 457
+//
+// 458 with leftover LO-20. internal/api/chart_repo_guard.go runs the address
+// check on a chart repository address someone typed into an add route. It
+// asks credsafe for the shape rule, makes no log call, and does not search
+// for credential characters itself.
+//
+// 459 with leftover LO-15. internal/credsafe/argoreason.go picks Sharko's
+// own sentence for an add-on in Error or Unknown from the kind of failure
+// ArgoCD names (the condition type), never from its message text. It makes
+// no log call and does not search for credential characters.
+//
+// 463 after story E (no-leftovers) added four small helpers, none of which
+// makes a log call or searches for credential characters:
+// cmd/sharko/plural.go and internal/orchestrator/plural_count.go (one or many
+// wording), internal/audit/actor.go (who an audit line is credited to), and
+// internal/gitprovider/branch_gone.go (tells a branch that is already gone
+// from a real failure).
+//
+// 465 since the adopt, clusters and connections fixes (story G) added two
+// files in internal/api. remove_login.go builds the sentence that says where
+// a removed cluster's login stays in AWS; it makes no log call.
+// adopt_unfinished.go decides whether the cluster page says an adopt or take
+// over did not finish; it logs one fixed-text message with the error VALUE when the
+// tracked pull requests cannot be read. Neither searches for credential
+// characters: remove_login.go only checks whether a secret name starts with
+// the store's name prefix.
+//
+// 466 since the must-fix round (AUTH-6) added internal/helm/chart_repo_client.go.
+// It picks the guarded HTTP client for every chart repository fetch from the
+// catalog, and reads whether private networks are allowed. It makes no log
+// call and does not search for credential characters.
+//
+// 467 since the must-fix clusters group (PRE-CL-4) added
+// internal/orchestrator/adopt_write_error.go. It picks the sentence an adopt
+// puts in its error field from the kind of Kubernetes error (by type, never
+// by its words). It makes no log call and does not search for credential
+// characters.
+//
+// 468 since the must-fix server group (SERVER-8) added
+// internal/api/addon_dryrun_audit.go. It names the audit line of an add-on
+// preview as a preview, never as the real change. It makes no log call and
+// does not search for credential characters.
+//
+// 469 since leftover L3 added internal/orchestrator/answer_errors.go. It picks
+// the sentence an answer's error field carries from the kind of failure (by
+// type, never by its words). It makes one log call (LogAnswerFailure, with
+// the error as a VALUE) and does not search for credential characters.
+//
+// 470 since the raw API answers work added internal/api/answer_failures.go.
+// It picks the sentence a handler answers with when a call to the Git host,
+// Kubernetes or ArgoCD failed (by type, never by its words). Its one log line
+// goes through LogAnswerFailure, with the error as a VALUE, and it does not
+// search for credential characters.
+const wantSweptGoFiles = 470
 
 // logGuardSites is THE LIST. Every slog call in the swept directories that
 // touches an error or an opaque payload appears here exactly once, keyed by
@@ -236,12 +289,18 @@ var logGuardSites = []logGuardSite{
 	{file: "internal/api/adopt_finish.go", fn: "FinishAdoptOnPRComplete", msg: "adopt finish: pull request closed, but the waiting mark could not be taken off", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/adopt_finish.go", fn: "FinishAdoptOnPRComplete", msg: "adopt finish: pull request merged, but Sharko could not take ownership of the ArgoCD connection — Sharko tries again", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/adopt_finish.go", fn: "FinishAdoptOnPRComplete", msg: "adopt finish: took ownership, but could not mark the connection adopted", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/api/adopt_finish.go", fn: "FinishAdoptOnPRComplete", msg: "adopt finish: adopted, but could not record when on the connection", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/api/adopt_unfinished.go", fn: "settleAdoptUnfinished", msg: "could not read the tracked pull requests, so no cluster is shown as an adopt or take over that did not finish", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/clusters.go", fn: "argocdKnowsCluster", msg: "[cluster-get] could not ask ArgoCD whether it knows the cluster", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/clusters_discover.go", fn: "handleDiscoverClusters", msg: "[cluster-discover] could not read ArgoCD's cluster Secrets, sending the list without secret names", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/orchestrator/catalog_delete.go", fn: "openCatalogPRs", msg: "catalog removal: could not list open pull requests", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/orchestrator/catalog_delete.go", fn: "v4AllClusterAddonsSpecs", msg: "catalog delete: a cluster file is not valid", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/orchestrator/takeover.go", fn: "findOpenJoinPR", msg: "adopt or take over: could not list open pull requests", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/orchestrator/adopt_v4.go", fn: "adoptSingleClusterV4", msg: "could not put the adopt waiting mark back on the cluster's ArgoCD connection", carriers: "ident:markErr", verdict: "sink"},
 	{file: "internal/orchestrator/git_helpers.go", fn: "commitChangesWithMeta", msg: "could not put the waiting mark on the cluster's ArgoCD connection", carriers: "ident:markErr", verdict: "sink"},
 	{file: "internal/api/clusters_takeover.go", fn: "handleClusterTakeover", msg: "take over: the pull request is open but the auto-merge did not go through", carriers: "ident:gitErr", verdict: "sink"},
+	{file: "internal/api/clusters_takeover.go", fn: "handleClusterTakeover", msg: "take over: Git is done, but Sharko could not take ownership of the cluster's ArgoCD connection", carriers: "ident:swapErr", verdict: "sink"},
+	{file: "internal/api/clusters_adopt.go", fn: "handleUnadoptCluster", msg: "un-adopt: Sharko stopped before changing anything", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/addon_secret_single.go", fn: "handleRefreshAddonValuesSecret", msg: "[secrets] could not check one addon-values secret", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/addon_secret_single.go", fn: "handleSyncAddonValuesSecret", msg: "[secrets] could not sync one addon-values secret", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/addons_write.go", fn: "handleAddAddon", msg: "smart-values pre-fetch failed; falling back to minimal stub", carriers: "ident:ferr", verdict: "sink"},
@@ -252,7 +311,7 @@ var logGuardSites = []logGuardSite{
 	{file: "internal/api/cluster_followup_on_merge.go", fn: "FinishClusterFollowUpOnMerge", msg: "finishing an un-adopt after its pull request merged failed", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/cluster_secrets.go", fn: "handleListClusterSecrets", msg: "listing secrets in namespace", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/clusters_discover.go", fn: "handleTestCluster", msg: "[cluster-test] SearchSecrets failed", carriers: "call:credsafe.Sentence", verdict: "safe", reason: "internal/credsafe already reduced this to one of Sharko’s own fixed sentences before it reached slog, so there are no provider words left in it."},
-	{file: "internal/api/clusters_discover.go", fn: "handleTestCluster", msg: "[cluster-test] failed", carriers: "call:credsafe.Sentence", verdict: "safe", reason: "internal/credsafe already reduced this to one of Sharko’s own fixed sentences before it reached slog, so there are no provider words left in it."},
+	{file: "internal/api/clusters_discover.go", fn: "handleTestCluster", msg: "[cluster-test] failed", carriers: "call:credsafe.Sentence", verdict: "safe", reason: "internal/credsafe already reduced this to one of Sharko’s own fixed sentences before it reached slog, and the only later values are Sharko’s own sentences picked by the error’s types (the same one the answer says, LO-73), so there are no provider words left in it."},
 	{file: "internal/api/clusters_discover.go", fn: "handleTestCluster", msg: "[cluster-test] failed to record observation", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/clusters_doctor.go", fn: "doctorCheckAddonSecretPaths", msg: "[doctor] building the addon-secret provider failed", carriers: "call:credsafe.Sentence", verdict: "safe", reason: "internal/credsafe already reduced this to one of Sharko’s own fixed sentences before it reached slog, so there are no provider words left in it."},
 	{file: "internal/api/clusters_doctor.go", fn: "doctorCheckAddonSecretPaths", msg: "[doctor] parsing the addon catalog failed", carriers: "ident:err", verdict: "sink"},
@@ -270,13 +329,19 @@ var logGuardSites = []logGuardSite{
 	{file: "internal/api/init.go", fn: "runInitOperation", msg: "failed to delete branch after merge", carriers: "ident:delErr", verdict: "sink"},
 	{file: "internal/api/migration.go", fn: "CompleteMigrationHandoffOnMerge", msg: "error", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/migration.go", fn: "CompleteMigrationHandoffOnMerge", msg: "migration handoff", carriers: "ident:report.ApplicationSets", verdict: "safe", reason: "the slice holds ArgoCD ApplicationSet NAMES that the handoff retired. A resource name is the operator’s own, it is already visible in ArgoCD, and none of it comes from a credentials backend or a chart repository."},
+	{file: "internal/api/prs.go", fn: "handleListMergedPRs", msg: "[prs] could not read the merged pull requests from the Git host", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/api/prs.go", fn: "markTrackedMergedPRs", msg: "[prs] could not read the tracked pull requests, the merged list goes out without their marks", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/api/router.go", fn: "EnsureInitialAdmin", msg: "could not save that the admin must pick a new password; Sharko asks anyway until the password changes", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/router.go", fn: "NewServer", msg: "could not apply operator-supplied bootstrap admin password", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/router.go", fn: "ReinitializeFromConnection", msg: "[startup] no active connection", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/router.go", fn: "ReinitializeFromConnection", msg: "[startup] no credentials provider configured", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/router.go", fn: "ReinitializeFromConnection", msg: "failed to read default addons during hot-reload", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/api/router.go", fn: "removeOldFirstPasswordSecret", msg: "could not delete the first-password Secret after the password change; the new password is saved", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/router.go", fn: "writeJSON", msg: "error encoding response", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/router.go", fn: "writeServerError", msg: "server error", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/secrets_reconcile.go", fn: "handleCheckSecrets", msg: "[secrets] check-all could not run", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/api/users.go", fn: "handleDeleteUser", msg: "a user delete stopped half way", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/api/users.go", fn: "handleResetPassword", msg: "a password reset stopped half way", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/waiting_marks.go", fn: "finishWaitingMarks", msg: "waiting marks: could not list the Secrets; Sharko tries again on the next pass", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/waiting_marks.go", fn: "settlePendingKeepMark", msg: "waiting marks: could not hand back a kept connection; Sharko tries again on the next pass", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/waiting_marks.go", fn: "settlePendingKeepMark", msg: "waiting marks: could not read the cluster list to settle a keep mark; Sharko tries again on the next pass", carriers: "ident:err", verdict: "sink"},
@@ -320,6 +385,7 @@ var logGuardSites = []logGuardSite{
 	{file: "internal/clusterreconciler/check_pass.go", fn: "checkOnce", msg: "[clusterreconciler] check pass could not list the ArgoCD cluster secrets — nothing was compared", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/clusterreconciler/check_pass.go", fn: "checkOnce", msg: "[clusterreconciler] check pass could not read the desired state from git — nothing was compared", carriers: "ident:rdErr.Err", verdict: "sink"},
 	{file: "internal/clusterreconciler/connection_drift_notice.go", fn: "noticeConnectionShapeDrift", msg: "[clusterreconciler] this cluster's ArgoCD connection has drifted from the shape Sharko writes — nothing was changed; a repair is a separate, asked-for action", carriers: "ident:problems", verdict: "safe", reason: "problems is a slice of ConnectionShapeProblem, a typed enum this package defines. Every value it can hold is written in source, so nothing on the Secret can reach this line."},
+	{file: "internal/clusterreconciler/reconciler.go", fn: "applyGitLabels", msg: "[clusterreconciler] putting the labels from managed-clusters.yaml on the cluster Secret", carriers: "ident:added ident:changed ident:removed", verdict: "safe", reason: "the three slices hold LABEL KEYS, never their values: added and changed are keys from the cluster's labels block in managed-clusters.yaml (LO-95), and removed is the keys of plain labels on the Secret that Git does not name, which this write takes off (CLUSTERS-2). The operator needs to see which labels are being put on and taken off."},
 	{file: "internal/clusterreconciler/reconciler.go", fn: "applyV4AddonLabels", msg: "[clusterreconciler] applying addon labels from the cluster's assignment file — this is the step that makes enable and disable take effect", carriers: "ident:added ident:changed ident:removed", verdict: "safe", reason: "the three slices hold LABEL KEYS — addons.sharko.dev/<addon> — derived from addon names in the cluster's assignment file. Names, never values, and the operator needs to see which addon is being turned on or off."},
 	{file: "internal/clusterreconciler/reconciler.go", fn: "clearRegistrationPending", msg: "[clusterreconciler] clearing registration-pending annotation failed — continuing", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/clusterreconciler/reconciler.go", fn: "reconcileDiff", msg: "[clusterreconciler] keeping a Sharko-labelled connection that left Git — Sharko could not read its tracked pull requests, so it does not know whether a removal asked to keep it", carriers: "ident:keptNow.err", verdict: "sink"},
@@ -369,6 +435,7 @@ var logGuardSites = []logGuardSite{
 	{file: "internal/notifications/store.go", fn: "extractNotifications", msg: "failed to unmarshal notifications from state", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/notifications/store.go", fn: "loadFromCMStore", msg: "could not save the notifications that were kept — the dropped ones are still stored and will be dropped again on the next start", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/observations/store.go", fn: "ListObservations", msg: "skipping malformed observation", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/orchestrator/answer_errors.go", fn: "LogAnswerFailure", msg: "a step failed; the answer names the kind of failure", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/orchestrator/addon_ops.go", fn: "DisableAddon", msg: "could not fetch credentials for remote secret cleanup", carriers: "ident:credErr", verdict: "sink"},
 	{file: "internal/orchestrator/addon_ops.go", fn: "DisableAddon", msg: "failed to disable addon label in managed-clusters.yaml — aborting before PR (no half-write)", carriers: "ident:labelErr", verdict: "sink"},
 	{file: "internal/orchestrator/addon_ops.go", fn: "EnableAddon", msg: "could not fetch credentials for remote secret creation", carriers: "ident:credErr", verdict: "sink"},
@@ -378,6 +445,7 @@ var logGuardSites = []logGuardSite{
 	{file: "internal/orchestrator/adopt.go", fn: "AdoptClusters", msg: "could not read managed-by label — refusing to adopt this cluster", carriers: "ident:labelErr", verdict: "sink"},
 	{file: "internal/orchestrator/adopt.go", fn: "adoptSingleCluster", msg: "failed to add cluster entry", carriers: "ident:addEntryErr", verdict: "sink"},
 	{file: "internal/orchestrator/adopt.go", fn: "adoptSingleCluster", msg: "failed to set adopted annotation on ArgoCD secret — reconciler will retry", carriers: "ident:annotErr", verdict: "sink"},
+	{file: "internal/orchestrator/adopt_v4.go", fn: "finishAdoptOwnership", msg: "adopted, but could not record when on the ArgoCD connection", carriers: "ident:atErr", verdict: "sink"},
 	{file: "internal/orchestrator/adopt_v4.go", fn: "finishAdoptOwnership", msg: "failed to set adopted annotation on ArgoCD secret — reconciler will retry", carriers: "ident:annotErr", verdict: "sink"},
 	{file: "internal/orchestrator/adopt_v4.go", fn: "finishAdoptOwnership", msg: "failed to take ownership of the ArgoCD cluster secret during v4 adoption", carriers: "ident:swapErr", verdict: "sink"},
 	{file: "internal/orchestrator/ai_annotate.go", fn: "AnnotateValues", msg: "ai annotate fell through to heuristic-only", carriers: "ident:err", verdict: "sink"},
@@ -410,6 +478,12 @@ var logGuardSites = []logGuardSite{
 	{file: "internal/orchestrator/secrets.go", fn: "deleteAllAddonSecrets", msg: "failed to delete secret", carriers: "ident:delErr", verdict: "sink"},
 	{file: "internal/orchestrator/unadopt.go", fn: "finishUnadopt", msg: "could not fetch credentials for remote secret cleanup", carriers: "ident:credErr", verdict: "sink"},
 	{file: "internal/orchestrator/unadopt.go", fn: "UnadoptCluster", msg: "could not write the pull request number on the un-adopt keep mark; the mark stays on as it is", carriers: "ident:setErr", verdict: "sink"},
+	{file: "internal/orchestrator/unadopt.go", fn: "unadoptMarksNotRemoved", msg: "un-adopt: Git is done, but Sharko could not take its marks off the cluster's ArgoCD connection", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/orchestrator/upgrade_all_v4.go", fn: "loadUpgradeV4State", msg: "all-clusters upgrade: could not read the catalog from Git", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/orchestrator/upgrade_all_v4.go", fn: "loadUpgradeV4State", msg: "all-clusters upgrade: the catalog does not parse", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/orchestrator/upgrade_all_v4.go", fn: "planUpgradeAddonV4", msg: "all-clusters upgrade: a cluster file is not valid", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/orchestrator/upgrade_v4.go", fn: "UpgradeAddonClustersV4", msg: "cluster upgrade: could not read the catalog", carriers: "ident:entryErr", verdict: "sink"},
+	{file: "internal/orchestrator/upgrade_v4.go", fn: "UpgradeAddonClustersV4", msg: "cluster upgrade: a cluster file is not valid", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/providers/aws_sm.go", fn: "getCredentialsWithRoleARN", msg: "[provider] GetCredentials failed", carriers: "ident:tried", verdict: "safe", reason: "tried holds the Secrets Manager secret NAMES this lookup attempted, built from the cluster name and the operator’s own configured prefix. They are addresses the operator wrote, never secret values, and an operator who cannot see which names were tried cannot fix the path."},
 	{file: "internal/prtracker/tracker.go", fn: "runHooks", msg: "[prtracker] failed to delete branch after observed merge", carriers: "ident:delErr", verdict: "sink"},
 	{file: "internal/prtracker/tracker.go", fn: "handleTerminal", msg: "[prtracker] failed to write state", carriers: "ident:err", verdict: "sink"},
@@ -473,6 +547,7 @@ var logGuardSites = []logGuardSite{
 	{file: "internal/service/upgrade.go", fn: "checkClusterConflictsV4", msg: "conflict check failed for cluster", carriers: "ident:conflictErr", verdict: "sink"},
 	{file: "internal/service/upgrade.go", fn: "checkClusterConflictsV4", msg: "could not list cluster-addons/*.yaml", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/service/upgrade.go", fn: "fetchAdvisoryMap", msg: "advisories fetch failed, proceeding without security data", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/service/upgrade.go", fn: "previewFollowDefaultsV4", msg: "could not download the chart defaults the global values file was generated from", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/settings/store.go", fn: "GetManagedSecretsSettings", msg: "managed secrets settings: settings read failed, serving last-known values from cache", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/settings/store.go", fn: "IsAPITest", msg: "probe_mode: settings read failed, serving last-known value from cache", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/settings/store.go", fn: "IsAddonValuesEngineEnabled", msg: "addon_values_engine_enabled: settings read failed, serving last-known value from cache", carriers: "ident:err", verdict: "sink"},

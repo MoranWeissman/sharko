@@ -13,6 +13,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -23,6 +24,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/audit"
 	"github.com/MoranWeissman/sharko/internal/authz"
 	"github.com/MoranWeissman/sharko/internal/models"
+	"github.com/MoranWeissman/sharko/internal/orchestrator"
 )
 
 // meResponse is the shape returned from GET /api/v1/users/me.
@@ -36,6 +38,10 @@ type meResponse struct {
 	// AuthType is "api_key" or "session" (a login with user name and
 	// password).
 	AuthType string `json:"auth_type" enums:"api_key,session"`
+	// MustChangePassword is true when the user must pick a new password
+	// before Sharko does anything else for them. Always false for an API
+	// key.
+	MustChangePassword bool `json:"must_change_password"`
 }
 
 // handleGetMe godoc
@@ -77,6 +83,9 @@ func (s *Server) handleGetMe(w http.ResponseWriter, r *http.Request) {
 		HasGitHubToken: !apiKey && s.authStore.HasUserGitHubToken(username),
 		APIKey:         apiKey,
 		AuthType:       authType,
+		// The same name can belong to a key and a user only in old data
+		// (see LO-26), so the mark is read for a login only.
+		MustChangePassword: !apiKey && s.authStore.MustChangePassword(username),
 	}
 	writeJSON(w, http.StatusOK, resp)
 }
@@ -112,7 +121,7 @@ func (s *Server) handleSetMyGitHubToken(w http.ResponseWriter, r *http.Request) 
 
 	var req setMyGitHubTokenRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 	req.Token = strings.TrimSpace(req.Token)
@@ -210,7 +219,7 @@ func (s *Server) handleTestMyGitHubToken(w http.ResponseWriter, r *http.Request)
 
 	token, err := s.authStore.GetUserGitHubToken(username, encKey)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "decryption failed: "+err.Error())
+		writeStepFailure(w, r, http.StatusInternalServerError, "unlock_personal_token", PersonalTokenUnlockFailedSentence, err)
 		return
 	}
 	if token == "" {
@@ -296,15 +305,35 @@ func (s *Server) testPersonalTokenOnHost(ctx context.Context, conn *models.Conne
 	}
 }
 
+// PersonalTokenUnlockFailedSentence is the answer when the saved personal
+// token cannot be decrypted. The decrypt error's own words go to the server
+// log only.
+const PersonalTokenUnlockFailedSentence = "Sharko could not unlock your saved personal Git token with this server's encryption key. The key may have changed since you saved it. Save the token again."
+
+// What the token test says when GitHub could not be asked, or its answer
+// could not be read. Each follows "token validation failed: ". The error's
+// own words (an address, a network error) go to the server log only.
+const (
+	GitHubTokenCheckUnreachableReason = "Sharko could not reach GitHub to check the token. The server log has more detail."
+	GitHubTokenCheckUnreadableReason  = "Sharko could not read GitHub's answer about the token. The server log has more detail."
+)
+
+// githubUserAPIURL is where validateGitHubToken asks GitHub who the token
+// belongs to. A var so tests can point it at a local server.
+var githubUserAPIURL = "https://api.github.com/user"
+
 // validateGitHubToken calls GET https://api.github.com/user to validate the
-// PAT, returning the login on success or an error otherwise.
+// PAT, returning the login on success or an error otherwise. Every error it
+// returns is in Sharko's own words; a failed call's own words go to the
+// server log with the request id.
 func validateGitHubToken(ctx context.Context, token string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/user", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, githubUserAPIURL, nil)
 	if err != nil {
-		return "", err
+		orchestrator.LogAnswerFailure(ctx, "github_token_check", "", err)
+		return "", errors.New(GitHubTokenCheckUnreachableReason)
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Accept", "application/vnd.github+json")
@@ -312,7 +341,8 @@ func validateGitHubToken(ctx context.Context, token string) (string, error) {
 	client := &http.Client{Timeout: 10 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", err
+		orchestrator.LogAnswerFailure(ctx, "github_token_check", "", err)
+		return "", errors.New(GitHubTokenCheckUnreachableReason)
 	}
 	defer resp.Body.Close()
 
@@ -330,7 +360,8 @@ func validateGitHubToken(ctx context.Context, token string) (string, error) {
 		Login string `json:"login"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
-		return "", fmt.Errorf("parsing github response: %w", err)
+		orchestrator.LogAnswerFailure(ctx, "github_token_check", "", err)
+		return "", errors.New(GitHubTokenCheckUnreadableReason)
 	}
 	return body.Login, nil
 }

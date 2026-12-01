@@ -188,10 +188,11 @@ func moveRenewalTroubleInStats(stats *models.ClusterHealthStats) {
 //
 //   - ManagedSecretName: the real "namespace/name" of the ArgoCD cluster
 //     Secret this cluster's page is about — the same Secret argosecrets and
-//     the reconciler manage. The Secret's Name always equals c.Name (see
+//     the reconciler manage. A Secret Sharko creates is named c.Name (see
 //     argosecrets.Manager.Ensure) and its Namespace is whatever the
-//     reconciler is configured to write to, so this is a deterministic fact
-//     about the live Secret, not a display guess.
+//     reconciler is configured to write to. When the live Secret is found, its
+//     own name is used, because a Secret ArgoCD named itself does not share
+//     the cluster's name. Until it is found, the cluster's name is the guess.
 //   - AlreadyManagedBySharko: true when that Secret already carries the
 //     app.kubernetes.io/managed-by=sharko label. This mirrors the exact
 //     check clusters_takeover.go's preflight uses for its "secret-owner"
@@ -212,6 +213,12 @@ func (s *Server) applyManagedSecretFields(ctx context.Context, c *models.Cluster
 	secret, err := s.getSecretIfPresent(ctx, c.Name)
 	if err == nil && secret != nil {
 		c.AlreadyManagedBySharko = clusterreconciler.IsManagedBySharko(secret)
+		// The Secret found may carry ArgoCD's own Kubernetes name (for
+		// example one made with `argocd cluster add`), not the cluster's
+		// name. Name the one that was really found.
+		if ns != "" && secret.Name != "" {
+			c.ManagedSecretName = ns + "/" + secret.Name
+		}
 	}
 }
 
@@ -280,7 +287,7 @@ func (s *Server) handleReconcileCluster(w http.ResponseWriter, r *http.Request) 
 	name := r.PathValue("name")
 
 	if s.reconcilerCheckTrigger == nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{
+		writeUnavailable(w, map[string]string{
 			"error": reconcileFailNotRunning,
 		})
 		return

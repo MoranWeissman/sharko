@@ -293,7 +293,7 @@ func TestRunInitOperation_ListFailsGeneric_Fails(t *testing.T) {
 	if strings.Contains(sess.Error, "not found") || strings.Contains(sess.Error, "cluster-addons-bootstrap:") {
 		t.Errorf("the refusal still carries the underlying LIST error's own words, got %q", sess.Error)
 	}
-	const wantProbeFailed = "Sharko could not reach ArgoCD to check the bootstrap application, so it does not know whether the bootstrap is healthy. Check that the ArgoCD server address in Settings is right and that Sharko can reach it."
+	const wantProbeFailed = "Sharko did not get a usable answer from ArgoCD when it checked the bootstrap application, so it does not know whether the bootstrap is healthy. Check that the ArgoCD server address in Settings is right, that Sharko can reach it, and that ArgoCD is healthy."
 	if !strings.Contains(sess.Error, wantProbeFailed) {
 		t.Errorf("the refusal is\n  %q\nwant it to carry exactly\n  %q", sess.Error, wantProbeFailed)
 	}
@@ -327,7 +327,7 @@ func TestRunInitOperation_AuthFailed_Fails(t *testing.T) {
 	// own words, arriving here through err.Error(). The sentence is Sharko's
 	// now, and it is typed out in full so a change to the shipped wording has
 	// to be made here too.
-	const wantTokenInvalid = "ArgoCD rejected Sharko's token (the token is not valid, or it has expired). Create a new ArgoCD token and save it in Settings."
+	const wantTokenInvalid = "ArgoCD refused Sharko's token (the token is not valid, or it has expired). Create a new ArgoCD token and save it in Settings → Connection."
 	if !strings.Contains(sess.Error, wantTokenInvalid) {
 		t.Errorf("the refusal is\n  %q\nwant it to carry exactly\n  %q", sess.Error, wantTokenInvalid)
 	}

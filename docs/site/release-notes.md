@@ -14,6 +14,155 @@ the PR. Append new releases at the TOP of the v2.x stream so the most
 recent release is the first thing readers see.
 -->
 
+## v4.1.0 — Fixes from the test walks
+
+**Sharko v4 is a technical preview. Do not use Sharko in production.**
+
+### Changes you must act on
+
+- **If your chart repositories live inside your own network, set `chartRepos.allowPrivateNetworks: true` in the Helm values.** Sharko now refuses a chart repository address that points into a private network (`10.x`, `172.16.x`, `192.168.x`, `100.64.x`). A chart repository that runs inside the cluster counts too. Sharko checks every chart repository address in the catalog, not only the ones someone types, so without the value it cannot read such a repository for an upgrade, the changelog, the values editor, the list of versions, the daily check for new versions, or the security notes. Until you set the value, adding such an add-on answers `422` with the code `chart_repo_address_blocked`. With the value set, only operators and admins may type such an address, and the reads for the catalog work for every user.
+- **If an extra catalog source is on `100.64.0.0/10`, on one of the cloud machine addresses (`168.63.129.16`, `100.100.100.200`), or is written as an IPv6 address with a private IPv4 address inside it, Sharko now refuses it, at startup and before every download.** Such a source stops Sharko at startup. If the source is in `SHARKO_CATALOG_URLS` and is meant to be on a private network, set `SHARKO_CATALOG_URLS_ALLOW_PRIVATE=true`. If the source is in the catalog sources file, that setting does not help, because the file always keeps the check on. Take the source out of the file, or delete the file and list every source in `SHARKO_CATALOG_URLS`. While the file exists, Sharko does not read `SHARKO_CATALOG_URLS`.
+- **Resetting a user's password now turns off that user's API keys.** If a pipeline uses a key that belongs to the user, it stops working after the reset. Add `--keep-api-keys` to `sharko user reset-password` to keep the keys working.
+- **`sharko add-clusters` now always asks before it registers, and a script must say `--yes`.** Before, the command registered at once and asked nothing. Now it asks "yes or no" first. If there is no terminal to ask on (a script, a pipeline, or `echo y | sharko add-clusters ...`), it cannot ask, so it stops with an error and changes nothing. Feeding it a `y` through a pipe does not count as an answer. Add `--yes` to go ahead without asking, or `--dry-run` to only check. A script that used to call the command with no flag must add `--yes`.
+- **A user who must pick a new password gets `403` with the code `must_change_password` on every call** until the new password is set. A script that logs in as such a user must change the password first (`sharko user passwd`). An API key is not affected.
+- **If you upgrade from 4.0.x and `admin` still uses the password Sharko made, Sharko asks for a new one at the next admin login.** Until the new password is set, a script that logs in as `admin` gets the `403` above. Sharko finds this out from the Secret `sharko-initial-admin-secret`. If that Secret is gone (you deleted it, or set `bootstrapAdmin.writeInitialSecret: false`), Sharko cannot tell, so change the password yourself with `sharko user passwd`.
+- **A plain label that you put by hand on a cluster's ArgoCD Secret is taken off.** This is about a cluster Secret that Sharko manages: Git is the truth for its plain labels. The next time Sharko writes this cluster's labels, it takes off a plain label that Git does not name, also with self-heal off. If you want the label to stay, put it in Git.
+- **`connection.argocd.publicURL` must start with `https://` or `http://`.** `helm install` and `helm upgrade` now stop with an error when the value is set without one. Add `https://` in front.
+- **A field was renamed.** In the managed secrets answer (`GET /api/v1/system/managed-secrets`), `self_heals` is now `puts_back_on_its_own`. The old name is still sent next to it, with the same value, for this version. It will be removed later. Read the new one.
+
+### What you will notice first
+
+- **The first password must be changed.** The first time you log in with the generated admin password, Sharko asks you to pick a new one before anything else. When you have, the first password stops working and Sharko deletes the Secret that held it. Until then, the password is also kept in the Secret `sharko-initial-admin-secret`, and it stays in the log of the first pod that printed it. A new or reset user picks their own password at the first login too.
+- **`sharko version` on a build from main** says the number of the last release, then `-dev+` and the commit (`<release>-dev+<commit>`), so it no longer looks like the release. A release build says the plain number.
+
+### New Helm values
+
+- `chartRepos.allowPrivateNetworks`: `true` lets operators and admins add add-ons from chart repositories inside your own network, and lets Sharko read the charts of the catalog from there for every user. The default is `false`. The chart refuses any value that is not `true` or `false`.
+- `catalog.urlsSecret.name` and `catalog.urlsSecret.key`: put your third-party catalog addresses in a Secret you make, and name it here. The addresses can carry a token, so the chart does not take them as a plain value.
+- `connection.argocd.publicURL`: the address you open ArgoCD at in a browser, starting with `https://` or `http://`. Used only for the "View in ArgoCD" links. Leave it empty and the links are not shown.
+- The chart now ships `values.schema.json`. Helm checks your values on install, upgrade, lint and template, and stops on a wrong AI provider, AI switched on with no provider, or a `chartRepos.allowPrivateNetworks` that is not `true` or `false`.
+- The chart's Role now gives `create` and `patch` on Events, so repeat events are no longer refused.
+
+### Answers that changed
+
+- Asking for an upgrade check of an add-on that is not in the catalog answers `404` with the code `not_in_catalog`. It used to answer `500` or `502`.
+- Asking for the AI upgrade summary while AI is off answers `409` with the code `ai_not_configured`. It used to answer `500` or `502`.
+- `POST /api/v1/upgrade/check` and `POST /api/v1/upgrade/ai-summary` answer `400` with the code `version_not_found` for a version that the chart repository does not list. They used to answer `500`.
+- The upgrade check and its AI summary have role actions of their own, `upgrade.check` and `upgrade.ai-summary`. Every logged-in user can still run them.
+- Deleting a connection that does not exist answers `404`.
+- Asking for a user that does not exist answers `404`.
+- Making a user whose name differs from an existing user only in capitals (for example `admin2` and `ADMIN2`) answers `400`.
+- A password reset or a user delete that stops half way answers with a plain sentence that names the API keys it already turned off, and with a `request_id`.
+- An un-adopt that did not happen answers `502`, or `409` when another removal of the same cluster still waits in its pull request. It used to answer `200`.
+- When an un-adopt stops before it changes anything, its `502` answer now says in a plain sentence whether Git or the cluster's ArgoCD connection could not be read, with a `request_id`, and a `cause` only where it is safe. It used to send the raw error text.
+- When an un-adopt's pull request is merged but Sharko cannot take its marks off the cluster's ArgoCD connection, the `message` and `error` fields now name the kind of failure in Sharko's own words instead of Kubernetes' error text.
+- When a cluster is already gone from Git, an un-adopt opens no pull request. If Sharko then cannot take its marks off the cluster's ArgoCD connection, the `message` field now says that no pull request was needed. It used to say that the pull request was merged.
+- When the Git side of a take over is done but Sharko cannot take ownership of the cluster's ArgoCD connection, the `207` message now names the kind of failure in Sharko's own words (not allowed, changed by something else, not there, no answer in time, or another failure) instead of Kubernetes' error text. The server log line for that request id names the type of the error, not its text.
+- When removing a cluster, registering one, turning an add-on on or off for a cluster, adopting a cluster or un-adopting one fails in Git or on the cluster, the answer now names the step that failed and the kind of failure in Sharko's own words, for example that the Git host did not accept Sharko's Git token, or that Kubernetes did not let Sharko read the cluster's ArgoCD connection. The take over checks and the un-adopt `detail` field do the same. They used to send the Git host's or Kubernetes' own error text. Sharko does not write that text to the server log either. The server log line for the request id names the step and the type of the error. No field name or status code changed.
+- Every other answer that sent the raw error of Git, Kubernetes, ArgoCD, a chart repository, the AI provider or the secrets store now says in Sharko's own words which step failed, and why where Sharko can tell. This covers, for example, the engine upgrade, the v3 to v4 migration, saving dashboards, the AI test, the observability overview and changing a cluster's secret path. When a file is not valid, the answer names the file but no longer quotes its lines. The server log line with the `request_id` names the step and the type of the error, not its text. The `cause` field no longer carries Kubernetes' own message. It names only the kind of refusal, for example `kubernetes rejected the request (reason: Forbidden)`. No field name or status code changed.
+- `identity_arn` in `GET /api/v1/system/capabilities` is sent to admins only, because it holds the AWS account number. Everyone else still learns whether Sharko has an AWS identity.
+- Signing in is limited to 5 failed tries a minute, and only failed tries count. The `429` text is now `too many failed login attempts, please try again later`.
+- Pull requests that a logged-in user opens now record that user. They used to record `system`.
+- `GET /api/v1/prs/merged` answers `502` with the code `pr_provider_unreachable` when Sharko could not read the merged pull requests from your Git provider, or `429` when the Git provider says Sharko asked too often. It used to answer `500` with the Git provider's own error text, which could carry the repository token.
+- The pull request list, when you do not ask for a status, now also shows the merged or closed ones where Sharko gave up on the work after the merge, for 30 days. The UI marks them **Not finished**.
+- When ArgoCD answers with an error, for example `404` or `500`, Sharko now says that ArgoCD answered with an error. It used to say that it could not reach ArgoCD. The connection test gives the new code `ERR_ANSWERED_WITH_ERROR`, and the cluster and fleet answers give `answered_with_error` as the reason.
+- On init, the cluster test and remove add-on, a request body that Sharko cannot read answers `400` with a plain sentence, for example `request body is not valid JSON`. These calls used to go on as if the body were empty.
+- When Sharko checks an address before it reads from it (chart repositories, the security notes and the AI web search), `100.64.0.0/10` now counts as a private network, and an inside address written another way (NAT64, 6to4 or `::a.b.c.d`) is refused the same as the address itself.
+- A blank `catalog.yaml` gets one plain sentence everywhere, also on the upgrade of one cluster and on the changelog. The changelog answers `422` with the code `empty_catalog_file`. It used to answer `500`.
+- `GET /api/v1/addons/{name}/values` answers `200` with empty values for an add-on in the catalog that has no global values file. It used to answer `500`.
+- An upgrade that meets a cluster file that is not valid answers `422` with the code `cluster_file_invalid`, and the sentence names the file.
+- `PATCH /api/v1/catalog/addons/{name}` that asks for what the entry already has answers `400` with the code `nothing_to_change` and opens no pull request. It used to open an empty one.
+- When Kubernetes does not let Sharko read `argocd-cm`, `GET /api/v1/argocd/resource-exclusions` now names the ArgoCD namespace where Sharko's service account must be allowed to read ConfigMaps. It used to point at Sharko's own namespace.
+- When `sharko-engine.yaml` in Git is not valid, or holds a resource other than an Application or an AppProject, finishing the migration and the first-run setup now say what is wrong with the file. Finishing the migration used to say that Sharko could not get an answer from ArgoCD, and the setup named `root-app.yaml`, a file a v4 repo does not have.
+- When a migration is merged straight away but Sharko cannot finish the ArgoCD side, the warning now names the step that failed in Sharko's own words. It used to carry the error text of Kubernetes or ArgoCD.
+- Removing an add-on from the catalog first checks which clusters use it. When a cluster file in `cluster-addons/` is not valid, `DELETE /api/v1/catalog/addons/{name}` now answers `422` with the code `cluster_file_invalid`, and the sentence names the file. When Git does not give a cluster file back, the `502` answer names the file and says that nothing was changed. Both used to say that Sharko could not make the change in Git. The preview and the impact report answer the same way.
+- When `catalog.yaml` in Git is not valid, turning an add-on on for a cluster and changing a cluster's add-ons now say that the file is not valid. They used to say that Sharko could not read the file.
+- When the chart registry gives a token address that is not a valid address, the first-run setup now says so in plain words. It used to quote the address and the error of the address reader.
+- When Sharko could not read the add-on catalog from Git, `PATCH /api/v1/addons/{name}` now answers `502`. It used to answer `404`, as if the add-on were not in the catalog. An add-on that is not in the catalog still gets `404`, and `POST /api/v1/addons` for an add-on that is already in it still gets `409`. The words of a Git error no longer pick these answers.
+- When Sharko refuses an extra catalog source at startup, the message now names every kind of address that Sharko does not read from: the machine itself, a private network, a link-local address, a cloud machine address, an empty address or multicast. It used to call every refused address private, loopback or link-local, which was wrong for a cloud machine address or a multicast address.
+
+### Signing in and users
+
+- Wrong passwords sent at the same moment now stop at 5 a minute for each address, the same as wrong passwords sent one by one.
+- The login limit forgets an address once its minute has passed, so the list no longer grows without end.
+- An `X-Sharko-User` header that a client sends is ignored on every path, also on the paths that need no login.
+- The first admin is still asked for a new password when Sharko's first save of that request fails.
+- A user name with accented letters is no longer called too long when it has 63 letters or fewer.
+- A new user no longer gets the GitHub token of an earlier user with the same name whose delete stopped half way.
+- When Sharko saves a new user but then cannot tell whether the save landed, the `500` answer says so, and says to reset that user's password if they are in the user list. It used to say that Sharko could not save the user, and a second try then said the user already exists.
+- The key table on the **Users** page updates after a password reset or a user delete.
+
+### Clusters and connections
+
+- On a v4 repo, when Sharko cannot read a cluster's add-on file in Git, it now leaves all of that cluster's labels alone on that check, even with self-heal on, and records the check as `skipped`. The cluster page shows that check as **Skipped**. Before, self-heal could take every add-on label off, and ArgoCD then removed the add-ons.
+- Settings, Connection has a **Git provider** field (work it out from the address, GitHub, or Gitea).
+- A cluster that is already registered is skipped when you add clusters from the secrets store.
+- When adopting a cluster or taking ownership of it did not finish, the cluster page and `sharko list-clusters` say so and show the way to finish it.
+- When a cluster name clashes with an older adopt or take ownership that did not finish, Sharko says it may be either one, and how to get out of each.
+- The cluster page says **Take ownership** everywhere, and an adopt never says take over. The CLI command is still `sharko takeover`.
+- When you tick **Keep this cluster's connection in ArgoCD**, the remove window says the connection stays and only Sharko's label comes off.
+- The second **Connection managed by** choice is now called **Me, or ArgoCD already has it**.
+- The remove screen says that Sharko never deletes the login from AWS Secrets Manager, and names the secret.
+- On EKS, a 401 now points at the missing access entry.
+- Changing a cluster's secret path later opens a pull request called `<commit prefix> change the secret name for cluster <name>`, and the dry run shows the same title.
+- When an adopt stops part way, its error field says what kind of failure it was, not Kubernetes' own words.
+- A check that is green but still asks you to do something shows its **What to do** line.
+- Sharko forgets the token-renewal trouble of a cluster you took out of Git.
+- The record of a failed fetch of a cluster's credentials no longer points at a request id that it does not have.
+
+### Upgrades
+
+- An upgrade for all clusters never moves a cluster down. A cluster that runs a newer version is left alone and named.
+- A version that the chart does not list is refused with a clear message. An unreadable catalog gives `catalog_unreadable`. On the upgrade for all clusters, that is a `502` with one plain sentence, not the error of the YAML reader.
+- Other upgrade failures no longer send the raw error text, which could carry what the Git host sent back. The server log line for that request id names the type of the error, not its text.
+- When a catalog removal is merged straight away, its warning says that the other open pull request may not merge now, and the add-on page stays open to show it under **Something to check**.
+- Long release notes are no longer cut in the middle of a character.
+- The upgrades guide shows the version of a cluster that is ahead, the way Sharko writes it.
+
+### Dashboard
+
+- The Dashboard no longer says **No open issues** or **all on version** when Sharko could not check. It says `Sharko cannot check for issues right now.`, `checking...` or `could not check` instead.
+- An add-on that ArgoCD reports with an error, for example because it cannot load the version, counts as an issue at once, whatever its health. The **Issues** box and the **could not load** tile always agree.
+- Apps that went bad in the last few minutes, or since you opened the page, are named in the **Issues** box as **may have a problem, Sharko checks again in a few minutes**. Apps that report no status are named there too. Neither hides behind **No open issues**. Apps whose health is fine but whose version could not load say **need a look**, not **unhealthy**.
+- An app with two ArgoCD conditions is counted by its error condition, not by whichever condition ArgoCD listed first.
+- The ArgoCD banner on the Dashboard now shows when Sharko could not read from ArgoCD. When ArgoCD refused the token, the note about the token shows instead.
+- The note that Sharko's own connection checks are not counted in the add-on apps tile now opens with touch or the keyboard too.
+
+### CLI and API
+
+- New command: `sharko user passwd` changes your own password. Every other place where you were logged in is logged out.
+- `sharko pr list --status` takes `finishing` too. The list says `finishing` while Sharko still does the work after a merge. When Sharko gave up on that work, the list says the pull request was merged but the work after it kept failing, and the API sends `finish_gave_up: true`.
+- When an un-adopt did not happen, `sharko unadopt-cluster` prints why and exits with a non-zero code.
+- `sharko add-addon` and `sharko configure-addon` keep the pull request link when the server wraps its answer, and print the note about the shared Git credential.
+- `sharko reset-admin` now logs `admin` out everywhere within 30 seconds.
+- `sharko reset-admin` no longer deletes or changes a `sharko-initial-admin-secret` that you made yourself, and it still shows the new password when it cannot write that Secret. After the reset and the new password, Sharko deletes `sharko-initial-admin-secret` also when the installer chose the password.
+- Renewing an API key in the UI asks how long it should run (30, 90, 180 or 365 days, counted from today).
+- Errors with a status of 500 or higher carry a `request_id`, and the server log line for the error carries the same one, so you can find it.
+- A wrong method answers `405` with an `Allow` header, and the header lists `HEAD` and `OPTIONS` too. A bad `page` or `per_page` answers `400`.
+- The checks that use POST (the connection, secrets provider and AI tests, the secret check, the upgrade check, and a cluster's diagnose and doctor checks) are limited to 60 a minute, apart from the 30 changes a minute. A `DELETE`, `PUT` or `PATCH` on a cluster or a connection always counts as a change.
+- New error codes: `ERR_AWS_LOGIN_REFUSED`, `ERR_UPSTREAM_RATE_LIMIT`, `ERR_UNKNOWN_CLUSTER`.
+- The API description says version 4.0 and names no fixed host.
+
+### Fixes
+
+- The pod-log path for the first password was broken before this version, so it found only the user name. It is fixed.
+- When the public ArgoCD address cannot be used, Sharko logs one warning that says why. It used to drop the address without a word.
+- A preview is written in the activity list as a preview (for example `addon_upgrade_checked`), not as the real change. An un-adopt preview says nothing changed, and so does a failed un-adopt.
+- A wrong method or an unknown `/api/v1/` path no longer writes a row in the activity list.
+- A credentials test that was turned away early keeps its own name in the activity list.
+- These finish even when the browser tab closes: removing a cluster or an add-on, the catalog writes, the values edits, writing the AI notes or turning them off, the engine pin upgrade and the repo migration.
+- When registering or removing a cluster fails with `502`, the answer no longer passes on the raw error text. It is cleaned the same way as the other answers.
+- The pull request list, the read of one pull request and its delete no longer put the error's own words in their answer.
+- The AI web search refuses inside addresses and reads at most 1 MB of an answer.
+- The address check for extra catalog sources (`SHARKO_CATALOG_URLS` and the catalog sources file, at startup and before every download and redirect) now reads an IPv4 address written inside an IPv6 address (NAT64, 6to4, `::a.b.c.d`). It also refuses `100.64.0.0/10` and the cloud machine addresses, the same as the chart repository check. `SHARKO_CATALOG_URLS_ALLOW_PRIVATE=true` still turns it off for `SHARKO_CATALOG_URLS` only. The catalog sources file always keeps the check on.
+- The check on the AI address refuses a link-local or cloud machine address written inside an IPv6 address, for example `64:ff9b::a9fe:a9fe`. Local and private addresses stay allowed in every form, except the local NAT64 range `64:ff9b:1::/48`, which is refused, because Sharko cannot tell which IPv4 address it leads to.
+- Only the tag `v<version>` on the commit makes a release build. Another tag on the same commit no longer does.
+- The dev scripts no longer print the admin password, and their `export` lines are quoted.
+- The dev scripts keep login and GitHub tokens off curl's command line.
+- The dev scripts keep a new admin password whose change got no answer, and try it at the next login.
+- `source scripts/dev-rebuild.sh` works from zsh.
+- Many screen words were made plainer. See the user guide pages for each.
+
 ## v4.0.8 — Clearer first-run steps, a kind walkthrough, and true text in the cluster screens
 
 **Status:** a patch in the v4 code line. Which versions have been

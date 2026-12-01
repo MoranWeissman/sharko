@@ -93,8 +93,11 @@ build: ui-build build-go ## Build Go binary + UI
 
 build-go: ## Build Go binary
 	@mkdir -p bin
+	@# A build from main says "<version>-dev+<commit>"; only a build of the release
+	@# tag v<version.txt> says the plain number (any other tag does not count). scripts/build-version.sh holds the rule, and
+	@# the Dockerfile uses the same script.
 	CGO_ENABLED=0 go build \
-		-ldflags "-X main.version=$$(cat version.txt) -X main.commit=$$(git rev-parse --short HEAD 2>/dev/null || echo dev)" \
+		-ldflags "-X main.version=$$(sh scripts/build-version.sh "$$(cat version.txt)" "$$(git rev-parse --short HEAD 2>/dev/null || echo dev)" "$$(sh scripts/is-release-build.sh "$$(cat version.txt)")") -X main.commit=$$(git rev-parse --short HEAD 2>/dev/null || echo dev)" \
 		-o bin/sharko ./cmd/sharko
 	@echo "Built: bin/sharko"
 

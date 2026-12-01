@@ -61,11 +61,12 @@ func SeedUsers(t *testing.T, sharko *Sharko, users []TestUser) {
 // ValidateCredentials does a direct equality check, so callers can log in
 // immediately with the same password.
 //
-// Why the direct path? sharko's POST /api/v1/auth/login is rate-limited
-// to 5 attempts per IP per minute. Driving the seed via the API
-// (create-user → reset-password → login-as-user → update-password) costs
-// ~4 logins per user — three users blow through the limiter. AddDemoUser
-// has zero rate-limit cost. The harness's *Sharko.APIServer() accessor
+// Why the direct path? Driving the seed via the API (create-user →
+// reset-password → login-as-user → update-password) needs ~4 logins and a
+// forced first-password change per user, and POST /api/v1/auth/login limits
+// failed attempts per IP per minute. AddDemoUser has zero rate-limit cost
+// and does not mark the user "must change password" (only the generated
+// first admin gets that mark), so the seeded users log in straight away. The harness's *Sharko.APIServer() accessor
 // surfaces the *api.Server instance for this purpose.
 //
 // Helm mode (story 7-1.10) cannot use this path — there's no in-process

@@ -284,7 +284,7 @@ func TestClassify_EKSModeIsCalledTokenNotExec(t *testing.T) {
 // that clause on 2026-08-13 with the wording below, and this test was updated in
 // the same commit as the wording, exactly as its own failure message asks.
 func TestClassify_EKSTokenLimitReasonIsExact(t *testing.T) {
-	const want = "Sharko checked the Secret identity, type, server, and owned labels. The backend stores EKS cluster details, not a reusable sign-in credential. Sharko therefore has no stored credential to compare with `data.config`."
+	const want = "Sharko checked the Secret identity, type, server, and owned labels. The backend stores EKS cluster details, not a reusable sign-in credential. Sharko therefore has no stored credential to compare with the credential kept in the Secret."
 
 	p := Classify(ClassifyInput{
 		CredsSource:                  models.CredsSourceEKSToken,

@@ -120,8 +120,8 @@ backend, or the ArgoCD cluster Secret itself.
 
 **If it fails:**
 
-- Sharko has no credentials backend or ArgoCD connection set up. Set one up
-  in **Settings → Connections**.
+- Sharko has no secrets backend set up. Choose one (ArgoCD, AWS Secrets
+  Manager or Kubernetes Secrets) in **Settings → Secrets Provider**.
 - The cluster uses AWS IAM and Sharko could not get a token. Give Sharko's
   own AWS identity (IRSA or EKS Pod Identity) the right to get a token for
   this cluster: `sts:AssumeRole` on the named role, or direct EKS access if
@@ -144,7 +144,7 @@ or when none of its addons need secrets. Most clusters show this.
 **If it fails:**
 
 - Sharko has no active Git connection. Connect a Git repository in
-  **Settings → Connections**, then run the doctor again.
+  **Settings → Connection**, then run the doctor again.
 - One or more paths can't be read. The message names the first addon, key
   and path that failed. Check that the path exists in your secrets backend,
   and that Sharko's identity is allowed to read it.

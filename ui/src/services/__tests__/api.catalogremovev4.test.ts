@@ -48,6 +48,28 @@ describe('removeAddonFromCatalogV4', () => {
     expect(res.pr_title).toBe('Remove x')
   })
 
+  // LO-09: the server puts its warnings next to the preview. They used to be
+  // dropped here, so a second removal opened while the first was still open
+  // said nothing about the clash.
+  it('dry run keeps the warnings the server sends next to the preview', async () => {
+    const warning =
+      'Pull request #1 ("sharko: remove reloader from the catalog") also changes catalog.yaml and is still open. Once one of the two is merged, Git may not be able to merge the other. Merge or close it before you merge this removal.'
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      mockResponse(200, { merged: false, dry_run: { pr_title: 'Remove x', files_to_write: [] }, warnings: [warning] }),
+    )
+    const res = await removeAddonFromCatalogV4('metrics-server', true)
+    expect(res.pr_title).toBe('Remove x')
+    expect(res.warnings).toEqual([warning])
+  })
+
+  it('dry run with no warnings adds no warnings field', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      mockResponse(200, { merged: false, dry_run: { pr_title: 'Remove x', files_to_write: [] } }),
+    )
+    const res = await removeAddonFromCatalogV4('metrics-server', true)
+    expect(res.warnings).toBeUndefined()
+  })
+
   it('a refusal throws an ApiError carrying the code', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       mockResponse(409, { error: 'x', code: 'addon_enabled_on_clusters', clusters: ['a', 'b'] }),

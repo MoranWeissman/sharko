@@ -22,6 +22,12 @@ import (
 // and only chance to correct it for free.
 const AnnotationAdopted = "sharko.dev/adopted"
 
+// AnnotationAdoptedAt records when an adopt finished, as an RFC3339 time
+// (LO-99). An adopt writes this, never sharko.dev/taken-over-at: that one
+// belongs to the take over. Kept in lockstep with
+// internal/argosecrets.AnnotationAdoptedAt.
+const AnnotationAdoptedAt = "sharko.dev/adopted-at"
+
 // AnnotationAdoptedDoubledPrefixLegacy is the short-lived V2-cleanup-59
 // canonical spelling ("sharko.sharko.dev/adopted"), superseded by
 // AnnotationAdopted (L10, V2-cleanup-60.5). Only ever READ. Kept in
@@ -81,7 +87,7 @@ const pendingMarkValue = "pending"
 func (o *Orchestrator) AdoptClusters(ctx context.Context, req AdoptClustersRequest) (*AdoptClustersResult, error) {
 	log := logging.LoggerFromContext(ctx)
 	if len(req.Clusters) == 0 {
-		return nil, fmt.Errorf("at least one cluster name is required")
+		return nil, &ownWordsError{msg: "at least one cluster name is required"}
 	}
 
 	// Fail closed: everything below this line can write, and getting the
@@ -101,7 +107,7 @@ func (o *Orchestrator) AdoptClusters(ctx context.Context, req AdoptClustersReque
 	// Resolve ArgoCD cluster list once for server URL lookups.
 	argoClusters, err := o.argocd.ListClusters(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("listing ArgoCD clusters: %w", err)
+		return nil, &argoListError{text: fmt.Sprintf("listing ArgoCD clusters: %v", err), err: err}
 	}
 	clusterServerMap := make(map[string]string, len(argoClusters))
 	for _, c := range argoClusters {
@@ -206,8 +212,9 @@ func (o *Orchestrator) AdoptClusters(ctx context.Context, req AdoptClustersReque
 			} else if creds.Raw != nil {
 				remoteClient, clientErr := o.remoteClientFn(creds.Raw)
 				if clientErr != nil {
+					LogAnswerFailure(ctx, "adopt_connect", clusterName, clientErr)
 					cr.Status = "failed"
-					cr.Error = fmt.Sprintf("building remote client for cluster %q: %v", clusterName, clientErr)
+					cr.Error = clusterCallError(&remoteConnectError{err: clientErr})
 					result.Results = append(result.Results, cr)
 					continue
 				}
@@ -219,6 +226,12 @@ func (o *Orchestrator) AdoptClusters(ctx context.Context, req AdoptClustersReque
 					stage1 = verify.Stage1Preview
 				}
 				verifyResult := stage1(ctx, remoteClient, verify.TestNamespace())
+				// A 401 on an EKS cluster is told as a missing access
+				// entry, not a stale token (LO-100).
+				eks := verify.IsEKSServer(creds.Server)
+				if eks {
+					verifyResult = verifyResult.ForEKS()
+				}
 				cr.Verification = &verifyResult
 				if !verifyResult.Success {
 					// The response carries the catalog sentence for the
@@ -230,7 +243,7 @@ func (o *Orchestrator) AdoptClusters(ctx context.Context, req AdoptClustersReque
 						"diagnostic", verifyResult.Diagnostic())
 					cr.Status = "failed"
 					cr.Error = fmt.Sprintf("connectivity verification failed: %s",
-						verify.FriendlyMessage(verifyResult.ErrorCode))
+						verify.FriendlyMessageFor(verifyResult.ErrorCode, eks))
 					result.Results = append(result.Results, cr)
 					continue
 				}
@@ -410,14 +423,15 @@ func (o *Orchestrator) adoptSingleCluster(ctx context.Context, name, serverURL s
 		o.prMeta(autoMergeOverride, "adopt-cluster", fmt.Sprintf("Adopt cluster %s", name), name, ""))
 
 	if gitErr != nil {
+		LogAnswerFailure(ctx, "adopt_git", name, gitErr)
 		if gitResult != nil {
 			cr.Status = "partial"
-			cr.Error = gitErr.Error()
+			cr.Error = GitErrorSentence(gitErr)
 			cr.Message = fmt.Sprintf("PR created but merge failed for cluster %s: %s", name, gitResult.PRUrl)
 			cr.Git = gitResult
 		} else {
 			cr.Status = "failed"
-			cr.Error = gitErr.Error()
+			cr.Error = GitErrorSentence(gitErr)
 			cr.Message = "Git commit failed during adoption"
 		}
 		return cr
@@ -431,7 +445,7 @@ func (o *Orchestrator) adoptSingleCluster(ctx context.Context, name, serverURL s
 			log.Error("failed to set adopted annotation on ArgoCD secret — reconciler will retry",
 				"cluster", name, "error", annotErr)
 			cr.Status = "partial"
-			cr.Error = annotErr.Error()
+			cr.Error = connectionWriteError(annotErr)
 			cr.Message = AdoptMarkFailedMessage
 			return cr
 		}

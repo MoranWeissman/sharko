@@ -39,6 +39,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"sort"
 	"time"
 
 	"github.com/MoranWeissman/sharko/internal/argocd"
@@ -560,7 +561,7 @@ func (s *Server) handleGetConnectionReconciliation(w http.ResponseWriter, r *htt
 
 	// Same store the comparison endpoint and the background loop feed, so
 	// the fleet page never lags a check a person just ran here either.
-	s.connCredChecks.record(cluster, view)
+	s.connCredChecks.recordBy(cluster, view, credentialCheckStarterFrom(r))
 
 	healthState, healthMessage, argoUnreachable := s.argoConnectionHealth(r.Context(), cluster)
 	// Only a mark in memory is read; nothing is minted (ep4 round R, R4).
@@ -1075,7 +1076,7 @@ func buildReconciliationPlan(v connectionComparisonView, mode string, drift conn
 	hasLabelDrift := len(drift.AddonLabels) > 0
 
 	// labelsSelfHeal mirrors the reconciler's real behaviour (the fleet
-	// rows' connectionSelfHeals rule): a v4 repo converges addon labels
+	// rows' connectionPutsBackOnItsOwn rule): a v4 repo converges addon labels
 	// every tick; a self-managed connection has its labels re-applied every
 	// tick unconditionally; a v3 Sharko-managed cluster converges other
 	// slash-free labels only when the self-heal setting is on.
@@ -1118,7 +1119,7 @@ func buildReconciliationPlan(v connectionComparisonView, mode string, drift conn
 		// self-managed entry, unconditionally and with no setting gate
 		// (internal/clusterreconciler/reconciler.go — the reconcile pass and
 		// the resync path both do it), which is also why the fleet row
-		// already reports self_heals: true for these connections. So label
+		// already reports puts_back_on_its_own: true for these connections. So label
 		// drift here converges by itself: the plan says so, and Sharko does
 		// NOT offer a manual button for work the reconciler performs on its
 		// own. approval_required stays false — nothing here touches
@@ -1179,7 +1180,7 @@ func buildReconciliationPlan(v connectionComparisonView, mode string, drift conn
 			// unknown-source sentences — else the fixed fallback).
 			if repairConnectionOffered(v, mode, drift) {
 				p.Action = planActionRepairConnection
-				p.ActionScopes = []string{"metadata.labels", "data.name", "data.server", "data.config"}
+				p.ActionScopes = repairActionScopes(v)
 				p.ReviewedCommit = v.ComparedCommit
 				p.RequiresApproval = planRequiresApprovalSentence
 			} else {
@@ -1206,7 +1207,7 @@ func buildReconciliationPlan(v connectionComparisonView, mode string, drift conn
 		// offers qualifies.
 		if repairConnectionOffered(v, mode, drift) {
 			p.Action = planActionRepairConnection
-			p.ActionScopes = []string{"metadata.labels", "data.name", "data.server", "data.config"}
+			p.ActionScopes = repairActionScopes(v)
 			p.ReviewedCommit = v.ComparedCommit
 		}
 
@@ -1448,4 +1449,43 @@ func buildReconciliationConditions(v connectionComparisonView, mode string, sync
 		})
 	}
 	return conds
+}
+
+// allRepairScopes is every field a repair can write. It is the answer only
+// when Sharko cannot say which fields differ (an EKS connection it cannot
+// compare); otherwise repairActionScopes narrows it.
+var allRepairScopes = []string{"metadata.labels", "data.name", "data.server", "data.config"}
+
+// repairActionScopes names the fields a repair would really change: the
+// ones the comparison found different, in a fixed order. The confirm box
+// reads this list, and it used to name all four fields even when one
+// field differed. With no known difference, it names all four.
+func repairActionScopes(v connectionComparisonView) []string {
+	differs := map[string]bool{}
+	for _, d := range v.Differences {
+		if _, ok := connectioncompare.LabelKeyFromFieldPath(d.Path); ok {
+			differs["metadata.labels"] = true
+			continue
+		}
+		differs[d.Path] = true
+	}
+	out := []string{}
+	for _, scope := range allRepairScopes {
+		if differs[scope] {
+			out = append(out, scope)
+			delete(differs, scope)
+		}
+	}
+	// Any other differing field (for example metadata.name) is named too,
+	// sorted so the list never changes order between reads.
+	rest := make([]string, 0, len(differs))
+	for k := range differs {
+		rest = append(rest, k)
+	}
+	sort.Strings(rest)
+	out = append(out, rest...)
+	if len(out) == 0 {
+		return append([]string{}, allRepairScopes...)
+	}
+	return out
 }

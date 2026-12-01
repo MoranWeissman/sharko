@@ -131,6 +131,92 @@ describe('AddonDetail — remove on a v4 repo uses the v4 catalog door (v4.0.4 U
     expect(mockRemoveAddon).not.toHaveBeenCalled()
   })
 
+  // LO-09: two removals opened at the same time both change catalog.yaml.
+  // The server says so; the page shows it with the preview and after the
+  // removal. Before, the page said nothing.
+  const openCatalogPRWarning =
+    'Pull request #1 ("sharko: remove reloader from the catalog") also changes catalog.yaml and is still open. Once one of the two is merged, Git may not be able to merge the other. Merge or close it before you merge this removal.'
+
+  it('Preview changes shows that another pull request changing catalog.yaml is still open', async () => {
+    mockRemoveV4.mockResolvedValue({
+      pr_title: 'Remove ingress-nginx from the catalog',
+      files_to_write: [{ path: 'catalog.yaml', action: 'update' }],
+      warnings: [openCatalogPRWarning],
+    })
+    await renderAndWaitForV4()
+    const removeButtons = await screen.findAllByRole('button', { name: /^Remove$/i })
+    fireEvent.click(removeButtons[0])
+    fireEvent.click(await screen.findByRole('button', { name: /preview changes/i }))
+    const box = await screen.findByTestId('remove-warnings')
+    expect(box).toHaveTextContent('Before you merge')
+    expect(screen.getByText(openCatalogPRWarning)).toBeInTheDocument()
+  })
+
+  it('a preview with no warnings shows no warning box', async () => {
+    mockRemoveV4.mockResolvedValue({
+      pr_title: 'Remove ingress-nginx from the catalog',
+      files_to_write: [{ path: 'catalog.yaml', action: 'update' }],
+    })
+    await renderAndWaitForV4()
+    const removeButtons = await screen.findAllByRole('button', { name: /^Remove$/i })
+    fireEvent.click(removeButtons[0])
+    fireEvent.click(await screen.findByRole('button', { name: /preview changes/i }))
+    await waitFor(() => expect(mockRemoveV4).toHaveBeenCalledWith('ingress-nginx', true))
+    await screen.findByText('catalog.yaml')
+    expect(screen.queryByTestId('remove-warnings')).not.toBeInTheDocument()
+  })
+
+  it('after the removal, the page still shows that the other pull request is open', async () => {
+    mockRemoveV4.mockResolvedValue({
+      pr_url: 'http://gitea.local/o/r/pulls/2',
+      pr_id: 2,
+      merged: false,
+      warnings: [openCatalogPRWarning],
+    })
+    await renderAndWaitForV4()
+    await openRemoveModalAndConfirm()
+    expect(await screen.findByRole('link', { name: /^View PR #2$/i })).toBeInTheDocument()
+    expect(screen.getByTestId('remove-warnings')).toHaveTextContent(openCatalogPRWarning)
+  })
+
+  // UPGRADES-2: with auto-merge the removal is merged at once. The server's
+  // sentence says the other pull request may not merge now, and the heading
+  // no longer asks to do something before merging.
+  const openCatalogPRWarningMerged =
+    'Pull request #1 ("sharko: remove reloader from the catalog") also changes catalog.yaml and is still open. This removal is already merged, so Git may not be able to merge that pull request now. Check it, and update it or close it.'
+
+  it('after an auto-merged removal, the page stays and the warning is headed Something to check, not Before you merge', async () => {
+    mockRemoveV4.mockResolvedValue({
+      pr_url: 'http://gitea.local/o/r/pulls/2',
+      pr_id: 2,
+      merged: true,
+      warnings: [openCatalogPRWarningMerged],
+    })
+    await renderAndWaitForV4()
+    await openRemoveModalAndConfirm()
+    const box = await screen.findByTestId('remove-warnings')
+    // Leaving the page would throw the warning away.
+    expect(mockNavigate).not.toHaveBeenCalledWith('/addons')
+    expect(screen.getByText('PR merged — ingress-nginx removed from the catalog')).toBeInTheDocument()
+    expect(box).toHaveTextContent('Something to check')
+    expect(box).not.toHaveTextContent('Before you merge')
+    expect(box).toHaveTextContent(openCatalogPRWarningMerged)
+  })
+
+  it('after a removal that is still open, the warning is headed Before you merge', async () => {
+    mockRemoveV4.mockResolvedValue({
+      pr_url: 'http://gitea.local/o/r/pulls/2',
+      pr_id: 2,
+      merged: false,
+      warnings: [openCatalogPRWarning],
+    })
+    await renderAndWaitForV4()
+    await openRemoveModalAndConfirm()
+    const box = await screen.findByTestId('remove-warnings')
+    expect(box).toHaveTextContent('Before you merge')
+    expect(box).not.toHaveTextContent('Something to check')
+  })
+
   it('an addon still switched on shows which clusters to switch it off on, in plain words', async () => {
     const { ApiError } = await import('@/services/api')
     mockRemoveV4.mockRejectedValue(

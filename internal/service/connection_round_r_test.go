@@ -79,7 +79,7 @@ func TestUnrecognisedGitHost_ReadableHostIsNamedWithoutTheUserPart(t *testing.T)
 	gitErr, _, _ := svc.TestCredentials(context.Background(), &models.Connection{
 		Git: models.GitRepoConfig{RepoURL: "https://user:" + roundRToken + "@gitea.example.test:3000/acme/platform"},
 	})
-	const want = `Sharko does not recognise the Git host "gitea.example.test". Choose the Git provider (GitHub or Gitea) next to the address, then test again.`
+	const want = `Sharko cannot tell which Git provider runs at "gitea.example.test". Set the Git provider to one of the three Sharko works with: github, azuredevops or gitea. Then try again.`
 	if gitErr == nil || gitErr.Error() != want {
 		t.Fatalf("got %v, want %q", gitErr, want)
 	}

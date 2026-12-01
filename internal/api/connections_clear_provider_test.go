@@ -152,15 +152,15 @@ func TestUpdateConnection_SaveKeepsNamespaceAndRoleARN(t *testing.T) {
 
 func TestMergeProviderConfig_KeepsHiddenFieldsOnlyForSameBackend(t *testing.T) {
 	saved := &models.ProviderConfig{Type: "aws-sm", Region: "r", Namespace: "ns", RoleARN: "arn"}
-	got := mergeProviderConfig(&models.ProviderConfig{Type: "aws-secrets-manager", Region: "r2"}, saved)
+	got := mergeProviderConfig(&models.ProviderConfig{Type: "aws-secrets-manager", Region: "r2"}, saved, false)
 	if got.Namespace != "ns" || got.RoleARN != "arn" || got.Region != "r2" {
 		t.Errorf("same backend by alias: want kept namespace/role and new region, got %+v", got)
 	}
-	got = mergeProviderConfig(&models.ProviderConfig{Type: "k8s-secrets"}, saved)
+	got = mergeProviderConfig(&models.ProviderConfig{Type: "k8s-secrets"}, saved, false)
 	if got.Namespace != "" || got.RoleARN != "" {
 		t.Errorf("different backend: want clean, got %+v", got)
 	}
-	got = mergeProviderConfig(&models.ProviderConfig{Type: "aws-sm"}, nil)
+	got = mergeProviderConfig(&models.ProviderConfig{Type: "aws-sm"}, nil, false)
 	if got.Type != "aws-sm" {
 		t.Errorf("nothing saved: request should pass through, got %+v", got)
 	}

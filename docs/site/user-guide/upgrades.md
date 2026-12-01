@@ -120,11 +120,49 @@ If Sharko cannot reach the chart repository, it stops the upgrade and does not b
 Sharko could not reach the chart repository of podinfo (<address>), so it could not check that version 6.8.0 exists. Nothing was changed. Try again in a moment.
 ```
 
+Two other cases stop the upgrade in the same way, and for both of them trying again will not help:
+
+```text
+The chart repository of podinfo (<address>) asks for a sign-in, and Sharko cannot sign in to a chart repository yet. So Sharko could not check that version 6.8.0 exists. Nothing was changed. Trying again will not help. To change the version anyway, change it in Git yourself.
+```
+
+```text
+The list of versions in the chart repository of podinfo (<address>) is bigger than 10 MB, the most Sharko reads. So Sharko could not check that version 6.8.0 exists. Nothing was changed. Trying again will not help. To change the version anyway, change it in Git yourself.
+```
+
+When Sharko cannot read `catalog.yaml`, it stops the same way and the answer is `502 catalog_unreadable`. When you upgrade one cluster:
+
+```text
+Sharko could not read catalog.yaml, so it could not check that version 99.0.0 of podinfo exists. Nothing was changed. Check that catalog.yaml is in Git and is valid, and that Sharko can reach your Git host, then try again.
+```
+
+When you upgrade all clusters:
+
+```text
+Sharko could not read catalog.yaml, so it did not upgrade podinfo to 6.8.0. Nothing was changed. Check that catalog.yaml is in Git and is valid, and that Sharko can reach your Git host, then try again.
+```
+
+When a cluster file that the upgrade has to read is not valid, it stops too, and the answer is `422 cluster_file_invalid`:
+
+```text
+cluster-addons/spoke-2.yaml is not a valid cluster file, so Sharko did not upgrade podinfo. Nothing was changed. Fix that file in Git, then try again.
+```
+
+Sharko writes the version the way the chart repository lists it. If you type `v6.8.0` for a chart that lists `6.8.0`, Sharko writes `6.8.0`. A chart that lists `v1.16.3` keeps its `v`. If you type `v6.8.0` while the addon is already on `6.8.0`, there is nothing to change.
+
 If the addon is already on that version:
 
 ```text
 podinfo is already on version 6.7.1 on every cluster. Nothing to change.
 ```
+
+If one cluster is ahead:
+
+```text
+podinfo is already on version 6.7.1 on every cluster except spoke-2 (6.8.0), which runs a newer version. An upgrade for all clusters never moves a cluster down, so there is nothing to change.
+```
+
+A cluster file that is empty, or has only comments, does not stop an upgrade for all clusters. Sharko counts that cluster as not having the addon. A cluster file with broken YAML still stops it.
 
 Chart repositories whose address starts with `oci://` are not checked, because Sharko cannot list their versions.
 
@@ -133,7 +171,7 @@ Chart repositories whose address starts with `oci://` are not checked, because S
 When you add an addon, Sharko writes `values/global/<addon>.yaml` with the chart's own values in it. Some of those belong to one chart version. The image tag is the usual one.
 
 - **Upgrade on all clusters.** When Sharko made that file, the upgrade moves the settings nobody changed to the new chart's values, in the same pull request. A setting you changed stays. A file you wrote yourself is not changed. Lists and multi-line texts are not moved; the result names them.
-- **Changing the version another way.** Editing the version of a catalog entry (`PATCH /api/v1/catalog/addons/{name}`), or adding an addon that is already in the catalog with another version, moves the chart on all clusters too. Sharko treats the values file the same way as in an upgrade on all clusters.
+- **Changing the version another way.** Editing the version of a catalog entry (`PATCH /api/v1/catalog/addons/{name}`), or adding an addon that is already in the catalog with another version, moves the chart on all clusters too. Sharko treats the values file the same way as in an upgrade on all clusters. An edit that asks for what the entry already has opens no pull request, and the answer is `400 nothing_to_change`.
 - **Upgrade on chosen clusters.** The global values file is shared by every cluster, so Sharko does not change it. If that file still sets the old image tag, the chosen clusters get the new chart with the old image, and Sharko says so in a warning:
 
 ```text
@@ -152,7 +190,19 @@ Sharko could not compare the old and new chart of podinfo, so it left values/glo
 
 In the UI the warnings show under **Check after this upgrade**. On the command line each one is a `Warning: ...` line.
 
-The **Analyze** step tells you about this before you upgrade. "N settings in the global values file move to the new chart defaults" means: nobody changed these, so an upgrade for all clusters updates them in the same pull request. The conflicts box lists settings that a values file sets and where the chart changed its own value. Your value stays after the upgrade. Check that it still fits the new chart.
+The **Analyze** step tells you about this before you upgrade. "N settings in the global values file move to the new chart defaults" (or, for one, "1 setting in the global values file moves to the new chart defaults") means: nobody changed these, so an upgrade for all clusters updates them in the same pull request. The conflicts box lists settings that a values file sets and where the chart changed its own value. Your value stays after the upgrade. Check that it still fits the new chart.
+
+**Analyze** and the upgrade for all clusters compare the values file with the same chart version. That is the one in the file header (`Generated by Sharko from <chart>@<version>`), or the catalog version when the file has no header. When that version is no longer in the chart repository, both move nothing.
+
+**Analyze** also shows the release notes of every version the upgrade moves over: the versions after the current one, up to the target, newest first. It shows at most 10 releases, and it leaves out pre-releases and drafts. A line above them says how many you see, for example:
+
+```text
+Release notes for all 4 versions after 1.0.0, up to 1.4.0, newest first.
+```
+
+```text
+Release notes for 2 of the 4 versions after 1.0.0, up to 1.4.0, newest first. For the others, see the releases on GitHub.
+```
 
 ## Seeing which versions exist
 

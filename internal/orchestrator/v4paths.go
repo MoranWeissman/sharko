@@ -75,13 +75,13 @@ const V4ClusterValuesDir = "values/clusters"
 // sees which of the two names was wrong.
 func checkV4PathSegment(kind, name string) error {
 	if name == "" {
-		return fmt.Errorf("%s name is required", kind)
+		return &ownWordsError{msg: fmt.Sprintf("%s name is required", kind)}
 	}
 	if models.LooksLikePathSegmentEscape(name) {
-		return fmt.Errorf("invalid %s name %q: a name cannot contain a slash, a backslash, or \"..\"", kind, name)
+		return &ownWordsError{msg: fmt.Sprintf("invalid %s name %q: a name cannot contain a slash, a backslash, or \"..\"", kind, name)}
 	}
 	if !models.IsValidResourceName(name) {
-		return fmt.Errorf("invalid %s name %q: %s", kind, name, models.InvalidResourceNameMessage)
+		return &ownWordsError{msg: fmt.Sprintf("invalid %s name %q: %s", kind, name, models.InvalidResourceNameMessage)}
 	}
 	return nil
 }
@@ -94,7 +94,7 @@ func joinUnder(dir string, rest ...string) (string, error) {
 	joined := path.Join(append([]string{dir}, rest...)...)
 	cleanDir := path.Clean(dir)
 	if !strings.HasPrefix(joined, cleanDir+"/") {
-		return "", fmt.Errorf("refusing to write %q: the computed path is outside %s/", joined, cleanDir)
+		return "", &ownWordsError{msg: fmt.Sprintf("refusing to write %q: the computed path is outside %s/", joined, cleanDir)}
 	}
 	return joined, nil
 }
@@ -293,9 +293,9 @@ func (o *Orchestrator) isV4Repo(ctx context.Context) (bool, error) {
 	if errors.Is(err, gitprovider.ErrFileNotFound) {
 		return false, nil
 	}
-	return false, fmt.Errorf(
-		"could not read %s from the %s branch, so Sharko cannot tell which layout this repo uses: %w",
-		EnginePinPath, o.gitops.BaseBranch, err)
+	// Same text as always; the type lets an answer say this in Sharko's own
+	// words (LayoutProbeFailedError) instead of the Git host's.
+	return false, &layoutProbeError{branch: o.gitops.BaseBranch, err: err}
 }
 
 // isV4RepoLenient is the old, error-swallowing form, kept for the read and

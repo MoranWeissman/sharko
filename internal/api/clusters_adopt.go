@@ -11,6 +11,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/audit"
 	"github.com/MoranWeissman/sharko/internal/authz"
 	"github.com/MoranWeissman/sharko/internal/lifecycleevents"
+	"github.com/MoranWeissman/sharko/internal/logging"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
 	"github.com/MoranWeissman/sharko/internal/remoteclient"
 
@@ -50,7 +51,7 @@ func (s *Server) handleAdoptClusters(w http.ResponseWriter, r *http.Request) {
 	// Validate body BEFORE any upstream call.
 	var req orchestrator.AdoptClustersRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 	if len(req.Clusters) == 0 {
@@ -119,7 +120,7 @@ func (s *Server) handleAdoptClusters(w http.ResponseWriter, r *http.Request) {
 			writeCodedError(w, http.StatusConflict, CodeRepoLayout, err.Error(), nil)
 			return
 		}
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "adopt_clusters", orchestratorFailureSentence(err), err)
 		return
 	}
 
@@ -274,8 +275,9 @@ func adoptHTTPStatus(result *orchestrator.AdoptClustersResult) int {
 // @Failure 400 {object} map[string]interface{} "Bad request"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 403 {object} map[string]interface{} "Forbidden"
-// @Failure 409 {object} map[string]interface{} "Cluster was not adopted, or the repo carries both the old and the new layout (code repo_layout)"
-// @Failure 502 {object} map[string]interface{} "Gateway error"
+// @Failure 404 {object} map[string]interface{} "Sharko cannot find a cluster with this name in ArgoCD"
+// @Failure 409 {object} unadoptFailedResponse "Cluster was not adopted, the repo carries both the old and the new layout (code repo_layout), or another removal of this cluster still waits in its pull request (code other_removal_waiting, nothing was changed)"
+// @Failure 502 {object} unadoptFailedResponse "The un-adopt did not happen: Git or the mark on the ArgoCD connection failed. Nothing was changed. Read error and detail"
 // @Router /clusters/{name}/unadopt [post]
 func (s *Server) handleUnadoptCluster(w http.ResponseWriter, r *http.Request) {
 	if !authz.RequireWithResponse(w, r, "cluster.unadopt") {
@@ -295,7 +297,7 @@ func (s *Server) handleUnadoptCluster(w http.ResponseWriter, r *http.Request) {
 	// Decode + validate body BEFORE upstream call.
 	var req orchestrator.UnadoptClusterRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 
@@ -346,18 +348,51 @@ func (s *Server) handleUnadoptCluster(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, UnadoptUnknownClusterMessage(name))
 			return
 		}
-		// Check if this is a "not adopted" error.
-		if contains(err.Error(), "was not adopted") {
-			writeError(w, http.StatusConflict, err.Error())
+		// A cluster Sharko did not adopt: picked by the error's type, not
+		// its words. The text is Sharko's own sentence.
+		if errors.Is(err, orchestrator.ErrClusterNotAdopted) {
+			msg, _ := orchestrator.OwnWords(err)
+			writeError(w, http.StatusConflict, msg)
 			return
 		}
-		writeError(w, http.StatusBadGateway, err.Error())
+		// Sharko stopped before it changed anything: a Git read, or the read
+		// of the adopted mark on the connection, failed. The answer is
+		// Sharko's own sentence plus only the cause shapeError knows is safe;
+		// the error itself goes to the server log with the request id. Before,
+		// the answer was err.Error(), which carried the Git host's or
+		// Kubernetes' own words (MF-LAST 3).
+		logging.LoggerFromContext(r.Context()).Error("un-adopt: Sharko stopped before changing anything",
+			"cluster", name, "error", err)
+		writeErrorWithCause(w, http.StatusBadGateway, UnadoptStoppedMessage(name, err), err)
+		return
+	}
+
+	// The audit line is written once the outcome is known (PRE-CL-3). A
+	// preview changes nothing and has its own event, like the other
+	// cluster previews (LO-34). Before, every run was written as
+	// "cluster_unadopted" first, so a preview read as a real un-adopt.
+	if req.DryRun {
+		enrichClusterDryRun(r.Context(), clusterUnadoptCheckedEvent, name, "checked un-adopting this cluster without changing anything")
+		writeJSON(w, http.StatusOK, result)
 		return
 	}
 
 	// Trigger canonical reconciler.
-	if !req.DryRun && s.clusterRecon != nil {
+	if s.clusterRecon != nil {
 		s.clusterRecon.Trigger()
+	}
+
+	// An un-adopt that did not happen is not a 200 (LO-91): a script that
+	// reads only the status code took it as done. Its audit line says that
+	// nothing changed; the failure itself comes from the status code.
+	if result.Status == "failed" {
+		audit.Enrich(r.Context(), audit.Fields{
+			Event:    "cluster_unadopted",
+			Resource: fmt.Sprintf("cluster:%s", name),
+			Changes:  audit.ChangesNone,
+		})
+		writeUnadoptFailed(w, result)
+		return
 	}
 
 	audit.Enrich(r.Context(), audit.Fields{
@@ -372,24 +407,77 @@ func (s *Server) handleUnadoptCluster(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, status, result)
 }
 
+// unadoptFailedResponse is the body of an un-adopt that did not happen. It
+// keeps every result field; "error" is the plain sentence the CLI and the
+// UI show, and "detail" says which step failed and what kind of failure it
+// was, in Sharko's own words (LO L3: never the Git host's or Kubernetes'
+// own words; those are in the server log).
+type unadoptFailedResponse struct {
+	Error   string `json:"error"`
+	Code    string `json:"code,omitempty"`
+	Detail  string `json:"detail,omitempty"`
+	Name    string `json:"name"`
+	Status  string `json:"status"`
+	Message string `json:"message,omitempty"`
+	// RequestID is the id the server log carries for this call, handed over
+	// on the 502 so "look in the server log" can be followed (SERVER-1).
+	RequestID string `json:"request_id,omitempty"`
+}
+
+// unadoptFailedHTTPStatus is 409 when another removal or un-adopt of the
+// same cluster still waits in its pull request, and 502 when Git or the
+// mark on the ArgoCD connection failed.
+func unadoptFailedHTTPStatus(result *orchestrator.UnadoptClusterResult) int {
+	if result.Code == orchestrator.UnadoptCodeOtherRemovalWaiting {
+		return http.StatusConflict
+	}
+	return http.StatusBadGateway
+}
+
+func writeUnadoptFailed(w http.ResponseWriter, result *orchestrator.UnadoptClusterResult) {
+	msg := result.Message
+	if msg == "" {
+		msg = result.Error
+	}
+	writeJSON(w, unadoptFailedHTTPStatus(result), unadoptFailedResponse{
+		Error:     msg,
+		Code:      result.Code,
+		Detail:    result.Error,
+		Name:      result.Name,
+		Status:    result.Status,
+		Message:   result.Message,
+		RequestID: requestIDFor(w, unadoptFailedHTTPStatus(result)),
+	})
+}
+
 // UnadoptUnknownClusterMessage is the answer for an un-adopt of a cluster
 // Sharko cannot find. Exported so tests pin it by exact text.
 func UnadoptUnknownClusterMessage(name string) string {
 	return fmt.Sprintf("Sharko cannot find a cluster called %q in ArgoCD, so there is nothing to un-adopt. Nothing was changed. Check the name with: sharko list-clusters", name)
 }
 
-// contains is a simple string contains helper to avoid importing strings in this file.
-func contains(s, substr string) bool {
-	return len(s) >= len(substr) && searchString(s, substr)
-}
+// Answers for an un-adopt that stopped before it changed anything (MF-LAST
+// 3). The sentence is picked by the step that failed, never by the error's
+// words. Tests pin them by exact text.
+const (
+	unadoptStoppedConnectionFmt = "Sharko did not un-adopt cluster %s, because it could not read the cluster's ArgoCD connection to check that Sharko adopted it. Nothing was changed. The server log for this request id has more detail."
+	unadoptStoppedGitFmt        = "Sharko did not un-adopt cluster %s, because it could not read the cluster's files in Git or work out what to remove from them. Nothing was changed. The server log for this request id has more detail."
+	unadoptStoppedAmbiguousFmt  = "Sharko did not un-adopt cluster %s. Nothing was changed. %s"
+)
 
-func searchString(s, substr string) bool {
-	for i := 0; i <= len(s)-len(substr); i++ {
-		if s[i:i+len(substr)] == substr {
-			return true
-		}
+// UnadoptStoppedMessage picks the answer for an un-adopt that stopped before
+// it changed anything. Such a stop is a failed read of the cluster's ArgoCD
+// connection (the orchestrator marks that step, whatever kind of error it
+// was: a Kubernetes status, a refused connection, a client timeout, or two
+// connections with the same name), or a failed read of Git.
+func UnadoptStoppedMessage(name string, err error) string {
+	if sentence, ok := orchestrator.ConnectionAmbiguousSentence(err); ok {
+		return fmt.Sprintf(unadoptStoppedAmbiguousFmt, name, sentence)
 	}
-	return false
+	if orchestrator.IsConnectionReadFailed(err) {
+		return fmt.Sprintf(unadoptStoppedConnectionFmt, name)
+	}
+	return fmt.Sprintf(unadoptStoppedGitFmt, name)
 }
 
 // adoptNeedsAcknowledgementResponse is the 409 body when a real adopt found
@@ -448,5 +536,17 @@ const joinWriteTimeout = 2 * time.Minute
 // watching. The audit entry is written from the same request, so the log
 // stays honest.
 func detachedWriteContext(parent context.Context) (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.WithoutCancel(parent), joinWriteTimeout)
+	return detachedWriteContextWithin(parent, joinWriteTimeout)
+}
+
+// migrationWriteTimeout is how long the v3 to v4 repo migration may run after
+// the person who asked has gone. It reads and rewrites every configuration
+// file in the repo, so on a large repo it can take longer than the two
+// minutes the other writes get. Before SERVER-7 it had no limit at all.
+const migrationWriteTimeout = 10 * time.Minute
+
+// detachedWriteContextWithin is detachedWriteContext with its own time limit,
+// for the one write that can take longer than joinWriteTimeout.
+func detachedWriteContextWithin(parent context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(parent), limit)
 }

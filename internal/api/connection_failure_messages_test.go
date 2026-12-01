@@ -51,8 +51,8 @@ func TestConnectionFailure_EveryVariantRendersItsSentence(t *testing.T) {
 		// ── git ──────────────────────────────────────────────────────────
 		{connectionKindGit, verify.ERR_NETWORK, "Sharko can't reach your Git host — the host could not be reached. Check the URL and network access."},
 		{connectionKindGit, verify.ERR_TLS, "Sharko can't reach your Git host — a certificate error occurred while connecting. Check the server's TLS configuration."},
-		{connectionKindGit, verify.ERR_AUTH, "Sharko can't reach your Git host — the Git host rejected the credentials (HTTP 401) — the token may be expired or invalid; regenerate the Git token/PAT in Settings → Connections and try again."},
-		{connectionKindGit, verify.ERR_RBAC, "The Git server accepted the credentials but denied the requested operation. Grant the token permission for this repository on your Git host, or replace it in Settings → Connections."},
+		{connectionKindGit, verify.ERR_AUTH, "Sharko can't reach your Git host — the Git host rejected the credentials (HTTP 401) — the token may be expired or invalid; regenerate the Git token/PAT in Settings → Connection and try again."},
+		{connectionKindGit, verify.ERR_RBAC, "The Git server accepted the credentials but denied the requested operation. Grant the token permission for this repository on your Git host, or replace it in Settings → Connection."},
 		{connectionKindGit, verify.ERR_AWS_STS, "Sharko can't reach your Git host — AWS STS token minting failed — check that Sharko's identity has permission to mint tokens for this cluster and that the cluster region is correctly configured."},
 		{connectionKindGit, verify.ERR_AWS_ASSUME, "Sharko can't reach your Git host — the assume-role attempt failed — check the role's trust policy, ensure Sharko's identity has sts:AssumeRole permission on it, and verify sts:TagSession is granted if using EKS Pod Identity."},
 		{connectionKindGit, verify.ERR_QUOTA, "Sharko can't reach your Git host. Check the connection settings and try again."},
@@ -74,6 +74,7 @@ func TestConnectionFailure_EveryVariantRendersItsSentence(t *testing.T) {
 		// The one extra pair (L7): an http address that only sends Sharko on
 		// to https. This is the form without the address — the catalog form.
 		{connectionKindArgoCD, connectionFailureCodeNeedsHTTPS, "ArgoCD answers only over https at this address. Change the ArgoCD address so it starts with https:// and test again."},
+		{connectionKindArgoCD, connectionFailureCodeAnsweredWithError, "ArgoCD answered the test with an error, so Sharko could not tell if the connection works. Check that ArgoCD is running and healthy, and that the ArgoCD address points at the ArgoCD server itself, then test again."},
 		{connectionKindArgoCD, connectionFailureCodeRedirectToHTTP, "ArgoCD tried to send Sharko from https to plain http. Sharko does not follow that, so the ArgoCD token is never sent unencrypted. Check the ArgoCD address and any proxy in front of ArgoCD, then test again."},
 
 		// ── vault ────────────────────────────────────────────────────────
@@ -89,9 +90,9 @@ func TestConnectionFailure_EveryVariantRendersItsSentence(t *testing.T) {
 		{connectionKindVault, verify.ERR_UNKNOWN, "Sharko can't reach your secrets store. Check the connection settings and try again."},
 		// The AWS pairs (ep4, serious 6, and ep4 round R): AWS turned the
 		// login down, AWS never answered, and Sharko has no AWS login.
-		{connectionKindVault, connectionFailureCodeAWSLoginRefused, "AWS answered, but it turned down Sharko's login, so Sharko could not read your secrets store. The login may be wrong or switched off, or it may not be allowed to read these secrets. Check the AWS login Sharko runs with. If it is an access key, the key is in the Kubernetes Secret given to Sharko: update that Secret, then restart Sharko. The docs page \"Give Sharko an AWS login\" shows how."},
-		{connectionKindVault, connectionFailureCodeAWSNoLogin, "Sharko has no AWS login, so it could not read your secrets store. On EKS, give Sharko's service account an AWS role (the IRSA annotation), or use EKS Pod Identity. Anywhere else, give Sharko an AWS access key. Then restart Sharko. The docs page \"Give Sharko an AWS login\" shows how."},
-		{connectionKindVault, connectionFailureCodeAWSUnreachable, "Sharko could not get an answer from AWS, so it could not read your secrets store. Check that this server can reach AWS over the network, and check the region in Settings → Secrets Provider. The docs page \"Give Sharko an AWS login\" shows how to set up Sharko's AWS login."},
+		{connectionKindVault, connectionFailureCodeAWSLoginRefused, "AWS answered, but it turned down Sharko's login, so Sharko could not read your secrets store. The login may be wrong or switched off, or it may not be allowed to read these secrets. Check the AWS login Sharko runs with. If it is an access key, the key is in the Kubernetes Secret given to Sharko: update that Secret, then restart Sharko. The \"Give Sharko an AWS login\" section of the Configuration docs page shows how."},
+		{connectionKindVault, connectionFailureCodeAWSNoLogin, "Sharko has no AWS login, so it could not read your secrets store. On EKS, give Sharko's service account an AWS role (the IRSA annotation), or use EKS Pod Identity. Anywhere else, give Sharko an AWS access key. Then restart Sharko. The \"Give Sharko an AWS login\" section of the Configuration docs page shows how."},
+		{connectionKindVault, connectionFailureCodeAWSUnreachable, "Sharko could not get an answer from AWS, so it could not read your secrets store. Check that this server can reach AWS over the network, and check the region in Settings → Secrets Provider. The \"Give Sharko an AWS login\" section of the Configuration docs page shows how to set up Sharko's AWS login."},
 
 		// ── secrets (the same backend as vault, under its other name) ─────
 		{connectionKindSecrets, verify.ERR_NETWORK, "Sharko can't reach your secrets store — the host could not be reached. Check the URL and network access."},
@@ -104,9 +105,12 @@ func TestConnectionFailure_EveryVariantRendersItsSentence(t *testing.T) {
 		{connectionKindSecrets, verify.ERR_NAMESPACE, "Sharko can't reach your secrets store. Check the connection settings and try again."},
 		{connectionKindSecrets, verify.ERR_TIMEOUT, "Sharko can't reach your secrets store — the request timed out. Check the URL and network access."},
 		{connectionKindSecrets, verify.ERR_UNKNOWN, "Sharko can't reach your secrets store. Check the connection settings and try again."},
-		{connectionKindSecrets, connectionFailureCodeAWSLoginRefused, "AWS answered, but it turned down Sharko's login, so Sharko could not read your secrets store. The login may be wrong or switched off, or it may not be allowed to read these secrets. Check the AWS login Sharko runs with. If it is an access key, the key is in the Kubernetes Secret given to Sharko: update that Secret, then restart Sharko. The docs page \"Give Sharko an AWS login\" shows how."},
-		{connectionKindSecrets, connectionFailureCodeAWSNoLogin, "Sharko has no AWS login, so it could not read your secrets store. On EKS, give Sharko's service account an AWS role (the IRSA annotation), or use EKS Pod Identity. Anywhere else, give Sharko an AWS access key. Then restart Sharko. The docs page \"Give Sharko an AWS login\" shows how."},
-		{connectionKindSecrets, connectionFailureCodeAWSUnreachable, "Sharko could not get an answer from AWS, so it could not read your secrets store. Check that this server can reach AWS over the network, and check the region in Settings → Secrets Provider. The docs page \"Give Sharko an AWS login\" shows how to set up Sharko's AWS login."},
+		{connectionKindSecrets, connectionFailureCodeAWSLoginRefused, "AWS answered, but it turned down Sharko's login, so Sharko could not read your secrets store. The login may be wrong or switched off, or it may not be allowed to read these secrets. Check the AWS login Sharko runs with. If it is an access key, the key is in the Kubernetes Secret given to Sharko: update that Secret, then restart Sharko. The \"Give Sharko an AWS login\" section of the Configuration docs page shows how."},
+		{connectionKindSecrets, connectionFailureCodeAWSNoLogin, "Sharko has no AWS login, so it could not read your secrets store. On EKS, give Sharko's service account an AWS role (the IRSA annotation), or use EKS Pod Identity. Anywhere else, give Sharko an AWS access key. Then restart Sharko. The \"Give Sharko an AWS login\" section of the Configuration docs page shows how."},
+		{connectionKindSecrets, connectionFailureCodeAWSUnreachable, "Sharko could not get an answer from AWS, so it could not read your secrets store. Check that this server can reach AWS over the network, and check the region in Settings → Secrets Provider. The \"Give Sharko an AWS login\" section of the Configuration docs page shows how to set up Sharko's AWS login."},
+		// LO-88: the Git host (or ArgoCD's Git check) said "slow down".
+		{connectionKindGit, connectionFailureCodeRateLimited, "The Git host says Sharko has asked too often, so the test could not finish. Wait a minute or two, then test again."},
+		{connectionKindArgoCD, connectionFailureCodeRateLimited, "ArgoCD, or the Git host used in this test, says Sharko has asked too often, so the test could not finish. Wait a minute or two, then test again."},
 
 		// ── other (the bucket every unrecognised kind renders as) ─────────
 		{connectionKindOther, verify.ERR_NETWORK, "Sharko can't reach this connection — the host could not be reached. Check the URL and network access."},
@@ -219,10 +223,13 @@ func TestConnectionFailure_JoinPunctuation(t *testing.T) {
 		{kind: connectionKindArgoCD, code: verify.ERR_TLS},
 		{kind: connectionKindArgoCD, code: connectionFailureCodeNeedsHTTPS},
 		{kind: connectionKindArgoCD, code: connectionFailureCodeRedirectToHTTP},
+		{kind: connectionKindArgoCD, code: connectionFailureCodeAnsweredWithError},
 		// ep4, serious 6: AWS turned the login down, or never answered. The
 		// epic asked for one true sentence for each, pointing at the AWS
 		// login docs page. ep4 round R, R2 added the third: Sharko has no
 		// AWS login at all.
+		{kind: connectionKindGit, code: connectionFailureCodeRateLimited},
+		{kind: connectionKindArgoCD, code: connectionFailureCodeRateLimited},
 		{kind: connectionKindVault, code: connectionFailureCodeAWSLoginRefused},
 		{kind: connectionKindVault, code: connectionFailureCodeAWSUnreachable},
 		{kind: connectionKindVault, code: connectionFailureCodeAWSNoLogin},
@@ -478,10 +485,10 @@ func TestConnectionFailure_OtherKindsKeepTheirPermissionWording(t *testing.T) {
 		names = append(names, string(key.kind)+"/"+string(key.code))
 	}
 	sort.Strings(names)
-	if strings.Join(names, ",") != "argocd/ERR_NEEDS_HTTPS,argocd/ERR_REDIRECT_TO_HTTP,argocd/ERR_TLS,git/ERR_RBAC,"+
+	if strings.Join(names, ",") != "argocd/ERR_ANSWERED_WITH_ERROR,argocd/ERR_NEEDS_HTTPS,argocd/ERR_REDIRECT_TO_HTTP,argocd/ERR_TLS,argocd/ERR_UPSTREAM_RATE_LIMIT,git/ERR_RBAC,git/ERR_UPSTREAM_RATE_LIMIT,"+
 		"secrets/ERR_AWS_LOGIN_REFUSED,secrets/ERR_AWS_NO_LOGIN,secrets/ERR_AWS_UNREACHABLE,"+
 		"vault/ERR_AWS_LOGIN_REFUSED,vault/ERR_AWS_NO_LOGIN,vault/ERR_AWS_UNREACHABLE" {
-		t.Errorf("whole-sentence variants: %v — only argocd/ERR_NEEDS_HTTPS, argocd/ERR_REDIRECT_TO_HTTP, argocd/ERR_TLS, git/ERR_RBAC "+
+		t.Errorf("whole-sentence variants: %v — only argocd/ERR_ANSWERED_WITH_ERROR (SERVER-10), argocd/ERR_NEEDS_HTTPS, argocd/ERR_REDIRECT_TO_HTTP, argocd/ERR_TLS, git/ERR_RBAC, git and argocd ERR_UPSTREAM_RATE_LIMIT (LO-88) "+
 			"and the six secrets/vault ERR_AWS_* pairs were ruled on. "+
 			"A new one is a product decision, not a refactor: name it in TestConnectionFailure_JoinPunctuation "+
 			"and write its literal out in TestConnectionFailure_EveryVariantRendersItsSentence.",
@@ -722,17 +729,18 @@ func TestConnectionFailure_CatalogCoversEveryPair(t *testing.T) {
 	// The extra pairs, written out as literals so the list is not checked
 	// against itself.
 	for _, id := range []string{
-		"connectionFailureArgoCDNeedsHTTPS", "connectionFailureArgoCDRedirectToHTTP",
+		"connectionFailureArgoCDNeedsHTTPS", "connectionFailureArgoCDRedirectToHTTP", "connectionFailureArgoCDAnsweredWithError",
 		"connectionFailureVaultAWSLoginRefused", "connectionFailureVaultAWSUnreachable",
 		"connectionFailureSecretsAWSLoginRefused", "connectionFailureSecretsAWSUnreachable",
 		"connectionFailureVaultAWSNoLogin", "connectionFailureSecretsAWSNoLogin",
+		"connectionFailureGitRateLimited", "connectionFailureArgoCDRateLimited",
 	} {
 		expected[id] = true
 		if !inCatalog[id] {
 			t.Errorf("%q is not in the catalog", id)
 		}
 	}
-	if len(connectionFailureExtraPairs) != 8 {
+	if len(connectionFailureExtraPairs) != 11 {
 		t.Errorf("connectionFailureExtraPairs has %d pairs; add the new one's identifier above", len(connectionFailureExtraPairs))
 	}
 	for id := range inCatalog {

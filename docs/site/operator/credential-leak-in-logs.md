@@ -16,12 +16,15 @@ password for you, it prints it once to the log in a block like this:
 username: admin
 password: <the password>
 ...
+Sharko asks for a new password at the first login.
+...
 === END BOOTSTRAP ADMIN CREDENTIAL ===
 ```
 
 (or `=== INITIAL ADMIN CREDENTIAL (GENERATED) ===`). This is on purpose, so you can sign in the
-first time. If your logs are sent to a log store, that password is now stored there too. Change it
-after your first sign-in with `sharko reset-admin` (see step 3). This is not a bug, and you do not
+first time. If your logs are sent to a log store, that password is now stored there too. Sharko
+asks you to pick a new password at the first sign-in, and the password in the log stops working then. If
+you still need a new one, run `sharko reset-admin` (see step 3). This is not a bug, and you do not
 need to report it.
 
 ## What you see
@@ -86,7 +89,8 @@ All three are bugs in Sharko except the bootstrap block. You can't fix them with
    | A webhook `secret` | The webhook secret | Set a new `secrets.webhookSecret` and put the same value on your Git host's webhook |
 
 3. **To change a user's password:** for the admin user, run this from your own machine. It writes a
-   new random password and prints it. Sharko does not need a restart.
+   new random password and prints it. Sharko does not need a restart: within 30 seconds it logs
+   `admin` out everywhere, so a login made with the old password stops working.
 
    ```sh
    sharko reset-admin --namespace "$SHARKO_NS" --secret sharko

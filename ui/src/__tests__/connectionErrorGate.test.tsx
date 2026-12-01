@@ -8,7 +8,7 @@
 //
 // This test mounts ConnectedApp with one existing connection and a
 // `connection_error` repo status, then asserts:
-//   1. the connection-error banner is rendered (with a Settings → Connections
+//   1. the connection-error banner is rendered (with a Settings → Connection
 //      link), and
 //   2. the FirstRunWizard is NOT rendered.
 //
@@ -44,6 +44,8 @@ vi.mock('@/hooks/useConnections', () => ({
 
 vi.mock('@/services/api', () => ({
   api: {
+    // The cluster-login top bar asks for notifications (LO-66).
+    getNotifications: vi.fn(() => Promise.resolve({ notifications: [], unread_count: 0 })),
     getRepoStatus: vi.fn(() => Promise.resolve(mockState.repoStatus)),
   },
 }))
@@ -103,8 +105,8 @@ describe('ConnectedApp connection-error gate (V2-cleanup-50)', () => {
       expect(screen.getByText(/can't reach your Git connection/i)).toBeInTheDocument(),
     )
 
-    // The banner links to Settings → Connections.
-    const link = screen.getByRole('link', { name: /Settings → Connections/i })
+    // The banner links to Settings → Connection.
+    const link = screen.getByRole('link', { name: /Settings → Connection$/i })
     expect(link).toHaveAttribute('href', '/settings?section=connections')
 
     // The wizard must NOT be shown — the user keeps their working app.

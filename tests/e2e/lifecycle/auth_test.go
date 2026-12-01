@@ -61,18 +61,17 @@ func findUser(t *testing.T, users []harness.TestUser, role string) harness.TestU
 
 // TestAuthFlow exercises every endpoint under /api/v1/auth/*.
 //
-// The login endpoint is rate-limited to 5 attempts per IP per minute
-// (see internal/api/router.go newLoginRateLimiter). The whole suite
-// runs against 127.0.0.1, so a naive implementation that creates a
-// fresh Client (= one login each) per sub-test exhausts the budget
-// after three sub-tests and the rest fail with 429s that look like
-// the test caught a real bug.
+// The login endpoint limits FAILED attempts per IP per minute (see
+// internal/api/auth_login_ratelimit.go: "too many failed login attempts,
+// please try again later"); a login that works costs nothing. The whole
+// suite runs against 127.0.0.1, so failed attempts from every sub-test add
+// up on one address and could end in 429s that look like the test caught
+// a real bug.
 //
 // Mitigation: do exactly ONE NewClientAs per top-level test (i.e. one
 // login) and reuse it everywhere. Negative paths (LoginInvalidPassword,
-// LoginUnknownUser) issue raw POSTs via Client.Do — those go against
-// the 5-per-minute budget, so we cap negative attempts to two and we
-// run them BEFORE any rate-limiter-spending logout/password flows.
+// LoginUnknownUser) issue raw POSTs via Client.Do — those are the ones
+// that count against the limit, so we cap negative attempts to two.
 func TestAuthFlow(t *testing.T) {
 	sharko, users := startInProcess(t)
 	admin := findUser(t, users, "admin")

@@ -509,7 +509,7 @@ func TestAddToCatalog_ComboSeedsClusterValuesFromGlobalTemplate(t *testing.T) {
 	}
 
 	clusterValues := string(git.files["values/clusters/prod-eu/cert-manager.yaml"])
-	if !strings.Contains(clusterValues, `"ingress.host": <set per cluster>`) {
+	if !strings.Contains(clusterValues, "# ingress:\n#   host: <set per cluster>\n") {
 		t.Errorf("expected the cluster-values scaffold to carry the template hint, got:\n%s", clusterValues)
 	}
 	// Still comments, never live values (V2-cleanup-19 rule).

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { ClustersOverview } from '@/views/ClustersOverview';
+import { ClustersOverview, PENDING_OPERATION_LABEL } from '@/views/ClustersOverview';
 import { AuthProvider } from '@/hooks/useAuth';
 
 // V125-1.5 / BUG-050..055 — pending-PR registration UX hole.
@@ -83,12 +83,45 @@ describe('ClustersOverview — V125-1.5 pending-PR registration surface', () => 
     });
     expect(screen.getByText('kind-local')).toBeInTheDocument();
     expect(screen.getByText('sharko/register-cluster-kind-local-abcd1234')).toBeInTheDocument();
-    expect(screen.getByText('2026-05-10T08:00:00Z')).toBeInTheDocument();
+    // LO-44: a time reads "5d ago", never the raw ISO string. The exact
+    // time stays in the hover text.
+    expect(screen.queryByText('2026-05-10T08:00:00Z')).toBeNull();
+    const chip = document.querySelector('span[title="2026-05-10T08:00:00Z"]') as HTMLElement;
+    expect(chip).not.toBeNull();
+    expect(chip.textContent).toMatch(/^\d+(s|m|h|d|mo) ago$/);
 
     const viewPRLink = screen.getByRole('link', { name: /View PR/i }) as HTMLAnchorElement;
     expect(viewPRLink.href).toBe('https://github.com/org/repo/pull/42');
     expect(viewPRLink.target).toBe('_blank');
     expect(viewPRLink.rel).toContain('noopener');
+  });
+
+  // LO-92: an open un-adopt pull request had no row at all.
+  it('shows an open un-adopt pull request as an Un-adopt row', async () => {
+    mockGetClusters.mockResolvedValue({
+      clusters: [],
+      health_stats: { total_in_git: 0, connected: 0, failed: 0, missing_from_argocd: 0, not_in_git: 0 },
+      pending_registrations: [
+        {
+          cluster_name: 'legacy-1',
+          pr_url: 'https://github.com/org/repo/pull/50',
+          branch: 'sharko/unadopt-cluster-legacy-1-ab12',
+          opened_at: '2026-11-29T08:00:00Z',
+          operation: 'unadopt',
+          pr_number: 50,
+        },
+      ],
+    });
+
+    renderView();
+
+    await waitFor(() => {
+      expect(screen.getByText(/Pending Changes/i)).toBeInTheDocument();
+    });
+    expect(PENDING_OPERATION_LABEL.unadopt).toBe('Un-adopt');
+    expect(screen.getByText('Un-adopt')).toBeInTheDocument();
+    expect(screen.queryByText('Change', { selector: 'td' })).not.toBeInTheDocument();
+    expect((screen.getByRole('link', { name: /View PR #50/i }) as HTMLAnchorElement).href).toBe('https://github.com/org/repo/pull/50');
   });
 
   it('does not render the Pending Registrations section when the array is empty or undefined', async () => {

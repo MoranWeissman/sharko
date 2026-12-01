@@ -145,22 +145,29 @@ func (s *ClusterService) readManagedClustersData(ctx context.Context, gp gitprov
 // record in Git (managed-clusters.yaml, v3 or v4 place). An empty or
 // missing file gives an empty set.
 func (s *ClusterService) ManagedClusterNames(ctx context.Context, gp gitprovider.GitProvider) (map[string]struct{}, error) {
-	data, err := s.readManagedClustersData(ctx, gp)
-	if err != nil {
-		return nil, fmt.Errorf("reading managed-clusters.yaml: %w", err)
-	}
-	names := map[string]struct{}{}
-	if data == nil {
-		return names, nil
-	}
-	clusters, err := s.parser.ParseClusterAddons(data)
+	clusters, err := s.ManagedClusters(ctx, gp)
 	if err != nil {
 		return nil, err
 	}
+	names := make(map[string]struct{}, len(clusters))
 	for _, c := range clusters {
 		names[c.Name] = struct{}{}
 	}
 	return names, nil
+}
+
+// ManagedClusters returns every cluster in the fleet record in Git
+// (managed-clusters.yaml, v3 or v4 place), with its secret path. An empty or
+// missing file gives an empty list.
+func (s *ClusterService) ManagedClusters(ctx context.Context, gp gitprovider.GitProvider) ([]models.Cluster, error) {
+	data, err := s.readManagedClustersData(ctx, gp)
+	if err != nil {
+		return nil, fmt.Errorf("reading managed-clusters.yaml: %w", err)
+	}
+	if data == nil {
+		return nil, nil
+	}
+	return s.parser.ParseClusterAddons(data)
 }
 
 // ListClusters returns all clusters with health stats from Git + ArgoCD.
@@ -206,7 +213,8 @@ func (s *ClusterService) listClustersUncached(ctx context.Context, gp gitprovide
 	// downstream (this service's own GetEnabledAddons, and the UI's addon
 	// count in ClustersOverview.tsx) works unchanged for either repo layout
 	// (S1 walk-day-5 root cause).
-	if isV4Repo(ctx, gp, s.branch()) {
+	isV4 := isV4Repo(ctx, gp, s.branch())
+	if isV4 {
 		clusterAddons, caErr := listClusterAddonsSpecs(ctx, gp, s.branch())
 		if caErr != nil {
 			return nil, fmt.Errorf("reading cluster-addons/*.yaml: %w", caErr)
@@ -257,6 +265,7 @@ func (s *ClusterService) listClustersUncached(ctx context.Context, gp gitprovide
 			clusters[i].ServerVersion = ac.ServerVersion
 			clusters[i].ServerURL = ac.Server
 			clusters[i].Adopted, clusters[i].TakenOver = argocdOwnershipMarks(ac)
+			setUnfinishedMarks(&clusters[i], ac, isV4)
 			delete(argocdMap, clusters[i].Name)
 		} else {
 			clusters[i].ConnectionStatus = "missing"
@@ -420,6 +429,7 @@ func (s *ClusterService) GetClusterDetail(ctx context.Context, clusterName strin
 			// the comparison calls, same as the list (EP3 dry run round R,
 			// R10).
 			cluster.Adopted, cluster.TakenOver = argocdOwnershipMarks(argoCluster)
+			setUnfinishedMarks(cluster, argoCluster, isV4)
 			if argoCluster.Name == "in-cluster" || strings.HasPrefix(argoCluster.Server, "https://kubernetes.default") {
 				break
 			}
@@ -514,6 +524,7 @@ func (s *ClusterService) GetClusterComparison(ctx context.Context, clusterName s
 			// the comparison calls, same as the list (EP3 dry run round R,
 			// R10).
 			cluster.Adopted, cluster.TakenOver = argocdOwnershipMarks(argoCluster)
+			setUnfinishedMarks(cluster, argoCluster, isV4)
 			if argoCluster.Name == "in-cluster" || strings.HasPrefix(argoCluster.Server, "https://kubernetes.default") {
 				break
 			}
@@ -635,8 +646,10 @@ func (s *ClusterService) GetClusterComparison(ctx context.Context, clusterName s
 		if trackedArgocdApps[appName] {
 			continue
 		}
-		// Skip known infrastructure apps that aren't addons
-		if isInfrastructureApp(appName) {
+		// Skip known infrastructure apps that aren't addons. Sharko's own
+		// connectivity-check app is let through: isInfrastructureApp counts it
+		// as a system app (LO-126), but this page lists it on purpose.
+		if isInfrastructureApp(appName) && appName != connectivityCheckAppName {
 			continue
 		}
 		// Sharko's own connectivity-check app: visible but distinct.
@@ -780,7 +793,7 @@ func (s *ClusterService) GetConfigDiff(ctx context.Context, clusterName string, 
 		}
 
 		clusterYAMLStr := string(clusterYAML)
-		hasOverrides := strings.TrimSpace(clusterYAMLStr) != strings.TrimSpace(globalYAML)
+		hasOverrides := valuesHaveSettings(clusterYAMLStr) && strings.TrimSpace(clusterYAMLStr) != strings.TrimSpace(globalYAML)
 
 		resp.AddonDiffs = append(resp.AddonDiffs, models.ConfigDiffEntry{
 			AddonName:     addonName,
@@ -856,7 +869,7 @@ func (s *ClusterService) getConfigDiffV4(ctx context.Context, clusterName string
 		}
 
 		clusterYAMLStr := string(clusterData)
-		hasOverrides := strings.TrimSpace(clusterYAMLStr) != strings.TrimSpace(globalYAML)
+		hasOverrides := valuesHaveSettings(clusterYAMLStr) && strings.TrimSpace(clusterYAMLStr) != strings.TrimSpace(globalYAML)
 
 		resp.AddonDiffs = append(resp.AddonDiffs, models.ConfigDiffEntry{
 			AddonName:     addonName,
@@ -904,6 +917,12 @@ var infrastructureAppPrefixes = []string{
 }
 
 func isInfrastructureApp(appName string) bool {
+	// Sharko's own apps (the engine root and the per-cluster connection
+	// checks) are not add-ons: left out of every add-on app count, so the
+	// Dashboard and Observability give the same number (LO-126).
+	if orchestrator.IsSharkoSystemApp(appName) {
+		return true
+	}
 	lower := strings.ToLower(appName)
 	for _, prefix := range infrastructureAppPrefixes {
 		if strings.HasPrefix(lower, prefix) {
@@ -1132,6 +1151,21 @@ func classifyAddonApp(app models.ArgocdApplication) (status string, syncFailing 
 	return classifyHealth(health, ""), false
 }
 
+// argocdReasonFor is Sharko's sentence for why an application is in Error or
+// failing, picked from the kind of ArgoCD condition and never from its text.
+// An application that is healthy and in sync gets none, even when ArgoCD keeps
+// an old condition on it.
+func argocdReasonFor(app models.ArgocdApplication) string {
+	if app.SyncStatus == "Synced" && app.HealthStatus == "Healthy" {
+		return ""
+	}
+	types := make([]string, 0, len(app.Conditions))
+	for _, c := range app.Conditions {
+		types = append(types, c.Type)
+	}
+	return credsafe.ArgocdProblemReason(types, app.OperationPhase)
+}
+
 // versionNotLoadedIssue is the reason shown when ArgoCD cannot work out what
 // to deploy for the version Git asks for, while an older version (or
 // nothing) keeps running. Before this the row said "Error" with no reason
@@ -1228,6 +1262,37 @@ func argocdOwnershipMarks(ac models.ArgocdCluster) (adopted, takenOver bool) {
 	return adopted, takenOver
 }
 
+// setUnfinishedMarks sets the three marks that say a cluster is in Sharko's
+// list while its ArgoCD connection is not Sharko's (LO-110, LO-99). The API
+// takes them off again while Sharko is still finishing an adopt or take
+// over pull request for the cluster. ConnectionNotOwned is only for a v4
+// repo: that is the file an older adopt or take over wrote.
+func setUnfinishedMarks(c *models.Cluster, ac models.ArgocdCluster, isV4 bool) {
+	owned := ac.Labels[argosecrets.LabelManagedBy] == argosecrets.ManagedByValue
+	c.AdoptUnfinished = !owned && c.AddedBy == models.EntryAddedByAdopt
+	c.TakeoverUnfinished = !owned && c.AddedBy == models.EntryAddedByTakeover
+	c.ConnectionNotOwned = !owned && isV4 && entryLooksLikeAnOlderJoin(*c, ac)
+}
+
+// entryLooksLikeAnOlderJoin says whether the entry has the shape an adopt
+// or take over wrote before the addedBy mark existed (LO-99): no mark, no
+// login recorded, and not a connection the person manages. The hub's own
+// in-cluster entry never counts: ArgoCD has no Secret for it to label. The
+// rule itself is models.ManagedClusterEntry.LooksLikeAnOlderJoin, the same
+// one the adopt / take over name check uses (CLUSTERS-4).
+func entryLooksLikeAnOlderJoin(c models.Cluster, ac models.ArgocdCluster) bool {
+	if strings.HasPrefix(ac.Server, "https://kubernetes.default") {
+		return false
+	}
+	return models.ManagedClusterEntry{
+		Name:                c.Name,
+		AddedBy:             c.AddedBy,
+		CredsSource:         c.CredsSource,
+		SecretPath:          c.SecretPath,
+		ConnectionManagedBy: c.ConnectionManagedBy,
+	}.LooksLikeAnOlderJoin()
+}
+
 // argocdLabelsCopy returns a copy of labels, never nil.
 func argocdLabelsCopy(labels map[string]string) map[string]string {
 	out := make(map[string]string, len(labels))
@@ -1238,10 +1303,33 @@ func argocdLabelsCopy(labels map[string]string) map[string]string {
 }
 
 // argocdUnavailableReason sorts a failed ArgoCD cluster-list read into the
-// two answers models.ClustersResponse.ArgocdUnavailableReason carries.
+// three answers models.ClustersResponse.ArgocdUnavailableReason carries.
 func argocdUnavailableReason(err error) string {
 	if errors.Is(err, argocd.ErrTokenInvalid) || errors.Is(err, argocd.ErrPermissionDenied) {
 		return models.ArgocdUnavailableAuthRefused
 	}
+	if errors.Is(err, argocd.ErrAnsweredWithError) {
+		return models.ArgocdUnavailableAnsweredWithError
+	}
 	return models.ArgocdUnavailableUnreachable
+}
+
+// valuesHaveSettings reports whether a values file sets anything. A file with
+// only comments, only blank lines, "null" or "{}" sets nothing, so it is not an
+// override of the global defaults (LO-12). A file that cannot be parsed counts as
+// having settings: it is a real file someone wrote, so the screen shows it.
+func valuesHaveSettings(raw string) bool {
+	var v interface{}
+	if err := yaml.Unmarshal([]byte(raw), &v); err != nil {
+		return strings.TrimSpace(raw) != ""
+	}
+	switch t := v.(type) {
+	case nil:
+		return false
+	case map[string]interface{}:
+		return len(t) > 0
+	case map[interface{}]interface{}:
+		return len(t) > 0
+	}
+	return true
 }

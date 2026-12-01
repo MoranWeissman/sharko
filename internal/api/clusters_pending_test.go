@@ -70,7 +70,7 @@ func TestResolvePendingRegistrations_MatchesRegisterPRs(t *testing.T) {
 			},
 			{
 				ID:           43,
-				Title:        "sharko: register cluster kind-local (kubeconfig provider)",
+				Title:        "sharko: register cluster kind-local (pasted kubeconfig)",
 				SourceBranch: "sharko/register-cluster-kind-local-efef5678",
 				URL:          "https://github.com/org/repo/pull/43",
 				CreatedAt:    "2026-05-02T08:30:00Z",
@@ -257,16 +257,31 @@ func TestResolvePendingRegistrations_RemovePRsShowWithOperation(t *testing.T) {
 		{ID: 10, Title: "sharko: unadopt cluster legacy", URL: "https://github.com/org/repo/pull/10"},
 	}}
 	raw := resolvePendingRegistrations(context.Background(), nil, gp, "sharko:")
-	if len(raw) != 3 {
-		t.Fatalf("expected 3 rows (remove prod-eu, register prod-eu, register dr-eu), got %+v", raw)
+	// LO-92: the un-adopt pull request gets its row too.
+	if len(raw) != 4 {
+		t.Fatalf("expected 4 rows (remove prod-eu, register prod-eu, register dr-eu, unadopt legacy), got %+v", raw)
 	}
 	if raw[0].ClusterName != "prod-eu" || raw[0].Operation != "remove" || raw[0].PRNumber != 7 || raw[0].PRURL != "https://github.com/org/repo/pull/7" {
 		t.Fatalf("remove row: %+v", raw[0])
 	}
+	if raw[3].ClusterName != "legacy" || models.PendingOperationUnadopt != "unadopt" || raw[3].Operation != "unadopt" || raw[3].PRNumber != 10 {
+		t.Fatalf("unadopt row: %+v", raw[3])
+	}
 
-	got := dropPendingForManagedClusters(raw, map[string]struct{}{"prod-eu": {}})
-	if len(got) != 2 || got[0].Operation != "remove" || got[0].ClusterName != "prod-eu" || got[1].ClusterName != "dr-eu" {
-		t.Fatalf("after the already-managed filter: want the remove row and dr-eu, got %+v", got)
+	// An un-adopted cluster stays managed until its pull request merges, so
+	// the already-managed filter keeps its row, like a remove row.
+	got := dropPendingForManagedClusters(raw, map[string]struct{}{"prod-eu": {}, "legacy": {}})
+	if len(got) != 3 || got[0].Operation != "remove" || got[0].ClusterName != "prod-eu" || got[1].ClusterName != "dr-eu" || got[2].Operation != "unadopt" {
+		t.Fatalf("after the already-managed filter: want the remove row, dr-eu and the unadopt row, got %+v", got)
+	}
+	// "unadopt cluster" never reads as "adopt cluster".
+	for _, p := range raw {
+		if p.Operation == models.PendingOperationAdopt {
+			t.Fatalf("an un-adopt pull request read as an adopt: %+v", p)
+		}
+	}
+	if got := pendingWaitsTo(models.PendingOperationUnadopt); got != "un-adopt it" {
+		t.Fatalf("pendingWaitsTo(unadopt) = %q", got)
 	}
 }
 

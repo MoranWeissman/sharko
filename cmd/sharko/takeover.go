@@ -141,7 +141,7 @@ the result.`,
 		if !report.Ready {
 			// A blocked report exits non-zero so scripts don't have to parse
 			// the text. The findings above already say what to fix.
-			return fmt.Errorf("%s is not ready to take over — fix the blocked check(s) above and run this again", name)
+			return fmt.Errorf("%s is not ready to take over — fix the blocked checks above and run this again", name)
 		}
 		return nil
 	},
@@ -165,6 +165,7 @@ type takeoverResponse struct {
 	DroppedLabels      map[string]string  `json:"dropped_labels,omitempty"`
 	SecretSwapped      bool               `json:"secret_swapped"`
 	WaitingForMerge    bool               `json:"waiting_for_merge,omitempty"`
+	AlreadyWaiting     bool               `json:"already_waiting,omitempty"`
 	AlreadyOwned       bool               `json:"already_owned,omitempty"`
 	ProtectionRepaired bool               `json:"protection_repaired,omitempty"`
 	Git                *takeoverGitResult `json:"git,omitempty"`
@@ -317,7 +318,11 @@ run with --dry-run first to see the exact ids to pass.`,
 			printDryRun(result.DryRun)
 		} else {
 			if waiting {
-				fmt.Println(waitingForMergeLine(result.Git.PRUrl))
+				if result.AlreadyWaiting {
+					fmt.Println(alreadyWaitingLine(result.Git.PRUrl))
+				} else {
+					fmt.Println(waitingForMergeLine(result.Git.PRUrl))
+				}
 			} else if outcome.Completed() {
 				fmt.Printf("Sharko now owns %s.\n", name)
 			} else {

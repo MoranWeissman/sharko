@@ -1,15 +1,14 @@
 // Package orchestrator — the init preflight chart probe (sprint-backlog-r1
 // Story A1).
 //
-// InitRepo and CollectBootstrapFiles both write sharko-engine.yaml (the
-// engine pin) pinning THIS build's engine chart version
-// (internal/engineversion.BundledVersion) at an OCI registry
-// (GitOpsConfig.EngineChartRepoURL, or DefaultEngineChartRepoURL). Neither
-// used to check that version was actually published before opening the
-// bootstrap PR. The live failure that motivated this file: the pin said
-// 0.2.0, the registry only had 0.1.0 published — the seed PR opened
-// anyway, and the user only found out something was wrong once
-// ArgoCD-side bootstrap failed with a confusing, disconnected error.
+// CollectBootstrapFiles writes sharko-engine.yaml (the engine pin) pinning
+// THIS build's engine chart version (internal/engineversion.BundledVersion)
+// at an OCI registry (GitOpsConfig.EngineChartRepoURL, or
+// DefaultEngineChartRepoURL). It used to write it without checking that the
+// version was actually published. The live failure that motivated this
+// file: the pin said 0.2.0, the registry only had 0.1.0 published — the
+// seed PR opened anyway, and the user only found out something was wrong
+// once ArgoCD-side bootstrap failed with a confusing, disconnected error.
 //
 // probeEnginePinChart closes that gap: it asks the OCI registry, before
 // any git write happens, "does this exact chart:version exist?" — using
@@ -20,6 +19,7 @@ package orchestrator
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -43,13 +43,13 @@ type ChartProbeFunc func(ctx context.Context, registryURL, chart, version string
 
 // chartProbeTimeout bounds the whole probe (manifest request plus, when
 // needed, the anonymous token round trip) so an unreachable registry can
-// never hang InitRepo/CollectBootstrapFiles indefinitely. A few seconds is
+// never hang CollectBootstrapFiles indefinitely. A few seconds is
 // enough for a same-region OCI registry; this is a preflight check, not a
 // pull of the chart itself.
 const chartProbeTimeout = 8 * time.Second
 
-// probeEnginePinChart is the method InitRepo and CollectBootstrapFiles
-// call before writing anything: it resolves the same registry URL
+// probeEnginePinChart is the method CollectBootstrapFiles calls before
+// anything is written: it resolves the same registry URL
 // buildEnginePin would write into the pin (effectiveEngineChartRepoURL)
 // and the same chart name + version the pin would name
 // (internal/engineversion), and asks o.chartProbeFn to confirm that exact
@@ -184,6 +184,14 @@ func doManifestRequest(ctx context.Context, client *http.Client, manifestURL, be
 	return resp, nil
 }
 
+// Why the registry's anonymous token could not be used. They go inside the
+// "registry unreachable or timed out (...)" sentence the init operation
+// shows, so they are Sharko's words, never the parser's.
+const (
+	RegistryTokenAddressNotValidReason = "the registry's token address is not a valid address"
+	RegistryTokenAnswerNotJSONReason   = "the registry's token answer was not valid JSON"
+)
+
 // fetchAnonymousToken implements the OCI/Docker Registry v2 anonymous
 // bearer-token challenge-response: a 401 response carries a
 // WWW-Authenticate header naming a realm, service, and scope; the client
@@ -197,9 +205,13 @@ func fetchAnonymousToken(ctx context.Context, client *http.Client, challenge str
 		return "", fmt.Errorf("registry did not present a recognizable bearer-token challenge")
 	}
 
+	// The realm is the registry's own text. When it does not parse, the
+	// parser's words quote it back (and may name an address), and they reach
+	// the init operation a person reads. Say what went wrong in Sharko's
+	// words instead (MF review 2, finding 4).
 	tokenURL, err := url.Parse(realm)
 	if err != nil {
-		return "", fmt.Errorf("parsing token realm %q: %w", realm, err)
+		return "", errors.New(RegistryTokenAddressNotValidReason)
 	}
 	q := tokenURL.Query()
 	for k, v := range params {
@@ -235,7 +247,8 @@ func fetchAnonymousToken(ctx context.Context, client *http.Client, challenge str
 		AccessToken string `json:"access_token"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
-		return "", fmt.Errorf("decoding token response: %w", err)
+		// The JSON reader's words quote what the registry sent back.
+		return "", errors.New(RegistryTokenAnswerNotJSONReason)
 	}
 	if body.Token != "" {
 		return body.Token, nil

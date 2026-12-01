@@ -99,7 +99,11 @@ func (s *Server) handleUnwrapGlobalValues(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	ctx, git, tokRes, err := s.GitProviderForTier(r.Context(), r, audit.Tier2)
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	ctx, git, tokRes, err := s.GitProviderForTier(opCtx, r, audit.Tier2)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
@@ -126,7 +130,7 @@ func (s *Server) handleUnwrapGlobalValues(w http.ResponseWriter, r *http.Request
 	// Step 1: enumerate global values files.
 	entries, lerr := git.ListDirectory(ctx, dir, s.gitopsConfig().BaseBranch)
 	if lerr != nil {
-		writeError(w, http.StatusBadGateway, "listing global values directory: "+lerr.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "unwrap_list", gitReadFailedSentence("the list of add-on values files", lerr), lerr)
 		return
 	}
 
@@ -259,7 +263,7 @@ func (s *Server) handleUnwrapGlobalValues(w http.ResponseWriter, r *http.Request
 		},
 	)
 	if perr != nil {
-		writeError(w, http.StatusBadGateway, "opening migration PR: "+perr.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "unwrap_pr", orchestrator.GitErrorSentence(perr), perr)
 		return
 	}
 	resp.PRUrl = prResult.PRUrl

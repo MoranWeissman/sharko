@@ -398,8 +398,10 @@ until you send the removal itself with an explicit confirmation.
 Two promises the removal keeps:
 
 - **If you want the cluster out of Sharko but want ArgoCD to keep
-  talking to it**, ask for `"cleanup": "git"` — Sharko drops its own
-  records and leaves the connection exactly as it is.
+  talking to it**, ask for `"cleanup": "git"`. Sharko drops its own
+  records and keeps the connection. It only takes its own label off it.
+  To read the consequences of that removal first, add `?cleanup=git` to
+  the address above.
 - **Sharko only ever deletes a connection it owns.** A full removal
   deletes the ArgoCD connection secret only when it carries Sharko's
   ownership label. If the label is missing, names another tool, or

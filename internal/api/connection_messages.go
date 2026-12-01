@@ -22,6 +22,8 @@ package api
 // comes back to this file.
 
 import (
+	"net/http"
+
 	"github.com/MoranWeissman/sharko/internal/credsafe"
 	"github.com/MoranWeissman/sharko/internal/verify"
 )
@@ -53,7 +55,7 @@ func connectionErrorFields(kind connectionKind, err error) map[string]interface{
 	_, cause, hint, code := shapeError(err, msg)
 	// PUBLIC BOUNDARY. "cause" is the one field here that can carry an
 	// underlying error's own text (classifyBoundaryError returns err.Error()
-	// for its service.ErrValidation and Kubernetes StatusError branches). A
+	// for its service.ErrValidation branch). A
 	// credentials-backend failure gets the fixed sentence instead; every other
 	// kind of cause is untouched, so a git or ArgoCD test keeps its diagnosis.
 	if cause != "" && credsafe.Is(err) {
@@ -80,8 +82,30 @@ func connectionErrorFields(kind connectionKind, err error) map[string]interface{
 	if hint != "" {
 		body["hint"] = hint
 	}
+	// LO-89: the code is the one the message was picked from. It used to be
+	// shapeError's own classification, which is an older, separate check: it
+	// sent nothing for "AWS turned the login down" and ERR_NETWORK for "AWS
+	// did not answer", while the message beside it was right.
+	_, shown := normalizeConnectionFailurePair(kind, failureCode)
+	if shown != verify.ERR_UNKNOWN {
+		code = string(shown)
+	}
 	if code != "" {
 		body["code"] = code
+	}
+	return body
+}
+
+// connectionErrorFieldsFor is connectionErrorFields for a handler that writes
+// the answer: a failed test answers 200, and its sentences can send the person
+// to the server log "for this request id", so the failed body carries the id
+// the log has (SERVER-1).
+func connectionErrorFieldsFor(w http.ResponseWriter, kind connectionKind, err error) map[string]interface{} {
+	body := connectionErrorFields(kind, err)
+	if err != nil {
+		if id := w.Header().Get("X-Request-ID"); id != "" {
+			body["request_id"] = id
+		}
 	}
 	return body
 }

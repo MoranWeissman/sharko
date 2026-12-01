@@ -82,6 +82,7 @@ func TestIgnoredAnnotationsCoverEveryProvenanceKey(t *testing.T) {
 		"sharko.dev/source-file",
 		"sharko.dev/adopted",
 		"sharko.dev/taken-over-at",
+		"sharko.dev/adopted-at",
 		"sharko.dev/takeover-preserved-labels",
 	} {
 		if !ignored[k] {

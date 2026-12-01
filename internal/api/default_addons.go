@@ -97,7 +97,7 @@ func (s *Server) handlePutDefaultAddons(w http.ResponseWriter, r *http.Request) 
 
 	var req DefaultAddonsPutRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid JSON")
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 
@@ -157,6 +157,7 @@ func (s *Server) handlePutDefaultAddons(w http.ResponseWriter, r *http.Request) 
 
 	// Dry-run: return preview without side effects.
 	if req.DryRun {
+		enrichDryRun(r.Context(), defaultAddonsCheckedEvent, "default-addons", "checked changing the default add-ons without changing anything")
 		filePreviews := []orchestrator.FilePreview{
 			{Path: DefaultAddonsPath, Action: "update"},
 		}
@@ -172,7 +173,11 @@ func (s *Server) handlePutDefaultAddons(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	result, err := orch.CommitFilesAsPRWithMeta(r.Context(), files, operation, meta)
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	result, err := orch.CommitFilesAsPRWithMeta(opCtx, files, operation, meta)
 	if err != nil {
 		writeServerError(w, http.StatusInternalServerError, "commit_default_addons", err)
 		return

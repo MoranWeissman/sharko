@@ -14,7 +14,7 @@ import (
 // "<oci-url>/index.yaml" — there is nothing to fetch there. No network
 // call should happen at all, so this test needs no HTTP server.
 func TestListVersions_OCIRepoDegradesGracefully(t *testing.T) {
-	f := NewFetcher()
+	f := newPlainFetcherForTest()
 	_, err := f.ListVersions(context.Background(), "oci://registry.example.com/charts", "billing-api")
 	if err == nil {
 		t.Fatalf("expected an error for an oci:// repo")
@@ -27,7 +27,7 @@ func TestListVersions_OCIRepoDegradesGracefully(t *testing.T) {
 // TestListVersions_OCIRepoTrailingSlashStillDetected guards the prefix
 // check against a trivial formatting variant.
 func TestListVersions_OCIRepoTrailingSlashStillDetected(t *testing.T) {
-	f := NewFetcher()
+	f := newPlainFetcherForTest()
 	_, err := f.ListVersions(context.Background(), "oci://registry.example.com/charts/", "billing-api")
 	if !errors.Is(err, ErrOCIVersionCheckUnsupported) {
 		t.Errorf("error = %v, want errors.Is match for ErrOCIVersionCheckUnsupported", err)
@@ -82,7 +82,7 @@ func TestExtractGitHubRepoFromURL(t *testing.T) {
 func TestFetchReleaseNotesPreferenceOrder(t *testing.T) {
 	// Verify that when Chart.yaml metadata is cached with a GitHub source URL,
 	// FetchReleaseNotes uses that repo rather than the heuristic.
-	f := NewFetcher()
+	f := newPlainFetcherForTest()
 
 	// Prime the chart cache with metadata that has a sources[] entry pointing
 	// to the real application repo (not the charts repo).

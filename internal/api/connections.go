@@ -55,7 +55,7 @@ func (s *Server) handleCreateConnection(w http.ResponseWriter, r *http.Request) 
 	}
 	var req models.CreateConnectionRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 
@@ -82,7 +82,7 @@ func (s *Server) handleCreateConnection(w http.ResponseWriter, r *http.Request) 
 // handleUpdateConnection godoc
 //
 // @Summary Update connection
-// @Description Updates an existing connection configuration; empty token fields retain their saved values. A request whose `git` or `argocd` block carries none of that block's identifying fields (e.g. a GitOps-settings-only or secrets-provider-only save) is treated as not touching that section — the stored `git`/`argocd` config is kept as-is instead of being overwritten with empty values. Secrets backend rules, for both `provider` (cluster credentials) and `addon_secret_provider` (addon secret values): a block that is left out keeps the saved one; a block whose `type` is empty clears the saved one (for the addon backend that means addon secret values come from the cluster backend again); a block with a `type` replaces the saved one, except that when it names the same backend as the saved one (aliases count as the same) and leaves `namespace` or `role_arn` empty, the saved `namespace` and `role_arn` are kept. A different backend starts clean.
+// @Description Updates an existing connection configuration; empty token fields retain their saved values. A request whose `git` or `argocd` block carries none of that block's identifying fields (e.g. a GitOps-settings-only or secrets-provider-only save) is treated as not touching that section — the stored `git`/`argocd` config is kept as-is instead of being overwritten with empty values. Secrets backend rules, for both `provider` (cluster credentials) and `addon_secret_provider` (addon secret values): a block that is left out keeps the saved one; a block whose `type` is empty clears the saved one (for the addon backend that means addon secret values come from the cluster backend again); a block with a `type` replaces the saved one, except that when it names the same backend as the saved one (aliases count as the same), an empty `namespace` keeps the saved `namespace`, and a block that leaves the `role_arn` key out keeps the saved `role_arn`. A `role_arn` that is sent wins, even an empty one, which clears the saved default AWS role. A `role_arn` that is not an IAM role ARN (`arn:aws:iam::<account>:role/<name>`) is refused with 400. A different backend starts clean.
 // @Tags connections
 // @Accept json
 // @Produce json
@@ -104,11 +104,21 @@ func (s *Server) handleUpdateConnection(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	var req models.CreateConnectionRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
+	// The body is read once and decoded twice: into the request, and to see
+	// which provider keys were really sent. A role_arn that is sent, even
+	// empty, is the new value (Settings clears the default AWS role that
+	// way); one that is left out keeps the saved role (LO-101).
+	var raw json.RawMessage
+	if err := json.NewDecoder(r.Body).Decode(&raw); err != nil {
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
+	var req models.CreateConnectionRequest
+	if err := json.Unmarshal(raw, &req); err != nil {
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
+		return
+	}
+	sent := providerKeysSent(raw)
 	req.Name = name // ensure name matches URL
 
 	// For edits: if token/provider fields are empty, keep existing values
@@ -155,8 +165,8 @@ func (s *Server) handleUpdateConnection(w http.ResponseWriter, r *http.Request) 
 		// type is the explicit way to say "none": it clears the saved
 		// backend. Without this, choosing "None" in Settings could never
 		// remove a backend that was already saved.
-		req.Provider = mergeProviderConfig(req.Provider, saved.Provider)
-		req.AddonSecretProvider = mergeProviderConfig(req.AddonSecretProvider, saved.AddonSecretProvider)
+		req.Provider = mergeProviderConfig(req.Provider, saved.Provider, sent.providerRole)
+		req.AddonSecretProvider = mergeProviderConfig(req.AddonSecretProvider, saved.AddonSecretProvider, sent.addonSecretRole)
 		// Preserve existing GitOps settings when not provided
 		if req.GitOps == nil {
 			req.GitOps = saved.GitOps
@@ -212,6 +222,7 @@ func (s *Server) handleUpdateConnection(w http.ResponseWriter, r *http.Request) 
 // @Success 200 {object} map[string]interface{} "Connection deleted"
 // @Failure 400 {object} map[string]interface{} "Bad request"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
+// @Failure 404 {object} map[string]interface{} "No connection with that name"
 // @Failure 500 {object} map[string]interface{} "Internal error"
 // @Router /connections/{name} [delete]
 func (s *Server) handleDeleteConnection(w http.ResponseWriter, r *http.Request) {
@@ -225,6 +236,10 @@ func (s *Server) handleDeleteConnection(w http.ResponseWriter, r *http.Request) 
 	}
 
 	if err := s.connSvc.Delete(name); err != nil {
+		if errors.Is(err, config.ErrConnectionNotFound) {
+			writeError(w, http.StatusNotFound, fmt.Sprintf("connection %q does not exist", name))
+			return
+		}
 		writeServerError(w, http.StatusInternalServerError, "delete_connection", err)
 		return
 	}
@@ -256,7 +271,7 @@ func (s *Server) handleSetActiveConnection(w http.ResponseWriter, r *http.Reques
 	}
 	var req models.SetActiveConnectionRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 	// An empty body would set ConnectionName="" and surface as a
@@ -295,12 +310,19 @@ func (s *Server) handleSetActiveConnection(w http.ResponseWriter, r *http.Reques
 // @Failure 422 {object} map[string]interface{} "A saved credential was needed for an address that is not the saved connection's own"
 // @Router /connections/test-credentials [post]
 func (s *Server) handleTestCredentials(w http.ResponseWriter, r *http.Request) {
+	// Name the row first, before any early answer. A test that is refused,
+	// or stopped on a bad body or a bad saved-credential request, is still a
+	// test. With no name set the audit row took its name from the route and
+	// read "connections_created", as if the caller had tried to create a
+	// connection (LO-35, SERVER-11). The end of the handler may rename it to
+	// credentials_tested_saved.
+	audit.Enrich(r.Context(), audit.Fields{Event: "credentials_tested"})
 	if !authz.RequireWithResponse(w, r, "connection.test") {
 		return
 	}
 	var req models.CreateConnectionRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 
@@ -377,8 +399,15 @@ func (s *Server) handleTestCredentials(w http.ResponseWriter, r *http.Request) {
 			"message":    unrecognised.Error(),
 			"message_id": "gitHostNotRecognised",
 		}
+	} else if errors.Is(gitErr, service.ErrGitProviderMissing) {
+		// Not a connection failure either: nothing was sent to a Git host.
+		result["git"] = map[string]interface{}{
+			"status":     "error",
+			"message":    service.GitProviderMissingSentence,
+			"message_id": "gitProviderMissing",
+		}
 	} else if gitErr != nil {
-		result["git"] = connectionErrorFields(connectionKindGit, gitErr)
+		result["git"] = connectionErrorFieldsFor(w, connectionKindGit, gitErr)
 	} else if authInfo.GitSource != "" {
 		result["git"] = map[string]interface{}{"status": "ok", "auth": authInfo.GitSource}
 	}
@@ -391,7 +420,7 @@ func (s *Server) handleTestCredentials(w http.ResponseWriter, r *http.Request) {
 			"message": argocdNotTestedBadGitAddress,
 		}
 	} else if argocdErr != nil {
-		result["argocd"] = connectionErrorFields(connectionKindArgoCD, argocdErr)
+		result["argocd"] = connectionErrorFieldsFor(w, connectionKindArgoCD, argocdErr)
 	} else if authInfo.ArgocdSource != "" {
 		result["argocd"] = map[string]interface{}{"status": "ok", "auth": authInfo.ArgocdSource}
 	}
@@ -427,7 +456,15 @@ func (s *Server) handleTestCredentials(w http.ResponseWriter, r *http.Request) {
 // there is nothing to leak in either case.
 func backfillSavedCredentials(w http.ResponseWriter, conn, saved *models.Connection) bool {
 	// --- Git ---
-	if conn.Git.Token == "" && conn.Git.PAT == "" &&
+	// No provider and an address Sharko cannot tell the provider from: the
+	// test stops before it reaches any Git host and answers the
+	// missing-provider sentence, so there is nothing to lend the saved token
+	// to. Comparing the address here would guess GitHub for the host and
+	// refuse with "a different Git repository address", which is not the
+	// reason (LO-128).
+	providerUnknown := conn.Git.Provider == "" && conn.Git.RepoURL != "" &&
+		!service.CanWorkOutGitProvider(conn.Git.RepoURL)
+	if !providerUnknown && conn.Git.Token == "" && conn.Git.PAT == "" &&
 		(saved.Git.Token != "" || saved.Git.PAT != "") &&
 		submittedGitAddress(conn.Git) {
 
@@ -593,6 +630,8 @@ func (s *Server) handleGitDefaults(w http.ResponseWriter, r *http.Request) {
 // @Router /connections/test [post]
 func (s *Server) handleTestConnection(w http.ResponseWriter, r *http.Request) {
 	if !authz.RequireWithResponse(w, r, "connection.test") {
+		// Same as handleTestCredentials: a refused test keeps its own name.
+		audit.Enrich(r.Context(), audit.Fields{Event: "connection_tested"})
 		return
 	}
 	gitErr, argocdErr := s.connSvc.TestConnection(r.Context())
@@ -603,10 +642,10 @@ func (s *Server) handleTestConnection(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if gitErr != nil {
-		result["git"] = connectionErrorFields(connectionKindGit, gitErr)
+		result["git"] = connectionErrorFieldsFor(w, connectionKindGit, gitErr)
 	}
 	if argocdErr != nil {
-		result["argocd"] = connectionErrorFields(connectionKindArgoCD, argocdErr)
+		result["argocd"] = connectionErrorFieldsFor(w, connectionKindArgoCD, argocdErr)
 	}
 
 	audit.Enrich(r.Context(), audit.Fields{
@@ -615,14 +654,38 @@ func (s *Server) handleTestConnection(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, result)
 }
 
+// roleKeysSent says which provider blocks of an update request carry a
+// role_arn key at all, empty or not.
+type roleKeysSent struct {
+	providerRole    bool
+	addonSecretRole bool
+}
+
+// providerKeysSent reads the raw update body for role_arn keys. A body that
+// is not an object, or a block that is not one, counts as "not sent": the
+// real decode has already accepted or refused the body.
+func providerKeysSent(raw json.RawMessage) roleKeysSent {
+	var probe struct {
+		Provider            map[string]json.RawMessage `json:"provider"`
+		AddonSecretProvider map[string]json.RawMessage `json:"addon_secret_provider"`
+	}
+	if err := json.Unmarshal(raw, &probe); err != nil {
+		return roleKeysSent{}
+	}
+	_, p := probe.Provider["role_arn"]
+	_, a := probe.AddonSecretProvider["role_arn"]
+	return roleKeysSent{providerRole: p, addonSecretRole: a}
+}
+
 // mergeProviderConfig decides what a connection update does with a provider
 // block. Missing keeps the saved block. An empty type clears it. Anything
-// else replaces it, except that Namespace and RoleARN, which the Settings
-// screen has no fields for, are kept from the saved block when the request
-// leaves them out and still names the same backend. Switching to a different
-// backend starts clean, so a role or namespace never follows the user onto a
-// backend it does not belong to.
-func mergeProviderConfig(req, saved *models.ProviderConfig) *models.ProviderConfig {
+// else replaces it, except that, for the same backend, a Namespace the
+// request leaves empty is kept from the saved block, and so is the RoleARN
+// when the request leaves the role_arn key out (roleSent false). A role_arn
+// that is sent wins, even an empty one: that is how Settings clears the
+// default AWS role. Switching to a different backend starts clean, so a role
+// or namespace never follows the user onto a backend it does not belong to.
+func mergeProviderConfig(req, saved *models.ProviderConfig, roleSent bool) *models.ProviderConfig {
 	if req == nil {
 		return saved
 	}
@@ -634,7 +697,7 @@ func mergeProviderConfig(req, saved *models.ProviderConfig) *models.ProviderConf
 		if merged.Namespace == "" {
 			merged.Namespace = saved.Namespace
 		}
-		if merged.RoleARN == "" {
+		if merged.RoleARN == "" && !roleSent {
 			merged.RoleARN = saved.RoleARN
 		}
 		return &merged

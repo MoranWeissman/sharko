@@ -262,8 +262,12 @@ func connectionSyncHeadline(st connectionCanonicalState) string {
 		if st.ManagementMode == managementModeLegacyInline && st.LiveSecretMissing {
 			return headlineOutOfSyncCannotRestore
 		}
-		if st.ManagementMode == managementModeSelfManaged && st.LiveSecretMissing {
-			// The ruled row. This branch has to come BEFORE the self-managed
+		if st.LiveSecretMissing {
+			// LO-52: the same words for EVERY mode that is not the
+			// cannot-restore one above. A deleted connection Secret used to be
+			// called "Out of sync" for a Sharko-managed connection, which does
+			// not say what is wrong. The ruled row, first written for the
+			// self-managed case: This branch has to come BEFORE the self-managed
 			// label headline below, which is what the state used to fall
 			// through to — and "Addon labels out of sync" is a statement about
 			// labels on a Secret that does not exist.
@@ -430,7 +434,10 @@ func connectionHealthWordFor(argoWord string, st connectionCanonicalState) strin
 	if argoWord != healthStateNotChecked {
 		return argoWord
 	}
-	if st.LiveSecretMissing && st.ManagementMode == managementModeSelfManaged {
+	// LO-52: any mode. A deleted connection Secret leaves ArgoCD with no
+	// cluster to probe, so "not checked" (and, on the page, "could not ask
+	// ArgoCD") would both be wrong right now, whoever owns the Secret.
+	if st.LiveSecretMissing {
 		return healthStateUnknown
 	}
 	return argoWord

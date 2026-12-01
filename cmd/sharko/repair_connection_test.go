@@ -470,8 +470,19 @@ func TestRepairConnection_CheckOnlyFailedCheckExitsNonZero(t *testing.T) {
 A script cannot tell "I looked and it was fine" from "I could not look at all", which is the whole reason the exit code exists. Output was:
 %s`, out)
 	}
-	if !strings.Contains(out, "The check did not finish") {
-		t.Errorf("the output does not say the check did not finish:\n%s", out)
+	// LO-74: the reason and "could not finish" are each said once.
+	reason := "Sharko could not read this cluster's connection from its own cluster, so the check did not finish."
+	if n := strings.Count(out, reason); n != 1 {
+		t.Errorf("the reason is printed %d times, want once:\n%s", n, out)
+	}
+	if n := strings.Count(out, "could not finish the check"); n != 1 {
+		t.Errorf("'could not finish the check' is printed %d times, want once:\n%s", n, out)
+	}
+	if strings.Contains(out, "The check did not finish") {
+		t.Errorf("the old second 'did not finish' line is back:\n%s", out)
+	}
+	if !strings.Contains(out, "Sharko did not change anything.") {
+		t.Errorf("the output does not say nothing was changed:\n%s", out)
 	}
 
 	// Nothing was written, and nothing but the read was even attempted.

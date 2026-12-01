@@ -8,7 +8,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/argocd"
 	"github.com/MoranWeissman/sharko/internal/audit"
 	"github.com/MoranWeissman/sharko/internal/authz"
-	"log/slog"
+	"github.com/MoranWeissman/sharko/internal/logging"
 )
 
 // syncNotPermitted is what an operator is told when the ArgoCD account Sharko
@@ -85,7 +85,7 @@ func (s *Server) handleRestartAddonSync(w http.ResponseWriter, r *http.Request) 
 		// nowhere else. What came back from ArgoCD is ArgoCD's own text and
 		// Sharko does not repeat it — that rule holds whether or not today's
 		// trace says a token could reach this particular line.
-		slog.Error("restart-sync: could not read the application from ArgoCD", "app", appName, "error", err)
+		logging.LoggerFromContext(r.Context()).Error("restart-sync: could not read the application from ArgoCD", "app", appName, "error", err)
 		writeError(w, http.StatusNotFound,
 			fmt.Sprintf("Sharko could not read application %q from ArgoCD. Open the application in ArgoCD, and check Sharko's ArgoCD connection in Settings.", appName))
 		return
@@ -129,7 +129,7 @@ func (s *Server) handleRestartAddonSync(w http.ResponseWriter, r *http.Request) 
 			// it got back, and says so with a sentinel — nothing here reads
 			// ArgoCD's words to work it out.
 			if errors.Is(err, argocd.ErrNoOperationInProgress) {
-				slog.Warn("restart-sync: terminate returned benign 'no operation' error; continuing to sync",
+				logging.LoggerFromContext(r.Context()).Warn("restart-sync: terminate returned benign 'no operation' error; continuing to sync",
 					"app", appName, "error", err)
 			} else {
 				writeError(w, http.StatusBadGateway,

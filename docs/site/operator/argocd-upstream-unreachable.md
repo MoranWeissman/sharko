@@ -42,7 +42,7 @@ ArgoCD token. Sharko never tried to talk to ArgoCD.
 with a server error (`500`, `502` or `504`, depending on the call). The body
 is short and names the step that failed, for example
 `{"error":"Internal Server Error","op":"list_clusters"}`. **Test ArgoCD** in
-**Settings > Connections** shows a message that starts with
+**Settings → Connection** shows a message that starts with
 `Sharko can't reach ArgoCD`. Where Sharko shows the reason in full, it reads:
 
 ```
@@ -57,7 +57,7 @@ the address. When the https address is on the same host, the message names it,
 for example `https://argocd.example.com`. If ArgoCD runs under a path, the
 address keeps it: `http://argocd.example.com/argocd` gives
 `https://argocd.example.com/argocd`. Change the ArgoCD address in
-**Settings > Connections** to that address and test again.
+**Settings → Connection** to that address and test again.
 
 Once an `http://` address has sent Sharko on to https, Sharko never sends the
 ArgoCD token to that host over plain http again. Before the token goes to a
@@ -82,7 +82,7 @@ unencrypted. **Test ArgoCD** says
 `ArgoCD tried to send Sharko from https to plain http.` Where Sharko lists
 clusters or applications from ArgoCD, for example when it looks for clusters
 you can add, the message starts with the same words. Check the ArgoCD address
-in **Settings > Connections** and any proxy in front of ArgoCD.
+in **Settings → Connection** and any proxy in front of ArgoCD.
 
 The `code` part tells you what kind of failure it was:
 
@@ -111,6 +111,16 @@ name, password, query or fragment.
 `argocd call failed` with a `status` field (`401` or `403`), and the message
 says `invalid ArgoCD token` or `ArgoCD access denied`. That is a token problem:
 go to [ArgoCD token expired or wrong](argocd-account-token-expired.md).
+
+**If ArgoCD answers with another error**, for example `404` or `500`, the log
+line is also `argocd call failed`, with that `status`. Sharko did reach
+ArgoCD, so **Test ArgoCD** does not say `Sharko can't reach ArgoCD`. It says
+`ArgoCD answered the test with an error, so Sharko could not tell if the connection works.`
+and the test answer carries the code `ERR_ANSWERED_WITH_ERROR`. Where Sharko
+lists clusters or applications from ArgoCD, the message starts with
+`ArgoCD answered Sharko with an error`. Check that ArgoCD is running and
+healthy, and that the ArgoCD address points at the ArgoCD server itself and
+not at another service.
 
 Other things you may see:
 
@@ -151,7 +161,7 @@ after ArgoCD moves, Sharko can keep calling the old address.
 
 Go through these in order. Stop when the check in the next section passes.
 
-1. **Check the connection in Sharko.** Open **Settings > Connections** in the
+1. **Check the connection in Sharko.** Open **Settings → Connection** in the
    UI and click **Test ArgoCD**. Or run:
 
     ```sh
@@ -166,7 +176,7 @@ Go through these in order. Stop when the check in the next section passes.
     ```
 
     If it says there is no connection or no ArgoCD token, add the token in
-    **Settings > Connections** (or with `sharko connect --argocd-token ...`).
+    **Settings → Connection** (or with `sharko connect --argocd-token ...`).
     If the answer talks about an invalid token or access denied, go to
     [ArgoCD token expired or wrong](argocd-account-token-expired.md).
 
@@ -187,7 +197,7 @@ Go through these in order. Stop when the check in the next section passes.
     kubectl -n argocd get svc
     ```
 
-    Then compare with the ArgoCD server URL in **Settings > Connections**.
+    Then compare with the ArgoCD server URL in **Settings → Connection**.
     - If the URL is set and wrong, put in the right one, for example
       `https://argocd-server.argocd.svc.cluster.local`, and save.
     - If you set the URL with the Helm value `connection.argocd.serverURL`,
@@ -275,7 +285,7 @@ Go through these in order. Stop when the check in the next section passes.
 
 ## How to check it's fixed
 
-- **Test ArgoCD** in **Settings > Connections** is green, or the API test
+- **Test ArgoCD** in **Settings → Connection** is green, or the API test
   shows `"status": "ok"`:
 
     ```sh

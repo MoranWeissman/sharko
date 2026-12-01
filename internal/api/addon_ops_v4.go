@@ -11,7 +11,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"reflect"
+	"strings"
 
 	"github.com/MoranWeissman/sharko/internal/audit"
 	"github.com/MoranWeissman/sharko/internal/authz"
@@ -63,10 +66,75 @@ func validateV4PathNames(w http.ResponseWriter, clusterName, addonName string) e
 // "not valid JSON" message — never the raw encoding/json string.
 func friendlyBodyDecodeError(err error) string {
 	var terr *json.UnmarshalTypeError
-	if errors.As(err, &terr) && terr.Field == "values" {
-		return `values must be a set of key: value pairs, e.g. {"installCRDs": true}`
+	if errors.As(err, &terr) {
+		if terr.Field == "values" {
+			return `values must be a set of key: value pairs, e.g. {"installCRDs": true}`
+		}
+		if terr.Field != "" {
+			// terr.Type is the type Go was filling when it gave up. For a
+			// list or a map that is the type of ONE item, not of the field,
+			// so the sentence names what was needed and what was found and
+			// does not claim what the whole field is (SERVER-2).
+			return fmt.Sprintf("the %q field in the request body has the wrong kind of value: Sharko needs %s there and found %s", terr.Field, jsonKindInWords(terr.Type), jsonValueInWords(terr.Value))
+		}
+		// A body that is valid JSON but the wrong shape ([], "x", 5) has no
+		// field to name. It is not "not valid JSON" (SERVER-2).
+		return fmt.Sprintf("request body has the wrong shape: Sharko needs %s and found %s", jsonKindInWords(terr.Type), jsonValueInWords(terr.Value))
+	}
+	var maxErr *http.MaxBytesError
+	if errors.As(err, &maxErr) {
+		return "request body is too large"
+	}
+	if errors.Is(err, io.EOF) {
+		return "request body is empty: send a JSON body"
+	}
+	if msg := err.Error(); strings.HasPrefix(msg, "json: unknown field ") {
+		return "request body has a field Sharko does not know: " + strings.TrimPrefix(msg, "json: unknown field ")
 	}
 	return "request body is not valid JSON"
+}
+
+// jsonValueInWords names the kind of JSON value encoding/json reports in
+// UnmarshalTypeError.Value ("string", "number", "number 1.5", "bool",
+// "array", "object") the way a person who writes JSON would.
+func jsonValueInWords(v string) string {
+	switch {
+	case v == "string":
+		return "text"
+	case v == "number" || strings.HasPrefix(v, "number "):
+		return "a number"
+	case v == "bool":
+		return "true or false"
+	case v == "array":
+		return "a list"
+	case v == "object":
+		return "a set of key: value pairs"
+	case v == "null":
+		return "nothing (null)"
+	}
+	return "a different kind of value"
+}
+
+// jsonKindInWords names a Go type the way a person who writes JSON would.
+func jsonKindInWords(t reflect.Type) string {
+	if t == nil {
+		return "a different kind of value"
+	}
+	switch t.Kind() {
+	case reflect.String:
+		return "text"
+	case reflect.Bool:
+		return "true or false"
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64,
+		reflect.Float32, reflect.Float64:
+		return "a number"
+	case reflect.Slice, reflect.Array:
+		return "a list"
+	case reflect.Map, reflect.Struct:
+		return "a set of key: value pairs"
+	}
+	return "a different kind of value"
 }
 
 // writeV4OrchestratorError maps an error returned by EnableAddonV4 /
@@ -79,14 +147,16 @@ func friendlyBodyDecodeError(err error) string {
 //   - orchestrator.ErrCatalogFileEmpty        -> 422, code empty_catalog_file
 //   - orchestrator.ErrMixedRepoLayout         -> 409, code repo_layout
 //   - orchestrator.ErrV4ClusterNotFound       -> 404
-//   - anything else                           -> 502 (a real upstream/git failure)
+//   - anything else                           -> 502 (a real upstream/git failure),
+//     in Sharko's own words: the step that failed and the kind of failure.
+//     The error itself goes to the server log with the request id.
 //
 // The 422s carry a `code` as well as the message. The add-to-catalog-then-
 // enable flow has to tell "this addon is not approved yet" apart from
 // "this entry is half-written" apart from "this cluster is missing a
 // value", and it was doing that by matching English in the message — which
 // fired on the wrong ones and missed the right one (review finding B-2).
-func writeV4OrchestratorError(w http.ResponseWriter, err error) {
+func writeV4OrchestratorError(w http.ResponseWriter, r *http.Request, err error) {
 	if err.Error() == "confirmation required: set yes: true in request body" {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -107,7 +177,7 @@ func writeV4OrchestratorError(w http.ResponseWriter, err error) {
 		writeCodedError(w, http.StatusUnprocessableEntity, CodeEmptyCatalogFile, err.Error(), nil)
 		return
 	}
-	writeError(w, http.StatusBadGateway, err.Error())
+	writeStepFailure(w, r, http.StatusBadGateway, "v4_addon_change", orchestratorFailureSentence(err), err)
 }
 
 // handleEnableAddonV4 godoc
@@ -165,7 +235,11 @@ func (s *Server) handleEnableAddonV4(w http.ResponseWriter, r *http.Request) {
 	s.attachPRTracker(orch)
 	orch.SetSecretManagement(s.addonSecretDefs, s.secretFetcher, remoteclient.NewClientFromKubeconfig)
 
-	result, orchErr := orch.EnableAddonV4(r.Context(), req)
+	// The steps belong together; closing the tab must not cut them in two
+	// (LO-87, same as adopt and take over).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	result, orchErr := orch.EnableAddonV4(opCtx, req)
 	if orchErr != nil {
 		var verr *orchestrator.V4SemanticValidationError
 		if errors.As(orchErr, &verr) {
@@ -178,11 +252,12 @@ func (s *Server) handleEnableAddonV4(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
-		writeV4OrchestratorError(w, orchErr)
+		writeV4OrchestratorError(w, r, orchErr)
 		return
 	}
 
 	if req.DryRun {
+		enrichDryRun(r.Context(), addonEnableCheckedEvent, addonOnClusterResource(clusterName, addonName), "checked turning this add-on on for this cluster without changing anything")
 		writeJSON(w, http.StatusOK, result)
 		return
 	}
@@ -251,13 +326,18 @@ func (s *Server) handleDisableAddonV4(w http.ResponseWriter, r *http.Request) {
 	orch := orchestrator.New(&s.gitMu, s.credProvider(), ac, git, s.gitopsConfig(), s.repoPaths, nil)
 	s.attachPRTracker(orch)
 
-	result, orchErr := orch.DisableAddonV4(r.Context(), req)
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	result, orchErr := orch.DisableAddonV4(opCtx, req)
 	if orchErr != nil {
-		writeV4OrchestratorError(w, orchErr)
+		writeV4OrchestratorError(w, r, orchErr)
 		return
 	}
 
 	if req.DryRun {
+		enrichDryRun(r.Context(), addonDisableCheckedEvent, addonOnClusterResource(clusterName, addonName), "checked turning this add-on off for this cluster without changing anything")
 		writeJSON(w, http.StatusOK, result)
 		return
 	}

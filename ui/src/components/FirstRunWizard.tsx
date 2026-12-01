@@ -39,11 +39,19 @@ import {
   type ProviderType,
   PROVIDER_OPTIONS,
   REGION_PROVIDERS,
+  NAMESPACE_PROVIDERS,
   PREFIX_PROVIDERS,
   backendLabel,
   canonicalizeProviderType,
 } from '@/lib/secretsBackends'
 import { ARGOCD_TOKEN_HELP, ARGOCD_TOKEN_HELP_URL } from '@/components/argocdTokenHelp'
+import {
+  GIT_PROVIDER_CHOICES,
+  GIT_PROVIDER_HELP,
+  detectGitProvider,
+  savedGitProviderChoice,
+  type GitProviderChoice,
+} from '@/lib/gitHost'
 
 // Story G2 (episode 2, take 2): "Set Up & Auto-Merge" merges only the setup
 // pull request (POST /init auto_merge). It never turns on the GitOps
@@ -56,6 +64,15 @@ export const WIZARD_SETUP_MERGE_NOTE =
 /* ------------------------------------------------------------------ */
 /*  Shared styles                                                       */
 /* ------------------------------------------------------------------ */
+
+// Sentences in the wizard's token and Kubernetes Secrets fields. Pinned by
+// exact text in FirstRunWizard.lo.test.tsx.
+export const WIZARD_TOKEN_PLACEHOLDER = 'ArgoCD API token'
+export const WIZARD_TOKEN_EMPTY_HINT =
+  'You can leave this empty now and add the token later in Settings.'
+export const WIZARD_K8S_NAMESPACE_PLACEHOLDER = 'sharko'
+export const WIZARD_K8S_NAMESPACE_HELP =
+  'The namespace in the Sharko cluster where the cluster login Secrets are kept. If you leave it empty, Sharko uses sharko.'
 
 const labelCls = 'block text-sm font-medium text-[#0a3a5a] dark:text-gray-300'
 const inputCls =
@@ -73,12 +90,10 @@ function wizardProviderType(raw: string | undefined | null): ProviderType {
   return canonicalizeProviderType(raw)
 }
 
-// The Git provider the user picked for the address. '' means "work it out from
-// the address" (github.com, GitHub Enterprise, Azure DevOps).
-type GitProviderChoice = '' | 'github' | 'gitea'
-
-export const GIT_PROVIDER_HELP =
-  'GitHub, GitHub Enterprise and Azure DevOps are picked from the address. For Gitea or a server you run yourself, choose the provider here.'
+// The Git provider choice, its words and the address check live in
+// lib/gitHost so Settings, Connection offers the same field (LO-128). They
+// are exported from here too, for the code and tests that import them here.
+export { GIT_PROVIDER_HELP, detectGitProvider }
 
 interface WizardForm {
   git_url: string
@@ -91,6 +106,7 @@ interface WizardForm {
   provider_type: ProviderType
   provider_region: string
   provider_prefix: string
+  provider_namespace: string
 }
 
 const emptyForm: WizardForm = {
@@ -104,6 +120,7 @@ const emptyForm: WizardForm = {
   provider_type: '',
   provider_region: '',
   provider_prefix: '',
+  provider_namespace: '',
 }
 
 type TestState = 'idle' | 'testing' | 'ok' | 'error'
@@ -254,9 +271,9 @@ function StepGit({
             value={form.git_provider}
             onChange={(e) => onChange({ git_provider: e.target.value as GitProviderChoice })}
           >
-            <option value="">Work it out from the address</option>
-            <option value="github">GitHub (including GitHub Enterprise)</option>
-            <option value="gitea">Gitea</option>
+            {GIT_PROVIDER_CHOICES.map((c) => (
+              <option key={c.value} value={c.value}>{c.label}</option>
+            ))}
           </select>
           <p className="mt-1 text-sm text-[#3a6a8a]">{GIT_PROVIDER_HELP}</p>
         </div>
@@ -414,13 +431,13 @@ function StepArgoCD({
             placeholder={
               hasSavedToken
                 ? '•••••• (saved — leave blank to keep, or enter new value to replace)'
-                : 'ArgoCD API token (optional if in-cluster RBAC)'
+                : WIZARD_TOKEN_PLACEHOLDER
             }
           />
           <p className="mt-1 text-sm text-[#3a6a8a]">
             {hasSavedToken
               ? 'Submitting blank keeps your saved credential. Enter a new value to replace it.'
-              : 'Leave blank if you have no token yet.'}
+              : WIZARD_TOKEN_EMPTY_HINT}
           </p>
           <p className="mt-1 text-sm text-[#3a6a8a]">
             {ARGOCD_TOKEN_HELP}{' '}
@@ -524,6 +541,7 @@ function StepArgoCD({
                   onChange({
                     provider_type: next,
                     ...(REGION_PROVIDERS.has(next) ? {} : { provider_region: '' }),
+                    ...(NAMESPACE_PROVIDERS.has(next) ? {} : { provider_namespace: '' }),
                   })
                 }}
               >
@@ -560,6 +578,18 @@ function StepArgoCD({
                   onChange={(e) => onChange({ provider_prefix: e.target.value })}
                   placeholder="e.g. k8s- (added before the cluster name)"
                 />
+              </div>
+            )}
+            {NAMESPACE_PROVIDERS.has(form.provider_type) && (
+              <div>
+                <label className={labelCls}>Namespace (optional)</label>
+                <input
+                  className={inputCls}
+                  value={form.provider_namespace}
+                  onChange={(e) => onChange({ provider_namespace: e.target.value })}
+                  placeholder={WIZARD_K8S_NAMESPACE_PLACEHOLDER}
+                />
+                <p className="mt-1 text-xs text-[#3a6a8a] dark:text-gray-400">{WIZARD_K8S_NAMESPACE_HELP}</p>
               </div>
             )}
           </div>
@@ -620,7 +650,7 @@ function StepInit({
   // if a caller doesn't pass it, so this stays backward compatible.
   onEscape?: () => void
   // Closes the wizard WITHOUT navigating to the dashboard, then navigates to
-  // Settings → Connections — used by every credential/permission repoState
+  // Settings → Connection — used by every credential/permission repoState
   // below (unreachable/auth_failed/forbidden/unknown). Review findings r1,
   // H2: these branches used to call `navigate('/settings?...')` followed
   // immediately by `onDone()`, and onDone's own `navigate('/dashboard')`
@@ -796,7 +826,7 @@ function StepInit({
   }, [operationId])
 
   // repoState branches that already render their own "Go to Dashboard" /
-  // "Back to Dashboard" / "Go to Settings → Connections" button — the
+  // "Back to Dashboard" / "Go to Settings → Connection" button — the
   // generic resumed-mode Back button (below) must not ALSO render for
   // these, or the wizard shows two differently-worded ways out at once
   // (wizard copy pass, error review package 1). "initialized" was missing
@@ -959,7 +989,7 @@ function StepInit({
           simply can't reach/compare the repo right now. That's a connection /
           network problem, not a setup problem, so re-initializing won't fix it.
           We deliberately do NOT show the Initialize buttons here; instead we
-          point the user at Settings → Connections. */}
+          point the user at Settings → Connection. */}
       {repoState === 'unreachable' && state === 'idle' && (
         <div className="space-y-3">
           <div className="rounded-xl ring-2 ring-amber-300 bg-amber-50 p-5 dark:bg-amber-900/20">
@@ -969,7 +999,7 @@ function StepInit({
                 ArgoCD can't reach your Git repo right now — this is usually a
                 connection or network problem, not a setup problem.
                 Running setup again won't fix it. Check your connection in Settings →
-                Connections (and your network / proxy).
+                Connection (and your network / proxy).
               </span>
             </p>
             {probeDetail && (
@@ -985,7 +1015,7 @@ function StepInit({
               className="inline-flex items-center gap-2 rounded-full bg-[#0a2a4a] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#14466e] focus:outline-none focus:ring-2 focus:ring-[#6aade0]"
             >
               <SettingsIcon className="h-4 w-4" />
-              Go to Settings → Connections
+              Go to Settings → Connection
             </button>
             <button
               type="button"
@@ -999,10 +1029,10 @@ function StepInit({
       )}
 
       {/* Auth-failed state (error review package 1) — repo files exist, but
-          ArgoCD rejected Sharko's token outright (401). This is a credential
+          ArgoCD refused Sharko's token outright (401). This is a credential
           problem, not a broken bootstrap — same shape as the unreachable
           state above: a bold plain sentence, the raw detail as its own
-          dimmer indented line, and a real button to Settings → Connections
+          dimmer indented line, and a real button to Settings → Connection
           (never diagnostics tools). */}
       {repoState === 'auth_failed' && state === 'idle' && (
         <div className="space-y-3">
@@ -1010,8 +1040,8 @@ function StepInit({
             <p className="flex items-start gap-2 text-sm font-medium text-amber-800 dark:text-amber-300">
               <KeyRound className="h-4 w-4 mt-0.5 shrink-0" />
               <span>
-                ArgoCD rejected Sharko's token — it's likely expired or was
-                revoked. Update the token in Settings → Connections.
+                ArgoCD refused Sharko's token — it's likely expired or was
+                revoked. Update the token in Settings → Connection.
               </span>
             </p>
             {probeDetail && (
@@ -1027,7 +1057,7 @@ function StepInit({
               className="inline-flex items-center gap-2 rounded-full bg-[#0a2a4a] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#14466e] focus:outline-none focus:ring-2 focus:ring-[#6aade0]"
             >
               <SettingsIcon className="h-4 w-4" />
-              Go to Settings → Connections
+              Go to Settings → Connection
             </button>
             <button
               type="button"
@@ -1065,7 +1095,7 @@ function StepInit({
               className="inline-flex items-center gap-2 rounded-full bg-[#0a2a4a] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#14466e] focus:outline-none focus:ring-2 focus:ring-[#6aade0]"
             >
               <SettingsIcon className="h-4 w-4" />
-              Go to Settings → Connections
+              Go to Settings → Connection
             </button>
             <button
               type="button"
@@ -1103,7 +1133,7 @@ function StepInit({
               className="inline-flex items-center gap-2 rounded-full bg-[#0a2a4a] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#14466e] focus:outline-none focus:ring-2 focus:ring-[#6aade0]"
             >
               <SettingsIcon className="h-4 w-4" />
-              Go to Settings → Connections
+              Go to Settings → Connection
             </button>
             <button
               type="button"
@@ -1296,7 +1326,7 @@ function StepInit({
           half-created repo state. Done/error states are also non-Back:
           done → "Go to Dashboard"; error → Retry/Skip/"Log in again".
           Also hidden whenever the current repoState already renders its own
-          way out ("Back to Dashboard" / "Go to Settings → Connections") —
+          way out ("Back to Dashboard" / "Go to Settings → Connection") —
           showing a second, differently-worded Back button next to that one
           read as a duplicated control (wizard copy pass, error review
           package 1). */}
@@ -1735,37 +1765,6 @@ function StepCatalog({ onDone }: { onDone: () => void }) {
 }
 
 /* ------------------------------------------------------------------ */
-/*  Helpers                                                             */
-/* ------------------------------------------------------------------ */
-
-/**
- * Inspect a git repo URL and return the canonical Sharko provider name
- * the backend expects (`'github'` / `'azuredevops'`), or `undefined` when
- * the host is unsupported or the URL is not parseable.
- *
- * Populating the provider here lets the wizard's "Test Connection" round-
- * trip surface a recognizable provider value in the test response without
- * round-tripping through backend derivation. Returning `undefined`
- * (instead of throwing) lets `buildPayload` naturally omit the field via
- * `JSON.stringify` — the backend then derives it server-side or returns a
- * clear unsupported-host error.
- *
- * Recognized hosts (mirror of backend deriveProviderFromURL whitelist):
- *   - github.com, *.github.com
- *   - dev.azure.com, *.visualstudio.com
- */
-export function detectGitProvider(repoURL: string): 'github' | 'azuredevops' | undefined {
-  try {
-    const host = new URL(repoURL).hostname.toLowerCase()
-    if (host === 'github.com' || host.endsWith('.github.com')) return 'github'
-    if (host === 'dev.azure.com' || host.endsWith('.visualstudio.com')) return 'azuredevops'
-    return undefined
-  } catch {
-    return undefined
-  }
-}
-
-/* ------------------------------------------------------------------ */
 /*  Main wizard                                                         */
 /* ------------------------------------------------------------------ */
 
@@ -1890,16 +1889,14 @@ export function FirstRunWizard({
         git_url: gitUrl,
         // Keep a saved GitHub choice: a GitHub Enterprise address cannot be
         // worked out from the address alone.
-        git_provider:
-          existingConnection.git_provider === 'gitea' || existingConnection.git_provider === 'github'
-            ? existingConnection.git_provider
-            : '',
+        git_provider: savedGitProviderChoice(existingConnection.git_provider),
         argocd_server_url: existingConnection.argocd_server_url,
         argocd_namespace: existingConnection.argocd_namespace || 'argocd',
         argocd_insecure: existingConnection.argocd_insecure ?? false,
         provider_type: wizardProviderType(existingConnection.provider?.type),
         provider_region: existingConnection.provider?.region || '',
         provider_prefix: existingConnection.provider?.prefix || '',
+        provider_namespace: existingConnection.provider?.namespace || '',
       }))
       setLoadedConnectionName(existingConnection.name)
       setSavedSettings({
@@ -1958,6 +1955,11 @@ export function FirstRunWizard({
           // over from switching away from it must not be sent.
           region: REGION_PROVIDERS.has(form.provider_type) ? form.provider_region || undefined : undefined,
           prefix: PREFIX_PROVIDERS.has(form.provider_type) ? form.provider_prefix || undefined : undefined,
+          // Only Kubernetes Secrets has a namespace. An empty box keeps the
+          // saved one, as before.
+          ...(NAMESPACE_PROVIDERS.has(form.provider_type) && form.provider_namespace.trim()
+            ? { namespace: form.provider_namespace.trim() }
+            : {}),
         }
       : wizardProviderType(savedSettings.provider?.type) !== ''
         ? // "None" over a saved backend means remove it. Leaving the block out
@@ -2064,7 +2066,7 @@ export function FirstRunWizard({
   }, [navigate, refreshConnections, onExit])
 
   // Used by the credential/permission repoState branches in StepInit ("Go to
-  // Settings → Connections" — unreachable/auth_failed/forbidden/unknown).
+  // Settings → Connection" — unreachable/auth_failed/forbidden/unknown).
   // Does the same close-out as handleDone (refresh connections, notify the
   // parent) but navigates to Settings instead of the Dashboard. Review
   // findings r1, H2: those buttons used to call `navigate('/settings?...')`

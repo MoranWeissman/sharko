@@ -114,3 +114,21 @@ export function subscribeToLogout(onLogout: () => void): () => void {
   window.addEventListener('storage', handler)
   return () => window.removeEventListener('storage', handler)
 }
+
+/**
+ * Leftover LO-24. The server refuses every call with a 403 and the code
+ * `must_change_password` while the logged-in user must pick a new password.
+ * A refused call anywhere in the app announces it here, and AuthProvider
+ * then shows the screen to pick a new password.
+ */
+export const MUST_CHANGE_PASSWORD_CODE = 'must_change_password'
+const MUST_CHANGE_PASSWORD_EVENT = 'sharko:must-change-password'
+
+export function announceMustChangePassword(): void {
+  window.dispatchEvent(new Event(MUST_CHANGE_PASSWORD_EVENT))
+}
+
+export function subscribeToMustChangePassword(onMustChange: () => void): () => void {
+  window.addEventListener(MUST_CHANGE_PASSWORD_EVENT, onMustChange)
+  return () => window.removeEventListener(MUST_CHANGE_PASSWORD_EVENT, onMustChange)
+}

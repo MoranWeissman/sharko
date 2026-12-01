@@ -54,7 +54,7 @@ describe('api.ts error boundary — ApiError', () => {
       mockResponse(502, {
         error: 'Sharko could not verify the ArgoCD connection',
         cause: 'invalid ArgoCD token — check that the token is correct and not expired',
-        hint: "check the ArgoCD token in Settings → Connections and replace it if it's expired.",
+        hint: "check the ArgoCD token in Settings → Connection and replace it if it's expired.",
         code: 'ERR_AUTH',
       }),
     )

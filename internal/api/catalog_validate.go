@@ -37,7 +37,8 @@ import (
 	"time"
 
 	"github.com/MoranWeissman/sharko/internal/credsafe"
-	"github.com/MoranWeissman/sharko/internal/security"
+	"github.com/MoranWeissman/sharko/internal/helm"
+	"github.com/MoranWeissman/sharko/internal/orchestrator"
 )
 
 // validateRequestErrorCode enumerates the structured error codes returned in
@@ -113,13 +114,18 @@ func (s *Server) handleValidateCatalogChart(w http.ResponseWriter, r *http.Reque
 	// SHARKO_URL_ALLOWLIST. Returns 200 + structured failure (matches the
 	// rest of the validation taxonomy) so the UI's switch table doesn't
 	// need to branch on HTTP status.
-	if err := security.ValidateExternalURL(repo); err != nil {
+	//
+	// An operator or an admin on an install that allows chart repositories
+	// inside the network gets that range let through (leftover LO-20); a
+	// viewer never does.
+	validate, fetcher := typedRepoCheckFor(r)
+	if err := validate(repo); err != nil {
 		writeJSON(w, http.StatusOK, catalogValidateResponse{
 			Valid:     false,
 			Repo:      repo,
 			Chart:     chart,
 			ErrorCode: validateErrSSRFBlocked,
-			Message:   "this URL is not allowed: " + err.Error(),
+			Message:   typedRepoRefusalMessage(r, repo, err),
 		})
 		return
 	}
@@ -140,8 +146,9 @@ func (s *Server) handleValidateCatalogChart(w http.ResponseWriter, r *http.Reque
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 	defer cancel()
 
-	versions, err := typedRepoFetcher.ListVersions(ctx, normalisedRepo, chart)
+	versions, err := fetcher.ListVersions(ctx, normalisedRepo, chart)
 	if err != nil {
+		orchestrator.LogAnswerFailure(r.Context(), "validate_catalog_chart", "", err)
 		writeJSON(w, http.StatusOK, classifyValidateError(err, normalisedRepo, chart))
 		return
 	}
@@ -205,39 +212,47 @@ func validateRepoURL(raw string) error {
 }
 
 // classifyValidateError turns a fetcher error into the structured 200 response
-// the UI consumes. The fetcher only returns wrapped fmt.Errorf strings today,
-// so we string-match the well-known prefixes — fragile but contained, and
-// easier than threading a typed error through the helm package.
+// the UI consumes. A chart that is not in the index is said as such, picked by
+// helm.ErrChartNotInIndex and never by the error's words; every other failure
+// is chartIndexFailure's.
 func classifyValidateError(err error, repo, chart string) catalogValidateResponse {
-	out := catalogValidateResponse{Valid: false, Repo: repo, Chart: chart, Message: err.Error()}
-	switch {
-	case errors.Is(err, context.DeadlineExceeded):
-		out.ErrorCode = validateErrTimeout
-		out.Message = "timed out fetching index.yaml from " + repo
-	case strings.Contains(err.Error(), "not found in repo"):
+	out := catalogValidateResponse{Valid: false, Repo: repo, Chart: chart}
+	if errors.Is(err, helm.ErrChartNotInIndex) {
 		out.ErrorCode = validateErrChartNotFound
 		out.Message = "chart " + chart + " is not present in this repository's index.yaml"
-	case strings.Contains(err.Error(), "parsing index"):
-		out.ErrorCode = validateErrIndexParseError
-		out.Message = "index.yaml at " + repo + " is malformed: " + stripErrorPrefix(err.Error(), "parsing index: ")
-	case strings.Contains(err.Error(), "fetching index returned status"),
-		strings.Contains(err.Error(), "fetching index"),
-		strings.Contains(err.Error(), "reading index"):
-		out.ErrorCode = validateErrRepoUnreachable
-		out.Message = "could not fetch index.yaml from " + repo + ": " + err.Error()
-	default:
-		out.ErrorCode = validateErrRepoUnreachable
+		return out
 	}
+	out.ErrorCode, out.Message = chartIndexFailure(err, repo)
 	return out
 }
 
-// stripErrorPrefix is a small helper to keep error messages readable when we
-// know the leading wrap from the fetcher. Returns the original on no match.
-func stripErrorPrefix(msg, prefix string) string {
-	if strings.HasPrefix(msg, prefix) {
-		return strings.TrimPrefix(msg, prefix)
+// chartIndexFailure is the error_code and message for a chart repository
+// whose index.yaml could not be read, picked by the error's TYPE. The
+// repository's own words (a YAML error that quotes the index, a network
+// error) never go in the message; the handler logs them with the request id.
+// /catalog/validate and /catalog/repo-charts both answer with it.
+func chartIndexFailure(err error, repo string) (validateErrorCode, string) {
+	var status *helm.IndexStatusError
+	var parse *helm.IndexParseError
+	var request *helm.IndexRequestError
+	var unsupported *credsafe.UnsupportedRepoURLError
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return validateErrTimeout, "timed out fetching index.yaml from " + repo
+	case errors.As(err, &parse):
+		return validateErrIndexParseError, "index.yaml at " + repo + " is malformed"
+	case errors.As(err, &status):
+		return validateErrRepoUnreachable, "could not fetch index.yaml from " + repo + ": " + status.Error()
+	case errors.Is(err, helm.ErrIndexTooLarge):
+		return validateErrRepoUnreachable, "could not fetch index.yaml from " + repo + ": " + helm.ErrIndexTooLarge.Error()
+	case errors.As(err, &request):
+		return validateErrRepoUnreachable, "could not fetch index.yaml from " + repo + ": " + request.Error()
+	case errors.As(err, &unsupported):
+		return validateErrRepoUnreachable, "could not fetch index.yaml from " + repo + ": " + unsupported.Error()
+	case errors.Is(err, helm.ErrOCIVersionCheckUnsupported):
+		return validateErrRepoUnreachable, "could not fetch index.yaml from " + repo + ": " + helm.ErrOCIVersionCheckUnsupported.Error()
 	}
-	return msg
+	return validateErrRepoUnreachable, "could not fetch index.yaml from " + repo + ". " + orchestrator.ServerLogHasMoreReason
 }
 
 // validateResponseFromCached reshapes the cached versions response into the

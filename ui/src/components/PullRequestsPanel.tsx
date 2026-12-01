@@ -38,7 +38,16 @@ import type { TrackedPR } from '@/services/models'
 import { EmptyState } from '@/components/EmptyState'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { PaginationControls, PageSizeSelector, type PageSize } from '@/components/PaginationControls'
-import { prRef, prNumberPrefix, isFinishingPR, PR_FINISHING_LABEL } from '@/lib/prRef'
+import {
+  prRef,
+  prNumberPrefix,
+  isFinishingPR,
+  PR_FINISHING_LABEL,
+  isGaveUpPR,
+  PR_GAVE_UP_LABEL,
+  PR_GAVE_UP_HINT,
+  PR_TAKEOVER_LABEL,
+} from '@/lib/prRef'
 
 const POLL_INTERVAL = 30_000
 
@@ -128,6 +137,13 @@ function categoryForOperation(operation: string): CategoryKey | null {
 // wire doesn't carry anything more precise. A title matching nothing falls
 // through to null — it only ever shows up under "All", same as an unknown
 // operation code does on the Pending tab's gray badge.
+// A take over is bucketed by the typed `takeover` field the server sends
+// (LO-36), not by reading its title; every other merged PR still goes by title.
+function categorizeMergedPR(pr: { pr_title: string; takeover?: boolean }): CategoryKey | null {
+  if (pr.takeover) return 'clusters'
+  return categorizeMergedTitle(pr.pr_title)
+}
+
 function categorizeMergedTitle(title: string): CategoryKey | null {
   const t = (title || '').toLowerCase()
 
@@ -174,7 +190,9 @@ interface OperationBadgeMeta {
 // buckets as the filter chips so a user filtering by "Addons" sees a wall
 // of teal badges and can spot the outlier (a register-cluster PR that
 // snuck in via a label).
-function operationBadge(op: string): OperationBadgeMeta {
+// A take over keeps the adopt-cluster code, so `takeover` (from the
+// server) is what makes its badge say what it is (LO-36).
+function operationBadge(op: string, takeover = false): OperationBadgeMeta {
   switch (op) {
     case 'register-cluster':
       return { label: 'Register cluster', classes: 'bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400' }
@@ -183,6 +201,9 @@ function operationBadge(op: string): OperationBadgeMeta {
     case 'update-cluster':
       return { label: 'Update cluster', classes: 'bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400' }
     case 'adopt-cluster':
+      if (takeover) {
+        return { label: PR_TAKEOVER_LABEL, classes: 'bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400' }
+      }
       return { label: 'Adopt cluster', classes: 'bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400' }
     case 'unadopt-cluster':
       return { label: 'Unadopt cluster', classes: 'bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400' }
@@ -219,11 +240,26 @@ function operationBadge(op: string): OperationBadgeMeta {
   }
 }
 
-function CategoryBadge({ operation }: { operation: string }) {
-  const { label, classes } = operationBadge(operation)
+function CategoryBadge({ operation, takeover }: { operation: string; takeover?: boolean }) {
+  const { label, classes } = operationBadge(operation, takeover === true)
   return (
     <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${classes}`}>
       {label}
+    </span>
+  )
+}
+
+// LO-67: the mark on a pull request whose finish gave up. The words are
+// in lib/prRef so the CLI, the list and the tests say the same thing.
+function GaveUpMark() {
+  return (
+    <span
+      data-testid="pr-gave-up"
+      title={PR_GAVE_UP_HINT}
+      className="inline-flex items-center rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700 dark:bg-red-900/30 dark:text-red-300"
+    >
+      {PR_GAVE_UP_LABEL}
+      <span className="sr-only">: {PR_GAVE_UP_HINT}</span>
     </span>
   )
 }
@@ -567,7 +603,7 @@ function PendingTabBody({
                 </td>
                 <td className="py-2 pr-3">
                   <span className="inline-flex items-center gap-1.5">
-                    <CategoryBadge operation={pr.operation} />
+                    <CategoryBadge operation={pr.operation} takeover={pr.takeover} />
                     {isFinishingPR(pr) && (
                       <span
                         data-testid="pr-finishing"
@@ -576,6 +612,7 @@ function PendingTabBody({
                         {PR_FINISHING_LABEL}
                       </span>
                     )}
+                    {isGaveUpPR(pr) && <GaveUpMark />}
                   </span>
                 </td>
                 {!cluster && (
@@ -698,7 +735,7 @@ function MergedTabBody({
   // can't classify.
   const categoryFiltered = useMemo(() => {
     if (category === 'all') return prs
-    return prs.filter((pr) => categorizeMergedTitle(pr.pr_title) === category)
+    return prs.filter((pr) => categorizeMergedPR(pr) === category)
   }, [prs, category])
 
   const visiblePrs = useMemo(() => {
@@ -781,6 +818,11 @@ function MergedTabBody({
                   >
                     {prNumberPrefix(pr.pr_id)}{pr.pr_title.length > 60 ? pr.pr_title.slice(0, 60) + '…' : pr.pr_title}
                   </a>
+                  {isGaveUpPR(pr) && (
+                    <span className="ml-2 align-middle">
+                      <GaveUpMark />
+                    </span>
+                  )}
                 </td>
                 {!cluster && (
                   <td className="py-2 pr-3 text-muted-foreground">{pr.cluster || '—'}</td>
@@ -901,7 +943,7 @@ export function PullRequestsPanel({ cluster, onMergeDetected }: PullRequestsPane
       if (category === 'ai') return (pendingCurrentCount ?? 0) > 0
       return (pendingBaselinePRs ?? []).some((pr) => categoryForOperation(pr.operation) === 'ai')
     }
-    return (mergedPRs ?? []).some((pr) => categorizeMergedTitle(pr.pr_title) === 'ai')
+    return (mergedPRs ?? []).some((pr) => categorizeMergedPR(pr) === 'ai')
   }, [tab, category, pendingCurrentCount, pendingBaselinePRs, mergedPRs])
 
   // S4 — if the selected category is AI and it's no longer real for the

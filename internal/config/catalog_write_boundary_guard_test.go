@@ -97,6 +97,10 @@ func TestEveryCatalogWriteGoesThroughTheTwoCheckedWriters(t *testing.T) {
 		"internal/demo/v4_fixtures.go",            // demo fixtures, v4
 		"internal/gitops/yaml_mutator_catalog.go", // the v3 mutators
 		"internal/orchestrator/addon_configure.go",
+		// PRE-UP-9: catalogEntryShape runs one entry through SaveAddonCatalog
+		// to tell an edit that changes nothing. Those bytes are compared,
+		// never written; the edit itself writes through catalog_yaml_edit.go.
+		"internal/orchestrator/catalog_edit.go",
 		"internal/orchestrator/catalog_yaml_edit.go",
 		"internal/orchestrator/migration_v3v4.go",
 	}
@@ -172,6 +176,9 @@ func TestTheRuleIsAskedForNotCopied(t *testing.T) {
 		"cmd/sharko/addon.go",
 		"internal/api/addons_write.go",
 		"internal/api/catalog_validate.go",
+		// LO-20: a typed chart repository address goes through the same
+		// rule before the private-address check.
+		"internal/api/chart_repo_guard.go",
 		"internal/catalog/catalog_view.go",
 		"internal/config/catalog_repo_url.go",
 		"internal/credsafe/repourl_supported.go",

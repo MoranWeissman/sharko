@@ -236,9 +236,9 @@ not there is refused and no pull request is opened.`,
 		}
 
 		if dryRun {
-			fmt.Printf("Dry-run: previewing upgrade of %s to %s on %d cluster(s)...\n", addon, ver, len(clusters))
+			fmt.Printf("Dry-run: previewing upgrade of %s to %s on %s...\n", addon, ver, plural(len(clusters), "cluster", "clusters"))
 		} else {
-			fmt.Printf("Upgrading %s to %s on %d cluster(s)... ", addon, ver, len(clusters))
+			fmt.Printf("Upgrading %s to %s on %s... ", addon, ver, plural(len(clusters), "cluster", "clusters"))
 		}
 
 		path := "/api/v1/addons/" + url.PathEscape(addon) + "/upgrade-clusters"
@@ -326,6 +326,7 @@ func removeAddonV4(name string, confirm bool) error {
 			Impact *struct {
 				FilesRemoved []string `json:"files_removed"`
 			} `json:"impact"`
+			Warnings []string `json:"warnings"`
 		}
 		if json.Unmarshal(respBody, &dryRun) != nil || dryRun.Impact == nil {
 			return printAPIError(respBody, status)
@@ -335,6 +336,11 @@ func removeAddonV4(name string, confirm bool) error {
 		fmt.Printf("  Files the pull request would remove or change: %d\n", len(dryRun.Impact.FilesRemoved))
 		for _, f := range dryRun.Impact.FilesRemoved {
 			fmt.Printf("    %s\n", f)
+		}
+		// LO-09: for example, another pull request that changes
+		// catalog.yaml is still open.
+		for _, w := range dryRun.Warnings {
+			fmt.Printf("  Warning: %s\n", w)
 		}
 		fmt.Println()
 		fmt.Println("Run with --confirm to execute removal.")
@@ -373,6 +379,13 @@ func removeAddonV4(name string, confirm bool) error {
 		git = *result.Result
 	}
 	fmt.Println("done")
+	// LO-09: the server's warnings, for example another pull request that
+	// changes catalog.yaml is still open, come after what happened.
+	defer func() {
+		for _, w := range git.Warnings {
+			fmt.Printf("Warning: %s\n", w)
+		}
+	}()
 	if git.PRUrl != "" {
 		if git.Merged {
 			fmt.Printf("Addon %s removed from the catalog. Pull request %s was merged.\n", name, git.PRUrl)

@@ -78,6 +78,10 @@ var addAddonCmd = &cobra.Command{
 
 		fmt.Println("done")
 
+		// With no personal token the server wraps the answer as
+		// {"result": ..., "attribution_warning": ...}. Read the inside, or
+		// the pull request link is lost (PRE-SV-7).
+		respBody, note := unwrapAttribution(respBody)
 		var result struct {
 			Status  string `json:"status"`
 			Message string `json:"message"`
@@ -96,6 +100,9 @@ var addAddonCmd = &cobra.Command{
 		}
 		if result.Message != "" {
 			fmt.Printf("  %s\n", result.Message)
+		}
+		if note != "" {
+			fmt.Printf("  Note: %s\n", note)
 		}
 
 		return nil
@@ -244,6 +251,10 @@ Examples:
 
 		fmt.Println("done")
 
+		// With no personal token the server wraps the answer as
+		// {"result": ..., "attribution_warning": ...}. Read the inside, or
+		// the pull request link is lost (PRE-SV-7).
+		respBody, note := unwrapAttribution(respBody)
 		var result struct {
 			Status  string `json:"status"`
 			Message string `json:"message"`
@@ -262,6 +273,9 @@ Examples:
 		}
 		if result.Message != "" {
 			fmt.Printf("  %s\n", result.Message)
+		}
+		if note != "" {
+			fmt.Printf("  Note: %s\n", note)
 		}
 
 		return nil

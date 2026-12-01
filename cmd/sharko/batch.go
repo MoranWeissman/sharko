@@ -77,7 +77,10 @@ type batchResult struct {
 	Message string `json:"message"`
 	// CompletedSteps says how far the server got. "fetch_credentials" means
 	// it found a login for the cluster, "skip_credentials" means it found
-	// none and carried on without one.
+	// none and carried on without one. "credentials_unreadable" comes with
+	// it when the store refused Sharko or did not answer, so the login may
+	// be stored, and "credentials_no_store" when no secrets store is set
+	// up, so no login was looked for (LO-108).
 	CompletedSteps []string         `json:"completed_steps"`
 	DryRun         *cliDryRunResult `json:"dry_run"`
 }
@@ -101,20 +104,63 @@ const (
 	loginUnknown loginState = iota
 	loginFound
 	loginMissing
+	// loginUnreadable: Sharko could not read the login. The store refused
+	// it or did not answer, so the login may be stored (LO-108).
+	loginUnreadable
+	// loginNoStore: no secrets store is set up, so Sharko did not look for
+	// a login at all (LO-108).
+	loginNoStore
 )
+
+// stepCredentialsUnreadable is the server's step for a login it could not
+// read (orchestrator.StepCredentialsUnreadable).
+const stepCredentialsUnreadable = "credentials_unreadable"
+
+// stepCredentialsNoStore is the server's step for a register with no secrets
+// store set up (orchestrator.StepCredentialsNoStore).
+const stepCredentialsNoStore = "credentials_no_store"
 
 // loginStateOf reads it from the steps the server reports.
 func loginStateOf(r batchResult) loginState {
 	state := loginUnknown
 	for _, step := range r.CompletedSteps {
 		switch step {
+		case stepCredentialsUnreadable:
+			return loginUnreadable
+		case stepCredentialsNoStore:
+			return loginNoStore
 		case "fetch_credentials":
-			state = loginFound
+			if state == loginUnknown {
+				state = loginFound
+			}
 		case "skip_credentials":
-			return loginMissing
+			state = loginMissing
 		}
 	}
 	return state
+}
+
+// The words for a login Sharko could not read (LO-108).
+const (
+	loginUnreadablePlanSuffix   = "Sharko could not read its login"
+	loginUnreadableWarningFmt   = "WARNING: Sharko could not read the login (secret) for: %s"
+	loginUnreadableWarningWhy   = "The login may be stored, but the secrets store refused Sharko or did not answer. These would be registered with no connection. Check that Sharko may read the secret, then run this again."
+	loginUnreadableResultSuffix = " — registered with no connection (Sharko could not read its login)"
+)
+
+// The words for a register with no secrets store set up, where Sharko did
+// not look for a login at all (LO-108).
+const (
+	loginNoStorePlanSuffix   = "no secrets store is set up, so Sharko did not look for a login"
+	loginNoStoreWarningFmt   = "WARNING: no secrets store is set up, so Sharko did not look for a login (secret) for: %s"
+	loginNoStoreWarningWhy   = "These would be registered with no connection. Sharko cannot reach them until a secrets store is set up and holds a login for each."
+	loginNoStoreResultSuffix = " — registered with no connection (no secrets store is set up)"
+)
+
+// alreadyRegisteredAsLine is what `add-clusters --from-provider` prints for
+// a secret whose cluster Sharko already has under another name (LO-107).
+func alreadyRegisteredAsLine(name, as string) string {
+	return fmt.Sprintf("Skipping %s: it is already registered as %s.", name, as)
 }
 
 var addClustersCmd = &cobra.Command{
@@ -122,12 +168,15 @@ var addClustersCmd = &cobra.Command{
 	Short: "Register multiple clusters in a batch",
 	Long: `Registers several clusters at once. Give the names as one comma-separated
 list, or use --from-provider to find the clusters your cloud account has that
-Sharko does not know yet and register them.
+Sharko does not know yet and register them. A cluster Sharko already has under
+another name is skipped, and the command says which name.
 
 First it checks every name with the server, changing nothing, and shows you the
 list. If a cluster has no login (secret) stored for it, it tells you by name:
-that cluster would be registered with no connection. Then it asks before it
-changes anything.
+that cluster would be registered with no connection. If Sharko could not read a
+cluster's login (the secrets store refused it or did not answer), it says that
+instead. If no secrets store is set up, it says that, because then Sharko did
+not look for a login at all. Then it asks before it changes anything.
 
   --yes       do not ask, go ahead
   --dry-run   show what would happen and change nothing
@@ -183,9 +232,10 @@ Examples:
 
 			var discoverResp struct {
 				Clusters []struct {
-					Name       string `json:"name"`
-					Region     string `json:"region"`
-					Registered bool   `json:"registered"`
+					Name         string `json:"name"`
+					Region       string `json:"region"`
+					Registered   bool   `json:"registered"`
+					RegisteredAs string `json:"registered_as"`
 				} `json:"clusters"`
 			}
 			if err := json.Unmarshal(respBody, &discoverResp); err != nil {
@@ -193,8 +243,14 @@ Examples:
 			}
 
 			for _, c := range discoverResp.Clusters {
-				if !c.Registered {
+				switch {
+				case !c.Registered:
 					names = append(names, c.Name)
+				case c.RegisteredAs != "":
+					// Sharko has it under another name (LO-107). Say so,
+					// so the person sees why a secret they expected to be
+					// added was not.
+					fmt.Println(alreadyRegisteredAsLine(c.Name, c.RegisteredAs))
 				}
 			}
 
@@ -218,7 +274,7 @@ Examples:
 		// Step 1: ask the server to check every name and change nothing.
 		// This is what lets us name, before anything is changed, the
 		// clusters that have no login behind them.
-		fmt.Printf("Checking %d cluster(s) with the server (nothing is changed)...\n", len(names))
+		fmt.Printf("Checking %s with the server (nothing is changed)...\n", plural(len(names), "cluster", "clusters"))
 		preview, previewErr := runBatch(names, addons, region, true)
 		if previewErr != nil {
 			// The real call would hit the same problem (a wrong address, a
@@ -236,7 +292,7 @@ Examples:
 			fmt.Println()
 			fmt.Println("This was a dry run. Nothing was changed.")
 			if n := countWouldFail(preview); n > 0 {
-				return fmt.Errorf("the check found %d cluster(s) that would not be registered", n)
+				return fmt.Errorf("the check found %s that would not be registered", plural(n, "cluster", "clusters"))
 			}
 			return nil
 		}
@@ -248,7 +304,7 @@ Examples:
 			if !batchStdinIsTerminal() {
 				return fmt.Errorf("there is no terminal to ask %q, so nothing was changed. Add --yes to go ahead without asking, or --dry-run to only check", "Register these clusters?")
 			}
-			fmt.Printf("\nRegister %d cluster(s)? [y/N]: ", len(names))
+			fmt.Printf("\nRegister %s? [y/N]: ", plural(len(names), "cluster", "clusters"))
 			answer, _ := bufio.NewReader(batchStdin).ReadString('\n')
 			answer = strings.TrimSpace(strings.ToLower(answer))
 			if answer != "y" && answer != "yes" {
@@ -316,9 +372,9 @@ func runBatch(names []string, addons map[string]bool, region string, preview boo
 		if !preview {
 			batchNum := (i / maxBatchSize) + 1
 			if len(names) > maxBatchSize {
-				fmt.Printf("Processing batch %d (%d clusters)... ", batchNum, len(chunk))
+				fmt.Printf("Processing batch %d (%s)... ", batchNum, plural(len(chunk), "cluster", "clusters"))
 			} else {
-				fmt.Printf("Registering %d cluster(s)... ", len(chunk))
+				fmt.Printf("Registering %s... ", plural(len(chunk), "cluster", "clusters"))
 			}
 		}
 
@@ -385,7 +441,7 @@ func printBatchPlan(names []string, preview []batchResult) {
 
 	fmt.Println()
 	fmt.Printf("Clusters (%d):\n", len(names))
-	var noLogin, wouldFail []string
+	var noLogin, unreadable, noStore, wouldFail []string
 	for _, n := range names {
 		r, ok := byName[n]
 		if !ok {
@@ -401,6 +457,12 @@ func printBatchPlan(names []string, preview []batchResult) {
 			fmt.Printf("  - %s  -- would NOT be registered: %s\n", n, why)
 			wouldFail = append(wouldFail, n)
 			continue
+		case loginStateOf(r) == loginUnreadable:
+			fmt.Printf("  - %s  -- %s\n", n, loginUnreadablePlanSuffix)
+			unreadable = append(unreadable, n)
+		case loginStateOf(r) == loginNoStore:
+			fmt.Printf("  - %s  -- %s\n", n, loginNoStorePlanSuffix)
+			noStore = append(noStore, n)
 		case loginStateOf(r) == loginMissing:
 			fmt.Printf("  - %s  -- no login found\n", n)
 			noLogin = append(noLogin, n)
@@ -422,6 +484,16 @@ func printBatchPlan(names []string, preview []batchResult) {
 		fmt.Println()
 		fmt.Printf("WARNING: no login (secret) was found for: %s\n", strings.Join(noLogin, ", "))
 		fmt.Println("These would be registered with no connection. Sharko cannot reach them until a login is stored for each.")
+	}
+	if len(unreadable) > 0 {
+		fmt.Println()
+		fmt.Printf(loginUnreadableWarningFmt+"\n", strings.Join(unreadable, ", "))
+		fmt.Println(loginUnreadableWarningWhy)
+	}
+	if len(noStore) > 0 {
+		fmt.Println()
+		fmt.Printf(loginNoStoreWarningFmt+"\n", strings.Join(noStore, ", "))
+		fmt.Println(loginNoStoreWarningWhy)
 	}
 }
 
@@ -449,8 +521,13 @@ func printBatchResults(results []batchResult) {
 			if r.Git != nil && r.Git.PRUrl != "" {
 				line += fmt.Sprintf(" — PR: %s", r.Git.PRUrl)
 			}
-			if loginStateOf(r) == loginMissing {
+			switch loginStateOf(r) {
+			case loginMissing:
 				line += " — registered with no connection (no login was found)"
+			case loginUnreadable:
+				line += loginUnreadableResultSuffix
+			case loginNoStore:
+				line += loginNoStoreResultSuffix
 			}
 			fmt.Println(line)
 		case "partial":

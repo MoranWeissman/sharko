@@ -2,12 +2,12 @@ package api
 
 import (
 	"context"
-	"log/slog"
 	"net/http"
 	"time"
 
 	"github.com/MoranWeissman/sharko/internal/audit"
 	"github.com/MoranWeissman/sharko/internal/authz"
+	"github.com/MoranWeissman/sharko/internal/logging"
 )
 
 // secretsEngineNotRunning is the 503 a person reads on every endpoint that
@@ -31,7 +31,7 @@ const secretsEngineNotRunning = "The part of Sharko that delivers addon secrets 
 // with the 503 above. It also used to write Git in lowercase, and the Git
 // guard could not see it: the guard reads a string as prose only when it opens
 // with a capital letter, and this one opened with "configure".
-const secretsEngineNotRunningHint = "Configure a secrets backend under Settings → Connections, or POST /api/v1/connections/ with the backend config. The engine that reads addon secrets from Git starts once a backend is configured."
+const secretsEngineNotRunningHint = "Choose a secrets backend in Settings → Secrets Provider, or POST /api/v1/connections/ with the backend config. The engine that reads addon secrets from Git starts once a backend is configured."
 
 // handleTriggerReconcile godoc
 //
@@ -113,7 +113,7 @@ func (s *Server) handleCheckSecrets(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 		defer cancel()
 		if err := recon.CheckAll(ctx); err != nil {
-			slog.Warn("[secrets] check-all could not run", "error", err, "component", "api")
+			logging.LoggerFromContext(r.Context()).Warn("[secrets] check-all could not run", "error", err, "component", "api")
 		}
 	}()
 
@@ -149,6 +149,14 @@ type ReconcileStatusResponse struct {
 	// LastRun is RFC3339, omitted (not null, not the Go zero time) when no
 	// reconcile run has completed yet.
 	LastRun string `json:"last_run,omitempty"`
+	// LastError is the plain sentence for the first error of the last run
+	// (the same safe sentence the System page shows, never the raw error
+	// text, so it passes the same leak check). Omitted when the last run had
+	// no errors.
+	LastError string `json:"last_error,omitempty"`
+	// LastErrorCluster names the cluster LastError is about, when it is
+	// about one.
+	LastErrorCluster string `json:"last_error_cluster,omitempty"`
 }
 
 // handleReconcileStatus godoc
@@ -183,6 +191,10 @@ func (s *Server) handleReconcileStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	if !stats.LastRun.IsZero() {
 		resp.LastRun = stats.LastRun.UTC().Format(time.RFC3339)
+	}
+	if stats.Errors > 0 {
+		resp.LastError = s.secretReconciler.LastError()
+		resp.LastErrorCluster = s.secretReconciler.LastErrorCluster()
 	}
 	writeJSON(w, http.StatusOK, resp)
 }

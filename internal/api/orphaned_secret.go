@@ -57,7 +57,7 @@ func (s *Server) handleDeleteOrphanedSecret(w http.ResponseWriter, r *http.Reque
 	name := r.PathValue("secret")
 
 	if s.secretReconciler == nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{
+		writeUnavailable(w, map[string]string{
 			"error": "the addon-values secrets engine is not running on this server (no Git connection or credentials provider configured) — there is nothing to delete",
 		})
 		return

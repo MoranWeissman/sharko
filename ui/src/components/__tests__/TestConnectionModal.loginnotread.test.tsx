@@ -64,4 +64,31 @@ describe('TestConnectionModal when the login could not be read', () => {
     expect(screen.queryByTestId('test-login-not-read')).not.toBeInTheDocument();
     expect(screen.queryByText(notRead)).not.toBeInTheDocument();
   });
+
+  // LO-65: a long AWS sentence ran out of a small round pill. A failure is a
+  // wrapping block; only a pass is a pill.
+  it('puts a long failure sentence in a wrapping block, and a pass in a pill', async () => {
+    const long = 'AWS turned down the login Sharko uses for AWS. ' + 'It said the security token in the request is not valid for this account. '.repeat(3);
+    mockTestClusterConnection.mockResolvedValueOnce({
+      success: false,
+      reachable: false,
+      stage: 'credentials',
+      error_message: long,
+      duration_ms: 3,
+    });
+    const { unmount } = renderModal();
+    await waitFor(() => expect(screen.getByTestId('test-result-summary')).toBeInTheDocument());
+    const box = screen.getByTestId('test-result-summary');
+    expect(box.getAttribute('data-shape')).toBe('block');
+    expect(box.className).toContain('whitespace-normal');
+    expect(box.className).not.toContain('rounded-full');
+    expect(box.textContent).toBe(long);
+    unmount();
+
+    mockTestClusterConnection.mockResolvedValueOnce({ success: true, reachable: true, server_version: 'v1.29.3', duration_ms: 3 });
+    renderModal();
+    await waitFor(() => expect(screen.getByTestId('test-result-summary')).toBeInTheDocument());
+    expect(screen.getByTestId('test-result-summary').getAttribute('data-shape')).toBe('pill');
+    expect(screen.getByTestId('test-result-summary').textContent).toBe('Connected — v1.29.3');
+  });
 });

@@ -32,7 +32,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 
@@ -80,12 +79,19 @@ type MigrationCompleteRequest struct{}
 // person for their repo when the repo is fine. classifyUpstreamError knows
 // the difference; anything it can positively identify as an upstream
 // problem gets the upstream status code and plain words to match.
-func writeMigrationError(w http.ResponseWriter, err error) {
+func writeMigrationError(w http.ResponseWriter, r *http.Request, err error) {
 	if code := classifyUpstreamError(err); code != http.StatusInternalServerError {
-		writeError(w, code, "can't reach your git host right now: "+err.Error())
+		// Sharko's words, not the Git host's: the step, and the kind of
+		// failure picked by the error's type. The error goes to the log.
+		writeStepFailure(w, r, code, "migration_read", orchestrator.MigrationReadFailedError(orchestrator.GitHostReason(err)), err)
 		return
 	}
-	writeError(w, http.StatusBadRequest, err.Error())
+	// Still 400, and still Sharko's own refusal word for word when it is one
+	// (a name the new layout cannot hold, a duplicate addon). A file that
+	// does not parse, or a Git step that failed, is said in Sharko's words;
+	// the parser's or the Git host's words go to the log (LO raw API
+	// answers).
+	writeStepFailure(w, r, http.StatusBadRequest, "migration", orchestrator.MigrationErrorSentence(err), err)
 }
 
 // upstreamGitStatus is for errors that are ALREADY known to be git
@@ -168,7 +174,7 @@ func (s *Server) handleMigrationStatus(w http.ResponseWriter, r *http.Request) {
 		// format "empty", whose message tells the person to initialize the
 		// repo — advice that seeds a v4 folder tree on top of a live v3
 		// fleet.
-		writeError(w, upstreamGitStatus(err), "can't reach your git host right now: "+err.Error())
+		writeStepFailure(w, r, upstreamGitStatus(err), "migration_status", orchestratorFailureSentence(err), err)
 		return
 	}
 	writeJSON(w, http.StatusOK, status)
@@ -205,7 +211,7 @@ func (s *Server) handleMigrationPreview(w http.ResponseWriter, r *http.Request) 
 		// caller-fixable, so 400. But the same call reads a dozen files
 		// from the git host, and blaming the person's repo for the git
 		// host being down is a lie (review finding M-6).
-		writeMigrationError(w, err)
+		writeMigrationError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, plan)
@@ -234,7 +240,7 @@ func (s *Server) handleMigrateRepo(w http.ResponseWriter, r *http.Request) {
 	var req MigrationMigrateRequest
 	if r.Body != nil && r.ContentLength != 0 {
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+			writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 			return
 		}
 	}
@@ -255,9 +261,13 @@ func (s *Server) handleMigrateRepo(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContextWithin(r.Context(), migrationWriteTimeout)
+	defer cancelOp()
 	// Tier 2: this changes the shape of every configuration file in the
 	// repo — the same tier as the catalog and values writes.
-	ctx, git, tokRes, err := s.GitProviderForTier(r.Context(), r, audit.Tier2)
+	ctx, git, tokRes, err := s.GitProviderForTier(opCtx, r, audit.Tier2)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
@@ -288,11 +298,12 @@ func (s *Server) handleMigrateRepo(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
-		writeMigrationError(w, err)
+		writeMigrationError(w, r, err)
 		return
 	}
 
 	if req.DryRun {
+		enrichDryRun(r.Context(), repoMigrationCheckedEvent, "repo:migration", "checked migrating the repo to v4 without changing anything")
 		writeJSON(w, http.StatusOK, result)
 		return
 	}
@@ -312,15 +323,25 @@ func (s *Server) handleMigrateRepo(w http.ResponseWriter, r *http.Request) {
 	// no engine pin yet) and the merge callback does the work later.
 	if result.Git != nil && result.Git.Merged {
 		if report, hErr := orch.CompleteRuntimeHandoff(ctx); hErr != nil {
-			result.Warnings = append(result.Warnings, fmt.Sprintf(
-				"The migration merged, but Sharko could not finish the ArgoCD side (%v). "+
-					"Nothing was removed — your addons are still running. Press Finish migration to try again.", hErr))
+			// Sharko's sentence for the step that failed; the error itself
+			// goes to the log as a value, never into the answer (MF review
+			// 2, finding 11).
+			orchestrator.LogAnswerFailure(r.Context(), "migration_handoff", "", hErr)
+			result.Warnings = append(result.Warnings, MigrationHandoffFailedWarning(orchestratorFailureSentence(hErr)))
 		} else {
 			result.Handoff = report
 		}
 	}
 
 	writeJSON(w, http.StatusOK, withAttributionWarning(result, tokRes))
+}
+
+// MigrationHandoffFailedWarning is the warning on an auto-merged migration
+// whose ArgoCD side Sharko could not finish. reason is Sharko's sentence
+// for the step that failed. Exported so tests pin it by exact text.
+func MigrationHandoffFailedWarning(reason string) string {
+	return "The migration merged, but Sharko could not finish the ArgoCD side. " + reason +
+		" Nothing was removed — your addons are still running. Press Finish migration to try again."
 }
 
 // handleMigrationComplete godoc
@@ -348,7 +369,7 @@ func (s *Server) handleMigrationComplete(w http.ResponseWriter, r *http.Request)
 
 	report, err := s.migrationOrchestrator(git).CompleteRuntimeHandoff(r.Context())
 	if err != nil {
-		writeError(w, upstreamGitStatus(err), err.Error())
+		writeStepFailure(w, r, upstreamGitStatus(err), "migration_complete", orchestratorFailureSentence(err), err)
 		return
 	}
 	audit.Enrich(r.Context(), audit.Fields{

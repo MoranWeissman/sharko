@@ -45,14 +45,14 @@ func (s *Server) handleGetHomeCluster(w http.ResponseWriter, r *http.Request) {
 
 	clientset, err := kubernetes.NewForConfig(config)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "failed to create Kubernetes client: "+err.Error())
+		writeStepFailure(w, r, http.StatusInternalServerError, "home_cluster", kubernetesFailedSentence("connect to Kubernetes in the cluster it runs in", err), err)
 		return
 	}
 
 	// Get Kubernetes version
 	version, err := clientset.Discovery().ServerVersion()
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "failed to get server version: "+err.Error())
+		writeStepFailure(w, r, http.StatusInternalServerError, "home_cluster", kubernetesFailedSentence("read the Kubernetes version of the cluster it runs in", err), err)
 		return
 	}
 
@@ -69,7 +69,7 @@ func (s *Server) handleGetHomeCluster(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
-		writeError(w, http.StatusInternalServerError, "failed to list nodes: "+err.Error())
+		writeStepFailure(w, r, http.StatusInternalServerError, "home_cluster", kubernetesFailedSentence("list the nodes of the cluster it runs in", err), err)
 		return
 	}
 

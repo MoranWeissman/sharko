@@ -18,14 +18,14 @@ package api
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/MoranWeissman/sharko/internal/orchestrator"
+
 	"github.com/MoranWeissman/sharko/internal/credsafe"
-	"github.com/MoranWeissman/sharko/internal/security"
 )
 
 // repoChartsResponse is the success envelope. On `valid: false` only the
@@ -84,13 +84,15 @@ func (s *Server) handleListRepoCharts(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	// SSRF guard — same policy as /catalog/validate.
-	if err := security.ValidateExternalURL(repo); err != nil {
+	// SSRF guard — same policy as /catalog/validate, private networks
+	// included (leftover LO-20).
+	validate, fetcher := typedRepoCheckFor(r)
+	if err := validate(repo); err != nil {
 		writeJSON(w, http.StatusOK, repoChartsResponse{
 			Valid:     false,
 			Repo:      repo,
 			ErrorCode: validateErrSSRFBlocked,
-			Message:   "this URL is not allowed: " + err.Error(),
+			Message:   typedRepoRefusalMessage(r, repo, err),
 		})
 		return
 	}
@@ -108,8 +110,9 @@ func (s *Server) handleListRepoCharts(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 	defer cancel()
 
-	charts, err := typedRepoFetcher.ListCharts(ctx, normalisedRepo)
+	charts, err := fetcher.ListCharts(ctx, normalisedRepo)
 	if err != nil {
+		orchestrator.LogAnswerFailure(r.Context(), "list_repo_charts", "", err)
 		writeJSON(w, http.StatusOK, classifyRepoChartsError(err, normalisedRepo))
 		return
 	}
@@ -124,24 +127,12 @@ func (s *Server) handleListRepoCharts(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
-// classifyRepoChartsError reuses the validate error taxonomy so the UI can
-// branch on a single error_code switch.
+// classifyRepoChartsError reuses the validate error taxonomy, and its
+// sentences (chartIndexFailure), so the UI can branch on a single error_code
+// switch.
 func classifyRepoChartsError(err error, repo string) repoChartsResponse {
-	out := repoChartsResponse{Valid: false, Repo: repo, Message: err.Error()}
-	switch {
-	case errors.Is(err, context.DeadlineExceeded):
-		out.ErrorCode = validateErrTimeout
-		out.Message = "timed out fetching index.yaml from " + repo
-	case strings.Contains(err.Error(), "parsing index"):
-		out.ErrorCode = validateErrIndexParseError
-		out.Message = "index.yaml at " + repo + " is malformed"
-	case strings.Contains(err.Error(), "fetching index"),
-		strings.Contains(err.Error(), "reading index"):
-		out.ErrorCode = validateErrRepoUnreachable
-		out.Message = "could not fetch index.yaml from " + repo
-	default:
-		out.ErrorCode = validateErrRepoUnreachable
-	}
+	out := repoChartsResponse{Valid: false, Repo: repo}
+	out.ErrorCode, out.Message = chartIndexFailure(err, repo)
 	return out
 }
 
@@ -180,12 +171,4 @@ func storeRepoCharts(key string, resp repoChartsResponse) {
 		resp:     resp,
 		cachedAt: time.Now(),
 	}
-}
-
-// resetRepoChartsCacheForTest exists so tests can run independently of any
-// previous TTL state. Kept package-private and only invoked from _test.go.
-func resetRepoChartsCacheForTest() {
-	repoChartsMu.Lock()
-	defer repoChartsMu.Unlock()
-	repoChartsCacheMap = make(map[string]*repoChartsCacheEntry)
 }

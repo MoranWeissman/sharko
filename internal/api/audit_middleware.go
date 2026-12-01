@@ -68,6 +68,12 @@ func (s *Server) auditMiddleware(next http.Handler) http.Handler {
 		next.ServeHTTP(rec, r)
 		duration := time.Since(start)
 
+		// A 404 for an unknown path or a 405 for a wrong method did nothing,
+		// so it leaves no row (PRE-SV-9).
+		if fields.Skip {
+			return
+		}
+
 		user := r.Header.Get("X-Sharko-User")
 		if user == "" {
 			user = "anonymous"

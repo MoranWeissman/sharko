@@ -148,3 +148,49 @@ func TestRemoveAddon_V3Repo_KeepsOldDoor(t *testing.T) {
 		t.Fatalf("a v3 repo must keep the old door, got %q", deleted)
 	}
 }
+
+// LO-09 (story A of epic NO-LEFTOVERS-2026-11-29): the impact report and the
+// answer print the server's warning that another pull request changing
+// catalog.yaml is still open.
+func TestRemoveAddon_V4Repo_PrintsTheOpenCatalogPRWarning(t *testing.T) {
+	const warning = `Pull request #1 ("sharko: remove reloader from the catalog") also changes catalog.yaml and is still open. ` +
+		"Once one of the two is merged, Git may not be able to merge the other. Merge or close it before you merge this removal."
+	for _, confirm := range []bool{false, true} {
+		t.Run(map[bool]string{false: "impact report", true: "confirmed"}[confirm], func(t *testing.T) {
+			startCLITestServer(t, func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case r.Method == http.MethodGet && r.URL.Path == "/api/v1/repo/status":
+					repoStatusHandler("v4")(w)
+				case r.Method == http.MethodDelete && r.URL.Path == "/api/v1/catalog/addons/podinfo":
+					if r.URL.RawQuery == "" {
+						w.WriteHeader(http.StatusBadRequest)
+						_ = json.NewEncoder(w).Encode(map[string]interface{}{
+							"error":    "confirmation required",
+							"impact":   map[string]interface{}{"addon": "podinfo", "files_removed": []string{"catalog.yaml"}},
+							"warnings": []string{warning},
+						})
+						return
+					}
+					_ = json.NewEncoder(w).Encode(map[string]interface{}{
+						"pr_url": "https://git.example/pr/2", "pr_id": 2, "merged": false, "warnings": []string{warning},
+					})
+				default:
+					t.Fatalf("unexpected request: %s %s", r.Method, r.URL.Path)
+				}
+			})
+			resetFlags(removeAddonCmd)
+			if confirm {
+				setFlags(t, removeAddonCmd, map[string]string{"confirm": "true"})
+			}
+			out, err := captureStdoutT(t, func() error {
+				return removeAddonCmd.RunE(removeAddonCmd, []string{"podinfo"})
+			})
+			if err != nil {
+				t.Fatalf("unexpected error: %v (output: %s)", err, out)
+			}
+			if !strings.Contains(out, "Warning: "+warning+"\n") {
+				t.Errorf("expected the warning line, got:\n%s", out)
+			}
+		})
+	}
+}

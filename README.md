@@ -121,7 +121,7 @@ kubectl -n sharko get secret sharko-initial-admin-secret \
   -o jsonpath='{.data.password}' | base64 -d
 ```
 
-The password is shown on stdout once at first start; the Secret retrieval works any time before the operator changes the admin password.
+The password is shown on stdout once at first start. The Secret holds it only until you pick your own password at the first login.
 
 ### 3. Open the UI
 
@@ -129,7 +129,7 @@ The password is shown on stdout once at first start; the Secret retrieval works 
 kubectl port-forward svc/sharko 8080:80 -n sharko
 ```
 
-Open [http://localhost:8080](http://localhost:8080) and log in with `admin` and the password from step 2.
+Open [http://localhost:8080](http://localhost:8080) and log in with `admin` and the password from step 2. Sharko then asks you to pick a new password before anything else. The password from step 2 stops working after that.
 
 ### 4. Complete the First-Run Wizard
 

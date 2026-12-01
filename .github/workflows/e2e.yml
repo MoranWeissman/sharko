@@ -92,6 +92,19 @@ jobs:
           path: _dist/e2e-junit.xml
           retention-days: 30
 
+      - name: Save kind cluster diagnostics on failure
+        if: failure()
+        run: scripts/ci/kind-diagnostics.sh _dist/kind-diagnostics
+
+      - name: Upload kind cluster diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-kind-diagnostics-${{ github.run_number }}
+          path: _dist/kind-diagnostics
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Publish test results
         if: always()
         uses: dorny/test-reporter@v3
@@ -312,6 +325,19 @@ jobs:
             echo "--- argocd pods in $c ---"
             kubectl --context "kind-$c" get pods -n argocd -o wide || true
           done
+
+      - name: Save kind cluster diagnostics on failure
+        if: failure()
+        run: scripts/ci/kind-diagnostics.sh _dist/kind-diagnostics
+
+      - name: Upload kind cluster diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-helm-kind-diagnostics-${{ github.run_number }}
+          path: _dist/kind-diagnostics
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Cleanup stale kind clusters
         if: always()

@@ -39,9 +39,7 @@ func TestHandleCreateConnection_EmptyBody_Returns400(t *testing.T) {
 	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
 		t.Fatalf("response is not valid JSON: %v", err)
 	}
-	if !strings.Contains(resp["error"], "git.provider") {
-		t.Errorf("error body should mention git.provider, got: %q", resp["error"])
-	}
+	assertGitProviderMissingSentence(t, resp["error"])
 	// error review package 2: the message no longer carries the meaningless
 	// ": validation failed" segment ErrValidation's own text used to leave
 	// behind — errors.Is(err, ErrValidation) still holds server-side (see
@@ -72,9 +70,7 @@ func TestHandleCreateConnection_MissingProvider_Returns400(t *testing.T) {
 	}
 	var resp map[string]string
 	_ = json.NewDecoder(w.Body).Decode(&resp)
-	if !strings.Contains(resp["error"], "git.provider") {
-		t.Errorf("error body should mention git.provider, got: %q", resp["error"])
-	}
+	assertGitProviderMissingSentence(t, resp["error"])
 }
 
 func TestHandleCreateConnection_MissingIdentifier_GitHub_Returns400(t *testing.T) {
@@ -526,11 +522,13 @@ func TestHandleCreateConnection_AutoDeriveProvider_UnsupportedHost(t *testing.T)
 	}
 	var resp map[string]string
 	_ = json.NewDecoder(w.Body).Decode(&resp)
-	if !strings.Contains(resp["error"], "unsupported git host") {
-		t.Errorf("error body should mention 'unsupported git host', got: %q", resp["error"])
+	// LO-128: one whole sentence that names the host and the three providers.
+	const want = `Sharko cannot tell which Git provider runs at "gitlab.com". Set the Git provider to one of the three Sharko works with: github, azuredevops or gitea. Then try again.`
+	if resp["error"] != want {
+		t.Errorf("error body:\n got: %q\nwant: %q", resp["error"], want)
 	}
-	if !strings.Contains(resp["error"], "gitlab.com") {
-		t.Errorf("error body should echo the unsupported host, got: %q", resp["error"])
+	if strings.Contains(resp["error"], "unsupported git host") {
+		t.Errorf("the old words 'unsupported git host' came back: %q", resp["error"])
 	}
 }
 
@@ -617,9 +615,7 @@ func TestHandleCreateConnection_AutoDeriveProvider_NoURLNoProvider(t *testing.T)
 	}
 	var resp map[string]string
 	_ = json.NewDecoder(w.Body).Decode(&resp)
-	if !strings.Contains(resp["error"], "git.provider") {
-		t.Errorf("error body should mention git.provider, got: %q", resp["error"])
-	}
+	assertGitProviderMissingSentence(t, resp["error"])
 }
 
 // TestHandleCreateConnection_AutoDeriveProvider_MalformedURL —
@@ -779,5 +775,19 @@ func TestHandleUpdateConnection_GitOpsOnlySave(t *testing.T) {
 				t.Errorf("gitops.base_branch = %+v, want develop (the field the save DID intend to change)", saved.GitOps)
 			}
 		})
+	}
+}
+
+// LO-128: a save with no Git provider answers one whole sentence that names
+// the three providers by the values the API takes, not a field path.
+const wantGitProviderMissing = "The Git provider is missing. Set it to one of the three Sharko works with: github, azuredevops or gitea."
+
+func assertGitProviderMissingSentence(t *testing.T, got string) {
+	t.Helper()
+	if got != wantGitProviderMissing {
+		t.Errorf("error body:\n got: %q\nwant: %q", got, wantGitProviderMissing)
+	}
+	if strings.Contains(got, "git.provider is required") {
+		t.Errorf("the old field-path words came back: %q", got)
 	}
 }

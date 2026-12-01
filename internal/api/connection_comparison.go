@@ -468,7 +468,7 @@ func (s *Server) handleGetConnectionComparison(w http.ResponseWriter, r *http.Re
 	// The human check and the background loop (connection_credential_check.go)
 	// feed the SAME per-cluster store, so the fleet page never lags a check a
 	// person just ran. This is a store update, not a write to any cluster.
-	s.connCredChecks.record(cluster, view)
+	s.connCredChecks.recordBy(cluster, view, credentialCheckStarterFrom(r))
 
 	s.auditSecretResourceRead(r, fmt.Sprintf("cluster:%s", cluster),
 		"compared the cluster connection with the Git-defined connection", auditResultFor(connectioncompare.Status(view.Status)))

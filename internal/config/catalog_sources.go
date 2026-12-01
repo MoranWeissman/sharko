@@ -42,6 +42,7 @@ import (
 
 	"github.com/MoranWeissman/sharko/internal/credsafe"
 	"github.com/MoranWeissman/sharko/internal/schema"
+	"github.com/MoranWeissman/sharko/internal/security"
 	"gopkg.in/yaml.v3"
 )
 
@@ -281,6 +282,21 @@ func harmlessSchemeWord(scheme string) (string, bool) {
 // never the supplied bytes — see that list's comment for why naming the
 // supplied scheme is not safe.
 func validateAndCanonicalize(raw string, pos int, allowPrivate bool, lookupHost func(string) ([]string, error)) (string, error) {
+	return validateSource(raw, pos, allowPrivate, false, lookupHost)
+}
+
+// FileKeepsAddressCheckHint ends a catalog sources file rejection for an
+// address the SSRF guard refuses. SHARKO_CATALOG_URLS_ALLOW_PRIVATE does not
+// reach the file (it is for public addresses only), so the hint says what
+// does help. Exported so tests pin it by exact text.
+const FileKeepsAddressCheckHint = "the catalog sources file always keeps this check on — take this source out of " +
+	"marketplace-sources.yaml, or delete the file and list every source in " + EnvCatalogURLs
+
+// validateSource is validateAndCanonicalize for either place a source comes
+// from. fromFile picks the hint at the end of an SSRF rejection: the env
+// source can be let through with EnvCatalogAllowPrivate, the file cannot
+// (MF-REVIEW2 15).
+func validateSource(raw string, pos int, allowPrivate, fromFile bool, lookupHost func(string) ([]string, error)) (string, error) {
 	where := sourcePositionLabel(pos)
 	label := credsafe.PublicSourceLabel()
 
@@ -320,6 +336,10 @@ func validateAndCanonicalize(raw string, pos int, allowPrivate bool, lookupHost 
 	// environments without /etc/hosts still behave predictably.
 	if !allowPrivate && isMagicLocalHostname(host) {
 		// The host is a partial form of the address — it stays out too.
+		if fromFile {
+			return "", fmt.Errorf("%s (%s): points at a loopback address — rejected by the SSRF guard (%s)",
+				where, label, FileKeepsAddressCheckHint)
+		}
 		return "", fmt.Errorf("%s (%s): points at a loopback address — rejected by the SSRF guard (set %s=true to override)",
 			where, label, EnvCatalogAllowPrivate)
 	}
@@ -329,6 +349,9 @@ func validateAndCanonicalize(raw string, pos int, allowPrivate bool, lookupHost 
 			// checkSSRF returns errPrivateAddress, a fixed sentinel whose
 			// text names no host and no address, so wrapping it is safe
 			// and keeps errors.Is classification working.
+			if fromFile {
+				return "", fmt.Errorf("%s (%s): %w (%s)", where, label, err, FileKeepsAddressCheckHint)
+			}
 			return "", fmt.Errorf("%s (%s): %w (set %s=true to override — only safe on trusted networks)",
 				where, label, err, EnvCatalogAllowPrivate)
 		}
@@ -357,12 +380,20 @@ func isMagicLocalHostname(host string) bool {
 // source address, and that address is sensitive by type (it can carry an
 // auth token in its path). Rejection classification stays by branch and by
 // errors.Is on this sentinel, never by matching message text.
-var errPrivateAddress = fmt.Errorf("resolves to a private, loopback, or link-local address — rejected by the SSRF guard")
+//
+// Its words list every kind of address the guard refuses (security.
+// BlockedAddress), so an operator whose source is on a cloud machine
+// address or a multicast address is not told it is "private, loopback, or
+// link-local" (MF-REVIEW2 23).
+var errPrivateAddress = fmt.Errorf("resolves to an address Sharko does not read from (the machine itself, a private network, a link-local address, a cloud machine address, an empty address or multicast) — rejected by the SSRF guard")
 
 // checkSSRF resolves the host (literal IP or DNS) and fails if any resulting
-// address is private, loopback, link-local, unspecified, or IPv6 ULA. On
-// failure it returns errPrivateAddress, which deliberately names neither the
-// host nor the resolved address (see the sentinel's comment).
+// address is one security.BlockedAddress refuses: loopback, a private
+// network (with 100.64.0.0/10 and IPv6 ULA), link-local, a cloud machine
+// address, unspecified, multicast, or an IPv4 address of those kinds written
+// inside an IPv6 address. On failure it returns errPrivateAddress, which
+// deliberately names neither the host nor the resolved address (see the
+// sentinel's comment).
 func checkSSRF(host string, lookupHost func(string) ([]string, error)) error {
 	// Literal IP case — skip DNS.
 	if addr, err := netip.ParseAddr(host); err == nil {
@@ -393,21 +424,16 @@ func checkSSRF(host string, lookupHost func(string) ([]string, error)) error {
 }
 
 // isPrivateAddr returns true for any address the SSRF guard should block.
-// Covers (per stdlib netip classification):
-//   - RFC1918 IPv4 private ranges (10/8, 172.16/12, 192.168/16) and
-//     IPv6 ULA fc00::/7            — via Addr.IsPrivate
-//   - Loopback (127/8, ::1)         — via Addr.IsLoopback
-//   - Link-local (169.254/16, fe80::/10) — via Addr.IsLinkLocalUnicast
-//   - Unspecified (0.0.0.0, ::)     — via Addr.IsUnspecified (defense in depth)
-//   - IPv4-in-IPv6 forms are unwrapped so IPv6-mapped private ranges also match.
+// It is security.BlockedAddress, the rule every address check before a read
+// uses (MF-LAST 2): loopback, link-local, private networks (with
+// 100.64.0.0/10), the cloud machine addresses, unspecified and multicast,
+// and an IPv4 address written inside an IPv6 address (NAT64, 6to4,
+// ::a.b.c.d) gets the same answer as that IPv4 address. It used to be its
+// own copy that did not read NAT64 or 6to4, so 64:ff9b::7f00:1 (127.0.0.1)
+// got through. SHARKO_CATALOG_URLS_ALLOW_PRIVATE=true still skips the whole
+// check, as before.
 func isPrivateAddr(addr netip.Addr) bool {
-	if addr.Is4In6() {
-		addr = addr.Unmap()
-	}
-	return addr.IsPrivate() ||
-		addr.IsLoopback() ||
-		addr.IsLinkLocalUnicast() ||
-		addr.IsUnspecified()
+	return security.BlockedAddress(addr)
 }
 
 // canonicalize returns a deduplicatable form of the URL:
@@ -526,7 +552,7 @@ func loadMarketplaceSourcesFromFileImpl(body []byte, lookupHost func(string) ([]
 			continue
 		}
 		pos++
-		canon, err := validateAndCanonicalize(raw, pos, allowPrivate, lookupHost)
+		canon, err := validateSource(raw, pos, allowPrivate, true, lookupHost)
 		if err != nil {
 			// The inner error already names the source by position and by
 			// the constant redacted identity; this wrap adds ONLY the

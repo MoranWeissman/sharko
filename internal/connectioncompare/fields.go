@@ -267,8 +267,8 @@ func connectivityCheckOwnedAt(scope Scope) bool {
 //     when a repo moves between the v3 and v4 layouts, and it is omitted
 //     entirely when a pass did not know the path — so an absent value is a
 //     normal state, not a missing field.
-//   - sharko.dev/adopted, sharko.dev/taken-over-at and
-//     sharko.dev/takeover-preserved-labels are one-time records of something
+//   - sharko.dev/adopted, sharko.dev/adopted-at, sharko.dev/taken-over-at
+//     and sharko.dev/takeover-preserved-labels are one-time records of something
 //     that happened. Sharko has no ongoing expectation about them; the
 //     comparison reads the adopted marker as a signal for classifying the
 //     mode and never as a field to converge.
@@ -291,6 +291,7 @@ var ignoredAnnotationKeys = []string{
 	argosecrets.AnnotationAdoptedLegacy,
 	argosecrets.AnnotationAdoptedDoubledPrefixLegacy,
 	argosecrets.AnnotationTakenOverAt,
+	argosecrets.AnnotationAdoptedAt,
 	argosecrets.AnnotationTakeoverPreservedLabels,
 	argosecrets.AnnotationAdoptPendingPR,
 }

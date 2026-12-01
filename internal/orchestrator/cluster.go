@@ -20,11 +20,19 @@ import (
 	"github.com/MoranWeissman/sharko/internal/verify"
 )
 
-// registerPreviewReadFailedFmt is the "error" of a RegisterCluster dry run
-// that cannot read the cluster list for a reason other than "file not
-// found" (the detail; the message is registerPreviewReadFailedMessage).
-// Arguments: file path, branch, cluster name, the Git error.
-const registerPreviewReadFailedFmt = "could not read %s from the %s branch, so Sharko could not show what registering cluster %s would change: %w"
+// StepCredentialsUnreadable is the register step that says Sharko could not
+// read the cluster's login: the secrets store refused it or did not answer.
+// It comes with "skip_credentials" (the cluster is registered with no
+// connection) and tells that case apart from a login that is not there
+// (LO-108). IT IS A WIRE VALUE the CLI reads (cmd/sharko/batch.go).
+const StepCredentialsUnreadable = "credentials_unreadable"
+
+// StepCredentialsNoStore is the register step that says no secrets store is
+// set up, so Sharko did not look for the cluster's login at all. It comes
+// with "skip_credentials" and tells that case apart from a login that was
+// looked for and is not there (LO-108). IT IS A WIRE VALUE the CLI reads
+// (cmd/sharko/batch.go).
+const StepCredentialsNoStore = "credentials_no_store"
 
 // registerPreviewReadFailedMessage is the message of a RegisterCluster dry
 // run that cannot read the cluster registry for a reason other than "file
@@ -40,7 +48,15 @@ const registerPreviewReadFailedMessage = "Sharko could not read the cluster regi
 // updateAddonsReadFailedFmt is the error when UpdateClusterAddons cannot read
 // the cluster list for a reason other than "file not found".
 // Arguments: file path, branch, cluster name, the Git error.
-const updateAddonsReadFailedFmt = "could not read %s from the %s branch, so Sharko stopped before changing the addons of cluster %s: %w"
+const updateAddonsReadFailedFmt = "could not read %s from the %s branch, so Sharko stopped before changing the addons of cluster %s: %v"
+
+// UpdateAddonsReadFailedError is the error field for the same failure: the
+// step, in Sharko's words, and the kind of failure, never the Git host's
+// words. Exported so tests pin it by exact text.
+func UpdateAddonsReadFailedError(path, branch, cluster, reason string) string {
+	return fmt.Sprintf("Sharko could not read %s from %s, so it stopped before changing the add-ons of cluster %s. %s",
+		path, branchPhrase(branch), cluster, reason)
+}
 
 // supportedProviders enumerates the cluster-provider values RegisterCluster
 // accepts. "kubeconfig" is the inline-kubeconfig path used by the wizard's
@@ -95,17 +111,17 @@ func (o *Orchestrator) RegisterCluster(ctx context.Context, req RegisterClusterR
 	log := logging.LoggerFromContext(ctx)
 	// Step 1: Validate input.
 	if req.Name == "" {
-		return nil, fmt.Errorf("cluster name is required")
+		return nil, &ownWordsError{msg: "cluster name is required"}
 	}
 	if !validClusterName.MatchString(req.Name) {
-		return nil, fmt.Errorf("invalid cluster name %q: must be alphanumeric with hyphens, starting with an alphanumeric character", req.Name)
+		return nil, &ownWordsError{msg: fmt.Sprintf("invalid cluster name %q: must be alphanumeric with hyphens, starting with an alphanumeric character", req.Name)}
 	}
 
 	// Step 1a: Validate provider against the supported set.
 	// "kubeconfig" and "eks" are accepted; empty provider is treated as
 	// the EKS path via credProvider for backward compat.
 	if req.Provider != "" && !supportedProviders[req.Provider] {
-		return nil, fmt.Errorf("provider %q not yet implemented; supported: eks, kubeconfig", req.Provider)
+		return nil, &ownWordsError{msg: fmt.Sprintf("provider %q not yet implemented; supported: eks, kubeconfig", req.Provider)}
 	}
 
 	// Step 1a': Resolve the effective creds source (creds-reframe-1).
@@ -196,7 +212,7 @@ func (o *Orchestrator) RegisterCluster(ctx context.Context, req RegisterClusterR
 	// If it does, we adopt it (skip ArgoCD registration) instead of returning an error.
 	clusters, err := o.argocd.ListClusters(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("checking for existing cluster %q: %w", req.Name, err)
+		return nil, &argoListError{text: fmt.Sprintf("checking for existing cluster %q: %v", req.Name, err), err: err}
 	}
 	alreadyInArgoCD := false
 	for _, c := range clusters {
@@ -255,6 +271,12 @@ func (o *Orchestrator) RegisterCluster(ctx context.Context, req RegisterClusterR
 	// credentials available" and every consumer guards on it.
 	var creds *providers.Kubeconfig
 	credsSkippedReason := ""
+	// credsUnreadable is set when the lookup failed for a reason other
+	// than "the login is not there" (LO-108).
+	credsUnreadable := false
+	// credsNoStore is set when no secrets store is set up, so the login
+	// was never looked for (LO-108).
+	credsNoStore := false
 	previewNotRead := false
 	if isInlineSource(credsSource) {
 		// TrimSpace (V2-cleanup-60 L5, generalized by V2-cleanup-88.3): a
@@ -273,13 +295,14 @@ func (o *Orchestrator) RegisterCluster(ctx context.Context, req RegisterClusterR
 				// silently ignoring it would hide a typo the caller clearly
 				// wanted validated. Only a genuinely ABSENT kubeconfig is
 				// treated as "connection-only, no credentials".
-				return nil, fmt.Errorf("parsing inline kubeconfig for cluster %q: %w", req.Name, parseErr)
+				return nil, kubeconfigParseError(req.Name, parseErr)
 			}
 			steps = append(steps, "parse_kubeconfig")
 		}
 	} else {
 		if o.credProvider == nil {
 			credsSkippedReason = "no credentials provider configured"
+			credsNoStore = true
 		} else {
 			// If an explicit secretPath is provided, use it directly (bypasses prefix logic).
 			credLookupName := req.Name
@@ -337,6 +360,7 @@ func (o *Orchestrator) RegisterCluster(ctx context.Context, req RegisterClusterR
 				// credentials-backend failure like every other boundary here.
 				creds = nil
 				credsSkippedReason = "credentials lookup failed: " + credsafe.Sentence(fetchErr)
+				credsUnreadable = !credsafe.IsNotFound(fetchErr)
 			} else if creds != nil {
 				steps = append(steps, "fetch_credentials")
 			}
@@ -366,6 +390,18 @@ func (o *Orchestrator) RegisterCluster(ctx context.Context, req RegisterClusterR
 				"cluster", req.Name, "reason", credsSkippedReason)
 		} else {
 			steps = append(steps, "skip_credentials")
+			if credsUnreadable {
+				// The login may be stored: the store refused Sharko or
+				// did not answer. Say so, so it is not reported as
+				// missing (LO-108).
+				steps = append(steps, StepCredentialsUnreadable)
+			}
+			if credsNoStore {
+				// No secrets store is set up, so nothing was looked
+				// for. Say so, so it is not reported as a login that
+				// is not there (LO-108).
+				steps = append(steps, StepCredentialsNoStore)
+			}
 			log.Info("registering without Sharko-side credentials — connection-only registration; credentials will be required later if a secret-bearing addon is enabled (V2-cleanup-88.3)",
 				"cluster", req.Name, "reason", credsSkippedReason)
 		}
@@ -382,13 +418,23 @@ func (o *Orchestrator) RegisterCluster(ctx context.Context, req RegisterClusterR
 	if o.remoteClientFn != nil && creds != nil && creds.Raw != nil {
 		remoteClient, clientErr := o.remoteClientFn(creds.Raw)
 		if clientErr != nil {
-			return nil, fmt.Errorf("building remote client for verification of cluster %q: %w", req.Name, clientErr)
+			return nil, &stepError{
+				sentence: ClusterConnectFailedError(clusterReason(clientErr)),
+				text:     fmt.Sprintf("building remote client for verification of cluster %q: %v", req.Name, clientErr),
+				err:      clientErr,
+			}
 		}
 		stage1 := verify.Stage1
 		if req.DryRun {
 			stage1 = verify.Stage1Preview
 		}
 		verifyResult := stage1(ctx, remoteClient, verify.TestNamespace())
+		// A 401 on an EKS cluster is told as a missing access entry, not a
+		// stale token (LO-100).
+		eks := verify.IsEKSServer(creds.Server) || credsSource == CredsSourceEKSToken
+		if eks {
+			verifyResult = verifyResult.ForEKS()
+		}
 		result.Verification = &verifyResult
 		if verifyResult.ServerVersion != "" {
 			result.Cluster.ServerVersion = verifyResult.ServerVersion
@@ -402,8 +448,8 @@ func (o *Orchestrator) RegisterCluster(ctx context.Context, req RegisterClusterR
 				"cluster", req.Name,
 				"code", verifyResult.ErrorCode,
 				"diagnostic", verifyResult.Diagnostic())
-			return nil, fmt.Errorf("cluster %q connectivity verification failed: %s",
-				req.Name, verify.FriendlyMessage(verifyResult.ErrorCode))
+			return nil, &ownWordsError{msg: fmt.Sprintf("cluster %q connectivity verification failed: %s",
+				req.Name, verify.FriendlyMessageFor(verifyResult.ErrorCode, eks))}
 		}
 		steps = append(steps, "verify_stage1")
 		log.Info("Stage 1 verification passed", "cluster", req.Name, "version", verifyResult.ServerVersion)
@@ -471,7 +517,10 @@ func (o *Orchestrator) RegisterCluster(ctx context.Context, req RegisterClusterR
 			result.Status = "partial"
 			result.CompletedSteps = steps
 			result.FailedStep = "read_cluster_registry"
-			result.Error = fmt.Errorf(registerPreviewReadFailedFmt, clusterAddonsPath, o.gitops.BaseBranch, req.Name, clusterAddonsErr).Error()
+			// The error is the RegisterPreviewReadFailedError sentence:
+			// the file, the branch and the kind of Git failure, never the
+			// Git host's own words (LO L3).
+			result.Error = RegisterPreviewReadFailedError(clusterAddonsPath, o.gitops.BaseBranch, req.Name, gitHostReason(clusterAddonsErr, false))
 			result.Message = registerPreviewReadFailedMessage
 			return result, nil
 		}
@@ -514,14 +563,14 @@ func (o *Orchestrator) RegisterCluster(ctx context.Context, req RegisterClusterR
 		}
 
 		// Provider-aware PR title:
-		//   - kubeconfig path:    "<commitPrefix> register cluster <name> (kubeconfig provider)"
+		//   - kubeconfig path:    "<commitPrefix> register cluster <name> (pasted kubeconfig)"
 		//   - eks/legacy path:    "<commitPrefix> register cluster <name>"
 		// Mirrors the audit-event split (cluster_registered vs
 		// cluster_registered_kubeconfig) so the preview tells the operator
 		// which credentials path will be used.
 		prTitle := fmt.Sprintf("%s register cluster %s", o.gitops.CommitPrefix, req.Name)
 		if isInlineSource(credsSource) {
-			prTitle = fmt.Sprintf("%s register cluster %s (kubeconfig provider)", o.gitops.CommitPrefix, req.Name)
+			prTitle = fmt.Sprintf("%s register cluster %s (pasted kubeconfig)", o.gitops.CommitPrefix, req.Name)
 		}
 
 		// listSecretsToCreate returns nil when no secret defs are configured
@@ -632,7 +681,7 @@ func (o *Orchestrator) RegisterCluster(ctx context.Context, req RegisterClusterR
 			result.Status = "partial"
 			result.CompletedSteps = steps
 			result.FailedStep = stepWriteArgoSecret
-			result.Error = ensureErr.Error()
+			result.Error = registerConnectionWriteError(ensureErr)
 			result.Message = registerArgoWriteFailedMessage()
 			return result, nil
 		}
@@ -650,10 +699,11 @@ func (o *Orchestrator) RegisterCluster(ctx context.Context, req RegisterClusterR
 		secretResult, secretErr := o.createAddonSecrets(ctx, creds.Raw, req.Addons)
 		if secretErr != nil {
 			// Fatal error (e.g. can't connect to remote cluster at all).
+			LogAnswerFailure(ctx, "create_secrets", req.Name, secretErr)
 			result.Status = "partial"
 			result.CompletedSteps = steps
 			result.FailedStep = "create_secrets"
-			result.Error = secretErr.Error()
+			result.Error = clusterCallError(secretErr)
 			result.Message = registerConnectFailedMessage(registerOutcome{steps: steps})
 			return result, nil
 		}
@@ -752,7 +802,7 @@ func (o *Orchestrator) RegisterCluster(ctx context.Context, req RegisterClusterR
 		result.Status = "partial"
 		result.CompletedSteps = steps
 		result.FailedStep = "read_cluster_registry"
-		result.Error = clusterAddonsErr.Error()
+		result.Error = GitErrorSentence(clusterAddonsErr)
 		result.Message = registerRegistryReadFailedMessage(registerOutcome{steps: steps, secretsCreated: len(result.Secrets), secretsFailed: len(result.FailedSecrets)})
 		return result, nil
 	}
@@ -792,20 +842,21 @@ func (o *Orchestrator) RegisterCluster(ctx context.Context, req RegisterClusterR
 			result.Status = "partial"
 			result.CompletedSteps = steps
 			result.FailedStep = "pr_merge"
-			result.Error = err.Error()
+			result.Error = GitErrorSentence(err)
 			result.Message = registerMergeFailedMessage(registerOutcome{steps: steps, secretsCreated: len(result.Secrets), secretsFailed: len(result.FailedSecrets)})
 			result.Git = gitResult
 			return result, nil
 		}
-		// Complete Git failure (couldn't even create PR). Surface the
-		// underlying error so operators can distinguish branch-create /
-		// batch-write / PR-create failures without a debug build.
+		// Complete Git failure (couldn't even create PR). The error names
+		// the step (branch, files or pull request), the branch and the kind
+		// of Git failure, so operators can tell them apart without the Git
+		// host's own words (LO L3).
 		log.Error("RegisterCluster: git commit failed",
 			"cluster", req.Name, "error", err)
 		result.Status = "partial"
 		result.CompletedSteps = steps
 		result.FailedStep = "git_commit"
-		result.Error = err.Error()
+		result.Error = GitErrorSentence(err)
 		result.Message = registerCommitFailedMessage(registerOutcome{steps: steps, secretsCreated: len(result.Secrets), secretsFailed: len(result.FailedSecrets)})
 		return result, nil
 	}
@@ -923,12 +974,13 @@ func (o *Orchestrator) DeregisterCluster(ctx context.Context, name string, serve
 	gitResult, err := o.commitChangesWithMeta(ctx, nil, []string{valuesPath}, fmt.Sprintf("deregister cluster %s", name),
 		o.prMeta(nil, "remove-cluster", fmt.Sprintf("Deregister cluster %s", name), name, ""))
 	if err != nil {
+		LogAnswerFailure(ctx, "deregister_git", name, err)
 		if gitResult != nil {
 			// PR created but merge failed — partial success with PR info.
 			result.Status = "partial"
 			result.CompletedSteps = []string{"remove_argocd_labels", "delete_from_argocd"}
 			result.FailedStep = "pr_merge"
-			result.Error = err.Error()
+			result.Error = GitErrorSentence(err)
 			result.Message = fmt.Sprintf("Cluster %s removed from ArgoCD and PR created, but auto-merge failed. Merge manually: %s", name, gitResult.PRUrl)
 			result.Git = gitResult
 			return result, nil
@@ -937,7 +989,7 @@ func (o *Orchestrator) DeregisterCluster(ctx context.Context, name string, serve
 		result.Status = "partial"
 		result.CompletedSteps = []string{"remove_argocd_labels", "delete_from_argocd"}
 		result.FailedStep = "git_commit"
-		result.Error = err.Error()
+		result.Error = GitErrorSentence(err)
 		result.Message = fmt.Sprintf("Cluster %s removed from ArgoCD but values file deletion failed. The values file at %s may need manual cleanup.", name, valuesPath)
 		return result, nil
 	}
@@ -1028,7 +1080,13 @@ func (o *Orchestrator) UpdateClusterAddons(ctx context.Context, name string, ser
 	if len(addons) > 0 {
 		clusterAddonsData, mcErr := o.git.GetFileContent(ctx, clusterAddonsPath, o.gitops.BaseBranch)
 		if mcErr != nil && !errors.Is(mcErr, gitprovider.ErrFileNotFound) {
-			return nil, fmt.Errorf(updateAddonsReadFailedFmt, clusterAddonsPath, o.gitops.BaseBranch, name, mcErr)
+			// The text keeps the Git error for the log; the answer says only
+			// UpdateAddonsReadFailedError (LO raw API answers).
+			return nil, &stepError{
+				sentence: UpdateAddonsReadFailedError(clusterAddonsPath, o.gitops.BaseBranch, name, GitHostReason(mcErr)),
+				text:     fmt.Sprintf(updateAddonsReadFailedFmt, clusterAddonsPath, o.gitops.BaseBranch, name, mcErr),
+				err:      mcErr,
+			}
 		}
 		if mcErr != nil || clusterAddonsData == nil {
 			result.Status = "failed"
@@ -1049,10 +1107,11 @@ func (o *Orchestrator) UpdateClusterAddons(ctx context.Context, name string, ser
 				mutated, labelErr = gitops.DisableAddonLabel(updatedMC, name, addon)
 			}
 			if labelErr != nil {
+				LogAnswerFailure(ctx, "update_addon_label", name, labelErr)
 				result.Status = "failed"
 				result.CompletedSteps = []string{}
 				result.FailedStep = "update_addon_label"
-				result.Error = labelErr.Error()
+				result.Error = labelEditError(labelErr)
 				result.Message = fmt.Sprintf("Could not update the addon label for %s on cluster %s; no change was committed. Make sure the cluster is registered in managed-clusters.yaml, then retry.", addon, name)
 				return result, nil
 			}
@@ -1137,7 +1196,11 @@ func (o *Orchestrator) UpdateClusterAddons(ctx context.Context, name string, ser
 		}
 		secretRes, secretErr := o.createAddonSecrets(ctx, rawKubeconfig, enabledAddons)
 		if secretErr != nil {
-			return nil, fmt.Errorf("creating secrets for enabled addons on cluster %q: %w", name, secretErr)
+			return nil, &stepError{
+				sentence: clusterCallError(secretErr),
+				text:     fmt.Sprintf("creating secrets for enabled addons on cluster %q: %v", name, secretErr),
+				err:      secretErr,
+			}
 		}
 		result.Secrets = secretRes.Created
 		result.FailedSecrets = secretRes.Failed
@@ -1176,12 +1239,13 @@ func (o *Orchestrator) UpdateClusterAddons(ctx context.Context, name string, ser
 	gitResult, err := o.commitChangesWithMeta(ctx, files, nil, fmt.Sprintf("update addons for cluster %s", name),
 		o.prMeta(autoMergeOverride, "update-cluster", fmt.Sprintf("Update addons for cluster %s", name), name, ""))
 	if err != nil {
+		LogAnswerFailure(ctx, "update_addons_git", name, err)
 		if gitResult != nil {
 			// PR created but merge failed — partial success with PR info.
 			result.Status = "partial"
 			result.CompletedSteps = []string{"create_secrets", "delete_secrets"}
 			result.FailedStep = "pr_merge"
-			result.Error = err.Error()
+			result.Error = GitErrorSentence(err)
 			result.Message = fmt.Sprintf("Secrets updated for cluster %s and PR created, but auto-merge failed. Merge manually then update ArgoCD labels: %s", name, gitResult.PRUrl)
 			result.Git = gitResult
 			return result, nil
@@ -1190,7 +1254,7 @@ func (o *Orchestrator) UpdateClusterAddons(ctx context.Context, name string, ser
 		result.Status = "partial"
 		result.CompletedSteps = []string{"create_secrets", "delete_secrets"}
 		result.FailedStep = "git_commit"
-		result.Error = err.Error()
+		result.Error = GitErrorSentence(err)
 		result.Message = fmt.Sprintf("Secrets updated for cluster %s but Git commit failed. ArgoCD labels not updated. Values file at %s may be stale.", name, valuesPath)
 		return result, nil
 	}
@@ -1204,10 +1268,11 @@ func (o *Orchestrator) UpdateClusterAddons(ctx context.Context, name string, ser
 	}
 
 	if err := o.argocd.UpdateClusterLabels(ctx, serverURL, labels); err != nil {
+		LogAnswerFailure(ctx, "update_argocd_labels", name, err)
 		result.Status = "partial"
 		result.CompletedSteps = append(result.CompletedSteps, "git_commit")
 		result.FailedStep = "update_argocd_labels"
-		result.Error = err.Error()
+		result.Error = argocdWriteError(err)
 		result.Message = fmt.Sprintf("Secrets updated and values PR merged for cluster %s, but ArgoCD label update failed. Labels may be stale.", name)
 		result.Git = gitResult
 		return result, nil

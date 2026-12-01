@@ -19,6 +19,20 @@ export interface Cluster {
   // True when the cluster came in through take over. Optional: an older
   // server sends neither this nor `adopted`, and both then read as false.
   taken_over?: boolean
+  // True when an adopt of this cluster was cut off after its pull request
+  // merged: the cluster is in Git, but its ArgoCD connection is not
+  // Sharko's yet. Adopting it again finishes it, with no new pull request
+  // (LO-110). Missing means false.
+  adopt_unfinished?: boolean
+  // The same for a take over (LO-110): taking it over again finishes it,
+  // with no new pull request. Missing means false.
+  takeover_unfinished?: boolean
+  // True when the cluster is in Sharko's list but its ArgoCD connection is
+  // not Sharko's, and the entry has the shape an adopt or take over cut off
+  // in an older version left (LO-99). Running it again is refused as a name
+  // clash; the way out is to remove the cluster from Sharko, keeping its
+  // ArgoCD connection, then adopt it again. Missing means false.
+  connection_not_owned?: boolean
   // Who owns this cluster's ArgoCD cluster secret (V2-cleanup-57.2):
   // absent/'' or 'sharko' = Sharko writes and rotates it (default);
   // 'user' = self-managed — the user created the secret by hand and
@@ -229,9 +243,11 @@ export interface ConnectionSecretRow {
   // write to this cluster's secret was built from — absent until this
   // server instance has ever successfully written it.
   applied_revision?: string
-  // self_heals (P2-C3) — will Sharko fix THIS row on its own, without a
-  // human clicking Sync.
-  self_heals: boolean
+  // puts_back_on_its_own (P2-C3) — will Sharko put THIS row back on its own,
+  // without anyone clicking Sync. A deleted connection Sharko manages always
+  // comes back. Called self_heals before LO-127, a name that read like the
+  // managed_cluster_self_heal setting and said the opposite on v4 rows.
+  puts_back_on_its_own: boolean
   // drift_source (P2-C6) — which side moved for an out_of_sync row: 'git'
   // (the intent commit changed since the last successful write) or
   // 'cluster' (the revisions agree but the live secret still differs).
@@ -282,10 +298,10 @@ export interface AddonValuesSecretRow {
   // implying drift when the check itself never completed. Never the
   // reconciler's raw error text — the server maps it before it ships.
   last_check_error?: string
-  // self_heals (P2-C3) — true for every values row except a foreign one:
-  // the ownership gate means Sharko never touches (and so never heals) a
-  // secret it did not create.
-  self_heals: boolean
+  // puts_back_on_its_own (P2-C3) — true for every values row except a foreign
+  // one: the ownership gate means Sharko never touches (and so never puts
+  // back) a secret it did not create.
+  puts_back_on_its_own: boolean
   // consecutive_failures (P2-D) is how many passes in a row this item's
   // check or write attempt itself failed — never for a legitimate finding
   // like out_of_sync or missing. Absent/0 when the last attempt succeeded.
@@ -482,14 +498,14 @@ export interface SecretResource {
 // DoctorCheck / DoctorClusterResponse mirror POST
 // /api/v1/clusters/{name}/doctor (V2-cleanup-88.4, V2-cleanup-89.5's fifth
 // check, and the 'warn' status added by V2-cleanup-90.1) — the connection
-// doctor's five real-attempt checks, each with a plain-English fix on
+// doctor's six real-attempt checks, each with a plain-English fix on
 // failure or warning. Check IDs are stable — the UI keys copy/icons off
 // them. 'warn' (V2-cleanup-90.1) is additive: currently only
 // 'secret-ownership' ever returns it, for a soft-confidence foreign-owner
 // signal (e.g. a plain Helm release label) that isn't certain enough to
 // fail the connection outright.
 export interface DoctorCheck {
-  id: 'connection-credentials' | 'addon-secret-paths' | 'assume-role' | 'cluster-access' | 'secret-ownership'
+  id: 'connection-credentials' | 'addon-secret-paths' | 'assume-role' | 'cluster-access' | 'secret-ownership' | 'connectivity-app-drift'
   status: 'pass' | 'fail' | 'not-applicable' | 'warn'
   detail: string
   fix?: string
@@ -664,7 +680,7 @@ export interface ClusterHealthStats {
 
 // What an open pull request in the pending table is for. An older server
 // sends none of these, and the row then means "register".
-export type PendingOperation = 'register' | 'adopt' | 'takeover' | 'remove'
+export type PendingOperation = 'register' | 'adopt' | 'takeover' | 'remove' | 'unadopt'
 
 export interface PendingRegistration {
   cluster_name: string
@@ -722,7 +738,7 @@ export interface ClustersResponse {
   argocd_unavailable_reason?: ArgocdUnavailableReason
 }
 
-export type ArgocdUnavailableReason = 'auth_refused' | 'unreachable'
+export type ArgocdUnavailableReason = 'auth_refused' | 'unreachable' | 'answered_with_error'
 
 export interface ClusterAddonInfo {
   addon_name: string
@@ -988,6 +1004,8 @@ export interface AddonDeploymentInfo {
   sync_status?: string
   health_status?: string
   application_name?: string
+  /** Sharko's own sentence for why the app is in Error or failing. Never ArgoCD's text. */
+  reason?: string
   status: string
 }
 
@@ -1087,6 +1105,9 @@ export interface ConnectionResponse {
 export interface ConnectionsListResponse {
   connections: ConnectionResponse[]
   active_connection?: string
+  /** The address a browser can open to reach ArgoCD (Helm value
+   *  connection.argocd.publicURL). Empty or missing means: show no link. */
+  argocd_public_url?: string
 }
 
 export interface DashboardStats {
@@ -1104,6 +1125,10 @@ export interface DashboardStats {
     untested: number
     missing: number
     failed: number
+    /** ArgoCD could not be asked, so the state of these Git clusters is not known. */
+    unknown?: number
+    /** Clusters ArgoCD knows that Git does not list (not managed by Sharko yet). */
+    argocd_only?: number
   }
   applications: {
     total: number
@@ -2184,6 +2209,12 @@ export interface TrackedPR {
   // run yet comes back with status "finishing". The UI shows it as a plain
   // "Finishing" label.
   status?: string
+  // LO-67: the pull request merged or closed, every try of the work after
+  // it failed, and Sharko stopped trying.
+  finish_gave_up?: boolean
+  // LO-36: a take over keeps the adopt-cluster operation code; this tells
+  // the two apart.
+  takeover?: boolean
 }
 
 export interface TrackedPRsResponse {
@@ -2253,6 +2284,9 @@ export interface DryRunResult {
   pr_title: string
   secrets_to_create?: string[]
   verification?: VerifyResult
+  /** Plain sentences the server sends next to a preview, for example that
+   *  another pull request that changes catalog.yaml is still open. */
+  warnings?: string[]
 }
 
 export interface RegisterClusterResult {

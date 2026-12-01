@@ -30,7 +30,7 @@ func (s *Server) handleGetObservabilityOverview(w http.ResponseWriter, r *http.R
 
 	resp, err := s.observabilitySvc.GetOverview(r.Context(), ac, gp)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeStepFailure(w, r, http.StatusInternalServerError, "observability_overview", argoListFailureSentence(argoReadOverview, err), err)
 		return
 	}
 
