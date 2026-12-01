@@ -5,6 +5,8 @@ package api
 // of the section it sits in, the way docs_mf_final_test.go does.
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -33,5 +35,45 @@ func TestReleaseNotesV410MFReview2Pins(t *testing.T) {
 		if got := v410PartOf(raw, p.line); got != p.heading {
 			t.Errorf("this line is under %q, want %q: %s", got, p.heading, p.line)
 		}
+	}
+}
+
+// TestDeveloperGuide_OrchestratorFilesAreReal — MF review 2, finding 13:
+// the developer guide said init.go holds an "InitRepo workflow", a function
+// that no longer exists, and named two files that are not there. Every file
+// the guide lists under orchestrator/ must be in internal/orchestrator, and
+// init.go's line says what the file really holds.
+func TestDeveloperGuide_OrchestratorFilesAreReal(t *testing.T) {
+	raw := readDocForKindPins(t, "docs/developer-guide.md")
+	start := strings.Index(raw, "    orchestrator/       Workflow engine (the brain)")
+	if start < 0 {
+		t.Fatal("the developer guide has no orchestrator/ block")
+	}
+	block := raw[start:]
+	if end := strings.Index(block, "\n\n"); end > 0 {
+		block = block[:end]
+	}
+	const initLine = "      init.go           Init steps the /api/v1/init flow calls (collect, commit and PR the bootstrap files, read the root app, bootstrap ArgoCD, wait for sync)"
+	if !strings.Contains(block, initLine) {
+		t.Errorf("the orchestrator/ block is missing: %s", initLine)
+	}
+	for _, banned := range []string{"InitRepo workflow", "clusters.go ", "addons.go "} {
+		if strings.Contains(block, banned) {
+			t.Errorf("the orchestrator/ block still says %q", banned)
+		}
+	}
+	listed := 0
+	for _, line := range strings.Split(block, "\n")[1:] {
+		f := strings.Fields(line)
+		if len(f) == 0 || !strings.HasSuffix(f[0], ".go") {
+			continue
+		}
+		listed++
+		if _, err := os.Stat(filepath.Join("..", "orchestrator", f[0])); err != nil {
+			t.Errorf("the developer guide lists orchestrator/%s, which is not there", f[0])
+		}
+	}
+	if listed < 10 {
+		t.Errorf("read only %d files from the orchestrator/ block; the block was not found right", listed)
 	}
 }

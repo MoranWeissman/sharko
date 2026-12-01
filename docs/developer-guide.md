@@ -93,9 +93,9 @@ sharko/
     orchestrator/       Workflow engine (the brain)
       orchestrator.go   Orchestrator struct, constructor, shared Git mutex
       types.go          Request/response types (GitResult, RegisterClusterRequest, etc.)
-      init.go           InitRepo workflow
-      clusters.go       Cluster registration/deregistration workflows
-      addons.go         Addon management workflows
+      init.go           Init steps the /api/v1/init flow calls (collect, commit and PR the bootstrap files, read the root app, bootstrap ArgoCD, wait for sync)
+      cluster.go        Cluster registration/deregistration workflows
+      addon.go          Addon management workflows
       upgrade.go        Addon upgrade workflows (global, per-cluster, batch)
       batch.go          Batch cluster registration (MaxBatchSize = 10)
       secrets.go        Addon secret delivery to remote clusters (AddonSecretDefinition)
