@@ -12,7 +12,8 @@
 //     surface (GET/POST /ai/config, POST /ai/provider, POST /ai/test-config,
 //     GET /providers, POST /providers/test-config) without ever invoking a
 //     real LLM. The handlers either persist input or call a mock-friendly
-//     code path that returns 200 with status:error on bad config — neither
+//     code path that returns 200 with status:error when a provider test
+//     fails (and 400 for a provider name Sharko does not support) — neither
 //     path needs an API key.
 //
 //   - TestAIInvocation is skipped unless E2E_AI_API_KEY is set in the
@@ -37,6 +38,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/MoranWeissman/sharko/internal/service"
 	"github.com/MoranWeissman/sharko/tests/e2e/harness"
 )
 
@@ -154,25 +156,34 @@ func TestAIConfig(t *testing.T) {
 
 	t.Run("TestConfigValidate", func(t *testing.T) {
 		// handleTestAIConfig builds a temporary ai.Client and calls
-		// Summarize. Two soft-failure paths to exercise:
+		// Summarize. Paths to exercise:
 		//
-		//  1. Unsupported provider — Summarize returns
-		//     "unsupported AI provider" → 200 with status:error.
+		//  1. Unsupported provider — refused up front with 400 and the
+		//     sentence "unsupported provider: <name>" (ai_config.go
+		//     handleTestAIConfig). Not a soft error.
 		//  2. Valid provider but bogus API key — Summarize hits the
 		//     network; we cannot rely on offline runners reaching the
 		//     OpenAI endpoint, so we accept either status (the contract
 		//     is "200 with status field present", not "always errors").
-		bad := admin.TestAIConfig(t, harness.SaveAIConfigRequest{
+		badResp := admin.TestAIConfigRaw(t, harness.SaveAIConfigRequest{
 			Provider: "definitely-not-a-real-provider",
 		})
-		if status, _ := bad["status"].(string); status != "error" {
-			t.Errorf("test-config (bad provider): status=%v want \"error\" (full=%v)", bad["status"], bad)
+		badBody, _ := io.ReadAll(badResp.Body)
+		badResp.Body.Close()
+		if badResp.StatusCode != http.StatusBadRequest {
+			t.Errorf("test-config (bad provider): status=%d want 400 (body=%s)", badResp.StatusCode, badBody)
 		}
-		if msg, _ := bad["message"].(string); msg == "" {
-			t.Errorf("test-config (bad provider): empty message field (full=%v)", bad)
+		var badErr struct {
+			Error string `json:"error"`
+		}
+		if err := json.Unmarshal(badBody, &badErr); err != nil {
+			t.Fatalf("test-config (bad provider): body is not JSON: %v (body=%s)", err, badBody)
+		}
+		if want := "unsupported provider: definitely-not-a-real-provider"; badErr.Error != want {
+			t.Errorf("test-config (bad provider): error=%q want %q", badErr.Error, want)
 		}
 
-		// Valid provider, bogus key — handler should still return 200
+		// Valid provider, bogus key — a failed provider test is answered 200
 		// (status may be ok or error depending on whether the runner
 		// has outbound network); only assert structure.
 		mixed := admin.TestAIConfig(t, harness.SaveAIConfigRequest{
@@ -210,8 +221,9 @@ func TestAIConfig(t *testing.T) {
 	t.Run("ProvidersTestConfig", func(t *testing.T) {
 		// handleTestProviderConfig validates Type via
 		// providers.NewClusterTestProvider — unknown values return an error
-		// inside a 200 response (status:error). The handler does not 4xx
-		// for bad input; it always 200s with a structured body.
+		// inside a 200 response (status:error). An unknown Type is not a
+		// 4xx; only a body that is not valid JSON gets 400 (system.go
+		// handleTestProviderConfig).
 		//
 		// The exact message wording changed again after V125-1-11.6: every
 		// error this handler sees (constructor failure on an unknown Type,
@@ -236,16 +248,17 @@ func TestAIConfig(t *testing.T) {
 		if status, _ := bad["status"].(string); status != "error" {
 			t.Errorf("providers/test-config (bad type): status=%v want \"error\" (full=%v)", bad["status"], bad)
 		}
-		if msg, _ := bad["message"].(string); !strings.Contains(strings.ToLower(msg), "unknown cluster-test provider type") &&
-			!strings.Contains(strings.ToLower(msg), "unknown provider type") &&
-			!strings.Contains(strings.ToLower(msg), "no secrets") &&
-			!strings.Contains(strings.ToLower(msg), "can't reach") {
-			// We accept any of: the pre-plainConnectionError "unknown
-			// cluster-test provider type" / "unknown provider type"
-			// wording, the "no secrets provider" auto-default wording, or
-			// the current plainConnectionError("vault", ...) default
-			// wording ("Sharko can't reach ...").
-			t.Errorf("providers/test-config (bad type): message=%q lacks expected prefix (full=%v)", msg, bad)
+		// The whole sentence, and none of the old raw wording (pinned in
+		// internal/api/ai_unsupported_provider_test.go).
+		const wantMsg = "Sharko can't reach your secrets store. Check the connection settings and try again."
+		msg, _ := bad["message"].(string)
+		if msg != wantMsg {
+			t.Errorf("providers/test-config (bad type): message=%q want %q (full=%v)", msg, wantMsg, bad)
+		}
+		for _, banned := range []string{"unknown cluster-test provider type", "unknown provider type"} {
+			if strings.Contains(msg, banned) {
+				t.Errorf("providers/test-config (bad type): message carries old wording %q: %q", banned, msg)
+			}
 		}
 
 		// k8s-secrets requires in-cluster config — outside K8s the
@@ -390,10 +403,14 @@ func TestAIInvocation(t *testing.T) {
 	t.Run("UpgradeAISummary", func(t *testing.T) {
 		// /upgrade/ai-summary first calls upgradeSvc.CheckUpgrade,
 		// which fetches addon metadata via the git provider. Without a
-		// real catalog this returns 500. We still POST to confirm the
-		// route exists and decodes the body — soft-skip on the 500
-		// path so the test reports a useful diagnostic instead of
-		// failing on a known harness gap.
+		// real catalog the add-on is "not in the catalog" and the answer
+		// is 404 with Sharko's own sentence (upgrade.go
+		// writeUpgradeAddonNotInCatalog; it used to be a 500). We still
+		// POST to confirm the route exists and decodes the body —
+		// soft-skip on that 404 (or 503 with no usable Git connection)
+		// so the test reports a useful diagnostic instead of failing on
+		// a known harness gap. A 409 means AI is off, which this
+		// scenario must never see: it has just configured AI.
 		resp := admin.UpgradeAISummary(t, harness.UpgradeAISummaryRequest{
 			AddonName:     "argo-cd",
 			TargetVersion: "1.0.0",
@@ -410,11 +427,19 @@ func TestAIInvocation(t *testing.T) {
 			if got["summary"] == "" {
 				t.Errorf("/upgrade/ai-summary: empty summary (body=%s)", body)
 			}
-		case http.StatusInternalServerError, http.StatusServiceUnavailable:
-			t.Skipf("/upgrade/ai-summary: %d — addon catalog not seeded in in-process harness; body=%s",
-				resp.StatusCode, body)
+		case http.StatusNotFound:
+			var nf struct {
+				Error string `json:"error"`
+			}
+			_ = json.Unmarshal(body, &nf)
+			if want := service.AddonNotInCatalogMessage("argo-cd"); nf.Error != want {
+				t.Fatalf("/upgrade/ai-summary: 404 error=%q want %q", nf.Error, want)
+			}
+			t.Skipf("/upgrade/ai-summary: 404 — addon catalog not seeded in in-process harness; body=%s", body)
+		case http.StatusServiceUnavailable:
+			t.Skipf("/upgrade/ai-summary: 503 — no usable Git connection in this harness; body=%s", body)
 		default:
-			t.Fatalf("/upgrade/ai-summary: status=%d want 200 / 500 / 503; body=%s",
+			t.Fatalf("/upgrade/ai-summary: status=%d want 200 / 404 / 503; body=%s",
 				resp.StatusCode, body)
 		}
 	})

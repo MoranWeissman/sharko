@@ -24,6 +24,8 @@ package lifecycle
 
 import (
 	"context"
+	"encoding/json"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -238,6 +240,26 @@ func TestDashboardAndReadsInProcess(t *testing.T) {
 		}
 		if resp.StatusCode != http.StatusInternalServerError && (resp.StatusCode < 200 || resp.StatusCode >= 300) {
 			t.Fatalf("embedded-dashboards POST: status=%d want 500 (no in-cluster config) or 2xx (graceful)", resp.StatusCode)
+		}
+		if resp.StatusCode == http.StatusInternalServerError {
+			// The whole sentence, and none of the old raw wording
+			// (dashboards.go; pinned in internal/api/lo_rawapi_answers_test.go).
+			raw, _ := io.ReadAll(resp.Body)
+			var e struct {
+				Error string `json:"error"`
+			}
+			if err := json.Unmarshal(raw, &e); err != nil {
+				t.Fatalf("embedded-dashboards POST 500: body is not JSON: %v (body=%s)", err, raw)
+			}
+			const want = "Sharko could not save the dashboards. The server log has more detail."
+			if e.Error != want {
+				t.Errorf("embedded-dashboards POST 500: error=%q want %q", e.Error, want)
+			}
+			for _, banned := range []string{"failed to save dashboards", "KUBERNETES_SERVICE"} {
+				if strings.Contains(e.Error, banned) {
+					t.Errorf("embedded-dashboards POST 500: error carries old wording %q: %q", banned, e.Error)
+				}
+			}
 		}
 		// And the list still loads cleanly (in-process loader returns []).
 		list := admin.EmbeddedDashboardsList(t)
