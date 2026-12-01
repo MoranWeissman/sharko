@@ -12,7 +12,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 
 	"github.com/MoranWeissman/sharko/internal/helm"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
@@ -46,7 +45,7 @@ func chartVersionExistsWith(ctx context.Context, f *helm.Fetcher, repoURL, chart
 		switch {
 		case errors.Is(err, helm.ErrOCIVersionCheckUnsupported):
 			return "", false, false, nil
-		case strings.Contains(err.Error(), "not found in repo"):
+		case errors.Is(err, helm.ErrChartNotInIndex):
 			return "", false, true, nil
 		case errors.Is(err, helm.ErrIndexNeedsLogin):
 			return "", false, true, fmt.Errorf("%w: %w", orchestrator.ErrChartRepoNeedsLogin, err)

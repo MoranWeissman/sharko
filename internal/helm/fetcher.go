@@ -88,6 +88,22 @@ func (e *versionNotFoundError) Error() string {
 
 func (e *versionNotFoundError) Is(target error) bool { return target == ErrVersionNotFound }
 
+// ErrChartNotInIndex matches (errors.Is) the error ListVersions, and
+// everything built on it, returns when the chart repository was read and its
+// index.yaml has no entry for the chart. Callers pick their answer with
+// errors.Is, never by the error's words.
+var ErrChartNotInIndex = errors.New("the chart repository does not list this chart")
+
+// chartNotInIndexError keeps the text this error always had, so logs read the
+// same, and adds ErrChartNotInIndex.
+type chartNotInIndexError struct{ chart string }
+
+func (e *chartNotInIndexError) Error() string {
+	return fmt.Sprintf("chart %q not found in repo", e.chart)
+}
+
+func (e *chartNotInIndexError) Is(target error) bool { return target == ErrChartNotInIndex }
+
 // ErrOCIVersionCheckUnsupported is returned by ListVersions (and anything
 // built on it) for an oci:// repo URL. Classic Helm repos publish a plain
 // HTTP index.yaml; OCI registries don't — listing tags there needs the
@@ -289,7 +305,7 @@ func (f *Fetcher) ListVersions(ctx context.Context, repoURL, chartName string) (
 
 	versions, ok := idx.Entries[chartName]
 	if !ok {
-		return nil, fmt.Errorf("chart %q not found in repo", chartName)
+		return nil, &chartNotInIndexError{chart: chartName}
 	}
 
 	return versions, nil

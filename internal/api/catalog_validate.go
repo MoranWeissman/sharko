@@ -212,12 +212,12 @@ func validateRepoURL(raw string) error {
 }
 
 // classifyValidateError turns a fetcher error into the structured 200 response
-// the UI consumes. A chart that is not in the index is said as such (the
-// fetcher's own words, "chart %q not found in repo"); every other failure is
-// chartIndexFailure's.
+// the UI consumes. A chart that is not in the index is said as such, picked by
+// helm.ErrChartNotInIndex and never by the error's words; every other failure
+// is chartIndexFailure's.
 func classifyValidateError(err error, repo, chart string) catalogValidateResponse {
 	out := catalogValidateResponse{Valid: false, Repo: repo, Chart: chart}
-	if !errors.Is(err, context.DeadlineExceeded) && strings.Contains(err.Error(), "not found in repo") {
+	if errors.Is(err, helm.ErrChartNotInIndex) {
 		out.ErrorCode = validateErrChartNotFound
 		out.Message = "chart " + chart + " is not present in this repository's index.yaml"
 		return out
