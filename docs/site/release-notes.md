@@ -74,6 +74,9 @@ recent release is the first thing readers see.
 - When Kubernetes does not let Sharko read `argocd-cm`, `GET /api/v1/argocd/resource-exclusions` now names the ArgoCD namespace where Sharko's service account must be allowed to read ConfigMaps. It used to point at Sharko's own namespace.
 - When `sharko-engine.yaml` in Git is not valid, or holds a resource other than an Application or an AppProject, finishing the migration and the first-run setup now say what is wrong with the file. Finishing the migration used to say that Sharko could not get an answer from ArgoCD, and the setup named `root-app.yaml`, a file a v4 repo does not have.
 - When a migration is merged straight away but Sharko cannot finish the ArgoCD side, the warning now names the step that failed in Sharko's own words. It used to carry the error text of Kubernetes or ArgoCD.
+- Removing an add-on from the catalog first checks which clusters use it. When a cluster file in `cluster-addons/` is not valid, `DELETE /api/v1/catalog/addons/{name}` now answers `422` with the code `cluster_file_invalid`, and the sentence names the file. When Git does not give a cluster file back, the `502` answer names the file and says that nothing was changed. Both used to say that Sharko could not make the change in Git. The preview and the impact report answer the same way.
+- When `catalog.yaml` in Git is not valid, turning an add-on on for a cluster and changing a cluster's add-ons now say that the file is not valid. They used to say that Sharko could not read the file.
+- When the chart registry gives a token address that is not a valid address, the first-run setup now says so in plain words. It used to quote the address and the error of the address reader.
 
 ### Signing in and users
 

@@ -79,19 +79,51 @@ func (e *CatalogDeleteConfirmationError) Error() string {
 		e.Addon)
 }
 
+// ErrCatalogDeleteClusterFileInvalid marks a catalog removal (or its
+// preview) that stopped because one cluster-addons/<cluster>.yaml is not a
+// valid cluster file, so Sharko could not tell which clusters use the
+// add-on. The API answers it with 422 cluster_file_invalid.
+var ErrCatalogDeleteClusterFileInvalid = errors.New("a cluster file is not valid")
+
+// CatalogDeleteClusterFileInvalidMessage is the sentence for
+// ErrCatalogDeleteClusterFileInvalid. Exported so tests pin it by exact text.
+func CatalogDeleteClusterFileInvalidMessage(path, addon string) string {
+	return fmt.Sprintf(
+		"%s is not a valid cluster file, so Sharko could not check which clusters use %s. Nothing was changed. Fix that file in Git, then try again.",
+		path, addon)
+}
+
+// CatalogDeleteClusterReadFailedMessage is the start of the answer when Git
+// did not give back a cluster file (or the list of them) that the removal
+// has to check. The reason from GitHostReason goes after it. Exported so
+// tests pin it by exact text.
+func CatalogDeleteClusterReadFailedMessage(path, branch, addon string) string {
+	return fmt.Sprintf(
+		"Sharko could not read %s from %s, so it could not check which clusters use %s. Nothing was changed. ",
+		path, branchPhrase(branch), addon)
+}
+
 // v4AllClusterAddonsSpecs reads every cluster-addons/<cluster>.yaml in
 // V4ClustersDir. An absent or empty directory returns an empty, nil slice
 // rather than an error — mirrors the stance internal/service/v4addons.go's
 // listClusterAddonsSpecs takes for the same directory; that helper cannot
 // be reused here because internal/service depends on internal/orchestrator,
 // never the other way around.
-func (o *Orchestrator) v4AllClusterAddonsSpecs(ctx context.Context) ([]models.ClusterAddonsSpec, error) {
-	entries, err := o.git.ListDirectory(ctx, V4ClustersDir, o.gitops.BaseBranch)
+//
+// addonName is only for the answer: a file Git did not give back, or a
+// file that is not valid, stops the removal with a sentence that says
+// Sharko was checking which clusters use that add-on and changed nothing.
+// It used to fall through to "could not make the change in Git".
+func (o *Orchestrator) v4AllClusterAddonsSpecs(ctx context.Context, addonName string) ([]models.ClusterAddonsSpec, error) {
+	branch := o.gitops.BaseBranch
+	entries, err := o.git.ListDirectory(ctx, V4ClustersDir, branch)
 	if err != nil {
 		if errors.Is(err, gitprovider.ErrFileNotFound) {
 			return nil, nil
 		}
-		return nil, err
+		return nil, &stepError{
+			sentence: CatalogDeleteClusterReadFailedMessage("the "+V4ClustersDir+"/ folder", branch, addonName) + GitHostReason(err),
+			text:     fmt.Sprintf("listing %s: %v", V4ClustersDir, err), err: err}
 	}
 
 	var specs []models.ClusterAddonsSpec
@@ -105,11 +137,14 @@ func (o *Orchestrator) v4AllClusterAddonsSpecs(ctx context.Context) ([]models.Cl
 			if errors.Is(err, gitprovider.ErrFileNotFound) {
 				continue
 			}
-			return nil, fmt.Errorf("reading %s: %w", p, err)
+			return nil, &stepError{
+				sentence: CatalogDeleteClusterReadFailedMessage(p, branch, addonName) + GitHostReason(err),
+				text:     fmt.Sprintf("reading %s: %v", p, err), err: err}
 		}
 		spec, err := models.LoadClusterAddons(data)
 		if err != nil {
-			return nil, fmt.Errorf("parsing %s: %w", p, err)
+			logging.LoggerFromContext(ctx).Warn("catalog delete: a cluster file is not valid", "path", p, "error", err)
+			return nil, newUserFacingError(ErrCatalogDeleteClusterFileInvalid, CatalogDeleteClusterFileInvalidMessage(p, addonName))
 		}
 		specs = append(specs, spec)
 	}
@@ -123,7 +158,7 @@ func (o *Orchestrator) v4AllClusterAddonsSpecs(ctx context.Context) ([]models.Cl
 // an addon it once enabled and later switched off, and a delete should not
 // leave that orphaned either.
 func (o *Orchestrator) v4ClusterFootprintForAddon(ctx context.Context, addonName string) (enabledOn []string, strayValues []string, err error) {
-	specs, err := o.v4AllClusterAddonsSpecs(ctx)
+	specs, err := o.v4AllClusterAddonsSpecs(ctx, addonName)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -191,7 +226,8 @@ func (o *Orchestrator) DeleteFromCatalog(ctx context.Context, req DeleteFromCata
 	// call would then reject.
 	enabledOn, strayValues, err := o.v4ClusterFootprintForAddon(ctx, req.Name)
 	if err != nil {
-		return nil, fmt.Errorf("checking cluster usage of %s: %w", req.Name, err)
+		// Already Sharko's own sentence, naming the file and the add-on.
+		return nil, err
 	}
 	if len(enabledOn) > 0 {
 		return nil, &CatalogDeleteBlockedError{Addon: req.Name, Clusters: enabledOn}

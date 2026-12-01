@@ -227,6 +227,8 @@ Any other failure (most often Git turning the change down) answers `502` with no
 
 `PATCH /api/v1/catalog/addons/{name}` (edit an addon in the catalog) answers `400` with code `nothing_to_change` when the edit asks for what the entry already has, and opens no pull request: "Your catalog already has <addon> set this way. Nothing to change, and no pull request was opened." That used to open a pull request with no change in it.
 
+`DELETE /api/v1/catalog/addons/{name}` (remove an addon from the catalog) first checks which clusters use the addon, also for a preview and for the impact report. When a cluster file in `cluster-addons/` is not valid, it answers `422` with code `cluster_file_invalid`: "<file> is not a valid cluster file, so Sharko could not check which clusters use <addon>. Nothing was changed. Fix that file in Git, then try again." When Git does not give a cluster file back, it answers `502` with a sentence that names the file and says that nothing was changed.
+
 The `POST /api/v1/upgrade/check` answer has a list `follows_default`: settings in the global values file that move with the chart on an all-clusters upgrade. They are not conflicts. Version matrix cells have a field `ahead_of_catalog`, and ArgoCD application data has `synced_revision` (the version ArgoCD really deployed last).
 
 ### Batch Upgrade

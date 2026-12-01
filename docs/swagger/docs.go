@@ -2257,7 +2257,7 @@ const docTemplate = `{
                         }
                     },
                     "422": {
-                        "description": "catalog.yaml exists but is blank (code empty_catalog_file)",
+                        "description": "catalog.yaml exists but is blank (code empty_catalog_file), or a cluster-addons file Sharko has to check for this add-on is not a valid cluster file (code cluster_file_invalid)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true

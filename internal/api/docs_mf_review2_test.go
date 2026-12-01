@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/MoranWeissman/sharko/internal/orchestrator"
 )
 
 // mfReview2ReleaseLines: heading, then the whole bullet.
@@ -19,6 +21,12 @@ var mfReview2ReleaseLines = []struct{ heading, line string }{
 	{"### Answers that changed", "- When `sharko-engine.yaml` in Git is not valid, or holds a resource other than an Application or an AppProject, finishing the migration and the first-run setup now say what is wrong with the file. Finishing the migration used to say that Sharko could not get an answer from ArgoCD, and the setup named `root-app.yaml`, a file a v4 repo does not have."},
 	// finding 11: the auto-merged migration's warning.
 	{"### Answers that changed", "- When a migration is merged straight away but Sharko cannot finish the ArgoCD side, the warning now names the step that failed in Sharko's own words. It used to carry the error text of Kubernetes or ArgoCD."},
+	// finding 21: the catalog removal's check of the cluster files.
+	{"### Answers that changed", "- Removing an add-on from the catalog first checks which clusters use it. When a cluster file in `cluster-addons/` is not valid, `DELETE /api/v1/catalog/addons/{name}` now answers `422` with the code `cluster_file_invalid`, and the sentence names the file. When Git does not give a cluster file back, the `502` answer names the file and says that nothing was changed. Both used to say that Sharko could not make the change in Git. The preview and the impact report answer the same way."},
+	// finding 10: a catalog.yaml that is not valid, when turning add-ons on.
+	{"### Answers that changed", "- When `catalog.yaml` in Git is not valid, turning an add-on on for a cluster and changing a cluster's add-ons now say that the file is not valid. They used to say that Sharko could not read the file."},
+	// finding 4: the registry's token address.
+	{"### Answers that changed", "- When the chart registry gives a token address that is not a valid address, the first-run setup now says so in plain words. It used to quote the address and the error of the address reader."},
 	// finding 7: a new user that may or may not be saved.
 	{"### Signing in and users", "- When Sharko saves a new user but then cannot tell whether the save landed, the `500` answer says so, and says to reset that user's password if they are in the user list. It used to say that Sharko could not save the user, and a second try then said the user already exists."},
 }
@@ -75,5 +83,20 @@ func TestDeveloperGuide_OrchestratorFilesAreReal(t *testing.T) {
 	}
 	if listed < 10 {
 		t.Errorf("read only %d files from the orchestrator/ block; the block was not found right", listed)
+	}
+}
+
+// TestEndpointsDoc_CatalogDeleteClusterFileInvalid — MF review 2, finding
+// 21: the API page says what the catalog removal answers when a cluster
+// file is not valid, with the sentence the API really gives.
+func TestEndpointsDoc_CatalogDeleteClusterFileInvalid(t *testing.T) {
+	raw := flatDoc(readDocForKindPins(t, "docs/site/api/endpoints.md"))
+	const line = "`DELETE /api/v1/catalog/addons/{name}` (remove an addon from the catalog) first checks which clusters use the addon, also for a preview and for the impact report. When a cluster file in `cluster-addons/` is not valid, it answers `422` with code `cluster_file_invalid`: \"<file> is not a valid cluster file, so Sharko could not check which clusters use <addon>. Nothing was changed. Fix that file in Git, then try again.\" When Git does not give a cluster file back, it answers `502` with a sentence that names the file and says that nothing was changed."
+	if !strings.Contains(raw, flatDoc(line)) {
+		t.Errorf("docs/site/api/endpoints.md is missing: %s", line)
+	}
+	want := orchestrator.CatalogDeleteClusterFileInvalidMessage("<file>", "<addon>")
+	if !strings.Contains(line, want) {
+		t.Errorf("the doc line does not carry the sentence the API gives: %q", want)
 	}
 }

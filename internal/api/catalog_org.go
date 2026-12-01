@@ -624,7 +624,7 @@ func writeEditCatalogEntryError(w http.ResponseWriter, r *http.Request, err erro
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 404 {object} map[string]interface{} "Addon is not in your catalog (code not_in_catalog)"
 // @Failure 409 {object} map[string]interface{} "The repo is in a layout this endpoint does not write (code repo_layout), or the addon is still enabled on one or more clusters (code addon_enabled_on_clusters, with a clusters array)"
-// @Failure 422 {object} map[string]interface{} "catalog.yaml exists but is blank (code empty_catalog_file)"
+// @Failure 422 {object} map[string]interface{} "catalog.yaml exists but is blank (code empty_catalog_file), or a cluster-addons file Sharko has to check for this add-on is not a valid cluster file (code cluster_file_invalid)"
 // @Failure 502 {object} map[string]interface{} "Gateway error"
 // @Router /catalog/addons/{name} [delete]
 func (s *Server) handleDeleteOrgCatalogAddon(w http.ResponseWriter, r *http.Request) {
@@ -724,6 +724,8 @@ func writeDeleteFromCatalogError(w http.ResponseWriter, r *http.Request, err err
 		writeCodedError(w, http.StatusConflict, CodeRepoLayout, err.Error(), nil)
 	case errors.Is(err, orchestrator.ErrCatalogFileEmpty):
 		writeCodedError(w, http.StatusUnprocessableEntity, CodeEmptyCatalogFile, err.Error(), nil)
+	case errors.Is(err, orchestrator.ErrCatalogDeleteClusterFileInvalid):
+		writeCodedError(w, http.StatusUnprocessableEntity, CodeClusterFileInvalid, err.Error(), nil)
 	case errors.As(err, &blocked):
 		writeCodedError(w, http.StatusConflict, CodeAddonEnabledOnClusters, blocked.Error(),
 			map[string]interface{}{"addon": blocked.Addon, "clusters": blocked.Clusters})
