@@ -49,10 +49,20 @@ var ErrTokenInvalid = errors.New("invalid ArgoCD token — check that the token 
 // ArgoCD was reached, so "could not reach ArgoCD" is the wrong thing to say.
 var ErrAnsweredWithError = errors.New("ArgoCD answered with an error")
 
-type answeredWithError struct{ msg string }
+// ErrEndpointNotFound is matched (errors.Is) by ArgoCD's 404 answer: ArgoCD
+// says what Sharko asked for is not there. It is also ErrAnsweredWithError.
+// Callers pick their answer with errors.Is, never by the error's words.
+var ErrEndpointNotFound = errors.New("ArgoCD answered 404: what Sharko asked for is not there")
 
-func (e answeredWithError) Error() string        { return e.msg }
-func (e answeredWithError) Is(target error) bool { return target == ErrAnsweredWithError }
+type answeredWithError struct {
+	msg      string
+	notFound bool
+}
+
+func (e answeredWithError) Error() string { return e.msg }
+func (e answeredWithError) Is(target error) bool {
+	return target == ErrAnsweredWithError || (e.notFound && target == ErrEndpointNotFound)
+}
 
 // ErrTLSCertificateNotTrusted is the sentinel returned (wrapped) when the TLS
 // handshake with the ArgoCD server fails certificate verification. The message
@@ -961,9 +971,9 @@ func (c *Client) doGet(ctx context.Context, path string) ([]byte, error) {
 			// RBAC-focused message instead of "bootstrap missing or unhealthy".
 			return nil, fmt.Errorf("%w", ErrPermissionDenied)
 		case 404:
-			return nil, answeredWithError{fmt.Sprintf("ArgoCD endpoint not found (%s) — check the server URL", safeEndpoint(path))}
+			return nil, answeredWithError{msg: fmt.Sprintf("ArgoCD endpoint not found (%s) — check the server URL", safeEndpoint(path)), notFound: true}
 		default:
-			return nil, answeredWithError{fmt.Sprintf("ArgoCD returned status %d from %s", resp.StatusCode, safeEndpoint(path))}
+			return nil, answeredWithError{msg: fmt.Sprintf("ArgoCD returned status %d from %s", resp.StatusCode, safeEndpoint(path))}
 		}
 	}
 

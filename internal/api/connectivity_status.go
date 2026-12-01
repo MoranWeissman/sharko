@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -329,16 +330,12 @@ func detectConnectivityCheckDrift(ctx context.Context, ac connectivityAppSetGett
 	}
 }
 
-// argoCDResourceNotFound reports whether err is the "not found" shape
-// *argocd.Client.doGet produces for any 404 response (internal/argocd/
-// client.go's doGet: `fmt.Errorf("ArgoCD endpoint not found (%s) — check
-// the server URL", path)`). There is no exported sentinel for this — unlike
-// ErrPermissionDenied for 403 — so this matches the fixed phrase doGet
-// always uses for status 404, which is the ONLY status code that produces
-// it; any other failure (auth, network, 5xx) is worded differently and
-// falls through to the "could not confirm" branch above.
+// argoCDResourceNotFound reports whether err is ArgoCD's 404 answer, picked
+// by the error's type (argocd.ErrEndpointNotFound), never by its words. Any
+// other failure (auth, network, 5xx) falls through to the "could not
+// confirm" branch above.
 func argoCDResourceNotFound(err error) bool {
-	return err != nil && strings.Contains(err.Error(), "endpoint not found")
+	return errors.Is(err, argocd.ErrEndpointNotFound)
 }
 
 // applyObsFields fills the Sharko observability fields on cluster from obs.
