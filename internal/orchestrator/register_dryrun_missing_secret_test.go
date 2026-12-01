@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/MoranWeissman/sharko/internal/credsafe"
+	"github.com/MoranWeissman/sharko/internal/models"
 )
 
 // CT-09: a dry run of add-cluster used to say success with no word that the
@@ -57,4 +58,48 @@ func TestRegisterCluster_RealRunMissingSecretAddsNoWarning_CT09(t *testing.T) {
 	if len(warnings) != 0 {
 		t.Fatalf("the real register added warnings %q, want none", warnings)
 	}
+}
+
+// CT-09 "only when missing": the warning says the secret is not there, so it
+// must stay quiet whenever Sharko did not learn that for sure. Each case
+// below is a dry run that still succeeds, with no warning at all.
+func dryRunNoWarning(t *testing.T, orch *Orchestrator, managedBy string) {
+	t.Helper()
+	result, err := orch.RegisterCluster(context.Background(), RegisterClusterRequest{
+		Name:                "prod-eu",
+		Addons:              map[string]bool{"monitoring": true},
+		DryRun:              true,
+		ConnectionManagedBy: managedBy,
+	})
+	if err != nil {
+		t.Fatalf("register: %v", err)
+	}
+	if result.Status != "success" {
+		t.Fatalf("status = %q, want success", result.Status)
+	}
+	if len(result.Warnings) != 0 {
+		t.Fatalf("warnings = %q, want none", result.Warnings)
+	}
+}
+
+// (a) The store could not be read (an error that is not "not found"): the
+// secret may well be there, so Sharko must not say it is missing.
+func TestRegisterClusterDryRun_UnreadableStoreAddsNoWarning_CT09(t *testing.T) {
+	broken := &mockCredProvider{err: errors.New("secrets store refused the request")}
+	orch := New(nil, broken, newMockArgocd(), newMockGitProvider(), defaultGitOps(), defaultPaths(), nil)
+	dryRunNoWarning(t, orch, "")
+}
+
+// (b) No secrets store is set up: nothing was looked for, so nothing is missing.
+func TestRegisterClusterDryRun_NoSecretsStoreAddsNoWarning_CT09(t *testing.T) {
+	orch := New(nil, nil, newMockArgocd(), newMockGitProvider(), defaultGitOps(), defaultPaths(), nil)
+	dryRunNoWarning(t, orch, "")
+}
+
+// (c) A self-managed cluster: Sharko never writes its connection, so a missing
+// secret is not Sharko's concern even when the store says "not found".
+func TestRegisterClusterDryRun_SelfManagedAddsNoWarning_CT09(t *testing.T) {
+	missing := &mockCredProvider{err: credsafe.MarkNotFound(errors.New("secret for cluster \"prod-eu\" not found"))}
+	orch := New(nil, missing, newMockArgocd(), newMockGitProvider(), defaultGitOps(), defaultPaths(), nil)
+	dryRunNoWarning(t, orch, models.ConnectionManagedByUser)
 }
