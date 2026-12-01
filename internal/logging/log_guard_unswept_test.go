@@ -96,6 +96,7 @@ var logGuardUnsweptFiles = []unsweptGoFile{
 	{path: "tests/e2e/harness/apiclient_values.go", buildTag: "e2e", reason: reasonE2EHarness},
 	{path: "tests/e2e/harness/argocd.go", buildTag: "e2e", reason: reasonE2EHarness},
 	{path: "tests/e2e/harness/auth.go", buildTag: "e2e", reason: reasonE2EHarness},
+	{path: "tests/e2e/harness/diagnostics.go", buildTag: "e2e", reason: reasonE2EHarness},
 	{path: "tests/e2e/harness/doc.go", buildTag: "e2e", reason: reasonE2EHarness},
 	{path: "tests/e2e/harness/fixtures.go", buildTag: "e2e", reason: reasonE2EHarness},
 	{path: "tests/e2e/harness/ghmock.go", buildTag: "e2e", reason: reasonE2EHarness},
