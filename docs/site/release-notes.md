@@ -71,6 +71,7 @@ recent release is the first thing readers see.
 - `GET /api/v1/addons/{name}/values` answers `200` with empty values for an add-on in the catalog that has no global values file. It used to answer `500`.
 - An upgrade that meets a cluster file that is not valid answers `422` with the code `cluster_file_invalid`, and the sentence names the file.
 - `PATCH /api/v1/catalog/addons/{name}` that asks for what the entry already has answers `400` with the code `nothing_to_change` and opens no pull request. It used to open an empty one.
+- When Kubernetes does not let Sharko read `argocd-cm`, `GET /api/v1/argocd/resource-exclusions` now names the ArgoCD namespace where Sharko's service account must be allowed to read ConfigMaps. It used to point at Sharko's own namespace.
 
 ### Signing in and users
 
@@ -80,6 +81,7 @@ recent release is the first thing readers see.
 - The first admin is still asked for a new password when Sharko's first save of that request fails.
 - A user name with accented letters is no longer called too long when it has 63 letters or fewer.
 - A new user no longer gets the GitHub token of an earlier user with the same name whose delete stopped half way.
+- When Sharko saves a new user but then cannot tell whether the save landed, the `500` answer says so, and says to reset that user's password if they are in the user list. It used to say that Sharko could not save the user, and a second try then said the user already exists.
 - The key table on the **Users** page updates after a password reset or a user delete.
 
 ### Clusters and connections

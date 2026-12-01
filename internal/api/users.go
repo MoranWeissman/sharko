@@ -14,6 +14,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/auth"
 	"github.com/MoranWeissman/sharko/internal/authz"
 	"github.com/MoranWeissman/sharko/internal/logging"
+	"github.com/MoranWeissman/sharko/internal/orchestrator"
 )
 
 // handleListUsers godoc
@@ -77,6 +78,16 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 		}
 		if errors.Is(err, auth.ErrUsernameTooLong) {
 			writeError(w, http.StatusBadRequest, auth.UsernameTooLongSentence)
+			return
+		}
+		// The user list write reported an error and Sharko could not read
+		// the list back: the user may be saved. "could not save" would be
+		// wrong, and a retry would only hear "already exists" (MF review 2,
+		// finding 7).
+		var maybe *auth.UserMaybeSavedError
+		if errors.As(err, &maybe) {
+			writeStepFailure(w, r, http.StatusInternalServerError, "create_user",
+				UserMaybeSavedSentence(maybe.Username)+orchestrator.KubernetesReason(err), err)
 			return
 		}
 		// What the caller asked for was wrong: 400. Anything else is a
@@ -436,6 +447,14 @@ const CreateUserMessage = "User created. Share the temporary password with them.
 // ResetPasswordMessage is the sentence the reset-password answer carries.
 // The user must pick a new password at the next login (leftover LO-24).
 const ResetPasswordMessage = "Password reset. Share the new temporary password with the user. They must pick a new password when they log in."
+
+// UserMaybeSavedSentence opens the 500 answer for a new user that may or
+// may not have been saved; the Kubernetes reason follows it. Exported so
+// tests pin it by exact text.
+func UserMaybeSavedSentence(username string) string {
+	return fmt.Sprintf("Sharko could not tell whether the new user %q was saved. "+
+		"If they are in the user list, reset their password to get a temporary password for them. ", username)
+}
 
 // writeUserStoreError answers a failed user change. What the caller asked
 // for was wrong (4xx): the store's own sentence, which says what to fix. A

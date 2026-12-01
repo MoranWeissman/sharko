@@ -184,6 +184,20 @@ func errUserNotFound(username string) error {
 	return &InputError{msg: fmt.Sprintf("user %q not found", username), notFound: true}
 }
 
+// UserMaybeSavedError is what CreateUser returns when the write of the user
+// list reported an error and the read that should have told whether it
+// landed failed too. The user may or may not be saved, so the temporary
+// password CreateUser made is not handed back, and the API must not call
+// the create a plain failure (MF review 2, finding 7). Error() is the
+// storage errors' own text, for the log only.
+type UserMaybeSavedError struct {
+	Username string
+	err      error
+}
+
+func (e *UserMaybeSavedError) Error() string { return e.err.Error() }
+func (e *UserMaybeSavedError) Unwrap() error { return e.err }
+
 // IsNotFoundError reports whether err says the user asked for does not
 // exist. Such an error is an input error too (see IsInputError).
 func IsNotFoundError(err error) bool {
@@ -764,9 +778,9 @@ func (s *Store) createUserK8s(username, role string, hash []byte) error {
 				// We cannot tell. Leave the password where it is: a
 				// password with no user entry cannot be used to log in,
 				// but a user entry with no password locks that user out.
-				return errors.Join(firstErr, fmt.Errorf(
+				return &UserMaybeSavedError{Username: username, err: errors.Join(firstErr, fmt.Errorf(
 					"could not check whether user %q was saved, so the password entry was left in the Secret: %w",
-					username, checkErr))
+					username, checkErr))}
 			}
 			if made {
 				slog.Warn("the user list write reported an error but the user was saved",

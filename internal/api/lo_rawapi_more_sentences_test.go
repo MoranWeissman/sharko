@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -70,10 +71,17 @@ func TestLORawAPI_Providers_HealthCheckFailed_SaysStep(t *testing.T) {
 
 func lorawResourceExclusions(t *testing.T, client func() (kubernetes.Interface, error)) string {
 	t.Helper()
+	return lorawResourceExclusionsIn(t, "", client)
+}
+
+// lorawResourceExclusionsIn is lorawResourceExclusions with ArgoCD in the
+// namespace argoNS ("" means the default, argocd).
+func lorawResourceExclusionsIn(t *testing.T, argoNS string, client func() (kubernetes.Interface, error)) string {
+	t.Helper()
 	old := resourceExclusionsClient
 	resourceExclusionsClient = client
 	t.Cleanup(func() { resourceExclusionsClient = old })
-	t.Setenv("ARGOCD_NAMESPACE", "")
+	t.Setenv("ARGOCD_NAMESPACE", argoNS)
 
 	w := getJSON(t, newIsolatedTestServer(t), http.MethodGet, "/api/v1/argocd/resource-exclusions", "admin")
 	if w.Code != http.StatusOK {
@@ -115,16 +123,19 @@ func TestLORawAPI_ResourceExclusions_ReadRefused_SaysKind(t *testing.T) {
 		return true, nil, apierrors.NewForbidden(schema.GroupResource{Resource: "configmaps"}, "argocd-cm",
 			errors.New(lorawWords+` User "system:serviceaccount:sharko:sharko" cannot get resource`))
 	})
-	got := lorawResourceExclusions(t, func() (kubernetes.Interface, error) { return client, nil })
-	want := "could not read argocd-cm in namespace argocd. Kubernetes did not let Sharko do this. " +
-		"Check what Sharko's service account is allowed to do in its namespace."
+	// ArgoCD runs in its own namespace, not Sharko's. The hint must point
+	// there (MF review 2, finding 6): the general Kubernetes hint said "in
+	// its namespace", which is Sharko's.
+	got := lorawResourceExclusionsIn(t, "argo-x", func() (kubernetes.Interface, error) { return client, nil })
+	want := "could not read argocd-cm in namespace argo-x. Kubernetes did not let Sharko read it. " +
+		"Check that Sharko's service account is allowed to read ConfigMaps in the argo-x namespace."
 	if got != want {
 		t.Fatalf("detail:\n got %q\nwant %q", got, want)
 	}
-	if want != "could not read argocd-cm in namespace argocd. "+orchestrator.KubernetesNotAllowedReason {
-		t.Fatalf("the reason itself changed: %q", orchestrator.KubernetesNotAllowedReason)
+	if want != fmt.Sprintf(ResourceExclusionsReadNotAllowedFmt, "argo-x", "argo-x") {
+		t.Fatalf("the sentence itself changed: %q", ResourceExclusionsReadNotAllowedFmt)
 	}
-	for _, b := range []string{"forbidden", "system:serviceaccount", `configmaps "argocd-cm"`, "cannot get resource"} {
+	for _, b := range []string{"forbidden", "system:serviceaccount", `configmaps "argocd-cm"`, "cannot get resource", "in its namespace", orchestrator.KubernetesNotAllowedReason} {
 		if strings.Contains(got, b) {
 			t.Errorf("the detail still carries %q: %q", b, got)
 		}
@@ -168,4 +179,26 @@ func TestLORawAPI_PersonalToken_WrongKey_SaysWhatToDo(t *testing.T) {
 		t.Fatalf("error:\n got %q\nwant %q", got, want)
 	}
 	lorawNoRaw(t, w.Body.String(), "decryption failed", "cipher", "authentication failed")
+}
+
+// A 401 from Kubernetes gets the same sentence as a 403 (MF review 2,
+// finding 6), and a read that failed another way keeps the general reason.
+func TestMFReview2_ResourceExclusions_Unauthorized_PointsAtArgoCDNamespace(t *testing.T) {
+	client := fake.NewSimpleClientset()
+	client.PrependReactor("get", "configmaps", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, apierrors.NewUnauthorized(lorawWords + " token expired")
+	})
+	got := lorawResourceExclusionsIn(t, "argo-x", func() (kubernetes.Interface, error) { return client, nil })
+	if want := fmt.Sprintf(ResourceExclusionsReadNotAllowedFmt, "argo-x", "argo-x"); got != want {
+		t.Fatalf("detail:\n got %q\nwant %q", got, want)
+	}
+
+	other := fake.NewSimpleClientset()
+	other.PrependReactor("get", "configmaps", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, apierrors.NewTimeoutError(lorawWords, 1)
+	})
+	got = lorawResourceExclusionsIn(t, "argo-x", func() (kubernetes.Interface, error) { return other, nil })
+	if want := "could not read argocd-cm in namespace argo-x. " + orchestrator.KubernetesTimeoutReason; got != want {
+		t.Fatalf("detail:\n got %q\nwant %q", got, want)
+	}
 }
