@@ -5,6 +5,8 @@ import {
   ClusterDetail,
   SYNC_SKIPPED_LABEL,
   LAST_CHECK_SKIPPED_NO_REASON,
+  SYNC_FRESH_WINDOW_MS,
+  isSyncCheckFresh,
 } from '@/views/ClusterDetail';
 import { AuthContext } from '@/hooks/useAuth';
 import { resyncToastType, syncAddonLabelsConfirmText } from '@/components/ClusterActionHints';
@@ -131,15 +133,33 @@ describe('ClusterDetail — a check that was skipped (LO L1)', () => {
     expect(screen.queryByText('Synced')).toBeNull();
   });
 
+  // MF review 2, finding 24. The page only paints a pill green while the
+  // check is fresh (SYNC_FRESH_WINDOW_MS). A check older than that is neutral
+  // anyway, so the stamp here must be inside the window, or this test would
+  // pass for the wrong reason.
+  const justNow = () => new Date(Date.now() - 1000).toISOString();
+
   it('a skipped check that just happened is still not green', async () => {
+    const time = justNow();
+    expect(SYNC_FRESH_WINDOW_MS).toBeGreaterThan(1000);
+    expect(isSyncCheckFresh(time)).toBe(true);
     mockGetClusterComparison.mockResolvedValue(
-      comparison({ time: new Date(Date.now() - 20 * 1000).toISOString(), outcome: 'skipped', message: UNREADABLE_FILE_SENTENCE }),
+      comparison({ time, outcome: 'skipped', message: UNREADABLE_FILE_SENTENCE }),
     );
     renderPage();
     await screen.findByText('prod-eu');
     const pill = screen.getByTestId('addon-choice-pill');
     expect(pill.textContent).toBe('Skipped');
     expect(pill.className).not.toMatch(/green/);
+  });
+
+  it('a check that worked just now is green, so the test above can see green', async () => {
+    mockGetClusterComparison.mockResolvedValue(comparison({ time: justNow(), outcome: 'succeeded' }));
+    renderPage();
+    await screen.findByText('prod-eu');
+    const pill = screen.getByTestId('addon-choice-pill');
+    expect(pill.textContent).toBe('Synced');
+    expect(pill.className).toMatch(/bg-green-50/);
   });
 
   it('a skipped check with no reason says so in plain words', async () => {
