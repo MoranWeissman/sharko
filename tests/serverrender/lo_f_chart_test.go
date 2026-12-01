@@ -13,7 +13,10 @@ package serverrender
 //	        reference, never a plain value (the address can carry a token)
 //
 // Every render here goes through real `helm template`. helm is required: a
-// missing binary fails the test rather than skipping it.
+// missing binary fails the test rather than skipping it. Helm 3 and Helm 4
+// word a schema refusal differently, and users run both, so the refusals are
+// read through checkSchemaRefusal (helm_schema_refusal_test.go), which
+// accepts either form but still wants the right setting and the right reason.
 
 import (
 	"os"
@@ -75,23 +78,27 @@ func TestChartLetsSharkoPatchRepeatEvents(t *testing.T) {
 
 // LO-117
 func TestChartRefusesAnAIProviderThatCannotWork(t *testing.T) {
-	const providerMsg = "ai.provider must be one of the following"
+	// The names a provider may have. With AI off an empty name is allowed
+	// too; with AI on it is not.
+	anyProvider := listsExactly("", "ollama", "claude", "openai", "gemini", "custom-openai")
+	aRealProvider := listsExactly("ollama", "claude", "openai", "gemini", "custom-openai")
 	cases := []struct {
 		name    string
 		set     []string
 		refused bool
-		want    string // a piece of helm's message, when refused
+		setting string         // the setting the refusal must be about, when refused
+		meaning refusalMeaning // what the refusal must say about it
 	}{
-		{"default values install", nil, false, ""},
-		{"provider is not one of the five", []string{"--set", "ai.provider=nonsense"}, true, providerMsg},
-		{"provider is not one of the five, AI on", []string{"--set", "ai.enabled=true", "--set", "ai.provider=chatgpt"}, true, providerMsg},
-		{"AI on with no provider", []string{"--set", "ai.enabled=true"}, true, providerMsg},
-		{"custom-openai with no baseURL", []string{"--set", "ai.enabled=true", "--set", "ai.provider=custom-openai"}, true, "ai.baseURL: String length must be greater than or equal to 1"},
-		{"custom-openai with a baseURL installs", []string{"--set", "ai.enabled=true", "--set", "ai.provider=custom-openai", "--set", "ai.baseURL=https://gateway.example.com/api"}, false, ""},
-		{"claude installs", []string{"--set", "ai.enabled=true", "--set", "ai.provider=claude"}, false, ""},
-		{"openai installs", []string{"--set", "ai.enabled=true", "--set", "ai.provider=openai"}, false, ""},
-		{"gemini installs", []string{"--set", "ai.enabled=true", "--set", "ai.provider=gemini"}, false, ""},
-		{"ollama installs", []string{"--set", "ai.enabled=true", "--set", "ai.provider=ollama"}, false, ""},
+		{"default values install", nil, false, "", refusalMeaning{}},
+		{"provider is not one of the five", []string{"--set", "ai.provider=nonsense"}, true, "ai.provider", anyProvider},
+		{"provider is not one of the five, AI on", []string{"--set", "ai.enabled=true", "--set", "ai.provider=chatgpt"}, true, "ai.provider", anyProvider},
+		{"AI on with no provider", []string{"--set", "ai.enabled=true"}, true, "ai.provider", aRealProvider},
+		{"custom-openai with no baseURL", []string{"--set", "ai.enabled=true", "--set", "ai.provider=custom-openai"}, true, "ai.baseURL", wantsAtLeastChars(1)},
+		{"custom-openai with a baseURL installs", []string{"--set", "ai.enabled=true", "--set", "ai.provider=custom-openai", "--set", "ai.baseURL=https://gateway.example.com/api"}, false, "", refusalMeaning{}},
+		{"claude installs", []string{"--set", "ai.enabled=true", "--set", "ai.provider=claude"}, false, "", refusalMeaning{}},
+		{"openai installs", []string{"--set", "ai.enabled=true", "--set", "ai.provider=openai"}, false, "", refusalMeaning{}},
+		{"gemini installs", []string{"--set", "ai.enabled=true", "--set", "ai.provider=gemini"}, false, "", refusalMeaning{}},
+		{"ollama installs", []string{"--set", "ai.enabled=true", "--set", "ai.provider=ollama"}, false, "", refusalMeaning{}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -100,11 +107,8 @@ func TestChartRefusesAnAIProviderThatCannotWork(t *testing.T) {
 				if err == nil {
 					t.Fatalf("the chart installed with %v and said nothing", c.set)
 				}
-				if !strings.Contains(errText, "values don't meet the specifications of the schema") {
-					t.Errorf("the refusal does not come from the values schema:\n%s", errText)
-				}
-				if !strings.Contains(errText, c.want) {
-					t.Errorf("the refusal does not say %q:\n%s", c.want, errText)
+				if bad := checkSchemaRefusal(errText, c.setting, c.meaning); bad != nil {
+					t.Errorf("%v\nhelm said:\n%s", bad, errText)
 				}
 				return
 			}
@@ -194,11 +198,8 @@ func TestChartRefusesAChartReposSettingThatIsNotTrueOrFalse(t *testing.T) {
 			if err == nil {
 				t.Fatalf("the chart installed with %s and said nothing", c.setJSON)
 			}
-			if !strings.Contains(errText, "values don't meet the specifications of the schema") {
-				t.Errorf("the refusal does not come from the values schema:\n%s", errText)
-			}
-			if !strings.Contains(errText, "chartRepos.allowPrivateNetworks: Invalid type. Expected: boolean") {
-				t.Errorf("the refusal does not name the setting and say it must be true or false:\n%s", errText)
+			if bad := checkSchemaRefusal(errText, "chartRepos.allowPrivateNetworks", wantsABoolean()); bad != nil {
+				t.Errorf("%v\nhelm said:\n%s", bad, errText)
 			}
 		})
 	}
