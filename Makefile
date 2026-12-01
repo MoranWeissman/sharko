@@ -247,10 +247,22 @@ catalog-scan-pr: ## Preview the catalog-scan PR body (V123-3.4) — runs scanner
 # All targets set GOTMPDIR=/tmp because go-test writes large temp dirs
 # under /var/folders on macOS by default and that path can run out of
 # space during a full run.
+#
+# Every target that runs the kind-backed packages (tests/e2e/harness AND
+# tests/e2e/lifecycle together) passes -p 1, so go test runs ONE package
+# at a time. Without it go test starts both test binaries at once, and
+# their first kind tests start within a second or two of each other:
+# 2 + 3 kind nodes plus an ArgoCD install on one 4-CPU CI runner. That is
+# what made "node not Ready within 90s" and "argocd-server not Available"
+# fail the e2e job: across the nightly runs from 2026-11-11 on, 8 of 42
+# kind tests that started alongside the other package failed that way,
+# against 1 of 147 that ran alone. Do not drop -p 1 to save time, and do
+# not raise the waits instead. tests/e2e/harness/serial_packages_test.go
+# pins this.
 
 test-e2e: ## Run the full E2E suite (kind + real argocd; ~10-15 min). Requires docker.
 	@echo "==> Running comprehensive E2E suite (kind + real argocd)..."
-	GOTMPDIR=/tmp go test -tags=e2e -timeout=30m -v ./tests/e2e/...
+	GOTMPDIR=/tmp go test -tags=e2e -p 1 -timeout=30m -v ./tests/e2e/...
 
 # test-e2e-fast: only top-level test functions that boot in-process
 # (httptest + GitFake + GitMock). The five kind-required tests are
@@ -270,7 +282,7 @@ test-e2e-domain: ## Run a single domain (e.g. make test-e2e-domain DOMAIN=Cluste
 		echo "ERROR: usage: make test-e2e-domain DOMAIN=<Cluster|Catalog|Auth|RBAC|Tokens|Addon|AI|Values|PR|Notifications|Dashboard|Connections|Foundation|Harness>"; \
 		exit 1; \
 	fi
-	GOTMPDIR=/tmp go test -tags=e2e -timeout=30m -v -run "$(DOMAIN)" ./tests/e2e/...
+	GOTMPDIR=/tmp go test -tags=e2e -p 1 -timeout=30m -v -run "$(DOMAIN)" ./tests/e2e/...
 
 # V125-1-13.8 — Helm-mode E2E subset. Runs Wave D's three lifecycle
 # tests through the real Helm-installed Sharko boot path
@@ -427,7 +439,7 @@ install-test-tools: ## Install test tooling (gotestsum)
 
 test-e2e-coverage: ## Run E2E suite with coverage of internal/* and produce _dist/e2e-coverage.html
 	@mkdir -p _dist
-	GOTMPDIR=/tmp go test -tags=e2e -timeout=30m \
+	GOTMPDIR=/tmp go test -tags=e2e -p 1 -timeout=30m \
 		-coverprofile=_dist/e2e-coverage.out \
 		-coverpkg=./internal/...,./cmd/... \
 		./tests/e2e/...
@@ -452,7 +464,7 @@ test-e2e-junit: ## Run E2E suite with gotestsum + produce _dist/e2e-junit.xml
 	GOTMPDIR=/tmp $(GOTESTSUM) \
 		--junitfile=_dist/e2e-junit.xml \
 		--format=testname \
-		-- -tags=e2e -timeout=30m ./tests/e2e/...
+		-- -tags=e2e -p 1 -timeout=30m ./tests/e2e/...
 	@echo "==> JUnit XML:        file://$$(pwd)/_dist/e2e-junit.xml"
 
 test-e2e-report: ## Run E2E suite producing BOTH coverage HTML + JUnit XML in _dist/
@@ -461,7 +473,7 @@ test-e2e-report: ## Run E2E suite producing BOTH coverage HTML + JUnit XML in _d
 	GOTMPDIR=/tmp $(GOTESTSUM) \
 		--junitfile=_dist/e2e-junit.xml \
 		--format=testname \
-		-- -tags=e2e -timeout=30m \
+		-- -tags=e2e -p 1 -timeout=30m \
 		-coverprofile=_dist/e2e-coverage.out \
 		-coverpkg=./internal/...,./cmd/... \
 		./tests/e2e/...
