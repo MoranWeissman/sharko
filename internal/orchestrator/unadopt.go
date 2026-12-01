@@ -13,6 +13,11 @@ import (
 	"github.com/MoranWeissman/sharko/internal/models"
 )
 
+// ErrClusterNotAdopted is in the chain of the error UnadoptCluster returns
+// for a cluster Sharko did not adopt. The API picks its 409 by it, not by
+// the error's words.
+var ErrClusterNotAdopted = errors.New("cluster was not adopted by Sharko")
+
 // UnadoptCluster reverses a cluster adoption:
 //  1. Check that the cluster has the adopted annotation (error if not).
 //  2. Create PR to remove the cluster from Sharko's records (step 4 below).
@@ -51,22 +56,29 @@ func (o *Orchestrator) UnadoptCluster(ctx context.Context, name string, req Unad
 	// either rename carries only an older annotation and must stay
 	// unadoptable.
 	if o.argoSecretManager != nil {
+		// A failed read is marked as a failed read of the connection, so
+		// the answer names that step whatever kind of error it was (a
+		// Kubernetes status, a refused connection, a client timeout, or two
+		// connections with the same name). The text is the one it always
+		// had, and Unwrap keeps the Kubernetes NotFound reachable for the
+		// handler's 404.
 		adopted, err := o.argoSecretManager.GetAnnotation(ctx, name, AnnotationAdopted)
 		if err != nil {
-			return nil, fmt.Errorf("checking adopted annotation for cluster %q: %w", name, err)
+			return nil, &connectionReadFailed{err: fmt.Errorf("checking adopted annotation for cluster %q: %w", name, err)}
 		}
 		if adopted != "true" {
 			doubledPrefix, doubledPrefixErr := o.argoSecretManager.GetAnnotation(ctx, name, AnnotationAdoptedDoubledPrefixLegacy)
 			if doubledPrefixErr != nil {
-				return nil, fmt.Errorf("checking adopted annotation for cluster %q: %w", name, doubledPrefixErr)
+				return nil, &connectionReadFailed{err: fmt.Errorf("checking adopted annotation for cluster %q: %w", name, doubledPrefixErr)}
 			}
 			if doubledPrefix != "true" {
 				legacy, legacyErr := o.argoSecretManager.GetAnnotation(ctx, name, AnnotationAdoptedLegacy)
 				if legacyErr != nil {
-					return nil, fmt.Errorf("checking adopted annotation for cluster %q: %w", name, legacyErr)
+					return nil, &connectionReadFailed{err: fmt.Errorf("checking adopted annotation for cluster %q: %w", name, legacyErr)}
 				}
 				if legacy != "true" {
-					return nil, &ownWordsError{msg: fmt.Sprintf("cluster %q was not adopted by Sharko, so there is nothing to give back. Use remove-cluster instead", name)}
+					msg := fmt.Sprintf("cluster %q was not adopted by Sharko, so there is nothing to give back. Use remove-cluster instead", name)
+					return nil, &stepError{sentence: msg, text: msg, err: ErrClusterNotAdopted}
 				}
 			}
 		}
@@ -201,6 +213,9 @@ func (o *Orchestrator) UnadoptCluster(ctx context.Context, name string, req Unad
 	if len(files) == 0 && len(deletePaths) == 0 {
 		if err := o.finishUnadopt(ctx, name, followUp); err != nil {
 			unadoptMarksNotRemoved(ctx, result, name, err)
+			// This call opened no pull request, so the message must not
+			// say one was merged.
+			result.Message = UnadoptNothingInGitMarksNotRemovedMessage(name, err)
 			return result, nil
 		}
 		result.Status = "success"
@@ -309,6 +324,15 @@ func unadoptMarksNotRemoved(ctx context.Context, result *UnadoptClusterResult, n
 // never from its words. Exported so tests pin it by exact text.
 func UnadoptMarksNotRemovedMessage(name string, err error) string {
 	return fmt.Sprintf("The pull request was merged, but Sharko could not take its marks off the ArgoCD cluster Secret for %s. %s", name, connectionWriteError(err))
+}
+
+// UnadoptNothingInGitMarksNotRemovedMessage is the answer when the cluster
+// is already gone from Git, so this un-adopt opened no pull request, and
+// Sharko could not take its marks off the cluster's ArgoCD connection. The
+// second half is picked from the error's type, never from its words.
+// Exported so tests pin it by exact text.
+func UnadoptNothingInGitMarksNotRemovedMessage(name string, err error) string {
+	return fmt.Sprintf("Cluster %s was already gone from Git, so no pull request was needed, but Sharko could not take its marks off the ArgoCD cluster Secret for %s. %s", name, name, connectionWriteError(err))
 }
 
 // UnadoptKeepMarkFailedMessage is the answer when Sharko could not put the

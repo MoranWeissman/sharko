@@ -262,8 +262,42 @@ func GitErrorSentence(err error) string {
 const (
 	ConnectionReadNotAllowedError = "Kubernetes did not let Sharko read the cluster's ArgoCD connection. Check that Sharko is allowed to read Secrets in the ArgoCD namespace."
 	ConnectionReadTimeoutError    = "Kubernetes did not answer in time when Sharko tried to read the cluster's ArgoCD connection."
-	ConnectionReadFailedError     = "Sharko could not read the cluster's ArgoCD connection. The server log has the error Kubernetes gave."
+	ConnectionReadFailedError     = "Sharko could not read the cluster's ArgoCD connection. " + ServerLogHasMoreReason
 )
+
+// ConnectionAmbiguousError is the answer when two or more ArgoCD cluster
+// Secrets carry the cluster's name, so Sharko will not guess which one is
+// meant. It names only the cluster (the name the person asked for) and a
+// count: ArgoCD's own Secret names often carry the cluster's server
+// address. Exported so tests pin it by exact text.
+func ConnectionAmbiguousError(cluster string, count int) string {
+	return fmt.Sprintf("ArgoCD has %d connections called %q, so Sharko will not guess which one you mean. Rename the cluster in one of them (the name field inside the ArgoCD cluster Secret), then try again.", count, cluster)
+}
+
+// connectionAmbiguous returns the answer for two connections with the same
+// name, and true, when err is that case. It never reads err.Error().
+func connectionAmbiguous(err error) (string, bool) {
+	var amb *argosecrets.AmbiguousClusterSecretError
+	if errors.As(err, &amb) {
+		return ConnectionAmbiguousError(amb.Cluster, amb.Count()), true
+	}
+	return "", false
+}
+
+// ConnectionAmbiguousSentence is connectionAmbiguous for the API layer.
+func ConnectionAmbiguousSentence(err error) (string, bool) {
+	return connectionAmbiguous(err)
+}
+
+// IsConnectionReadFailed reports whether err is a failed read of the
+// cluster's ArgoCD connection (any kind: Kubernetes refused, did not
+// answer, could not be reached, or two connections share the name).
+// Exported for the API layer, which picks a sentence by the step that
+// failed, not by the error's words.
+func IsConnectionReadFailed(err error) bool {
+	var read *connectionReadFailed
+	return errors.As(err, &read)
+}
 
 // connectionReadFailed marks a failed read of the cluster's ArgoCD
 // connection. Its text is the wrapped error's, as before.
@@ -275,6 +309,9 @@ func (e *connectionReadFailed) Unwrap() error { return e.err }
 // connectionReadError picks the sentence for a failed read of the cluster's
 // ArgoCD connection. It never reads err.Error().
 func connectionReadError(err error) string {
+	if sentence, ok := connectionAmbiguous(err); ok {
+		return sentence
+	}
 	switch {
 	case apierrors.IsForbidden(err), apierrors.IsUnauthorized(err):
 		return ConnectionReadNotAllowedError
@@ -706,7 +743,7 @@ const (
 	ApplicationSetsNotAllowedClause = "Kubernetes did not let Sharko read them"
 	ApplicationSetsTimeoutClause    = "Kubernetes did not answer in time"
 	ApplicationSetsNoTypeClause     = "this cluster has no ApplicationSet resource type"
-	ApplicationSetsFailedClause     = "the server log has the error Kubernetes gave"
+	ApplicationSetsFailedClause     = "the server log has more detail"
 )
 
 // ApplicationSetsErrorClause picks the clause for a failed ApplicationSets

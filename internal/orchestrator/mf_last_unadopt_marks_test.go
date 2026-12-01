@@ -51,7 +51,7 @@ func TestUnadoptMarksNotRemovedMessage_ExactSentences(t *testing.T) {
 		{"timeout", apierrors.NewServerTimeout(gr, "update", 5),
 			"The pull request was merged, but Sharko could not take its marks off the ArgoCD cluster Secret for cluster-a. Kubernetes did not answer in time when Sharko tried to change the cluster's ArgoCD connection."},
 		{"anything else", fmt.Errorf("taking the un-adopt keep mark off the ArgoCD secret for cluster %q: %w", "cluster-a", inner),
-			"The pull request was merged, but Sharko could not take its marks off the ArgoCD cluster Secret for cluster-a. Sharko could not change the cluster's ArgoCD connection. The server log has the error Kubernetes gave."},
+			"The pull request was merged, but Sharko could not take its marks off the ArgoCD cluster Secret for cluster-a. Sharko could not change the cluster's ArgoCD connection. The server log has more detail."},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -74,9 +74,14 @@ func TestUnadopt_MarksStayOn_AnswerHasNoKubernetesWords(t *testing.T) {
 		name     string
 		registry string
 		wantPR   bool
+		want     string
 	}{
-		{"after the pull request merged", "clusters:\n  - name: cluster-a\n    labels: {}\n", true},
-		{"nothing left in Git", "clusters:\n  - name: cluster-b\n    labels: {}\n", false},
+		{"after the pull request merged", "clusters:\n  - name: cluster-a\n    labels: {}\n", true,
+			"The pull request was merged, but Sharko could not take its marks off the ArgoCD cluster Secret for cluster-a. Kubernetes did not let Sharko change the cluster's ArgoCD connection. Check that Sharko is allowed to update Secrets in the ArgoCD namespace."},
+		// No pull request was opened on this path, so the answer must not
+		// say one was merged (MF-REVIEW2 12).
+		{"nothing left in Git", "clusters:\n  - name: cluster-b\n    labels: {}\n", false,
+			"Cluster cluster-a was already gone from Git, so no pull request was needed, but Sharko could not take its marks off the ArgoCD cluster Secret for cluster-a. Kubernetes did not let Sharko change the cluster's ArgoCD connection. Check that Sharko is allowed to update Secrets in the ArgoCD namespace."},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -100,9 +105,11 @@ func TestUnadopt_MarksStayOn_AnswerHasNoKubernetesWords(t *testing.T) {
 			if (result.Git != nil) != tc.wantPR {
 				t.Fatalf("pull request = %v, want %v (the test did not reach the path it names)", result.Git != nil, tc.wantPR)
 			}
-			const want = "The pull request was merged, but Sharko could not take its marks off the ArgoCD cluster Secret for cluster-a. Kubernetes did not let Sharko change the cluster's ArgoCD connection. Check that Sharko is allowed to update Secrets in the ArgoCD namespace."
-			if result.Status != "partial" || result.Message != want {
-				t.Errorf("status %q, message:\n got %q\nwant %q", result.Status, result.Message, want)
+			if result.Status != "partial" || result.Message != tc.want {
+				t.Errorf("status %q, message:\n got %q\nwant %q", result.Status, result.Message, tc.want)
+			}
+			if !tc.wantPR && strings.Contains(result.Message, "The pull request was merged") {
+				t.Errorf("no pull request was opened, but the answer says one was merged: %q", result.Message)
 			}
 			if result.Error != ConnectionWriteNotAllowedError {
 				t.Errorf("error field = %q, want %q", result.Error, ConnectionWriteNotAllowedError)

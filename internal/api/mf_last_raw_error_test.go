@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -57,7 +58,7 @@ func TestTakeoverSwapFailedMessage_ExactSentences(t *testing.T) {
 		{"timeout", apierrors.NewTimeoutError(mfLastWords, 5),
 			"The Git side of taking over prod-eu is done, but Sharko could not take ownership of its ArgoCD connection. Kubernetes did not answer in time when Sharko tried to change the cluster's ArgoCD connection. Nothing was deleted. Fix the problem and run the takeover again — it is safe to repeat."},
 		{"anything else", fmt.Errorf("taking over secret %q in namespace %q: %w", "prod-eu", "argocd", inner),
-			"The Git side of taking over prod-eu is done, but Sharko could not take ownership of its ArgoCD connection. Sharko could not change the cluster's ArgoCD connection. The server log has the error Kubernetes gave. Nothing was deleted. Fix the problem and run the takeover again — it is safe to repeat."},
+			"The Git side of taking over prod-eu is done, but Sharko could not take ownership of its ArgoCD connection. Sharko could not change the cluster's ArgoCD connection. The server log has more detail. Nothing was deleted. Fix the problem and run the takeover again — it is safe to repeat."},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -121,22 +122,43 @@ func TestTakeover_SwapFails_AnswerHasNoKubernetesWords(t *testing.T) {
 	assertLogLineWithRequestID(t, logs, "take over: Git is done, but Sharko could not take ownership of the cluster's ArgoCD connection", "req-mf-last-takeover")
 }
 
-// The un-adopt 502 sentences, whole.
+// The un-adopt 502 sentences, whole. Before MF-REVIEW2 2/20 they said the
+// server log had "the error Kubernetes gave" or "the reason"; the log keeps
+// only the kind of failure, so they now say it has more detail.
 const (
-	wantUnadoptStoppedConnection = "Sharko did not un-adopt cluster prod-eu, because it could not read the cluster's ArgoCD connection to check that Sharko adopted it. Nothing was changed. The server log for this request id has the error Kubernetes gave."
-	wantUnadoptStoppedGit        = "Sharko did not un-adopt cluster prod-eu, because it could not read the cluster's files in Git or work out what to remove from them. Nothing was changed. The server log for this request id has the reason."
+	wantUnadoptStoppedConnection = "Sharko did not un-adopt cluster prod-eu, because it could not read the cluster's ArgoCD connection to check that Sharko adopted it. Nothing was changed. The server log for this request id has more detail."
+	wantUnadoptStoppedGit        = "Sharko did not un-adopt cluster prod-eu, because it could not read the cluster's files in Git or work out what to remove from them. Nothing was changed. The server log for this request id has more detail."
+	wantUnadoptStoppedAmbiguous  = "Sharko did not un-adopt cluster prod-eu. Nothing was changed. ArgoCD has 2 connections called \"prod-eu\", so Sharko will not guess which one you mean. Rename the cluster in one of them (the name field inside the ArgoCD cluster Secret), then try again."
 )
+
+// The old wording, which must not come back.
+var oldUnadoptStoppedWords = []string{"has the error Kubernetes gave", "has the reason"}
 
 func TestUnadoptStoppedMessage_ExactSentences(t *testing.T) {
 	inner := errors.New(mfLastWords)
-	k8sErr := fmt.Errorf("checking adopted annotation for cluster %q: %w", "prod-eu",
-		fmt.Errorf("getting secret %q in namespace %q: %w", "prod-eu", "argocd", apierrors.NewInternalError(inner)))
-	if got := UnadoptStoppedMessage("prod-eu", k8sErr); got != wantUnadoptStoppedConnection {
-		t.Errorf("connection read failed:\n got %q\nwant %q", got, wantUnadoptStoppedConnection)
-	}
 	gitErr := fmt.Errorf("Sharko stopped before un-adopting cluster %s: %w", "prod-eu", inner)
 	if got := UnadoptStoppedMessage("prod-eu", gitErr); got != wantUnadoptStoppedGit {
 		t.Errorf("Git read failed:\n got %q\nwant %q", got, wantUnadoptStoppedGit)
+	}
+	// Two connections with the same name: the answer says so and names
+	// neither Secret (their names often carry the server address).
+	ambErr := fmt.Errorf("checking adopted annotation for cluster %q: %w", "prod-eu",
+		&argosecrets.AmbiguousClusterSecretError{Cluster: "prod-eu", Namespace: "argocd", Secrets: []string{"cluster-10.0.0.7-1", "cluster-10.0.0.8-2"}})
+	got := UnadoptStoppedMessage("prod-eu", ambErr)
+	if got != wantUnadoptStoppedAmbiguous {
+		t.Errorf("two connections:\n got %q\nwant %q", got, wantUnadoptStoppedAmbiguous)
+	}
+	for _, banned := range []string{"10.0.0.7", "10.0.0.8", "cluster-10", "namespace"} {
+		if strings.Contains(got, banned) {
+			t.Errorf("the answer carries %q: %q", banned, got)
+		}
+	}
+	for _, msg := range []string{wantUnadoptStoppedConnection, wantUnadoptStoppedGit, wantUnadoptStoppedAmbiguous} {
+		for _, old := range oldUnadoptStoppedWords {
+			if strings.Contains(msg, old) {
+				t.Errorf("the old wording %q is back: %q", old, msg)
+			}
+		}
 	}
 }
 
@@ -182,6 +204,60 @@ func TestUnadopt_StopsBeforeChanging_AnswerHasNoRawWords(t *testing.T) {
 			t.Errorf("cause = %q, want %q", body["cause"], want)
 		}
 		assertLogLineWithRequestID(t, logs, "un-adopt: Sharko stopped before changing anything", "req-mf-last-unadopt-k8s")
+	})
+
+	// MF-REVIEW2 3/18: a read of the connection that fails without a
+	// Kubernetes status (the API server could not be reached, or the call
+	// ran out of time) is still a failed read of the connection, not of Git.
+	for _, tc := range []struct {
+		name string
+		err  error
+	}{
+		{"the connection read cannot reach Kubernetes", &url.Error{Op: "Get", URL: "https://10.0.0.1/api/v1/namespaces/argocd/secrets/prod-eu", Err: errors.New("connect: connection refused")}},
+		{"the connection read runs out of time", fmt.Errorf("%s: %w", mfLastWords, context.DeadlineExceeded)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			gp := newTakeoverFakeGP()
+			gp.files[orchestrator.V4ManagedClustersPath] = []byte("clusters:\n  - name: prod-eu\n")
+			_, router, k8s := takeoverTestServer(t, gp, []*corev1.Secret{adoptedSecretForUnadopt("prod-eu")}, fakeAppSetReader{})
+			k8s.PrependReactor("get", "secrets", func(k8stesting.Action) (bool, runtime.Object, error) {
+				return true, nil, tc.err
+			})
+
+			body, _ := runUnadoptStopped(t, router, "req-mf-review2-unadopt-net")
+			if body["error"] != wantUnadoptStoppedConnection {
+				t.Errorf("error:\n got %q\nwant %q", body["error"], wantUnadoptStoppedConnection)
+			}
+			raw, _ := json.Marshal(body)
+			for _, banned := range []string{"10.0.0.1", "connection refused", "deadline", "files in Git"} {
+				if strings.Contains(string(raw), banned) {
+					t.Errorf("the answer carries %q: %s", banned, raw)
+				}
+			}
+		})
+	}
+
+	// MF-REVIEW2 1/17: two ArgoCD connections called prod-eu. The answer
+	// says so, with the rename advice, and does not blame Git.
+	t.Run("two connections have the same name", func(t *testing.T) {
+		gp := newTakeoverFakeGP()
+		gp.files[orchestrator.V4ManagedClustersPath] = []byte("clusters:\n  - name: prod-eu\n")
+		a := adoptedSecretForUnadopt("prod-eu")
+		a.Name = "cluster-10.0.0.7-1"
+		b := adoptedSecretForUnadopt("prod-eu")
+		b.Name = "cluster-10.0.0.8-2"
+		_, router, _ := takeoverTestServer(t, gp, []*corev1.Secret{a, b}, fakeAppSetReader{})
+
+		body, _ := runUnadoptStopped(t, router, "req-mf-review2-unadopt-twins")
+		if body["error"] != wantUnadoptStoppedAmbiguous {
+			t.Errorf("error:\n got %q\nwant %q", body["error"], wantUnadoptStoppedAmbiguous)
+		}
+		raw, _ := json.Marshal(body)
+		for _, banned := range []string{"10.0.0.7", "10.0.0.8", "files in Git", "could not read the cluster's ArgoCD connection"} {
+			if strings.Contains(string(raw), banned) {
+				t.Errorf("the answer carries %q: %s", banned, raw)
+			}
+		}
 	})
 }
 

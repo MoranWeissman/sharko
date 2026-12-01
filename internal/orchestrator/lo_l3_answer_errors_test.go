@@ -91,7 +91,7 @@ func TestLOL3_ReasonSentencesExact(t *testing.T) {
 		ServerLogHasMoreReason:           "The server log has more detail.",
 		ConnectionReadNotAllowedError:    "Kubernetes did not let Sharko read the cluster's ArgoCD connection. Check that Sharko is allowed to read Secrets in the ArgoCD namespace.",
 		ConnectionReadTimeoutError:       "Kubernetes did not answer in time when Sharko tried to read the cluster's ArgoCD connection.",
-		ConnectionReadFailedError:        "Sharko could not read the cluster's ArgoCD connection. The server log has the error Kubernetes gave.",
+		ConnectionReadFailedError:        "Sharko could not read the cluster's ArgoCD connection. The server log has more detail.",
 		ClusterRejectedCredentialsReason: "The cluster did not accept Sharko's credentials.",
 		ClusterNotAllowedReason:          "The cluster did not let Sharko's credentials do this.",
 		ClusterUnreachableReason:         "Sharko could not reach the cluster.",
@@ -104,7 +104,7 @@ func TestLOL3_ReasonSentencesExact(t *testing.T) {
 		ApplicationSetsNotAllowedClause:  "Kubernetes did not let Sharko read them",
 		ApplicationSetsTimeoutClause:     "Kubernetes did not answer in time",
 		ApplicationSetsNoTypeClause:      "this cluster has no ApplicationSet resource type",
-		ApplicationSetsFailedClause:      "the server log has the error Kubernetes gave",
+		ApplicationSetsFailedClause:      "the server log has more detail",
 		ClusterListNotValidForLabelError: "managed-clusters.yaml in Git is not valid, so Sharko could not change the addon label in it. Fix the file, then try again.",
 		AdoptFilesFailedError:            "Sharko could not build the files for this change. The server log has more detail.",
 	}

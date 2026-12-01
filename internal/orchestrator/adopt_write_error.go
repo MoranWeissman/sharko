@@ -18,12 +18,15 @@ const (
 	ConnectionWriteConflictError   = "Something else changed the cluster's ArgoCD connection while Sharko was writing to it."
 	ConnectionWriteGoneError       = "The cluster's ArgoCD connection was not there when Sharko tried to change it."
 	ConnectionWriteTimeoutError    = "Kubernetes did not answer in time when Sharko tried to change the cluster's ArgoCD connection."
-	ConnectionWriteFailedError     = "Sharko could not change the cluster's ArgoCD connection. The server log has the error Kubernetes gave."
+	ConnectionWriteFailedError     = "Sharko could not change the cluster's ArgoCD connection. " + ServerLogHasMoreReason
 )
 
 // connectionWriteError picks the sentence for a failed write to the
 // cluster's ArgoCD connection. It never reads err.Error().
 func connectionWriteError(err error) string {
+	if sentence, ok := connectionAmbiguous(err); ok {
+		return sentence
+	}
 	switch {
 	case apierrors.IsForbidden(err), apierrors.IsUnauthorized(err):
 		return ConnectionWriteNotAllowedError

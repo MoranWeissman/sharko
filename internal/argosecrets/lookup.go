@@ -32,6 +32,35 @@ import (
 // meant; the error message names every Secret it found.
 var ErrAmbiguousClusterSecret = errors.New("more than one ArgoCD cluster Secret has this cluster name")
 
+// AmbiguousClusterSecretError is the error GetClusterSecret returns when two
+// or more cluster Secrets carry the same ArgoCD cluster name. Its Error()
+// text is the one this error always had (it names every Secret and the
+// namespace, for the log and the CLI). errors.Is(err,
+// ErrAmbiguousClusterSecret) still matches it.
+//
+// An answer must not quote Error(): ArgoCD's own Secret names often carry
+// the cluster's server address (cluster-<host>-<hash>). Answers use
+// Cluster and Count, which are the name the person asked for and a number.
+type AmbiguousClusterSecretError struct {
+	Cluster   string
+	Namespace string
+	Secrets   []string
+}
+
+func (e *AmbiguousClusterSecretError) Error() string {
+	return fmt.Sprintf(
+		"%v: ArgoCD has %d connections called %q, in the Secrets %s in namespace %q. Sharko will not guess which one you mean — rename the cluster in one of them (the name field inside the Secret), then try again",
+		ErrAmbiguousClusterSecret, len(e.Secrets), e.Cluster, strings.Join(e.Secrets, ", "), e.Namespace)
+}
+
+// Is makes errors.Is(err, ErrAmbiguousClusterSecret) match.
+func (e *AmbiguousClusterSecretError) Is(target error) bool {
+	return target == ErrAmbiguousClusterSecret
+}
+
+// Count is how many connections carry the name.
+func (e *AmbiguousClusterSecretError) Count() int { return len(e.Secrets) }
+
 // ClusterNameOf returns the cluster name ArgoCD shows for a cluster Secret:
 // the `name` field inside it, or the Secret's Kubernetes name when that
 // field is empty.
@@ -67,8 +96,9 @@ func isNotAClusterSecret(s *corev1.Secret) bool {
 // type label at all still matches: a cluster Secret whose labels were all
 // wiped must still be found, or the reconciler could not see or fix it.
 // No match returns a Kubernetes NotFound error, so callers can keep using
-// apierrors.IsNotFound. Two or more matches return an error wrapping
-// ErrAmbiguousClusterSecret that names each Secret.
+// apierrors.IsNotFound. Two or more matches return an
+// *AmbiguousClusterSecretError (errors.Is ErrAmbiguousClusterSecret) that
+// names each Secret.
 func GetClusterSecret(ctx context.Context, client kubernetes.Interface, namespace, clusterName string) (*corev1.Secret, error) {
 	secrets := client.CoreV1().Secrets(namespace)
 
@@ -122,9 +152,7 @@ func GetClusterSecret(ctx context.Context, client kubernetes.Interface, namespac
 		names = append(names, s.Name)
 	}
 	sort.Strings(names)
-	return nil, fmt.Errorf(
-		"%w: ArgoCD has %d connections called %q, in the Secrets %s in namespace %q. Sharko will not guess which one you mean — rename the cluster in one of them (the name field inside the Secret), then try again",
-		ErrAmbiguousClusterSecret, len(matches), clusterName, strings.Join(names, ", "), namespace)
+	return nil, &AmbiguousClusterSecretError{Cluster: clusterName, Namespace: namespace, Secrets: names}
 }
 
 // getClusterSecret is the Manager's own way in to GetClusterSecret.

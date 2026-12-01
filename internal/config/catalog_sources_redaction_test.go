@@ -253,7 +253,21 @@ spec:
 				t.Fatalf("expected a rejection for %s, got config %+v — Sharko must still refuse to start", tc.name, cfg)
 			}
 			msg := err.Error()
-			assertRejectionMessage(t, msg, "marketplace-sources.yaml", "the 2nd source", tc)
+			// SHARKO_CATALOG_URLS_ALLOW_PRIVATE does not reach the file, so
+			// the file's SSRF rejections end with the file's own hint, not
+			// with the env setting (MF-REVIEW2 15).
+			fileTC := tc
+			fileTC.wantWords = nil
+			for _, w := range tc.wantWords {
+				if w == EnvCatalogAllowPrivate+"=true" {
+					w = FileKeepsAddressCheckHint
+					if strings.Contains(msg, EnvCatalogAllowPrivate) {
+						t.Errorf("a file rejection tells the operator to set %s, which does not reach the file: %q", EnvCatalogAllowPrivate, msg)
+					}
+				}
+				fileTC.wantWords = append(fileTC.wantWords, w)
+			}
+			assertRejectionMessage(t, msg, "marketplace-sources.yaml", "the 2nd source", fileTC)
 			// The GitOps wrap must not smuggle the env var name in as the
 			// setting — the operator's fix is in the FILE here.
 			if !strings.HasPrefix(msg, "marketplace-sources.yaml: ") {

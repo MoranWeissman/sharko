@@ -46,7 +46,7 @@ func TestConnectionWriteError_SaysTheKindNeverTheWords_PRECL4(t *testing.T) {
 		ConnectionWriteConflictError:   "Something else changed the cluster's ArgoCD connection while Sharko was writing to it.",
 		ConnectionWriteGoneError:       "The cluster's ArgoCD connection was not there when Sharko tried to change it.",
 		ConnectionWriteTimeoutError:    "Kubernetes did not answer in time when Sharko tried to change the cluster's ArgoCD connection.",
-		ConnectionWriteFailedError:     "Sharko could not change the cluster's ArgoCD connection. The server log has the error Kubernetes gave.",
+		ConnectionWriteFailedError:     "Sharko could not change the cluster's ArgoCD connection. The server log has more detail.",
 	} {
 		if got != want {
 			t.Errorf("sentence = %q, want %q", got, want)
