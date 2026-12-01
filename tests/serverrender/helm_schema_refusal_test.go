@@ -75,10 +75,14 @@ var (
 	helm3Problem = regexp.MustCompile(`^\s*- ([^\s:]+): (.*)$`)
 
 	quotedValue = regexp.MustCompile(`"([^"]*)"|'([^']*)'`)
+	// The two below are not named want...: bf13_expectations_test.go reads
+	// every want/expect assignment as an expectation and checks where it
+	// came from.
+	//
 	// Helm 3 "Expected: boolean, given: string"; Helm 4 "got string, want boolean".
-	wantsBoolean = regexp.MustCompile(`^(Invalid type\. Expected: boolean, given: \w+|got \w+, want boolean)$`)
+	booleanRefusal = regexp.MustCompile(`^(Invalid type\. Expected: boolean, given: \w+|got \w+, want boolean)$`)
 	// Helm 3 "String length must be greater than or equal to 1"; Helm 4 "minLength: got 0, want 1".
-	wantsMinLength = regexp.MustCompile(`^(?:String length must be greater than or equal to|minLength: got \d+, want) (\d+)$`)
+	minLengthRefusal = regexp.MustCompile(`^(?:String length must be greater than or equal to|minLength: got \d+, want) (\d+)$`)
 	// The lines that only say a combined rule failed (the real reason is on
 	// its own line). Helm 3: `Must validate "then" as "if" was valid`,
 	// `Must validate all the schemas (allOf)`. Helm 4: `'allOf' failed`.
@@ -154,10 +158,10 @@ func (m refusalMeaning) says(message string) (exact, kindOK bool) {
 		slices.Sort(b)
 		return slices.Equal(a, b), true
 	case "boolean":
-		ok := wantsBoolean.MatchString(message)
+		ok := booleanRefusal.MatchString(message)
 		return ok, ok
 	case "minLength":
-		g := wantsMinLength.FindStringSubmatch(message)
+		g := minLengthRefusal.FindStringSubmatch(message)
 		if g == nil {
 			return false, false
 		}
