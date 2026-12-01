@@ -32,8 +32,8 @@ func (o *Orchestrator) ConfigureAddon(ctx context.Context, req ConfigureAddonReq
 	catalogPath := o.paths.Catalog
 	data, err := o.git.GetFileContent(ctx, catalogPath, o.gitops.BaseBranch)
 	if err != nil {
-		// The text says "not found" for any failed read; the API keeps its
-		// 404 for it and answers with CatalogReadFailedError.
+		// A failed read is a Git failure, not a missing addon: the API answers
+		// 502 with CatalogReadFailedError. The text is the one it always had.
 		return nil, &catalogReadError{path: catalogPath, branch: o.gitops.BaseBranch, err: err,
 			text: fmt.Sprintf("addon %q not found in catalog: %v", req.Name, err)}
 	}
@@ -85,7 +85,8 @@ func (o *Orchestrator) ConfigureAddon(ctx context.Context, req ConfigureAddonReq
 			break
 		}
 		if !found {
-			return nil, &ownWordsError{msg: fmt.Sprintf("addon %q not found in catalog", req.Name)}
+			msg := fmt.Sprintf("addon %q not found in catalog", req.Name)
+			return nil, &stepError{sentence: msg, text: msg, err: gitops.ErrAddonNotInCatalog}
 		}
 
 		updatedData, err := config.MarshalAddonCatalog("", entries)

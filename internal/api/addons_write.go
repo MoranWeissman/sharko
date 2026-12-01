@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strings"
 
 	"github.com/MoranWeissman/sharko/internal/audit"
 	"github.com/MoranWeissman/sharko/internal/authz"
 	"github.com/MoranWeissman/sharko/internal/credsafe"
+	"github.com/MoranWeissman/sharko/internal/gitops"
 	"github.com/MoranWeissman/sharko/internal/logging"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
 )
@@ -170,7 +170,7 @@ func (s *Server) handleAddAddon(w http.ResponseWriter, r *http.Request) {
 			writeCodedError(w, http.StatusConflict, CodeRepoLayout, err.Error(), nil)
 			return
 		}
-		if strings.Contains(err.Error(), "already exists in catalog") {
+		if errors.Is(err, gitops.ErrAddonAlreadyInCatalog) {
 			source := req.Source
 			if source == "" {
 				source = "manual"
@@ -452,10 +452,10 @@ func (s *Server) handleConfigureAddon(w http.ResponseWriter, r *http.Request) {
 			writeCodedError(w, http.StatusConflict, CodeRepoLayout, err.Error(), nil)
 			return
 		}
-		// The 404 is kept for anything "not found", but the answer is
-		// Sharko's sentence: the catalog read failing says so in Sharko's
-		// words (CatalogReadFailedError), never the Git host's.
-		if strings.Contains(err.Error(), "not found") {
+		// 404 only for an addon the catalog does not have, picked by the
+		// error's type. A catalog read that failed is a Git failure: 502, in
+		// Sharko's words (CatalogReadFailedError), never the Git host's.
+		if errors.Is(err, gitops.ErrAddonNotInCatalog) {
 			writeStepFailure(w, r, http.StatusNotFound, "configure_addon", orchestratorFailureSentence(err), err)
 			return
 		}

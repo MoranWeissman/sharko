@@ -40,6 +40,7 @@
 package gitops
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -66,6 +67,25 @@ type CatalogParseError struct {
 func (e *CatalogParseError) Error() string { return e.Op + ": " + e.Err.Error() }
 func (e *CatalogParseError) Unwrap() error { return e.Err }
 
+// ErrAddonAlreadyInCatalog matches (errors.Is) AddCatalogEntry's refusal of a
+// name the catalog already has. ErrAddonNotInCatalog matches the refusal of
+// RemoveCatalogEntry and UpdateCatalogEntry for a name the catalog does not
+// have. Callers pick their answer with errors.Is, never by the error's words.
+var (
+	ErrAddonAlreadyInCatalog = errors.New("the addon is already in the catalog")
+	ErrAddonNotInCatalog     = errors.New("the addon is not in the catalog")
+)
+
+// catalogNameError keeps the text these refusals always had and adds the
+// sentinel that names the kind.
+type catalogNameError struct {
+	text string
+	kind error
+}
+
+func (e *catalogNameError) Error() string        { return e.text }
+func (e *catalogNameError) Is(target error) bool { return target == e.kind }
+
 // loadCatalogOrBootstrap parses an existing addons-catalog.yaml body or
 // returns an empty entries slice when the body is empty / whitespace-only.
 // Mirrors loadOrBootstrap in yaml_mutator_cluster.go.
@@ -88,7 +108,7 @@ func AddCatalogEntry(data []byte, entry CatalogEntryInput) ([]byte, error) {
 
 	for _, e := range entries {
 		if e.Name == entry.Name {
-			return nil, fmt.Errorf("addon %q already exists in catalog", entry.Name)
+			return nil, &catalogNameError{text: fmt.Sprintf("addon %q already exists in catalog", entry.Name), kind: ErrAddonAlreadyInCatalog}
 		}
 	}
 
@@ -123,7 +143,7 @@ func RemoveCatalogEntry(data []byte, addonName string) ([]byte, error) {
 		filtered = append(filtered, e)
 	}
 	if !found {
-		return nil, fmt.Errorf("addon %q not found in catalog", addonName)
+		return nil, &catalogNameError{text: fmt.Sprintf("addon %q not found in catalog", addonName), kind: ErrAddonNotInCatalog}
 	}
 
 	return config.MarshalAddonCatalog("", filtered)
@@ -170,7 +190,7 @@ func UpdateCatalogEntry(data []byte, addonName string, updates map[string]string
 		break
 	}
 	if !found {
-		return nil, fmt.Errorf("addon %q not found in catalog", addonName)
+		return nil, &catalogNameError{text: fmt.Sprintf("addon %q not found in catalog", addonName), kind: ErrAddonNotInCatalog}
 	}
 
 	return config.MarshalAddonCatalog("", entries)

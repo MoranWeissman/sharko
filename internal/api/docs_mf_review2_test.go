@@ -27,6 +27,8 @@ var mfReview2ReleaseLines = []struct{ heading, line string }{
 	{"### Answers that changed", "- When `catalog.yaml` in Git is not valid, turning an add-on on for a cluster and changing a cluster's add-ons now say that the file is not valid. They used to say that Sharko could not read the file."},
 	// finding 4: the registry's token address.
 	{"### Answers that changed", "- When the chart registry gives a token address that is not a valid address, the first-run setup now says so in plain words. It used to quote the address and the error of the address reader."},
+	// item B: the add-on catalog answers are picked by the error's type.
+	{"### Answers that changed", "- When Sharko could not read the add-on catalog from Git, `PATCH /api/v1/addons/{name}` now answers `502`. It used to answer `404`, as if the add-on were not in the catalog. An add-on that is not in the catalog still gets `404`, and `POST /api/v1/addons` for an add-on that is already in it still gets `409`. The words of a Git error no longer pick these answers."},
 	// finding 7: a new user that may or may not be saved.
 	{"### Signing in and users", "- When Sharko saves a new user but then cannot tell whether the save landed, the `500` answer says so, and says to reset that user's password if they are in the user list. It used to say that Sharko could not save the user, and a second try then said the user already exists."},
 }

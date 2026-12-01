@@ -77,6 +77,7 @@ recent release is the first thing readers see.
 - Removing an add-on from the catalog first checks which clusters use it. When a cluster file in `cluster-addons/` is not valid, `DELETE /api/v1/catalog/addons/{name}` now answers `422` with the code `cluster_file_invalid`, and the sentence names the file. When Git does not give a cluster file back, the `502` answer names the file and says that nothing was changed. Both used to say that Sharko could not make the change in Git. The preview and the impact report answer the same way.
 - When `catalog.yaml` in Git is not valid, turning an add-on on for a cluster and changing a cluster's add-ons now say that the file is not valid. They used to say that Sharko could not read the file.
 - When the chart registry gives a token address that is not a valid address, the first-run setup now says so in plain words. It used to quote the address and the error of the address reader.
+- When Sharko could not read the add-on catalog from Git, `PATCH /api/v1/addons/{name}` now answers `502`. It used to answer `404`, as if the add-on were not in the catalog. An add-on that is not in the catalog still gets `404`, and `POST /api/v1/addons` for an add-on that is already in it still gets `409`. The words of a Git error no longer pick these answers.
 
 ### Signing in and users
 
