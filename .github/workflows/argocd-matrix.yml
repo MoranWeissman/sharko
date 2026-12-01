@@ -167,6 +167,19 @@ jobs:
           path: _dist/e2e-junit.xml
           retention-days: 30
 
+      - name: Save kind cluster diagnostics on failure
+        if: failure()
+        run: scripts/ci/kind-diagnostics.sh _dist/kind-diagnostics
+
+      - name: Upload kind cluster diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: argocd-matrix-kind-diagnostics-${{ matrix.argocd_version }}-${{ github.run_number }}
+          path: _dist/kind-diagnostics
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Name the failing leg in the run summary
         if: failure()
         env:
