@@ -7,6 +7,7 @@ package api
 // whole answer, then ban the other side's words.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -312,6 +313,30 @@ func TestLORawAPI_CatalogValidate_IndexNotValid_NoRepoWords(t *testing.T) {
 	lorawNoRaw(t, w.Body.String(), "yaml:", "parsing index", "unmarshal")
 }
 
+// MF review 2, finding 26: the chart-name list for the add-on form reads the
+// same index.yaml and must give the same answer for one that is not valid,
+// without the YAML reader's words.
+func TestLORawAPI_RepoCharts_IndexNotValid_NoRepoWords(t *testing.T) {
+	t.Setenv(chartReposAllowPrivateEnv, "true")
+	old := typedRepoFetcherPrivateOK
+	typedRepoFetcherPrivateOK = helm.NewFetcherWithClient(&http.Client{Transport: lorawCannedIndex("entries: " + lorawSecret + "\n")})
+	t.Cleanup(func() { typedRepoFetcherPrivateOK = old })
+	srv := newIsolatedTestServer(t)
+
+	w := getJSON(t, srv, http.MethodGet, "/api/v1/catalog/repo-charts?repo=http://10.0.0.5/charts", "operator")
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", w.Code, w.Body.String())
+	}
+	var got repoChartsResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Valid || got.ErrorCode != validateErrIndexParseError || got.Message != "index.yaml at http://10.0.0.5/charts is malformed" {
+		t.Fatalf("answer %+v", got)
+	}
+	lorawNoRaw(t, w.Body.String(), "yaml:", "parsing index", "unmarshal")
+}
+
 // ── the AI provider ────────────────────────────────────────────────────
 
 func TestLORawAPI_AITest_AnswerNotJSON_NoParserWords(t *testing.T) {
@@ -329,6 +354,39 @@ func TestLORawAPI_AITest_AnswerNotJSON_NoParserWords(t *testing.T) {
 	}
 	if got := lorawErrorField(t, w); got != "Sharko could not get an answer from the AI provider. The server log has more detail." {
 		t.Fatalf("error %q", got)
+	}
+	lorawNoRaw(t, w.Body.String(), "parsing ollama", "invalid character", "<html>")
+}
+
+// MF review 2, finding 27: the test of an AI setup that is not saved yet
+// (Settings, AI Provider, Test) gets an answer it cannot read, for example
+// a proxy page. The message is Sharko's sentence, not the JSON reader's.
+func TestLORawAPI_AITestConfig_AnswerNotJSON_NoParserWords(t *testing.T) {
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "<html>"+lorawWords+" proxy says hello</html>")
+	}))
+	t.Cleanup(provider.Close)
+	srv := newIsolatedTestServer(t)
+
+	body, _ := json.Marshal(map[string]string{"provider": "ollama", "ollama_url": provider.URL, "model": "m"})
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/ai/test-config", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	withRole(req, "admin")
+	w := httptest.NewRecorder()
+	NewRouter(srv, nil).ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", w.Code, w.Body.String())
+	}
+	var got struct {
+		Status  string `json:"status"`
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != "error" || got.Message != "Sharko could not get an answer from the AI provider. The server log has more detail." {
+		t.Fatalf("answer %+v", got)
 	}
 	lorawNoRaw(t, w.Body.String(), "parsing ollama", "invalid character", "<html>")
 }
