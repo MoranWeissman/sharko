@@ -294,6 +294,7 @@ var logGuardSites = []logGuardSite{
 	{file: "internal/api/clusters.go", fn: "argocdKnowsCluster", msg: "[cluster-get] could not ask ArgoCD whether it knows the cluster", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/clusters_discover.go", fn: "handleDiscoverClusters", msg: "[cluster-discover] could not read ArgoCD's cluster Secrets, sending the list without secret names", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/orchestrator/catalog_delete.go", fn: "openCatalogPRs", msg: "catalog removal: could not list open pull requests", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/orchestrator/catalog_delete.go", fn: "v4AllClusterAddonsSpecs", msg: "catalog delete: a cluster file is not valid", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/orchestrator/takeover.go", fn: "findOpenJoinPR", msg: "adopt or take over: could not list open pull requests", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/orchestrator/adopt_v4.go", fn: "adoptSingleClusterV4", msg: "could not put the adopt waiting mark back on the cluster's ArgoCD connection", carriers: "ident:markErr", verdict: "sink"},
 	{file: "internal/orchestrator/git_helpers.go", fn: "commitChangesWithMeta", msg: "could not put the waiting mark on the cluster's ArgoCD connection", carriers: "ident:markErr", verdict: "sink"},
