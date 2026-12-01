@@ -32,7 +32,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 
@@ -324,15 +323,25 @@ func (s *Server) handleMigrateRepo(w http.ResponseWriter, r *http.Request) {
 	// no engine pin yet) and the merge callback does the work later.
 	if result.Git != nil && result.Git.Merged {
 		if report, hErr := orch.CompleteRuntimeHandoff(ctx); hErr != nil {
-			result.Warnings = append(result.Warnings, fmt.Sprintf(
-				"The migration merged, but Sharko could not finish the ArgoCD side (%v). "+
-					"Nothing was removed — your addons are still running. Press Finish migration to try again.", hErr))
+			// Sharko's sentence for the step that failed; the error itself
+			// goes to the log as a value, never into the answer (MF review
+			// 2, finding 11).
+			orchestrator.LogAnswerFailure(r.Context(), "migration_handoff", "", hErr)
+			result.Warnings = append(result.Warnings, MigrationHandoffFailedWarning(orchestratorFailureSentence(hErr)))
 		} else {
 			result.Handoff = report
 		}
 	}
 
 	writeJSON(w, http.StatusOK, withAttributionWarning(result, tokRes))
+}
+
+// MigrationHandoffFailedWarning is the warning on an auto-merged migration
+// whose ArgoCD side Sharko could not finish. reason is Sharko's sentence
+// for the step that failed. Exported so tests pin it by exact text.
+func MigrationHandoffFailedWarning(reason string) string {
+	return "The migration merged, but Sharko could not finish the ArgoCD side. " + reason +
+		" Nothing was removed — your addons are still running. Press Finish migration to try again."
 }
 
 // handleMigrationComplete godoc

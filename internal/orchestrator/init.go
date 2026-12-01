@@ -58,6 +58,20 @@ func (o *Orchestrator) waitForSync(ctx context.Context, appName string, timeout 
 const BootstrapFileNotValidError = "Sharko could not read the ArgoCD bootstrap resources in " + BootstrapRootAppPath +
 	" from Git, because the file is not valid YAML. Fix the file in Git, then try again."
 
+// BootstrapFileWrongKindError is the error field when a part of the ArgoCD
+// bootstrap resources Sharko read back from Git (the engine pin) is not an
+// Application or an AppProject. It names the file Sharko really reads (MF
+// review 2, findings 14 and 22: it used to name root-app.yaml, a file a v4
+// repo does not have). Exported so tests pin it by exact text.
+func BootstrapFileWrongKindError(kind string) string {
+	if kind == "" {
+		return "Sharko can only apply an Application or an AppProject from " + BootstrapRootAppPath +
+			" in Git, but a part of the file holds no resource kind. Fix the file in Git, then try again."
+	}
+	return fmt.Sprintf("Sharko can only apply an Application or an AppProject from %s in Git, "+
+		"but the file holds a resource of kind %q. Fix the file in Git, then try again.", BootstrapRootAppPath, kind)
+}
+
 // BootstrapArgoCDErrorSentence is the error field for a failed
 // BootstrapArgoCD: Sharko's own sentence when the failure is in the file,
 // else the sentence for a failed ArgoCD write. It never reads err.Error()
@@ -69,7 +83,8 @@ func BootstrapArgoCDErrorSentence(err error) string {
 	return argocdWriteError(err)
 }
 
-// bootstrapArgoCD parses the root-app.yaml (multi-document YAML with AppProject + Application)
+// bootstrapArgoCD parses the engine pin, sharko-engine.yaml
+// (BootstrapRootAppPath: multi-document YAML with AppProject + Application),
 // and applies each resource to ArgoCD via the API.
 func (o *Orchestrator) bootstrapArgoCD(ctx context.Context, rootAppYAML []byte) error {
 	// Split on YAML document separator
@@ -105,7 +120,7 @@ func (o *Orchestrator) bootstrapArgoCD(ctx context.Context, rootAppYAML []byte) 
 				return fmt.Errorf("creating Application: %w", err)
 			}
 		default:
-			return &ownWordsError{msg: fmt.Sprintf("unexpected resource kind %q in root-app.yaml", kind)}
+			return &ownWordsError{msg: BootstrapFileWrongKindError(kind)}
 		}
 	}
 

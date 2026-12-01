@@ -72,6 +72,8 @@ recent release is the first thing readers see.
 - An upgrade that meets a cluster file that is not valid answers `422` with the code `cluster_file_invalid`, and the sentence names the file.
 - `PATCH /api/v1/catalog/addons/{name}` that asks for what the entry already has answers `400` with the code `nothing_to_change` and opens no pull request. It used to open an empty one.
 - When Kubernetes does not let Sharko read `argocd-cm`, `GET /api/v1/argocd/resource-exclusions` now names the ArgoCD namespace where Sharko's service account must be allowed to read ConfigMaps. It used to point at Sharko's own namespace.
+- When `sharko-engine.yaml` in Git is not valid, or holds a resource other than an Application or an AppProject, finishing the migration and the first-run setup now say what is wrong with the file. Finishing the migration used to say that Sharko could not get an answer from ArgoCD, and the setup named `root-app.yaml`, a file a v4 repo does not have.
+- When a migration is merged straight away but Sharko cannot finish the ArgoCD side, the warning now names the step that failed in Sharko's own words. It used to carry the error text of Kubernetes or ArgoCD.
 
 ### Signing in and users
 

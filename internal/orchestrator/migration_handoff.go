@@ -327,7 +327,10 @@ func (o *Orchestrator) CompleteRuntimeHandoff(ctx context.Context) (*RuntimeHand
 	}
 	if err := o.BootstrapArgoCD(ctx, pin); err != nil {
 		return nil, &stepError{
-			sentence: "Sharko could not start the new engine from " + EnginePinPath + ". " + argocdWriteError(err),
+			// Sharko's own sentence when the file is at fault (ArgoCD was
+			// never asked), else the one for a failed ArgoCD write (MF
+			// review 2, findings 9 and 19).
+			sentence: "Sharko could not start the new engine from " + EnginePinPath + ". " + BootstrapArgoCDErrorSentence(err),
 			text:     fmt.Sprintf("starting the new engine from %s: %v", EnginePinPath, err),
 			err:      err,
 		}
