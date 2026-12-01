@@ -281,6 +281,17 @@ func EmbeddedIPv4(ip net.IP) net.IP {
 	return embeddedIPv4(ip)
 }
 
+// InLocalUseNAT64 reports whether ip is in the local-use NAT64 range
+// 64:ff9b:1::/48 (RFC 8215). Where the IPv4 address sits inside such an
+// address depends on how the network set it up, so it cannot be read back.
+// A check that lets private networks through (the AI address check) still
+// refuses this range, because it cannot tell whether it leads to
+// 169.254.169.254 (MF review 2, finding 8).
+func InLocalUseNAT64(ip net.IP) bool {
+	ip16 := ip.To16()
+	return ip16 != nil && ip.To4() == nil && nat64LocalUse.Contains(ip16)
+}
+
 // classifyBlocked returns a non-empty reason if the IP belongs to a blocked
 // range, or "" if the address is acceptable for outbound fetches. Blocked:
 // loopback, link-local, the cloud machine addresses, private networks

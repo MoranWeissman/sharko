@@ -28,6 +28,12 @@ func TestMFLastAI_InsideFormsOfRefusedAddressesAreRefused(t *testing.T) {
 		"2002:a83f:8110::",   // 168.63.129.16, 6to4
 		"64:ff9b::6464:64c8", // 100.100.100.200 (Alibaba Cloud), NAT64
 		"64:ff9b::e000:1",    // 224.0.0.1, multicast
+		// Local-use NAT64 (64:ff9b:1::/48, MF review 2 finding 8): where
+		// the IPv4 address sits depends on the network, so Sharko cannot
+		// tell which one it leads to. These two are 169.254.169.254 in two
+		// layouts a network may use.
+		"64:ff9b:1::a9fe:a9fe",
+		"64:ff9b:1:a9fe:a9:fe00::",
 	} {
 		raw := "http://[" + host + "]:11434"
 		if err := ValidateProviderAddress(raw); err == nil || err.Error() != AddressNotAllowedSentence {

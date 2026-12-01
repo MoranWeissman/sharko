@@ -218,8 +218,11 @@ The setting is off unless it is `true`. It sets
 Catalog sources in `SHARKO_CATALOG_URLS` and the catalog sources file have
 their own check for private addresses. It refuses the same addresses as the check
 above, also when an IPv6 address carries one inside it. On a home lab you can turn that one
-off with `SHARKO_CATALOG_URLS_ALLOW_PRIVATE=true`. Do not do that on a
-network you do not trust.
+off for `SHARKO_CATALOG_URLS` with `SHARKO_CATALOG_URLS_ALLOW_PRIVATE=true`. Do not do that on a
+network you do not trust. The catalog sources file always keeps the check on, and
+that setting does not change it. To use a source on a private network, take it out
+of the file, or delete the file and list every source in `SHARKO_CATALOG_URLS`.
+While the file exists, Sharko does not read `SHARKO_CATALOG_URLS`.
 
 ### Allowing only some hosts
 

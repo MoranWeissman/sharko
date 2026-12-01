@@ -193,8 +193,12 @@ func TestDocsMFLastAddressFormsPins(t *testing.T) {
 		{catalog, "- the fixed addresses where some clouds serve a machine's own settings: `168.63.129.16`, `100.100.100.200`, `fd00:ec2::254` and `fd00:ec2::23`;"},
 		{catalog, "- empty addresses (`0.0.0.0`, `::`) and multicast addresses."},
 		{catalog, "An IPv6 address that carries one of these IPv4 addresses inside it gets the same answer as the IPv4 address: NAT64 addresses (`64:ff9b::/96`), 6to4 addresses (`2002::/16`) and the old `::a.b.c.d` form. For example `64:ff9b::7f00:1` is the machine itself. The check runs again before every download, on the addresses the host name gives then and on every redirect."},
-		{network, "Catalog sources in `SHARKO_CATALOG_URLS` and the catalog sources file have their own check for private addresses. It refuses the same addresses as the check above, also when an IPv6 address carries one inside it. On a home lab you can turn that one off with `SHARKO_CATALOG_URLS_ALLOW_PRIVATE=true`."},
+		// MF review 2 finding 15: the setting reaches SHARKO_CATALOG_URLS
+		// only; the catalog sources file always keeps the check on.
+		{network, "Catalog sources in `SHARKO_CATALOG_URLS` and the catalog sources file have their own check for private addresses. It refuses the same addresses as the check above, also when an IPv6 address carries one inside it. On a home lab you can turn that one off for `SHARKO_CATALOG_URLS` with `SHARKO_CATALOG_URLS_ALLOW_PRIVATE=true`. Do not do that on a network you do not trust. The catalog sources file always keeps the check on, and that setting does not change it. To use a source on a private network, take it out of the file, or delete the file and list every source in `SHARKO_CATALOG_URLS`. While the file exists, Sharko does not read `SHARKO_CATALOG_URLS`."},
 		{aiPage, "- An IPv6 address that carries an IPv4 address inside it (NAT64 `64:ff9b::/96`, 6to4 `2002::/16`, or `::a.b.c.d`) gets the same answer as that IPv4 address. So `64:ff9b::a9fe:a9fe` is never called, because it is `169.254.169.254`, and `64:ff9b::7f00:1` is allowed, because it is `127.0.0.1`."},
+		// MF review 2 finding 8.
+		{aiPage, "- The local NAT64 range `64:ff9b:1::/48` is never called, because Sharko cannot tell which IPv4 address it leads to."},
 	}
 	for _, m := range must {
 		if !strings.Contains(docs[m.doc], flatDoc(m.text)) {
@@ -204,6 +208,9 @@ func TestDocsMFLastAddressFormsPins(t *testing.T) {
 	banned := []struct{ doc, text string }{
 		{catalog, "- private networks: `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`;"},
 		{catalog, "- empty addresses: `0.0.0.0`, `::`."},
+		// The old line said the setting turns the check off for both
+		// places; it never reached the catalog sources file.
+		{network, "On a home lab you can turn that one off with `SHARKO_CATALOG_URLS_ALLOW_PRIVATE=true`."},
 	}
 	for _, b := range banned {
 		if strings.Contains(docs[b.doc], flatDoc(b.text)) {

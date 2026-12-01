@@ -32,6 +32,8 @@ import (
 //     are never called either (leftover LO-18, 2026-11-29).
 //     An IPv6 address that carries an IPv4 address inside it (NAT64, 6to4,
 //     ::a.b.c.d) is judged by that IPv4 address (MF-LAST 2, 2026-11-30).
+//     The local-use NAT64 range 64:ff9b:1::/48 is never called, because
+//     Sharko cannot tell which IPv4 address it leads to.
 //     The same goes for the "no address" address and multicast. This is
 //     checked on the typed address AND again at the moment of connecting, so
 //     a name that resolves there, or a redirect that points there, is
@@ -89,6 +91,13 @@ func neverCalled(ip net.IP) bool {
 	// local machine and private networks stay allowed in any form (rule 2),
 	// so 64:ff9b::7f00:1 is allowed like 127.0.0.1.
 	if v4 := security.EmbeddedIPv4(ip); v4 != nil && neverCalled(v4) {
+		return true
+	}
+	// The local-use NAT64 range (64:ff9b:1::/48) carries an IPv4 address
+	// too, but where it sits depends on the network, so Sharko cannot tell
+	// which IPv4 address it leads to. It could be 169.254.169.254, so it is
+	// never called (MF review 2, finding 8).
+	if security.InLocalUseNAT64(ip) {
 		return true
 	}
 	return ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||

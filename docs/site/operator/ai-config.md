@@ -72,6 +72,8 @@ Only an admin can make Sharko call an AI address.
   that IPv4 address. So `64:ff9b::a9fe:a9fe` is never called, because it is
   `169.254.169.254`, and `64:ff9b::7f00:1` is allowed, because it is
   `127.0.0.1`.
+- The local NAT64 range `64:ff9b:1::/48` is never called, because Sharko
+  cannot tell which IPv4 address it leads to.
 - A self-hosted address (the Ollama URL or the custom base URL) never goes
   through a proxy set with `HTTPS_PROXY` or `HTTP_PROXY`. Sharko connects to
   it itself. Claude, OpenAI and Gemini still use that proxy.

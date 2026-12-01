@@ -64,7 +64,7 @@ func TestReleaseNotesV410JoinPins(t *testing.T) {
 		"- Sharko forgets the token-renewal trouble of a cluster you took out of Git.",
 		"- The record of a failed fetch of a cluster's credentials no longer points at a request id that it does not have.",
 		"- A version that the chart does not list is refused with a clear message. An unreadable catalog gives `catalog_unreadable`. On the upgrade for all clusters, that is a `502` with one plain sentence, not the error of the YAML reader.",
-		"- Other upgrade failures no longer send the raw error text, which could carry what the Git host sent back. The reason is in the server log.",
+		"- Other upgrade failures no longer send the raw error text, which could carry what the Git host sent back. The server log line for that request id names the type of the error, not its text.",
 		"- When a catalog removal is merged straight away, its warning says that the other open pull request may not merge now, and the add-on page stays open to show it under **Something to check**.",
 		"- Long release notes are no longer cut in the middle of a character.",
 		"- The upgrades guide shows the version of a cluster that is ahead, the way Sharko writes it.",
