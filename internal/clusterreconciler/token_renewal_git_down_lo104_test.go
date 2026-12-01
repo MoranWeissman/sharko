@@ -10,7 +10,9 @@ import (
 	"testing"
 	"time"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/kubernetes/fake"
 	clienttesting "k8s.io/client-go/testing"
 
 	"github.com/MoranWeissman/sharko/internal/models"
@@ -219,5 +221,85 @@ func TestTokenRenewal_LO104_LogWords(t *testing.T) {
 	}
 	if lo104NoListLog != TokenRenewalNoListLog {
 		t.Errorf("no-list line =\n  %q\nwant\n  %q", TokenRenewalNoListLog, lo104NoListLog)
+	}
+}
+
+// newV4RenewalRig is newRenewalRig on a v4 repo: the cluster list is at
+// managed-clusters.yaml and the cluster has an assignment file in
+// cluster-addons/. The returned git reads every file until failPath is set.
+func newV4RenewalRig(t *testing.T) (*renewalRig, *unreadableFileGit) {
+	t.Helper()
+	clock := renewalT0
+	vault := &mintingVault{now: func() time.Time { return clock }, server: "https://eks-renew.example.invalid"}
+	client := fake.NewSimpleClientset()
+	audits := &auditCollector{}
+	base := &fakeGit{files: map[string][]byte{
+		V4ManagedClustersPath:                        renewalBody("eks-token"),
+		"cluster-addons/" + renewalCluster + ".yaml": clusterAddonsYAML(renewalCluster, map[string]bool{"cert-manager": true}),
+	}}
+	ug := &unreadableFileGit{fakeGit: base}
+	r := newReconcilerForTest(t, ug, client, vault, audits, nil)
+	r.nowFn = func() time.Time { return clock }
+	rig := &renewalRig{r: r, client: client, vault: vault, audits: audits, clock: &clock, git: base}
+
+	r.pollOnce(context.Background())
+	if s, err := client.CoreV1().Secrets(DefaultArgoCDNamespace).Get(context.Background(), renewalCluster, metav1.GetOptions{}); err == nil && len(s.StringData) > 0 {
+		if s.Data == nil {
+			s.Data = map[string][]byte{}
+		}
+		for k, v := range s.StringData {
+			s.Data[k] = []byte(v)
+		}
+		s.StringData = nil
+		if _, err := client.CoreV1().Secrets(DefaultArgoCDNamespace).Update(context.Background(), s, metav1.UpdateOptions{}); err != nil {
+			t.Fatalf("setup: %v", err)
+		}
+	}
+	// The first pass made the connection and stamped the addon label.
+	r.pollOnce(context.Background())
+	if got := vault.count(); got != 1 {
+		t.Fatalf("setup: the first passes minted %d tokens, want 1 (the create)", got)
+	}
+	if !strings.Contains(rig.config(t), fakeEKSToken(renewalT0, "MINTED-TOKEN-1")) {
+		t.Fatal("setup: the first pass did not write the first token, so nothing below proves anything")
+	}
+	return rig, ug
+}
+
+// MF review 2, finding 28. On a v4 repo, when Sharko cannot read a cluster's
+// assignment file on a pass, it leaves that cluster's addon labels alone. It
+// must still renew the EKS token: that renewal does not read the assignment
+// file, and skipping it would let ArgoCD lose the cluster over one file that
+// Git did not give back.
+func TestTokenRenewal_AssignmentFileUnreadable_StillRenews_LO104(t *testing.T) {
+	g, ug := newV4RenewalRig(t)
+	key := models.V4AddonLabelKey("cert-manager")
+	before := getSecret(t, g.client, renewalCluster).Labels
+	if before[key] != models.LabelEnabled {
+		t.Fatalf("setup: the addon label is not on the cluster Secret, so the label check below proves nothing: %v", before)
+	}
+
+	ug.failPath = "cluster-addons/" + renewalCluster + ".yaml"
+	g.advance(11 * time.Minute)
+	g.r.pollOnce(context.Background())
+
+	g.requireRenewed(t, 2)
+
+	rec, ok := g.r.LastReconcile(renewalCluster)
+	if !ok {
+		t.Fatal("no reconcile record for the cluster")
+	}
+	if rec.Outcome != OutcomeSkipped || rec.Message != AssignmentFileUnreadableTickMessage {
+		t.Errorf("last pass = %q %q, want %q %q", rec.Outcome, rec.Message, OutcomeSkipped, AssignmentFileUnreadableTickMessage)
+	}
+
+	after := getSecret(t, g.client, renewalCluster).Labels
+	if len(after) != len(before) {
+		t.Errorf("labels changed while the assignment file could not be read:\n before %v\n after  %v", before, after)
+	}
+	for k, v := range before {
+		if after[k] != v {
+			t.Errorf("label %q changed from %q to %q while the assignment file could not be read", k, v, after[k])
+		}
 	}
 }
