@@ -11,9 +11,9 @@ Key endpoints reference. For full request/response schemas, use the interactive 
 | `GET` | `/api/v1/clusters` | List all registered clusters with health stats |
 | `GET` | `/api/v1/clusters/{name}` | Cluster detail with addon status |
 | `GET` | `/api/v1/clusters/available` | Clusters ArgoCD already connects to that Sharko does not manage yet |
-| `GET` | `/api/v1/providers/clusters` | Clusters in the credentials backend, and which ones ArgoCD already has |
+| `GET` | `/api/v1/providers/clusters` | Clusters in the credentials backend, and which ones Sharko already has. A cluster counts as already had when its name is in Git or ArgoCD, when its secret path is used, when a register pull request for it is open, or when ArgoCD has the same address. `registered_as` gives the other name. Answers `502` when Git cannot be read |
 
-List endpoints support pagination via `?page=<n>&limit=<n>` query params (default: `limit=50`).
+List endpoints support pagination via `?page=<n>&per_page=<n>` query params. A value that is not a whole number of 1 or more answers `400`.
 
 #### Filtering and Sorting
 
@@ -34,6 +34,8 @@ Supported filter predicates for clusters: `env:<value>`, `health:<value>`, `addo
 | `GET` | `/api/v1/addons/catalog` | Addon catalog with deployment stats |
 | `GET` | `/api/v1/addons/catalog?ai_summary=true` | Catalog with AI-generated summaries included inline (requires `ai.enabled: true`) |
 | `GET` | `/api/v1/addons/version-matrix` | Version matrix: addon × cluster grid |
+
+Each add-on deployment in an answer has a `reason` field when the add-on is in `error` or failing. It is Sharko's own sentence about the kind of problem, for example a values file with broken YAML or a chart version that does not exist. It never repeats ArgoCD's own text, because that text can quote the repository address.
 
 ### Fleet
 
@@ -56,6 +58,8 @@ Supported filter predicates for clusters: `env:<value>`, `health:<value>`, `addo
 | `GET` | `/api/v1/tokens` | List API keys (any signed-in user; never shows the key values) |
 | `GET` | `/api/v1/clusters/{name}/secrets` | List managed secrets on a cluster |
 
+The managed secrets answer (`GET /api/v1/system/managed-secrets`) lists each engine with `puts_back_on_its_own`. It says whether Sharko puts a changed or deleted connection back without anyone clicking Sync. The old name, `self_heals`, is still sent next to it for now, with the same value, and will be removed in a later version. Read `puts_back_on_its_own`. Each engine also reports `last_error`, `last_error_cluster` and `last_error_at` for its latest failure.
+
 ### Audit Log
 
 | Method | Path | Description |
@@ -70,6 +74,15 @@ Audit log entries include: `id`, `timestamp`, `actor` (username or API key name)
 Sharko holds this activity history in memory only. It starts empty again after a restart, so it is not a durable record — the durable record of what changed is the Git/PR history in your repo. See [Activity history](../operator/audit-log.md) for what it keeps and for how long.
 
 ---
+
+### Errors you can match on
+
+- A secrets store test that AWS turned down answers with `ERR_AWS_LOGIN_REFUSED`. One that never got an answer from AWS says `ERR_AWS_UNREACHABLE`. One where Sharko has no AWS login at all says `ERR_AWS_NO_LOGIN`.
+- A Git or ArgoCD test that the host turned away because Sharko asked too often says `ERR_UPSTREAM_RATE_LIMIT`. Wait a minute or two, then test again.
+- `POST /api/v1/clusters/{name}/test` for a name Sharko does not know says `ERR_UNKNOWN_CLUSTER`.
+- `DELETE` of a connection that does not exist answers `404`.
+- `GET /api/v1/prs/merged` says `pr_provider_unreachable` (`502`) when Sharko could not read the merged pull requests from your Git provider, and `upstream_rate_limit` (`429`) when the Git provider says Sharko asked too often. It used to answer `500` with the Git provider's own error text, which could carry the repository token.
+- The cluster and fleet answers report why ArgoCD could not be read as `argocd_unavailable_reason` or `argo_unavailable_reason`: `auth_refused`, `unreachable` or `answered_with_error`.
 
 ## Write Endpoints
 
@@ -86,8 +99,9 @@ Write endpoints need the `operator` role or higher. The ones that reach past the
 | `POST` | `/api/v1/clusters/{name}/refresh` | Refresh cluster credentials |
 | `POST` | `/api/v1/clusters/{name}/secrets/refresh` | Deliver the Git-defined addon secrets to a cluster now (optionally `?addon=` for one addon; the addon must be defined in the Git catalog) |
 | `POST` | `/api/v1/clusters/{name}/test` | Test cluster connectivity (returns `{"reachable": bool, "version": "..."}`) |
+| `POST` | `/api/v1/clusters/{name}/unadopt` | Stop Sharko managing an adopted cluster. Opens a pull request that removes it from Git and keeps the ArgoCD connection (body: `{"yes": true}`). Answers `502` when the un-adopt did not happen, or `409` when another removal of the same cluster still waits in its pull request |
 | `POST` | `/api/v1/clusters/adopt` | Adopt one or more discovered ArgoCD clusters into Sharko management (body: `{"clusters": [...]}`) |
-| `POST` | `/api/v1/clusters/{name}/doctor` | Run the [connection doctor](../operator/connection-doctor.md) — five real-attempt checks with plain-English fixes |
+| `POST` | `/api/v1/clusters/{name}/doctor` | Run the [connection doctor](../operator/connection-doctor.md) — six real-attempt checks with plain-English fixes |
 | `POST` | `/api/v1/clusters/{name}/reconcile` | Trigger a manual cluster-secret reconcile ("Sync now") — returns `202`, read the result from `last_reconcile` on the next `GET`. This is a fleet-wide reconcile pass, not scoped to just the named cluster. |
 
 ### Addons
@@ -197,10 +211,23 @@ The answer can carry `warnings`, a list of plain sentences (for example a cluste
 |------|--------|---------|
 | `version_not_found` | 400 | The version is not in the addon's chart repository. Nothing was changed. |
 | `nothing_to_change` | 400 | The addon is already on that version. |
-| `chart_repo_unreadable` | 502 | Sharko could not reach the chart repository, so it could not check the version. Nothing was changed. |
+| `chart_repo_unreadable` | 502 | Sharko could not check the version, because the chart repository could not be reached, asks for a sign-in, or has a list of versions bigger than 10 MB (the most Sharko reads). Nothing was changed. For the last two, trying again will not help. |
+| `catalog_unreadable` | 502 | Sharko could not read `catalog.yaml`, so it could not check or change the version. Nothing was changed. |
+| `empty_catalog_file` | 422 | `catalog.yaml` is in the repo but has nothing in it. Nothing was changed. |
+| `cluster_file_invalid` | 422 | A cluster file in `cluster-addons/` is not valid. The message names the file. Nothing was changed. |
 | (none) | 404 | The addon is not in the catalog. |
 
 `POST /api/v1/addons/upgrade-batch` and `POST /api/v1/addons/{name}/upgrade-clusters` use the same codes.
+
+Any other failure (most often Git turning the change down) answers `502` with no code and no details. The reason is in the Sharko server log.
+
+`GET /api/v1/upgrade/{addonName}/versions`, `GET /api/v1/upgrade/{addonName}/recommendations`, `POST /api/v1/upgrade/check` and `POST /api/v1/upgrade/ai-summary` answer `404` with code `not_in_catalog` for an addon that is not in the catalog: "<addon> is not in your catalog. Check the name, or add it to the catalog first." `POST /api/v1/upgrade/ai-summary` answers `409` with code `ai_not_configured` while AI is off: "AI is off, so Sharko cannot write a summary of this upgrade. An admin can set it up in Settings, AI Provider." Both used to answer `500`.
+
+`POST /api/v1/upgrade/check` and `POST /api/v1/upgrade/ai-summary` answer `400` with code `version_not_found` for a `target_version` that the chart repository does not list: "Version <version> of <addon> was not found in its chart repository (<repository>). Pick a version that the repository lists." That used to answer `500` too.
+
+`PATCH /api/v1/catalog/addons/{name}` (edit an addon in the catalog) answers `400` with code `nothing_to_change` when the edit asks for what the entry already has, and opens no pull request: "Your catalog already has <addon> set this way. Nothing to change, and no pull request was opened." That used to open a pull request with no change in it.
+
+`DELETE /api/v1/catalog/addons/{name}` (remove an addon from the catalog) first checks which clusters use the addon, also for a preview and for the impact report. When a cluster file in `cluster-addons/` is not valid, it answers `422` with code `cluster_file_invalid`: "<file> is not a valid cluster file, so Sharko could not check which clusters use <addon>. Nothing was changed. Fix that file in Git, then try again." When Git does not give a cluster file back, it answers `502` with a sentence that names the file and says that nothing was changed.
 
 The `POST /api/v1/upgrade/check` answer has a list `follows_default`: settings in the global values file that move with the chart on an all-clusters upgrade. They are not conflicts. Version matrix cells have a field `ahead_of_catalog`, and ArgoCD application data has `synced_revision` (the version ArgoCD really deployed last).
 
@@ -324,10 +351,12 @@ That difference is deliberate: someone guessing at key names learns nothing.
 
 Two more refusals name the key (both `401`):
 
-- `API token "NAME" cannot be used: the user who created it is disabled`. The key works again when the user is enabled again. When a user is deleted, the keys they created are revoked; the `DELETE /users/{name}` answer lists them in `revoked_api_keys`.
+- `API token "NAME" cannot be used: the user who created it is disabled`. The key works again when the user is enabled again. When a user is deleted, the keys they created are revoked; the `DELETE /users/{name}` answer lists them in `revoked_api_keys`. A password reset (`POST /users/{name}/reset-password`) revokes them too and lists them the same way, unless the body is `{"revoke_api_keys": false}`. A reset or a delete that stops half way answers `500` with a sentence that says what was done; `revoked_api_keys` still lists the keys already revoked, and they stay revoked. A user name that does not exist answers `404` on all three user calls (`PUT`, `DELETE` and the reset).
 - `API token "NAME" cannot be used: a user has the same name. Revoke this token and create one with another name`.
 
 An API key cannot change a password. `POST /auth/update-password` with a key answers `403`: "An API key has no password to change. Log in as the user to change that user's password."
+
+The `POST /auth/login` answer and `GET /users/me` have the field `must_change_password`. When it is `true`, the user must pick a new password with `POST /auth/update-password` first. Until then every call from that login answers `403` with `code: "must_change_password"`, except `POST /auth/update-password`, `POST /auth/logout` and `GET /users/me`. This is true for a new user, after an admin reset the user's password, for the first `admin` from the install, after `sharko reset-admin`, and after an upgrade from 4.0.x while `admin` still uses the password in the Secret `sharko-initial-admin-secret`. An API key is never refused for this.
 
 `GET /users/me` has the fields `api_key` (true or false) and `auth_type` (`api_key` or `session`). With a key, `username` is the name of the key.
 

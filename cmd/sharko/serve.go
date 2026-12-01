@@ -71,9 +71,8 @@ func init() {
 }
 
 // @title Sharko API
-// @version 1.0.0
+// @version 4.0
 // @description Addon management server for Kubernetes clusters, built on ArgoCD.
-// @host localhost:8080
 // @BasePath /api/v1
 // @securityDefinitions.apikey BearerAuth
 // @in header
@@ -327,7 +326,10 @@ var serveCmd = &cobra.Command{
 		addonSvc := service.NewAddonService(getEnvDefault("SHARKO_REPO_PATH_MANAGED_CLUSTERS", "configuration/managed-clusters.yaml"))
 		dashboardSvc := service.NewDashboardService(connSvc, getEnvDefault("SHARKO_REPO_PATH_MANAGED_CLUSTERS", "configuration/managed-clusters.yaml"))
 		observabilitySvc := service.NewObservabilityService(clusterSvc)
-		advSvc := advisories.NewService(nil) // nil = uses default http.Client with 5s timeout
+		// The advisories read index.yaml from the catalog's chart repository
+		// address, so they get the same address check as every chart fetch
+		// (must-fix round AUTH-6). Each source sets its own 5s timeout.
+		advSvc := advisories.NewService(helm.ChartRepoHTTPClient())
 		upgradeSvc := service.NewUpgradeService(aiClient, advSvc, getEnvDefault("SHARKO_REPO_PATH_MANAGED_CLUSTERS", "configuration/managed-clusters.yaml"))
 
 		// Build server
@@ -803,6 +805,12 @@ var serveCmd = &cobra.Command{
 		if err := srv.LoadPersistedAPITokens(cmd.Context()); err != nil {
 			return fmt.Errorf("could not load persisted API tokens (running on would risk losing them): %w", err)
 		}
+
+		// `sharko reset-admin` changes the admin password in the auth
+		// Secret without going through this server. Reading the Secret
+		// again every so often lets Sharko log that user out everywhere
+		// soon after, not only at the next login (PRE-AUTH-1).
+		srv.WatchOutsidePasswordChanges(cmd.Context())
 
 		// Repo path and GitOps config — always constructed (not provider-dependent).
 		repoPaths := orchestrator.RepoPathsConfig{

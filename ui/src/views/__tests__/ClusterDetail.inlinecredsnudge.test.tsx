@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ClusterDetail } from '@/views/ClusterDetail';
 import { AuthContext } from '@/hooks/useAuth';
@@ -94,9 +94,50 @@ describe('ClusterDetail — inline-credentials migrate nudge (V2-cleanup-89.6)',
       expect(screen.getByText('prod-eu')).toBeInTheDocument();
     });
 
-    expect(
-      screen.getByText(/Registered with pasted credentials — consider migrating to a secret-store pointer\./),
-    ).toBeInTheDocument();
+    // LO-47: the note says where the login lives and links the real steps.
+    const note = screen.getByTestId('inline-creds-note');
+    expect(note.textContent).toBe(
+      'This cluster uses a pasted kubeconfig that is kept only in ArgoCD. If that ArgoCD Secret is lost, so is the login. Move it to a secrets store',
+    );
+    expect(within(note).getByRole('link', { name: 'Move it to a secrets store' })).toHaveAttribute(
+      'href',
+      'https://sharko.readthedocs.io/en/latest/operator/migrate-inline-credentials/',
+    );
+    expect(document.body.textContent).not.toContain('consider migrating');
+  });
+
+  it('Settings shows no editable Secret name for a pasted kubeconfig, and links the steps', async () => {
+    mockGetClusterComparison.mockResolvedValue(baseComparisonResponse('inline-kubeconfig'));
+    render(
+      <AuthContext.Provider value={adminAuth}>
+        <MemoryRouter initialEntries={['/clusters/prod-eu?section=settings']}>
+          <Routes>
+            <Route path="/clusters/:name" element={<ClusterDetail />} />
+          </Routes>
+        </MemoryRouter>
+      </AuthContext.Provider>,
+    );
+    const row = await screen.findByTestId('inline-settings-row');
+    expect(row.textContent).toContain('Cluster login');
+    expect(row.textContent).toContain('Pasted kubeconfig, kept only in ArgoCD. It has no secret name.');
+    expect(screen.queryByText('Secret name')).toBeNull();
+    expect(screen.queryByLabelText('Edit secret name')).toBeNull();
+    expect(within(row).getByRole('link', { name: 'Move it to a secrets store' })).toBeInTheDocument();
+  });
+
+  it('Settings still shows the Secret name for a secret-store cluster', async () => {
+    mockGetClusterComparison.mockResolvedValue(baseComparisonResponse('secret-kubeconfig'));
+    render(
+      <AuthContext.Provider value={adminAuth}>
+        <MemoryRouter initialEntries={['/clusters/prod-eu?section=settings']}>
+          <Routes>
+            <Route path="/clusters/:name" element={<ClusterDetail />} />
+          </Routes>
+        </MemoryRouter>
+      </AuthContext.Provider>,
+    );
+    expect(await screen.findByText('Secret name')).toBeInTheDocument();
+    expect(screen.queryByTestId('inline-settings-row')).toBeNull();
   });
 
   it('does not show the nudge for a secret-kubeconfig cluster', async () => {
@@ -107,7 +148,7 @@ describe('ClusterDetail — inline-credentials migrate nudge (V2-cleanup-89.6)',
       expect(screen.getByText('prod-eu')).toBeInTheDocument();
     });
 
-    expect(screen.queryByText(/consider migrating to a secret-store pointer/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/kept only in ArgoCD/)).not.toBeInTheDocument();
   });
 
   it('does not show the nudge when creds_source is absent (record predates the field)', async () => {
@@ -118,6 +159,6 @@ describe('ClusterDetail — inline-credentials migrate nudge (V2-cleanup-89.6)',
       expect(screen.getByText('prod-eu')).toBeInTheDocument();
     });
 
-    expect(screen.queryByText(/consider migrating to a secret-store pointer/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/kept only in ArgoCD/)).not.toBeInTheDocument();
   });
 });

@@ -106,7 +106,7 @@ func TestUsernameValidation_TableDriven(t *testing.T) {
 			name:      "invalid - too long (over 63 chars)",
 			username:  strings.Repeat("a", 64),
 			wantError: true,
-			errorMsg:  InvalidUsernameSentence,
+			errorMsg:  UsernameTooLongSentence,
 		},
 		{
 			name:      "valid - exactly 63 chars",
@@ -155,7 +155,7 @@ func TestUsernameValidation_TableDriven(t *testing.T) {
 
 // TestExactErrorMessage verifies the exact error message text for invalid usernames.
 func TestExactErrorMessage(t *testing.T) {
-	const expectedMessage = "A user name can use letters, numbers, dots, dashes and underscores, with no spaces."
+	const expectedMessage = "A user name can use letters, numbers, dots, dashes and underscores, with no spaces, up to 63 characters."
 
 	if InvalidUsernameSentence != expectedMessage {
 		t.Errorf("InvalidUsernameSentence constant mismatch.\nExpected: %q\nGot:      %q", expectedMessage, InvalidUsernameSentence)

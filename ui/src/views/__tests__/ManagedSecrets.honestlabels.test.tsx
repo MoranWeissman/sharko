@@ -101,7 +101,7 @@ const response: ManagedSecretsResponse = {
       state: 'out_of_sync',
       source: 'git',
       last_checked: '2026-08-05T00:00:00Z',
-      self_heals: false,
+      puts_back_on_its_own: false,
     },
   ],
   addon_values_secrets: [
@@ -113,7 +113,7 @@ const response: ManagedSecretsResponse = {
       state: 'out_of_sync',
       source: 'AWS Secrets Manager',
       last_checked: '2026-08-05T00:00:00Z',
-      self_heals: false,
+      puts_back_on_its_own: false,
     },
   ],
   orphaned_secrets: [],
@@ -326,4 +326,44 @@ describe('HL-2 — the canonical routes drop the old ?kind= filter', () => {
     await waitFor(() => expect(screen.getByTestId('location-search')).not.toHaveTextContent('kind='))
     expect(screen.getByTestId('location-search')).toHaveTextContent('state=out_of_sync')
   })
+})
+
+// MF review 2, findings 16/25: the toast after "Sync addon labels" on the
+// connection detail page is green only when the label write worked. A check
+// that was skipped is a plain note, and one that failed is an error. Before,
+// this page always showed a green toast, also when nothing was written.
+describe('Sync addon labels on the connection detail page — the toast says how it went', () => {
+  const cases: Array<{ outcome: string; message: string; want: 'success' | 'info' | 'error' }> = [
+    {
+      outcome: 'skipped',
+      message: "Sharko couldn't read this cluster's addon assignment file in Git on the last check, so it left the addon labels on your ArgoCD cluster secret as they were.",
+      want: 'info',
+    },
+    { outcome: 'failed', message: 'Sharko could not write the addon labels on prod-eu.', want: 'error' },
+    { outcome: 'succeeded', message: 'Addon labels on prod-eu now match Git.', want: 'success' },
+  ]
+
+  for (const c of cases) {
+    it(`a ${c.outcome} sync shows the ${c.want} toast with the server's sentence`, async () => {
+      mockResyncClusterLabels.mockResolvedValue({
+        status: 'resynced',
+        cluster: 'prod-eu',
+        outcome: c.outcome,
+        message: c.message,
+        label_diff: { added: [], removed: [], changed: [], unchanged: [] },
+      })
+      const user = userEvent.setup()
+      renderApp(['/secrets/connections/prod-eu'])
+
+      await user.click(await screen.findByTestId('recon-action-sync'))
+      const dialog = await screen.findByRole('dialog')
+      await user.click(within(dialog).getByRole('button', { name: /^Sync addon labels$/ }))
+
+      await waitFor(() => expect(mockResyncClusterLabels).toHaveBeenCalledWith('prod-eu'))
+      await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith(c.message, c.want))
+      if (c.want !== 'success') {
+        expect(mockShowToast).not.toHaveBeenCalledWith(c.message, 'success')
+      }
+    })
+  }
 })

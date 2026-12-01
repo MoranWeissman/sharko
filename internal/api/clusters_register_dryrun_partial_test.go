@@ -53,7 +53,16 @@ func TestRegisterCluster_DryRunGitReadErrorAnswers207Partial(t *testing.T) {
 	if _, ok := resp["dry_run"]; ok {
 		t.Errorf("a preview came back for a registry Sharko could not read: %v", resp["dry_run"])
 	}
-	if e, _ := resp["error"].(string); !strings.HasSuffix(e, ": the git host did not answer") {
-		t.Errorf("error = %q, want it to end with the Git error", e)
+	// LO L3: the error names the file and the cluster in Sharko's own
+	// words; the Git host's words stay in the server log. This test server
+	// has no base branch set, so Git reads the repository's default branch
+	// and the sentence says so.
+	const wantErr = "Sharko could not read configuration/managed-clusters.yaml from the repository's default branch, so it could not show what registering cluster prod-eu would change. The server log has more detail."
+	e, _ := resp["error"].(string)
+	if e != wantErr {
+		t.Errorf("error:\n got: %q\nwant: %q", e, wantErr)
+	}
+	if strings.Contains(e, "the git host did not answer") || strings.Contains(e, "from the  branch") {
+		t.Errorf("the error still carries the Git host's words or an empty branch name: %q", e)
 	}
 }

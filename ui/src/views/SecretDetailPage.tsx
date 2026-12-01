@@ -45,6 +45,7 @@ import { LoadingState } from '@/components/LoadingState'
 import { EmptyState } from '@/components/EmptyState'
 import { ConfirmationModal } from '@/components/ConfirmationModal'
 import { showToast } from '@/components/ToastNotification'
+import { resyncToastType } from '@/components/ClusterActionHints'
 import {
   buildUnifiedRows,
   deleteConfirmDescription,
@@ -137,7 +138,7 @@ export function SecretDetailPage() {
     try {
       if (syncTarget.kind === 'connection') {
         const result = await resyncClusterLabels(syncTarget.cluster)
-        showToast(result.message, 'success')
+        showToast(result.message, resyncToastType(result.outcome))
       } else {
         const result = await syncAddonValuesSecret(syncTarget.cluster, syncTarget.addon!)
         showToast(result.message, 'success')

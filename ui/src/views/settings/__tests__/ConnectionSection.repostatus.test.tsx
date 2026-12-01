@@ -12,6 +12,7 @@ import {
   REPO_NOT_CHECKED,
   REPO_NOT_CHECKED_GIT_LIMIT,
 } from '@/views/settings/ConnectionSection'
+import { withRole } from '@/test/withRole'
 
 const repoStatusMock = vi.fn()
 
@@ -76,7 +77,7 @@ describe('ConnectionSection — repo status box', () => {
   for (const c of notChecked) {
     it(`reason ${c.reason}: no "not initialized" box and none of its Initialize buttons`, async () => {
       repoStatusMock.mockResolvedValue({ initialized: false, bootstrap_synced: false, reason: c.reason })
-      const { container } = render(<ConnectionSection />)
+      const { container } = render(<ConnectionSection />, { wrapper: withRole('operator') })
       const note = await screen.findByTestId('repo-not-checked-note')
       expect(note.textContent).toBe(c.want)
       expect(container.textContent).not.toContain(INIT_HEADING)
@@ -87,7 +88,7 @@ describe('ConnectionSection — repo status box', () => {
 
   it('a repo that was read and found empty still gets the Initialize box', async () => {
     repoStatusMock.mockResolvedValue({ initialized: false, bootstrap_synced: false, reason: 'not_bootstrapped' })
-    const { container } = render(<ConnectionSection />)
+    const { container } = render(<ConnectionSection />, { wrapper: withRole('operator') })
     await waitFor(() => expect(container.textContent).toContain(INIT_HEADING))
     expect(container.textContent).toContain(INIT_BODY)
     expect(screen.getAllByRole('button', { name: /Initialize/ })).toHaveLength(ALWAYS_THERE_BUTTONS + 2)
@@ -96,7 +97,7 @@ describe('ConnectionSection — repo status box', () => {
 
   it('a repo that is set up shows neither', async () => {
     repoStatusMock.mockResolvedValue({ initialized: true, bootstrap_synced: true })
-    const { container } = render(<ConnectionSection />)
+    const { container } = render(<ConnectionSection />, { wrapper: withRole('operator') })
     await waitFor(() => expect(repoStatusMock).toHaveBeenCalled())
     await new Promise((r) => setTimeout(r, 20))
     expect(container.textContent).not.toContain(INIT_HEADING)

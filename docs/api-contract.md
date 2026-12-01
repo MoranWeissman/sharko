@@ -41,7 +41,9 @@ Content-Type: application/json
 {"username": "admin", "password": "secret"}
 ```
 
-Response: `{"token": "abc123...", "username": "admin", "role": "admin"}`
+Response: `{"token": "abc123...", "username": "admin", "role": "admin", "must_change_password": false}`
+
+When `must_change_password` is `true`, every call from that login answers `403` with `code: "must_change_password"` until the user picks a new password with `POST /api/v1/auth/update-password`. Only that call, `POST /api/v1/auth/logout` and `GET /api/v1/users/me` still work.
 
 The CLI stores this token in `~/.sharko/config`. The UI stores it in sessionStorage.
 
@@ -338,7 +340,9 @@ Three more places carried the same value off the machine and are closed with it:
   They now gate on `addon.list` and `catalog.freshness.read` respectively — the same
   viewer-and-above actions their sibling read endpoints already use. No caller loses
   access; what changes is that both routes are now named in the role table instead of
-  being invisible to it.
+  being invisible to it. The upgrade check (`POST /upgrade/check`) and its AI summary
+  (`POST /upgrade/ai-summary`) only read too, and gate on actions of their own,
+  `upgrade.check` and `upgrade.ai-summary`, for viewer and above.
 
 Read endpoints as a class were outside every role-gate guard in the codebase, because the
 guard's route inventory only ever collected POST, PUT, PATCH and DELETE.
@@ -1705,7 +1709,7 @@ Each entry contains: timestamp, level, event name, user, action (HTTP verb), res
 
 | Domain | Events |
 |--------|--------|
-| auth | `login`, `logout`, `login_failed`, `password_changed` |
+| auth | `login`, `logout`, `login_failed`, `password_changed`, `initial_admin_secret_deleted`, `initial_admin_secret_delete_failed` |
 | users | `user_created`, `user_updated`, `user_deleted`, `password_reset` |
 | tokens | `token_created`, `token_renewed`, `token_revoked` |
 | clusters | `cluster_registered`, `cluster_deregistered`, `cluster_updated`, `cluster_adopted`, `cluster_unadopted`, `cluster_tested`, `cluster_diagnosed`, `cluster_credentials_refreshed`, `cluster_secret_synced`, `cluster_discovery_run` |

@@ -184,6 +184,16 @@ const (
 // surfaces cannot drift (review finding L: this used to be a 502).
 const CatalogFileEmptyMessage = "catalog.yaml is in your repo but has nothing in it — it needs the two header lines first: apiVersion: sharko.dev/v1 and kind: AddonCatalog. Delete the file if you meant to start from scratch; Sharko treats a missing catalog.yaml as an empty catalog."
 
+// CatalogFileEmptyError is the one error every door returns for a
+// catalog.yaml that is in the repo but blank. errors.Is(err,
+// ErrCatalogFileEmpty) is true, so the API still answers 422
+// empty_catalog_file, and err.Error() is CatalogFileEmptyMessage alone. It
+// used to be built as "%w: %s", which read "catalog.yaml is empty:
+// catalog.yaml is in your repo but has nothing in it ..." (PRE-UP-8).
+func CatalogFileEmptyError() error {
+	return newUserFacingError(ErrCatalogFileEmpty, CatalogFileEmptyMessage)
+}
+
 // AddToCatalog writes the given addons into catalog.yaml — and, when
 // EnableOnCluster is set, into cluster-addons/<name>.yaml too — and commits the
 // lot as one pull request.
@@ -264,13 +274,14 @@ func (o *Orchestrator) AddToCatalog(ctx context.Context, req AddToCatalogRequest
 		return nil, err
 	}
 	if catalogExists && len(bytes.TrimSpace(existingCatalog)) == 0 {
-		return nil, fmt.Errorf("%w: %s", ErrCatalogFileEmpty, CatalogFileEmptyMessage)
+		return nil, CatalogFileEmptyError()
 	}
 	spec, err := parseCatalogBody(existingCatalog)
 	if err != nil {
 		// A file that will not parse at all IS a hard stop — Sharko cannot
 		// rewrite what it cannot read without losing somebody's entries.
-		return nil, fmt.Errorf("reading %s: %w", config.AddonCatalogPath, err)
+		return nil, &catalogReadError{path: config.AddonCatalogPath, branch: o.gitops.BaseBranch, parse: true, err: err,
+			text: fmt.Sprintf("reading %s: %v", config.AddonCatalogPath, err)}
 	}
 	if spec.Addons == nil {
 		spec.Addons = make(map[string]config.AddonCatalogEntry)
@@ -285,25 +296,10 @@ func (o *Orchestrator) AddToCatalog(ctx context.Context, req AddToCatalogRequest
 	// built from the request, so adding an addon a second time deleted its
 	// settings, its secrets (with the push block), its extra sources and its
 	// extra Helm values, and the compare below called that a change.
-	allAlreadyThere := true
-	// versionMoves lists the addons this request moves to another chart
-	// version, with the entry as it was. Their global values file follows.
-	versionMoves := make(map[string]config.AddonCatalogEntry)
 	for name, entry := range entries {
-		old, there := spec.Addons[name]
-		if there {
-			entry = keepUnsetCatalogFields(old, entry, inputs[name])
-			entries[name] = entry
-			if entry.Version != old.Version && entry.RepoURL == old.RepoURL && entry.Chart == old.Chart {
-				versionMoves[name] = old
-			}
+		if old, there := spec.Addons[name]; there {
+			entries[name] = keepUnsetCatalogFields(old, entry, inputs[name])
 		}
-		if !there || !reflect.DeepEqual(old, entry) {
-			allAlreadyThere = false
-		}
-	}
-	for name, entry := range entries {
-		spec.Addons[name] = entry
 	}
 
 	// Check ONLY what this request is adding (review finding M2). The old
@@ -313,7 +309,7 @@ func (o *Orchestrator) AddToCatalog(ctx context.Context, req AddToCatalogRequest
 	// file's own structure is still checked, by the parse above and by
 	// SaveAddonCatalog's schema validation below.
 	for _, name := range names {
-		if err := catalog.ValidateCatalogEntry(name, spec.Addons[name]); err != nil {
+		if err := catalog.ValidateCatalogEntry(name, entries[name]); err != nil {
 			return nil, err
 		}
 	}
@@ -324,16 +320,40 @@ func (o *Orchestrator) AddToCatalog(ctx context.Context, req AddToCatalogRequest
 	// reach does NOT stop an add: Sharko may simply have no route to a
 	// repository that ArgoCD can reach, and the add never depended on that
 	// route before. It is said out loud instead.
+	//
+	// The entry keeps the version as the chart repository spells it, and
+	// this runs BEFORE the "already in your catalog" compare below, so
+	// adding "v6.8.0" to a catalog that has "6.8.0" is "already there".
 	var versionWarnings []string
 	for _, name := range names {
-		entry := spec.Addons[name]
-		if err := o.checkChartVersion(ctx, name, entry.RepoURL, entry.Chart, entry.Version); err != nil {
+		entry := entries[name]
+		resolved, err := o.checkChartVersion(ctx, name, entry.RepoURL, entry.Chart, entry.Version)
+		if err != nil {
 			if errors.Is(err, ErrChartVersionLookupFailed) {
-				versionWarnings = append(versionWarnings, CatalogAddVersionNotCheckedWarning(name, entry.Version))
+				versionWarnings = append(versionWarnings, catalogAddVersionNotCheckedWarningFor(err, name, entry.Version))
 				continue
 			}
 			return nil, err
 		}
+		entry.Version = resolved
+		entries[name] = entry
+	}
+
+	allAlreadyThere := true
+	// versionMoves lists the addons this request moves to another chart
+	// version, with the entry as it was. Their global values file follows.
+	versionMoves := make(map[string]config.AddonCatalogEntry)
+	for name, entry := range entries {
+		old, there := spec.Addons[name]
+		if there && entry.Version != old.Version && entry.RepoURL == old.RepoURL && entry.Chart == old.Chart {
+			versionMoves[name] = old
+		}
+		if !there || !reflect.DeepEqual(old, entry) {
+			allAlreadyThere = false
+		}
+	}
+	for name, entry := range entries {
+		spec.Addons[name] = entry
 	}
 
 	catalogBody, reformatted, err := writeCatalogFile(existingCatalog, spec, entries, names)
@@ -524,7 +544,7 @@ func (o *Orchestrator) AddToCatalog(ctx context.Context, req AddToCatalogRequest
 				DryRun: &DryRunResult{
 					EffectiveAddons: names,
 					FilesToWrite:    previews,
-					PRTitle:         o.gitops.CommitPrefix + " " + title,
+					PRTitle:         o.gitops.CommitPrefix + " " + strings.ToLower(title),
 					SecretsToCreate: []string{},
 				},
 				Warnings: warnings,
@@ -754,6 +774,35 @@ func CatalogAddVersionNotCheckedWarning(addon, version string) string {
 		addon, version)
 }
 
+// CatalogAddVersionNotCheckedNeedsLoginWarning is said when an addon is
+// added while its chart repository asks for a sign-in. Sharko did reach the
+// repository, so "could not reach" would not be true.
+func CatalogAddVersionNotCheckedNeedsLoginWarning(addon, version string) string {
+	return fmt.Sprintf(
+		"The chart repository of %s asks for a sign-in, and Sharko cannot sign in to a chart repository yet, so it did not check that version %s exists. If the version is wrong, ArgoCD will not be able to install it.",
+		addon, version)
+}
+
+// CatalogAddVersionNotCheckedTooLargeWarning is said when an addon is added
+// while its chart repository's list of versions is too big to read.
+func CatalogAddVersionNotCheckedTooLargeWarning(addon, version string) string {
+	return fmt.Sprintf(
+		"The list of versions in the chart repository of %s is bigger than %s, the most Sharko reads, so it did not check that version %s exists. If the version is wrong, ArgoCD will not be able to install it.",
+		addon, ChartIndexMaxSizeText, version)
+}
+
+// catalogAddVersionNotCheckedWarningFor picks the warning that says why the
+// version could not be checked.
+func catalogAddVersionNotCheckedWarningFor(err error, addon, version string) string {
+	switch {
+	case errors.Is(err, ErrChartRepoNeedsLogin):
+		return CatalogAddVersionNotCheckedNeedsLoginWarning(addon, version)
+	case errors.Is(err, ErrChartIndexTooLarge):
+		return CatalogAddVersionNotCheckedTooLargeWarning(addon, version)
+	}
+	return CatalogAddVersionNotCheckedWarning(addon, version)
+}
+
 // readCatalog reads and parses the org's catalog.yaml. A file that does not
 // exist yet is NOT an error — a fresh repo has approved nothing, and the
 // first add creates the file.
@@ -771,9 +820,17 @@ func (o *Orchestrator) readCatalog(ctx context.Context) (config.AddonCatalogSpec
 		return config.AddonCatalogSpec{}, err
 	}
 	if len(bytes.TrimSpace(data)) == 0 {
-		return config.AddonCatalogSpec{}, fmt.Errorf("%w: %s", ErrCatalogFileEmpty, CatalogFileEmptyMessage)
+		return config.AddonCatalogSpec{}, CatalogFileEmptyError()
 	}
-	return config.LoadAddonCatalog(data)
+	spec, err := config.LoadAddonCatalog(data)
+	if err != nil {
+		// Git gave the file back; it is the file that is wrong (a YAML
+		// error or a break of the catalog schema). The answer says the
+		// file is not valid, not that Sharko could not read it.
+		return config.AddonCatalogSpec{}, &catalogReadError{path: config.AddonCatalogPath, branch: o.gitops.BaseBranch, parse: true, err: err,
+			text: fmt.Sprintf("reading %s: %v", config.AddonCatalogPath, err)}
+	}
+	return spec, nil
 }
 
 // keepUnsetCatalogFields is what makes a second add of an addon safe. old is

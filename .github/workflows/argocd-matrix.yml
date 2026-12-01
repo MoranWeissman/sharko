@@ -157,6 +157,11 @@ jobs:
           # The pin: tests/e2e/harness/argocd.go swaps the "stable" ref
           # in the upstream install-manifest URL for this version.
           E2E_ARGOCD_VERSION: ${{ matrix.argocd_version }}
+          # A failed kind-backed test saves its own clusters' state here
+          # (node status, pod events, ArgoCD logs, kind node logs) before
+          # the harness deletes them. See tests/e2e/harness/diagnostics.go.
+          # Absolute: each test binary runs from its own package folder.
+          E2E_DIAG_DIR: ${{ github.workspace }}/_dist/kind-diagnostics
         run: make test-e2e-report
 
       - name: Upload JUnit XML
@@ -166,6 +171,23 @@ jobs:
           name: argocd-matrix-junit-${{ matrix.argocd_version }}-${{ github.run_number }}
           path: _dist/e2e-junit.xml
           retention-days: 30
+
+      # The harness already saved each failed test's clusters under
+      # _dist/kind-diagnostics/<TestName>/ before deleting them. This step
+      # only catches clusters still alive when the job stopped (for example
+      # a go test timeout, where no cleanup runs).
+      - name: Save kind cluster diagnostics on failure
+        if: failure()
+        run: scripts/ci/kind-diagnostics.sh _dist/kind-diagnostics
+
+      - name: Upload kind cluster diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: argocd-matrix-kind-diagnostics-${{ matrix.argocd_version }}-${{ github.run_number }}
+          path: _dist/kind-diagnostics
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Name the failing leg in the run summary
         if: failure()

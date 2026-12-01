@@ -308,7 +308,7 @@ const LeadClusterCredentialCheckFailed = "Sharko could not read this cluster's l
 	"Check the login Sharko uses for your secrets store. " +
 	"On AWS, that is the AWS login Sharko runs with: if it is an access key, " +
 	"update the Kubernetes Secret given to Sharko, then restart Sharko. " +
-	"The docs page \"Give Sharko an AWS login\" shows how."
+	"The \"Give Sharko an AWS login\" section of the Configuration docs page shows how."
 
 // New builds a notification whose words Sharko owns.
 //

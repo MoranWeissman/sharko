@@ -55,7 +55,7 @@ kubectl get secret sharko-initial-admin-secret -n sharko \
   -o jsonpath='{.data.password}' | base64 -d
 ```
 
-Save this password — you will use it to log in for the first time.
+Save this password. You use it once, to log in for the first time. The first time you log in with this password, Sharko asks you to pick a new one before anything else. When you have, the first password stops working, and Sharko deletes the Secret.
 
 ## Access the UI
 

@@ -210,3 +210,26 @@ func mustJSON(t *testing.T, v any) string {
 	}
 	return string(b)
 }
+
+// LO-62: the fleet status counted a cluster as healthy while its token renewal
+// was failing, next to a list that said failed.
+func TestFleetStatus_FailingTokenRenewalIsNotHealthy(t *testing.T) {
+	const name = "eks-old"
+	recon := startFailingRenewal(t, name, refusingEKSBackend{})
+	argo := newStubArgoSrv(t, []map[string]interface{}{
+		{"name": name, "server": "https://eks-old.example.invalid", "info": map[string]interface{}{"connectionState": map[string]interface{}{"status": "Successful"}}},
+	}, 0)
+	gp := &reconcileFakeGP{managedYAML: []byte("clusters:\n- name: " + name + "\n  labels: {}\n")}
+	srv, router := reconcileTestServer(t, gp, argo.URL)
+	srv.SetClusterReconciler(recon)
+
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/v1/fleet/status", nil))
+	var body fleetStatusResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decoding: %v (body=%s)", err, w.Body.String())
+	}
+	if body.HealthyClusters != 0 || body.DegradedClusters != 1 {
+		t.Fatalf("healthy %d / degraded %d, want 0 / 1 (body=%s)", body.HealthyClusters, body.DegradedClusters, w.Body.String())
+	}
+}

@@ -61,8 +61,7 @@ var v4SeedFolders = []string{
 // (sharko-engine.yaml, at BootstrapRootAppPath), and README.md.
 // Nothing else — no AppProject, no Chart.yaml, no catalog seed, no addon
 // values stubs. This is the ONLY writer of the bootstrap PR's file set;
-// CollectBootstrapFiles and the synchronous InitRepo both call this rather
-// than re-deriving it, so "exactly the seed" (Story 4.2's acceptance
+// CollectBootstrapFiles calls this rather than re-deriving it, so "exactly the seed" (Story 4.2's acceptance
 // criterion) has one place that can go wrong.
 func BuildV4SeedFiles(gitops GitOpsConfig, paths RepoPathsConfig) map[string][]byte {
 	files := make(map[string][]byte, len(v4SeedFolders)+2)

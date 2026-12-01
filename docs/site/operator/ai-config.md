@@ -63,7 +63,20 @@ Only an admin can make Sharko call an AI address.
 
 - A self-hosted address in a private network or on localhost is allowed. A
   self-hosted Ollama lives there.
-- Addresses starting with `169.254` or `fe80:` are never called.
+- Addresses starting with `169.254` or `fe80:` are never called. Neither are
+  the cloud machine addresses `168.63.129.16`, `100.100.100.200`,
+  `fd00:ec2::254` and `fd00:ec2::23`. Clouds serve a machine's own settings
+  and keys there.
+- An IPv6 address that carries an IPv4 address inside it (NAT64
+  `64:ff9b::/96`, 6to4 `2002::/16`, or `::a.b.c.d`) gets the same answer as
+  that IPv4 address. So `64:ff9b::a9fe:a9fe` is never called, because it is
+  `169.254.169.254`, and `64:ff9b::7f00:1` is allowed, because it is
+  `127.0.0.1`.
+- The local NAT64 range `64:ff9b:1::/48` is never called, because Sharko
+  cannot tell which IPv4 address it leads to.
+- A self-hosted address (the Ollama URL or the custom base URL) never goes
+  through a proxy set with `HTTPS_PROXY` or `HTTP_PROXY`. Sharko connects to
+  it itself. Claude, OpenAI and Gemini still use that proxy.
 - An address must start with `http://` or `https://`.
 - An address may not hold a user name or password.
 
@@ -71,7 +84,7 @@ What Sharko says when an address is refused:
 
 - "The address must start with http:// or https://."
 - "Take the user name and password out of the address. If the provider needs a key, put it in the API key field."
-- "Sharko does not call this address. Addresses that start with 169.254 (and fe80:) belong to the machine's own network setup, and no AI provider lives there."
+- "Sharko does not call this address. Addresses that start with 169.254 or fe80:, and the cloud machine addresses 168.63.129.16, 100.100.100.200, fd00:ec2::254 and fd00:ec2::23, belong to the machine's own network setup, and no AI provider lives there."
 - "Enter the address of the provider first."
 
 What it says about a key before it calls anything:

@@ -21,6 +21,12 @@ interface Props {
   /** Only fetches while the confirmation is actually on screen. */
   open: boolean
   /**
+   * The "Keep this cluster's connection in ArgoCD" box. The list is asked
+   * again whenever it changes, so it never says the connection gets
+   * deleted when the person chose to keep it (UI-3).
+   */
+  keepConnection?: boolean
+  /**
    * Fires whenever the "has this rendered something the user can act on"
    * state changes: false while loading (or closed), true once either the
    * consequences list or the error state is actually on screen. The
@@ -31,7 +37,7 @@ interface Props {
   onReadyChange?: (ready: boolean) => void
 }
 
-export function UnregisterConsequencesPanel({ clusterName, open, onReadyChange }: Props) {
+export function UnregisterConsequencesPanel({ clusterName, open, keepConnection = false, onReadyChange }: Props) {
   const [data, setData] = useState<UnregisterConsequencesResponse | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -43,15 +49,28 @@ export function UnregisterConsequencesPanel({ clusterName, open, onReadyChange }
       onReadyChange?.(false)
       return
     }
+    // A tick of the box while the last answer is still on its way must not
+    // let that older answer land after the new one.
+    let current = true
     setLoading(true)
     setError(null)
+    setData(null)
     onReadyChange?.(false)
-    unregisterConsequences(clusterName)
-      .then(setData)
-      .catch((e) => setError(e instanceof Error ? e.message : 'Could not work out what this would do'))
-      .finally(() => setLoading(false))
+    unregisterConsequences(clusterName, keepConnection)
+      .then((d) => {
+        if (current) setData(d)
+      })
+      .catch((e) => {
+        if (current) setError(e instanceof Error ? e.message : 'Could not work out what this would do')
+      })
+      .finally(() => {
+        if (current) setLoading(false)
+      })
+    return () => {
+      current = false
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, clusterName])
+  }, [open, clusterName, keepConnection])
 
   // Reports "ready" the moment either the data or the error state has
   // actually rendered — loading is never ready, and a fetch failure still

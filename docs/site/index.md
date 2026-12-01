@@ -51,7 +51,7 @@ kubectl port-forward svc/sharko 8080:80 -n sharko
 ```
 
 Then go to [http://localhost:8080](http://localhost:8080) and log in as `admin` with that
-password. A setup wizard walks you through connecting your Git repo and Argo CD.
+password. Sharko first asks you to pick a new password. A setup wizard walks you through connecting your Git repo and Argo CD.
 The [Quick Start](getting-started/quickstart.md) page has every step.
 
 ## How it works
@@ -87,7 +87,7 @@ New to these words? See the [Glossary](glossary.md).
 
 - A dashboard with the health of each cluster and the addon versions on it.
 - A setup wizard that connects Git and Argo CD and sets up your repo.
-- Take over clusters that Argo CD already knows about, in one click.
+- Take ownership of clusters that Argo CD already knows about, in one click.
 - A preview of the exact file changes before any pull request is opened.
 - One REST API behind the web page and the command line tool. Your own tools can call it too,
   with API keys.

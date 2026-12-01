@@ -43,6 +43,16 @@ func TestJoinHandlers_RunOnTheDetachedContext(t *testing.T) {
 	}{
 		{"clusters_adopt.go", 2, []string{"orch.AdoptClusters(r.Context()", "orch.UnadoptCluster(r.Context()"}},
 		{"clusters_takeover.go", 1, []string{"s.GitProviderForTier(r.Context(), r, audit.Tier1)"}},
+		// LO-87: register, turn on an add-on and upgrade run to the end too.
+		// SERVER-7: remove a cluster and change a cluster's add-ons moved
+		// too, so clusters_write.go has three; the add-on writes follow.
+		{"clusters_write.go", 3, []string{"orch.RegisterCluster(r.Context()", "s.GitProviderForTier(r.Context(), r, audit.Tier1)"}},
+		{"addon_ops_v4.go", 2, []string{"orch.EnableAddonV4(r.Context()", "orch.DisableAddonV4(r.Context()"}},
+		{"addon_ops.go", 2, []string{"orch.EnableAddon(r.Context()", "orch.DisableAddon(r.Context()"}},
+		{"clusters_batch.go", 1, []string{"orch.RegisterClusterBatch(r.Context()"}},
+		{"addons_write.go", 3, []string{"s.GitProviderForTier(r.Context(), r, audit.Tier2)"}},
+		{"default_addons.go", 1, []string{"orch.CommitFilesAsPRWithMeta(r.Context()"}},
+		{"addons_upgrade.go", 3, []string{"s.GitProviderForTier(r.Context(), r, audit.Tier1)"}},
 	}
 	for _, c := range cases {
 		src, err := os.ReadFile(c.file)

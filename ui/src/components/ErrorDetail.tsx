@@ -23,6 +23,7 @@ export function ErrorDetail({ error, fallbackMessage = 'Something went wrong.', 
   const headline = error instanceof Error ? error.message : fallbackMessage
   const hint = error instanceof ApiError ? error.hint : undefined
   const cause = error instanceof ApiError ? error.cause : undefined
+  const requestId = error instanceof ApiError ? error.requestId : undefined
 
   return (
     <div className={className}>
@@ -32,6 +33,11 @@ export function ErrorDetail({ error, fallbackMessage = 'Something went wrong.', 
       )}
       {cause && (
         <p className="mt-1 font-mono text-xs text-[#5a8aaa] dark:text-gray-500">{cause}</p>
+      )}
+      {requestId && (
+        <p className="mt-1 font-mono text-xs text-[#5a8aaa] dark:text-gray-500" data-testid="error-request-id">
+          Request id: {requestId}
+        </p>
       )}
     </div>
   )

@@ -64,7 +64,7 @@ func TestSkippedRecordSentencesExact(t *testing.T) {
 		{"AssignmentFileUnreadableCheckMessage", AssignmentFileUnreadableCheckMessage,
 			"Sharko couldn't read this cluster's addon assignment file in Git, so it can't say whether the cluster secret matches."},
 		{"AssignmentFileUnreadableTickMessage", AssignmentFileUnreadableTickMessage,
-			"Sharko couldn't read this cluster's addon assignment file in Git this tick, so it left the addon labels on your ArgoCD cluster secret exactly as they are."},
+			"Sharko couldn't read this cluster's addon assignment file in Git on the last check, so it left the addon labels on your ArgoCD cluster secret as they were."},
 	}
 	for _, tc := range exact {
 		if tc.got != tc.want {
@@ -81,6 +81,13 @@ func TestSkippedRecordSentencesExact(t *testing.T) {
 	if !strings.Contains(AssignmentFileUnreadableTickMessage, "left the addon labels") {
 		t.Error("the write-tick skip message no longer says it left the labels alone, which is the one thing it is there to say")
 	}
+	// LO L1: the cluster page shows this sentence as sent, beside "Last
+	// checked". A person does not know what a "tick" is.
+	for _, banned := range []string{"this tick", "exactly as they are"} {
+		if strings.Contains(AssignmentFileUnreadableTickMessage, banned) {
+			t.Errorf("the write-tick skip message still says %q", banned)
+		}
+	}
 }
 
 // TestRepairEventSentencesExact pins the two Kubernetes event messages an
@@ -90,8 +97,8 @@ func TestRepairEventSentencesExact(t *testing.T) {
 	full := renderRepairEvent(t, func(r *Reconciler) { r.EmitConnectionRepairEvent("prod-eu", 3) })
 	labels := renderRepairEvent(t, func(r *Reconciler) { r.EmitAddonLabelsRepairEvent("prod-eu", 2) })
 
-	wantFull := "Cluster prod-eu: Sharko rewrote this connection's sign-in details — the values Git references, resolved from its configured credentials source — and re-applied the labels Git declares (3 owned field(s) rewritten)."
-	wantLabels := "Cluster prod-eu: Sharko re-applied the addon labels Git declares for this connection (2 label(s) rewritten). The connection's sign-in details were not read or changed."
+	wantFull := "Cluster prod-eu: Sharko rewrote this connection's sign-in details — the values Git references, resolved from its configured credentials source — and re-applied the labels Git declares (owned fields rewritten: 3)."
+	wantLabels := "Cluster prod-eu: Sharko re-applied the addon labels Git declares for this connection (labels rewritten: 2). The connection's sign-in details were not read or changed."
 
 	if !strings.Contains(full, wantFull) {
 		t.Errorf("the full-repair event drifted:\n got %q\nwant it to contain %q", full, wantFull)

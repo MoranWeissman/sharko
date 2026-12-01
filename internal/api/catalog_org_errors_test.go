@@ -65,7 +65,7 @@ func TestWriteAddToCatalogError_Codes(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rw := httptest.NewRecorder()
-			writeAddToCatalogError(rw, tc.err)
+			writeAddToCatalogError(rw, httptest.NewRequest(http.MethodPost, "/", nil), tc.err)
 			if rw.Code != tc.wantStatus {
 				t.Fatalf("status = %d, want %d; body = %s", rw.Code, tc.wantStatus, rw.Body.String())
 			}
@@ -86,7 +86,7 @@ func TestWriteAddToCatalogError_Codes(t *testing.T) {
 func TestWriteAddToCatalogError_IncompleteEntryCarriesProblems(t *testing.T) {
 	t.Parallel()
 	rw := httptest.NewRecorder()
-	writeAddToCatalogError(rw, &orchestrator.V4SemanticValidationError{
+	writeAddToCatalogError(rw, httptest.NewRequest(http.MethodPost, "/", nil), &orchestrator.V4SemanticValidationError{
 		Cluster:  "prod-eu",
 		Addon:    "cert-manager",
 		Problems: []string{"cert-manager has no chart repository URL"},
@@ -112,7 +112,7 @@ func TestWriteAddToCatalogError_IncompleteEntryCarriesProblems(t *testing.T) {
 func TestWriteAddToCatalogError_ValidationFailedIsADifferentCode(t *testing.T) {
 	t.Parallel()
 	rw := httptest.NewRecorder()
-	writeAddToCatalogError(rw, &orchestrator.V4SemanticValidationError{
+	writeAddToCatalogError(rw, httptest.NewRequest(http.MethodPost, "/", nil), &orchestrator.V4SemanticValidationError{
 		Cluster:  "prod-eu",
 		Addon:    "cert-manager",
 		Problems: []string{"cert-manager needs a value for installCRDs"},
@@ -130,7 +130,7 @@ func TestWriteAddToCatalogError_ValidationFailedIsADifferentCode(t *testing.T) {
 func TestWriteV4OrchestratorError_NotInCatalogCode(t *testing.T) {
 	t.Parallel()
 	rw := httptest.NewRecorder()
-	writeV4OrchestratorError(rw, wrap(orchestrator.ErrV4AddonNotInCatalog))
+	writeV4OrchestratorError(rw, httptest.NewRequest(http.MethodPost, "/", nil), wrap(orchestrator.ErrV4AddonNotInCatalog))
 	if rw.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("status = %d, want 422; body = %s", rw.Code, rw.Body.String())
 	}

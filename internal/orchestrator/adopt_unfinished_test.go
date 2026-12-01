@@ -92,7 +92,7 @@ func TestAdoptV4_CutOffAfterMerge_FinishesWithoutAPullRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantDry := "Sharko already has prod-eu in its list, from an earlier adopt that did not finish. Adopting it again takes over its ArgoCD connection. No pull request is opened."
+	wantDry := "Sharko already has prod-eu in its list, from an earlier adopt that did not finish. Adopting it again makes Sharko start managing its ArgoCD connection. No pull request is opened."
 	if d := dry.Results[0]; d.Status != "success" || d.Message != wantDry {
 		t.Fatalf("dry run: status %q message %q (error %q), want success and:\n%s", d.Status, d.Message, d.Error, wantDry)
 	}
@@ -111,7 +111,7 @@ func TestAdoptV4_CutOffAfterMerge_FinishesWithoutAPullRequest(t *testing.T) {
 	if cr.Status != "success" || !cr.Merged {
 		t.Fatalf("status %q merged %v error %q, want a finished adopt", cr.Status, cr.Merged, cr.Error)
 	}
-	want := "Sharko already had prod-eu in its list, from an earlier adopt that did not finish. It has now taken over the ArgoCD connection and marked the cluster adopted. No pull request was needed."
+	want := "Sharko already had prod-eu in its list, from an earlier adopt that did not finish. It now manages the ArgoCD connection and has marked the cluster adopted. No pull request was needed."
 	if cr.Message != want {
 		t.Fatalf("message:\n%s\nwant:\n%s", cr.Message, want)
 	}
@@ -147,7 +147,7 @@ func TestAdoptV4_RegisteredByShark_SameName_StillABlockedClash(t *testing.T) {
 		t.Fatal(err)
 	}
 	cr := result.Results[0]
-	if cr.Status != "failed" || !strings.Contains(cr.Error, "not ready to take over yet") {
+	if want := "prod-eu is not ready to adopt yet: 1 thing to fix first, and 1 thing to read before you go ahead."; cr.Status != "failed" || cr.Error != want {
 		t.Fatalf("status %q error %q, want the preflight to stop a real name clash", cr.Status, cr.Error)
 	}
 	if len(asm.takenOver) != 0 {
@@ -236,5 +236,17 @@ func TestCommitChanges_FailedTry_DeletesItsBranch(t *testing.T) {
 				t.Fatalf("the branch %v was left behind; deleted = %v", git.branches, git.deletedBranches)
 			}
 		})
+	}
+}
+
+// UI-7: adopt and take over are two different actions. The adopt answers
+// must not use take-over words.
+func TestAdoptFinishMessages_UseNoTakeOverWords_UI7(t *testing.T) {
+	for _, msg := range []string{AdoptFinishesEarlierTryMessage("prod-eu"), AdoptFinishedEarlierTryMessage("prod-eu")} {
+		for _, bad := range []string{"take over", "taken over", "takes over", "taking over"} {
+			if strings.Contains(strings.ToLower(msg), bad) {
+				t.Errorf("an adopt answer says %q: %q", bad, msg)
+			}
+		}
 	}
 }

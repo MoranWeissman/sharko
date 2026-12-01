@@ -180,6 +180,24 @@ before Sharko knows who is calling.
 
 There is no case where `*` is the right answer on a real installation.
 
+## Third-party catalog addresses {#catalog-urls-secret}
+
+An address of a third-party catalog can carry a token in its path, so the chart never takes it as a plain value. Put the addresses in a Secret you make yourself, and name it with `catalog.urlsSecret.name`:
+
+```bash
+kubectl create secret generic sharko-catalog-urls \
+  --from-literal=urls='https://example.com/catalog.yaml'
+```
+
+| Value | Default | Description |
+|-------|---------|-------------|
+| `catalog.urlsSecret.name` | `""` | Name of that Secret, in the same namespace as Sharko. Empty means no third-party catalogs |
+| `catalog.urlsSecret.key` | `urls` | The key in the Secret that holds the addresses, separated by commas |
+
+## Helm values are checked when you install {#values-schema}
+
+The chart ships a `values.schema.json`. Helm checks your values against it on `helm install`, `helm upgrade`, `helm lint` and `helm template`, and stops with a message when a value is wrong. It only checks the settings that used to install without a word when they were wrong, for example an AI provider that is not one of the supported names, AI turned on with no provider, or `chartRepos.allowPrivateNetworks` set to anything other than `true` or `false`. Everything else is left open.
+
 ## Connection Config
 
 | Value | Type | Default | Description |
@@ -265,8 +283,9 @@ how much they cost and how to watch them, see
     cannot read, but it looks at the shape of the address rather than at
     whether the host is a real machine, so a broken IPv6 address in square
     brackets can still install. Nothing that carries a credential gets
-    through either way. `connection.git.repoURL` and
-    `connection.argocd.serverURL` go through the same chart check — see
+    through either way. `connection.git.repoURL`,
+    `connection.argocd.serverURL` and `connection.argocd.publicURL` go
+    through the same chart check — see
     [Git-Native Server Configuration](git-native-config.md). The credential
     for a cloud provider is `ai.apiKey`, which goes into the chart's Secret.
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -17,7 +18,7 @@ import (
 // cluster being "Unreachable" — but the cluster wasn't unreachable, the
 // *test feature* was unavailable because no secrets backend was wired up.
 // The UI now keys off `error_code` to render a distinct "test unavailable"
-// state with a path to Settings → Connections; this test pins the contract.
+// state with a path to Settings → Secrets Provider; this test pins the contract.
 func TestTestCluster_NoSecretsBackend_BUG035(t *testing.T) {
 	srv := newIsolatedTestServer(t)
 	router := NewRouter(srv, nil)
@@ -41,10 +42,20 @@ func TestTestCluster_NoSecretsBackend_BUG035(t *testing.T) {
 	if resp["error"] == "" {
 		t.Errorf("error message should be non-empty (BUG-035: must be actionable, not bare 'no credentials provider configured')")
 	}
-	// The new message must surface the actionable next step (Settings → Connections)
-	// — pin the user-visible phrase so a future refactor can't silently
-	// regress to a cryptic message.
-	if !bytes.Contains([]byte(resp["error"]), []byte("Settings")) && !bytes.Contains([]byte(resp["error"]), []byte("secrets backend")) {
-		t.Errorf("error message should mention 'Settings' or 'secrets backend', got %q", resp["error"])
+	// The message names the real Settings item that holds the secrets
+	// backend (Secrets Provider) and only backends Sharko really has (I2:
+	// it used to say Settings → Connections and list Vault and file-store).
+	const wantErr = "Cluster connectivity test needs a secrets backend (ArgoCD, AWS Secrets Manager or Kubernetes Secrets). Choose one in Settings → Secrets Provider to turn testing on."
+	const wantHint = "choose a secrets backend in Settings → Secrets Provider"
+	if resp["error"] != wantErr {
+		t.Errorf("error = %q, want exactly %q", resp["error"], wantErr)
+	}
+	if resp["hint"] != wantHint {
+		t.Errorf("hint = %q, want exactly %q", resp["hint"], wantHint)
+	}
+	for _, old := range []string{"Settings → Connections", "Vault", "file-store"} {
+		if strings.Contains(resp["error"]+resp["hint"], old) {
+			t.Errorf("message still carries the old words %q: %q / %q", old, resp["error"], resp["hint"])
+		}
 	}
 }

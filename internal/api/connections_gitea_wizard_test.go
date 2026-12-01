@@ -17,7 +17,15 @@ import (
 	"github.com/MoranWeissman/sharko/internal/models"
 )
 
-const wantGitHostNotRecognised = `Sharko does not recognise the Git host "gitea.example.test". Choose the Git provider (GitHub or Gitea) next to the address, then test again.`
+// LO-128: the sentence names all three providers by the values the API takes.
+const wantGitHostNotRecognised = `Sharko cannot tell which Git provider runs at "gitea.example.test". Set the Git provider to one of the three Sharko works with: github, azuredevops or gitea. Then try again.`
+
+// The words it replaced. None of them may come back.
+var oldGitHostNotRecognisedWords = []string{
+	"Sharko does not recognise the Git host",
+	"Choose the Git provider (GitHub or Gitea)",
+	"unsupported git host",
+}
 
 func decodeTestBody(t *testing.T, rw *httptest.ResponseRecorder) map[string]map[string]interface{} {
 	t.Helper()
@@ -48,6 +56,11 @@ func TestTestCredentials_UnknownHostWithoutProvider_SaysSo(t *testing.T) {
 	}
 	if got := body["git"]["message"]; got == "Sharko can't reach your Git host. Check the connection settings and try again." {
 		t.Errorf("the made-up 'can't reach' sentence came back")
+	}
+	for _, old := range oldGitHostNotRecognisedWords {
+		if strings.Contains(rw.Body.String(), old) {
+			t.Errorf("the old words %q came back: %s", old, rw.Body.String())
+		}
 	}
 	if got := body["argocd"]["status"]; got != "not_tested" {
 		t.Errorf("argocd.status = %v, want not_tested", got)

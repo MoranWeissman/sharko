@@ -65,8 +65,9 @@ here. Sharko keeps the whole connection encrypted in the
 `sharko-connections` Secret. When it applies your Helm values, it changes
 only the fields you set and leaves the stored tokens as they are.
 
-!!! warning "The two addresses must carry no credential"
-    `connection.git.repoURL` and `connection.argocd.serverURL` are written
+!!! warning "These addresses must carry no credential"
+    `connection.git.repoURL`, `connection.argocd.serverURL` and
+    `connection.argocd.publicURL` are written
     into the pod as ordinary environment values, so anyone who can read the
     Deployment can read them. The chart refuses to install unless it can
     read the address and finds no user information in the host part, no
@@ -81,9 +82,13 @@ only the fields you set and leaves the stored tokens as they are.
     brackets such as `[::1::2]:80` still installs. Sharko itself turns that
     one away when it starts.
 
-    You do not have to write `https://`. `https://argocd.example.com`, a
-    plain `argocd.example.com` and `localhost:8080` all install. So does an
-    `@` inside the path, as in `https://github.com/org/repo@v1`. An ordinary
+    You do not have to write `https://` in `connection.git.repoURL`,
+    `connection.argocd.serverURL`, `ai.baseURL` or `ai.ollama.url`.
+    `https://argocd.example.com`, a plain `argocd.example.com` and
+    `localhost:8080` all install there. `connection.argocd.publicURL` is
+    different: a browser opens it, so it must start with `https://` (or
+    `http://`). An `@` inside the path, as in
+    `https://github.com/org/repo@v1`, installs too. An ordinary
     `?ref=main` is refused, because the check never guesses which text looks
     secret. Use a plain address. Sharko never reads a credential out of an
     address. The tokens are entered once in the Settings UI.
@@ -143,6 +148,14 @@ to keep in Git.
 connection. If there is no connection yet, for example on a fresh install
 before anyone entered a token, this block does nothing. Sharko never makes a
 connection without its tokens.
+
+### `connection.argocd.publicURL` — the address for "View in ArgoCD" links
+
+`connection.argocd.serverURL` is the address Sharko itself calls. In most installs that is a name that only works inside the cluster, such as `http://argocd-server.argocd.svc.cluster.local`. A browser cannot open it.
+
+Set `connection.argocd.publicURL` to the address you type in your browser to reach ArgoCD. It must start with `https://` (or `http://`), for example `https://argocd.example.com`. Every **View in ArgoCD** link in the Sharko pages is built from this value, and from nothing else.
+
+If you leave it empty, those links are not shown. Sharko never falls back to the address inside the cluster, because that link would not open. The chart refuses an address with no `https://` or `http://` in front. As it does for `serverURL`, it also refuses an address with a password or token written into it. The value reaches Sharko as the environment value `SHARKO_CONN_ARGOCD_PUBLIC_URL`. If that is set some other way and Sharko cannot use it, Sharko shows no links and writes one warning in its log that says why. `GET /api/v1/connections` shows it as `argocd_public_url`, and leaves the field out when the value is empty.
 
 ### `connection.argocd.insecure` — checking ArgoCD's TLS certificate
 

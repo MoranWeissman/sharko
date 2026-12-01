@@ -28,8 +28,15 @@ import (
 
 const (
 	// AnnotationTakenOverAt records when Sharko took the connection over,
-	// as an RFC3339 timestamp. Informational — nothing branches on it.
+	// as an RFC3339 timestamp. Only the take over writes it; an adopt writes
+	// AnnotationAdoptedAt instead (LO-99), so the API's taken_over is true
+	// only for a real take over.
 	AnnotationTakenOverAt = "sharko.dev/taken-over-at"
+
+	// AnnotationAdoptedAt records when an adopt finished, as an RFC3339
+	// timestamp (LO-99). Informational — nothing branches on it. Kept in
+	// lockstep with internal/orchestrator.AnnotationAdoptedAt.
+	AnnotationAdoptedAt = "sharko.dev/adopted-at"
 
 	// AnnotationTakeoverPreservedLabels is the comma-separated list of
 	// label keys that belonged to the previous owner and were carried
@@ -189,7 +196,8 @@ type TakeOverResult struct {
 // label the previous owner left behind; false removes them as part of the
 // same single write. takenOverAt is the RFC3339 timestamp to record
 // (passed in rather than read from the clock so the write is deterministic
-// and testable).
+// and testable). An adopt passes "" so no take-over mark is written; it
+// records AnnotationAdoptedAt itself (LO-99).
 func (m *Manager) TakeOverClusterSecret(ctx context.Context, name string, preserveLegacyLabels bool, takenOverAt string, legacyKeyFn func(key string) bool) (TakeOverResult, error) {
 	if legacyKeyFn == nil {
 		return TakeOverResult{}, fmt.Errorf("takeover of cluster %q: no legacy-label classifier supplied", name)
@@ -367,6 +375,14 @@ func (m *Manager) repairPreservedLabelsRecord(ctx context.Context, existing *cor
 	return legacy, nil
 }
 
+// DropRefusedError is DropLabels saying no in Sharko's own words: a label
+// Sharko must never remove, or a connection that is not Sharko's. Its text
+// names what to do, so an answer may carry it as it is. Any other DropLabels
+// error is Kubernetes' and must not.
+type DropRefusedError struct{ msg string }
+
+func (e *DropRefusedError) Error() string { return e.msg }
+
 // DropLabels removes the named label keys from a cluster Secret Sharko owns
 // and returns the keys it actually removed.
 //
@@ -390,7 +406,7 @@ func (m *Manager) repairPreservedLabelsRecord(ctx context.Context, existing *cor
 func (m *Manager) DropLabels(ctx context.Context, name string, keys []string) (removed []string, found bool, err error) {
 	for _, k := range keys {
 		if reason := refuseDropReason(k); reason != "" {
-			return nil, false, fmt.Errorf("refusing to remove label %q from cluster %q: %s", k, name, reason)
+			return nil, false, &DropRefusedError{msg: fmt.Sprintf("refusing to remove label %q from cluster %q: %s", k, name, reason)}
 		}
 	}
 
@@ -403,9 +419,9 @@ func (m *Manager) DropLabels(ctx context.Context, name string, keys []string) (r
 	}
 
 	if existing.Labels[LabelManagedBy] != ManagedByValue {
-		return nil, true, fmt.Errorf(
+		return nil, true, &DropRefusedError{msg: fmt.Sprintf(
 			"cluster %q is not managed by Sharko (its connection is marked %q) — take it over first",
-			name, existing.Labels[LabelManagedBy])
+			name, existing.Labels[LabelManagedBy])}
 	}
 
 	updated := existing.DeepCopy()

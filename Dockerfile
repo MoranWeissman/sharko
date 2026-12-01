@@ -28,13 +28,19 @@ COPY catalog/ catalog/
 COPY templates/ templates/
 COPY docs/swagger/ docs/swagger/
 COPY version.txt ./
+COPY scripts/build-version.sh scripts/build-version.sh
 # ARG CACHE_BUST must appear after COPY and before go build so that:
 # - COPY layers are still cached by content (faster builds when source unchanged)
 # - go build layer is always invalidated when CACHE_BUST changes (set to git SHA in CI)
 ARG CACHE_BUST=dev
 ARG COMMIT=dev
-RUN GOOS=$TARGETOS GOARCH=$TARGETARCH CGO_ENABLED=0 go build \
-	-ldflags "-X main.version=$(cat version.txt) -X main.commit=${COMMIT}" \
+# RELEASE_BUILD is "true" only for the build of a release tag (release.yml).
+# Every other build says "<version>-dev+<commit>" in the corner, so a build
+# from main cannot pass for the release before it (LO-118).
+ARG RELEASE_BUILD=false
+RUN V="$(sh scripts/build-version.sh "$(cat version.txt)" "${COMMIT}" "${RELEASE_BUILD}")" && \
+	GOOS=$TARGETOS GOARCH=$TARGETARCH CGO_ENABLED=0 go build \
+	-ldflags "-X main.version=${V} -X main.commit=${COMMIT}" \
 	-o sharko ./cmd/sharko
 
 # Stage 3: Final image

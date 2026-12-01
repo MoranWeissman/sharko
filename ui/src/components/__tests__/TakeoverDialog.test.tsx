@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { TakeoverDialog, DropLegacyLabelsDialog, takeoverPRLinkText } from '@/components/TakeoverDialog';
+import { TakeoverDialog, DropLegacyLabelsDialog, takeoverPRLinkText, showsWhatToDo } from '@/components/TakeoverDialog';
 import type { TakeoverReport, DropLegacyLabelsResponse } from '@/services/models';
 
 const mockPreflight = vi.fn();
@@ -116,6 +116,44 @@ describe('TakeoverDialog', () => {
     ).toBeInTheDocument();
   });
 
+  // I2-B: a green check can still ask something of the person. The line
+  // is hidden only when it says exactly "Nothing to do."
+  it('shows "What to do" on a green check that still asks something, and hides it when there is nothing to do', async () => {
+    const finishReport: TakeoverReport = {
+      ...okReport,
+      findings: okReport.findings.map((f) => {
+        if (f.id === 'name-collision') {
+          return { ...f, what_to_do: 'Nothing to do. Go ahead and take it over again to finish.' };
+        }
+        if (f.id === 'cluster-applications') {
+          return { ...f, what_to_do: 'Read the list and make sure you recognise everything on it.' };
+        }
+        return f;
+      }),
+    };
+    mockPreflight.mockResolvedValue(finishReport);
+    render(<TakeoverDialog clusterName="prod-eu" open onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByTestId('takeover-findings')).toBeInTheDocument());
+
+    expect(screen.getByTestId('takeover-todo-name-collision').textContent).toBe(
+      'What to do: Nothing to do. Go ahead and take it over again to finish.',
+    );
+    expect(screen.getByTestId('takeover-todo-cluster-applications').textContent).toBe(
+      'What to do: Read the list and make sure you recognise everything on it.',
+    );
+    expect(screen.queryByTestId('takeover-todo-secret-owner')).toBeNull();
+    expect(screen.queryByTestId('takeover-todo-appset-deletion-safety')).toBeNull();
+  });
+
+  it('showsWhatToDo: always for a check that is not green, and for a green one only when it asks something', () => {
+    const base = okReport.findings[0];
+    expect(showsWhatToDo({ ...base, status: 'ok', what_to_do: 'Nothing to do.' })).toBe(false);
+    expect(showsWhatToDo({ ...base, status: 'ok', what_to_do: '' })).toBe(false);
+    expect(showsWhatToDo({ ...base, status: 'ok', what_to_do: 'Nothing to do. Go ahead and take it over again to finish.' })).toBe(true);
+    expect(showsWhatToDo({ ...base, status: 'warning', what_to_do: 'Nothing to do.' })).toBe(true);
+    expect(showsWhatToDo({ ...base, status: 'blocked', what_to_do: 'Rename one of them.' })).toBe(true);
+  });
+
   it('hides the button entirely when a check is blocking, and shows what to do', async () => {
     mockPreflight.mockResolvedValue(blockedReport);
     render(<TakeoverDialog clusterName="prod-eu" open onClose={() => {}} />);
@@ -222,12 +260,22 @@ describe('TakeoverDialog', () => {
 
   // v4.0.4 review fix: a "partial" reply (PR opened, swap failed) was shown
   // in the green success box.
+  //
+  // LO L2: the fixture is the server's real answer now. Since MF-LAST 3 the
+  // 207 message is built by TakeoverSwapFailedMessage
+  // (internal/api/clusters_takeover.go): a fixed start, a sentence picked
+  // from the kind of Kubernetes failure, and a fixed end — never Kubernetes'
+  // own words after a colon. This is the Forbidden case, word for word as
+  // TestTakeoverSwapFailedMessage_ExactSentences pins it in Go. The dialog
+  // shows the message as sent, so the test pins the whole sentence.
+  const swapFailedMessage =
+    "The Git side of taking over prod-eu is done, but Sharko could not take ownership of its ArgoCD connection. Kubernetes did not let Sharko change the cluster's ArgoCD connection. Check that Sharko is allowed to update Secrets in the ArgoCD namespace. Nothing was deleted. Fix the problem and run the takeover again — it is safe to repeat.";
+
   it('shows a partial takeover as a warning, not as a success', async () => {
     mockPreflight.mockResolvedValue({ ...warningReport, needs_acknowledgement: false });
     mockTakeover.mockResolvedValue({
       cluster: 'prod-eu', status: 'partial', secret_swapped: false,
-      // The server's real sentence (internal/api/clusters_takeover.go).
-      message: 'The Git side of taking over prod-eu is done, but Sharko could not take ownership of its ArgoCD connection: the connection could not be updated. Nothing was deleted. Fix the problem and run the takeover again — it is safe to repeat.',
+      message: swapFailedMessage,
     });
     render(<TakeoverDialog clusterName="prod-eu" open onClose={() => {}} />);
     await waitFor(() => expect(screen.getByTestId('takeover-confirm')).toBeEnabled());
@@ -236,7 +284,10 @@ describe('TakeoverDialog', () => {
     const box = await screen.findByTestId('takeover-result-message');
     expect(box).toHaveAttribute('role', 'alert');
     expect(box.className).not.toMatch(/green/);
-    expect(box).toHaveTextContent('could not take ownership');
+    expect(box.textContent).toBe(swapFailedMessage);
+    // The old answer put the error after a colon. The server no longer sends it.
+    expect(box.textContent).not.toContain('ArgoCD connection:');
+    expect(box.textContent).not.toContain('the connection could not be updated');
   });
 
   // EP3 dry run round R: take over now opens a pull request and waits for

@@ -46,6 +46,13 @@
           },
           "roleArn": {
             "type": "string"
+          },
+          "addedBy": {
+            "type": "string",
+            "enum": [
+              "adopt",
+              "takeover"
+            ]
           }
         },
         "additionalProperties": false,

@@ -132,3 +132,15 @@ export function syncAddonLabelsConfirmText(cluster: string): string {
 // which cannot fail and proves nothing. That is exactly how the two sides
 // drifted apart without a single test going red.
 export const SHARKO_REAPPLIES_ADDON_LABELS = CONNECTION_SENTENCES.planAutomaticLabelSync;
+
+/**
+ * The toast kind for a Sync addon labels answer. The server answers 200 for
+ * all three outcomes, and every page used to show the message as a green
+ * success, so a sync that was skipped (nothing written) or failed looked like
+ * it worked (LO L1). Green only when it worked.
+ */
+export function resyncToastType(outcome: string): 'success' | 'info' | 'error' {
+  if (outcome === 'succeeded') return 'success'
+  if (outcome === 'skipped') return 'info'
+  return 'error'
+}

@@ -21,6 +21,16 @@ You configure it in **Settings → Secrets Provider**. You pick the type. For AW
 
 **Azure Key Vault and GCP Secret Manager are planned but not yet supported** for cluster credentials.
 
+In **Settings → Secrets Provider**, **Default AWS role (optional)** is the role Sharko signs in to your EKS clusters with when a cluster has no role of its own. When you save the connection through `PUT /api/v1/connections/{name}`, an empty `role_arn` that you send clears the role, a `role_arn` you leave out keeps it, and a value that is not an IAM role ARN is refused with `400`.
+
+If the secret of a cluster is not found and you use a name prefix, keep the secret under the store's name prefix and set the secret path to the part after the prefix. A path outside the prefix does not help until Sharko's AWS role may read it.
+
+Sharko never deletes a cluster's login from AWS Secrets Manager. The remove screen and the remove result name the secret and its region. Until it is deleted in AWS, Test Secrets Store still counts it, and adding clusters from the secrets store offers this cluster again.
+
+When Git cannot be read, or the Secret list or a label write fails, Sharko still renews EKS sign-in tokens from the last cluster list it read from Git. After a restart with Git down, it cannot renew until Git can be read, and the log says so.
+
+Changing the backend shows a warning that counts every cluster whose login is in the backend, whoever manages its connection.
+
 ### What the cluster-credentials provider does
 
 Those fetched credentials feed two different jobs:
@@ -54,7 +64,7 @@ This is by design and enforced in code. The ArgoCD provider reads from ArgoCD's 
 **What you'll see if you try:**  
 If you select `argocd` as the Secrets Provider and then try to deploy an addon that references a secret, Sharko will return this error:
 
-> argocd provider is cluster-credentials-only; configure a separate SecretProvider (vault, aws-sm, k8s-secrets, gcp-sm, azure-kv) for addon secret values.
+> argocd provider is cluster-credentials-only; configure a separate secrets provider (aws-sm or k8s-secrets) for addon secret values.
 
 The message lists more names than Sharko supports. Only `aws-sm` and `k8s-secrets` work for addon secret values today. `gcp-sm`, `azure-kv` and `vault` are not supported yet.
 

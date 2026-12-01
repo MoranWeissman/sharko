@@ -23,6 +23,7 @@ import (
 
 	"github.com/MoranWeissman/sharko/internal/argocd"
 	"github.com/MoranWeissman/sharko/internal/config"
+	"github.com/MoranWeissman/sharko/internal/credsafe"
 	"github.com/MoranWeissman/sharko/internal/models"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
 	"github.com/MoranWeissman/sharko/internal/service"
@@ -127,10 +128,21 @@ func TestAddressLeakPositiveControl_TheDialReallyFails(t *testing.T) {
 	}
 }
 
+// clusterDoorArgoListSentence is the whole answer both cluster doors give
+// when ArgoCD cannot be reached while Sharko lists its clusters: the list
+// sentence of argocd_list_failure.go, written out so a change to the words a
+// user reads fails here (LO raw API answers).
+const clusterDoorArgoListSentence = "Sharko could not reach the ArgoCD API to list clusters. Check that the ArgoCD server address on the connection is correct and that ArgoCD is reachable from Sharko, then try again."
+
+// clusterDoorOldArgoListWords are the openings the two doors answered with
+// before: the orchestrator's own wrapping text, then the ArgoCD client's.
+var clusterDoorOldArgoListWords = []string{"listing ArgoCD clusters", "checking for existing cluster", "Sharko could not get an answer from ArgoCD"}
+
 // TestClusterDoors_NeverQuoteTheArgocdAddress drives the two 502 doors the
-// address was proven to reach: adopt and register. Both write err.Error()
-// straight into the response body, so what they say is whatever the ArgoCD
-// client handed them.
+// address was proven to reach: adopt and register. Both used to write
+// err.Error() straight into the response body, so what they said was
+// whatever the ArgoCD client handed them. Both now answer with the ArgoCD
+// list sentence, and nothing else.
 func TestClusterDoors_NeverQuoteTheArgocdAddress(t *testing.T) {
 	hostPort := deadLoopbackHostPort(t)
 
@@ -177,8 +189,19 @@ func TestClusterDoors_NeverQuoteTheArgocdAddress(t *testing.T) {
 				if status != http.StatusBadGateway {
 					t.Fatalf("the %s door answered %d, not 502, so it never reached the ArgoCD dial and this case proved nothing.\n\nbody: %s", door.name, status, body)
 				}
-				if !strings.Contains(body, "Sharko could not get an answer from ArgoCD") {
-					t.Fatalf("the %s door's 502 is not the unreachable-ArgoCD answer, so it failed on something else.\n\nbody: %s", door.name, body)
+				var answer struct {
+					Error string `json:"error"`
+				}
+				if err := json.Unmarshal([]byte(body), &answer); err != nil {
+					t.Fatalf("the %s door's 502 is not JSON: %v\n\nbody: %s", door.name, err, body)
+				}
+				if answer.Error != clusterDoorArgoListSentence {
+					t.Fatalf("the %s door's 502 is not the ArgoCD list answer, so it failed on something else.\n got: %q\nwant: %q", door.name, answer.Error, clusterDoorArgoListSentence)
+				}
+				for _, old := range clusterDoorOldArgoListWords {
+					if strings.Contains(body, old) {
+						t.Errorf("the %s door still answers with the old words %q: %s", door.name, old, body)
+					}
 				}
 			})
 		}
@@ -192,7 +215,7 @@ func TestClusterDoors_NeverQuoteTheArgocdAddress(t *testing.T) {
 // It calls BootstrapArgoCD and then builds the EXACT string internal/api's
 // init flow records —
 //
-//	s.opsStore.Fail(sessionID, "ArgoCD bootstrap failed: "+bootstrapErr.Error())
+//	s.opsStore.Fail(sessionID, "ArgoCD bootstrap failed: "+orchestrator.BootstrapArgoCDErrorSentence(bootstrapErr))
 //
 // rather than driving POST /api/v1/init end to end. Init only reaches this
 // step after a pull request has been opened and merged, and a test that
@@ -232,15 +255,21 @@ metadata:
 			}
 
 			// The exact two strings internal/api/init.go records.
-			recorded := "ArgoCD bootstrap failed: " + bootstrapErr.Error()
+			detail := orchestrator.BootstrapArgoCDErrorSentence(bootstrapErr)
+			recorded := "ArgoCD bootstrap failed: " + detail
 			assertNoInitLeak(t, "the init operation record", recorded)
-			assertNoInitLeak(t, "the init operation step detail", bootstrapErr.Error())
+			assertNoInitLeak(t, "the init operation step detail", detail)
 			assertNoInitLeak(t, "the log output while bootstrapping", logs)
 
-			// Non-vacuity: the failure really is the ArgoCD write going
-			// nowhere, not something that happened before the dial.
-			if !strings.Contains(recorded, "Sharko could not get an answer from ArgoCD") {
-				t.Fatalf("the bootstrap did not fail on the ArgoCD write, so this case proved nothing: %q", recorded)
+			// Non-vacuity, and the whole sentence: the failure really is the
+			// ArgoCD write going nowhere, not something that happened before
+			// the dial, and the record says so in Sharko's words only — not
+			// the bootstrap's own "creating AppProject: ..." text.
+			if want := "ArgoCD bootstrap failed: " + credsafe.ArgocdWriteUnreachableMessage; recorded != want {
+				t.Fatalf("the init record is not the unreachable-ArgoCD answer, so this case proved nothing.\n got: %q\nwant: %q", recorded, want)
+			}
+			if strings.Contains(recorded, "creating AppProject") || strings.Contains(recorded, "creating Application") {
+				t.Errorf("the init record still carries the bootstrap's own error text: %q", recorded)
 			}
 		})
 	}

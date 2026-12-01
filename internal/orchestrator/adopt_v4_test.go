@@ -54,7 +54,7 @@ func TestAdoptClusters_V4_HappyPath_WritesBothFilesAndSwapsOwnership(t *testing.
 	// preflight warns that nobody claims it and asks the human to confirm
 	// nothing else manages it. The request acknowledges that warning by
 	// its id, so the write goes ahead and the warning rides along.
-	if len(cr.Warnings) != 1 || !strings.Contains(cr.Warnings[0].Message, "Nobody has claimed") {
+	if len(cr.Warnings) != 1 || cr.Warnings[0].Message != `Nobody has claimed the connection for "prod-eu".` {
 		t.Errorf("expected exactly the confirm-nobody-manages warning to ride along, got %v", cr.Warnings)
 	}
 
@@ -126,8 +126,9 @@ func TestAdoptClusters_V4_NotReady_FailsWithPreflightSummary(t *testing.T) {
 	if cr.Status != "failed" {
 		t.Fatalf("expected failed, got %s", cr.Status)
 	}
-	if !strings.Contains(cr.Error, "not ready to take over yet") {
-		t.Errorf("expected the preflight summary as the error, got: %q", cr.Error)
+	// Adopt speaks about adopting, not about a takeover (LO-93).
+	if want := "prod-eu is not ready to adopt yet: 1 thing to fix first."; cr.Error != want {
+		t.Errorf("expected the preflight summary as the error:\n got: %q\nwant: %q", cr.Error, want)
 	}
 	if _, ok := git.files[V4ManagedClustersPath]; ok {
 		t.Error("a blocked adoption must not write anything")
@@ -221,8 +222,9 @@ func TestAdoptClusters_V4_RivalManagedByBlocks(t *testing.T) {
 	if cr.Status != "failed" {
 		t.Fatalf("expected failed — another tool owns the connection — got %s", cr.Status)
 	}
-	if !strings.Contains(cr.Error, "not ready to take over yet") {
-		t.Errorf("expected the preflight summary as the error, got: %q", cr.Error)
+	// Adopt speaks about adopting, not about a takeover (LO-93).
+	if want := "prod-eu is not ready to adopt yet: 1 thing to fix first."; cr.Error != want {
+		t.Errorf("expected the preflight summary as the error:\n got: %q\nwant: %q", cr.Error, want)
 	}
 	if _, ok := git.files[V4ManagedClustersPath]; ok {
 		t.Error("a blocked adoption must not write anything")

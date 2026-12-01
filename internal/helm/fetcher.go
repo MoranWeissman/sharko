@@ -10,13 +10,99 @@ import (
 	"io"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
 
 	"github.com/MoranWeissman/sharko/internal/credsafe"
 )
+
+// maxIndexBytes is the most of a chart repository's index.yaml Sharko reads.
+// The orchestrator tells people this number (ChartIndexMaxSizeText); keep the
+// two the same.
+const maxIndexBytes = 10 * 1024 * 1024
+
+// ErrIndexTooLarge is returned when a chart repository's index.yaml is bigger
+// than maxIndexBytes. Trying again does not help, so callers say so instead
+// of "try again in a moment".
+var ErrIndexTooLarge = errors.New("the chart index is bigger than 10 MB, the most Sharko reads")
+
+// ErrIndexNeedsLogin matches (errors.Is) an IndexStatusError for a 401 or a
+// 403: the chart repository wants a sign-in, or does not let Sharko in.
+// Sharko cannot sign in to a chart repository, so trying again does not help.
+var ErrIndexNeedsLogin = errors.New("the chart repository asks for a sign-in")
+
+// IndexStatusError is a chart repository answering its index.yaml with a
+// status other than 200. Its text is the same one this error always had, so
+// code that matched the text keeps working.
+type IndexStatusError struct {
+	StatusCode int
+}
+
+func (e *IndexStatusError) Error() string {
+	return fmt.Sprintf("fetching index returned status %d", e.StatusCode)
+}
+
+// Is makes errors.Is(err, ErrIndexNeedsLogin) true for a 401 or a 403.
+func (e *IndexStatusError) Is(target error) bool {
+	return target == ErrIndexNeedsLogin &&
+		(e.StatusCode == http.StatusUnauthorized || e.StatusCode == http.StatusForbidden)
+}
+
+// IndexParseError is a chart repository's index.yaml that is not valid YAML.
+// Its text is the one this error always had ("parsing index: " and the YAML
+// error), which quotes the index itself, so an answer names the kind of
+// failure by this TYPE and never repeats the text.
+type IndexParseError struct {
+	Err error
+}
+
+func (e *IndexParseError) Error() string { return "parsing index: " + e.Err.Error() }
+func (e *IndexParseError) Unwrap() error { return e.Err }
+
+// IndexRequestError is a request for a chart repository's index.yaml that
+// could not be built or did not complete. Its text is Sharko's own words with
+// credsafe.PlainFailureReason's plain reason, never the address, so an answer
+// may repeat it.
+type IndexRequestError struct {
+	msg string
+}
+
+func (e *IndexRequestError) Error() string { return e.msg }
+
+// ErrVersionNotFound matches (errors.Is) the error FetchValues and
+// FetchChart return when the chart repository was read and does not list the
+// version asked for. It is the caller's mistake, not a repository failure.
+var ErrVersionNotFound = errors.New("the chart repository does not list this version")
+
+// versionNotFoundError keeps the text this error always had, so code and
+// tests that read the text keep working, and adds ErrVersionNotFound.
+type versionNotFoundError struct{ version, chart string }
+
+func (e *versionNotFoundError) Error() string {
+	return fmt.Sprintf("version %s not found for chart %s", e.version, e.chart)
+}
+
+func (e *versionNotFoundError) Is(target error) bool { return target == ErrVersionNotFound }
+
+// ErrChartNotInIndex matches (errors.Is) the error ListVersions, and
+// everything built on it, returns when the chart repository was read and its
+// index.yaml has no entry for the chart. Callers pick their answer with
+// errors.Is, never by the error's words.
+var ErrChartNotInIndex = errors.New("the chart repository does not list this chart")
+
+// chartNotInIndexError keeps the text this error always had, so logs read the
+// same, and adds ErrChartNotInIndex.
+type chartNotInIndexError struct{ chart string }
+
+func (e *chartNotInIndexError) Error() string {
+	return fmt.Sprintf("chart %q not found in repo", e.chart)
+}
+
+func (e *chartNotInIndexError) Is(target error) bool { return target == ErrChartNotInIndex }
 
 // ErrOCIVersionCheckUnsupported is returned by ListVersions (and anything
 // built on it) for an oci:// repo URL. Classic Helm repos publish a plain
@@ -90,27 +176,31 @@ type Fetcher struct {
 	chartCache map[string]*chartMetadata // key: repoURL/chart/resolved-version
 }
 
-// NewFetcher creates a new Helm chart fetcher with caching.
+// NewFetcher creates a new Helm chart fetcher with caching. Every fetch it
+// makes goes through ChartRepoHTTPClient: the same address check a typed
+// address gets, with private networks let through only when the install
+// allows them (chartRepos.allowPrivateNetworks).
 func NewFetcher() *Fetcher {
+	return NewFetcherWithClient(ChartRepoHTTPClient())
+}
+
+// NewFetcherWithClient is NewFetcher with the HTTP client given by the caller.
+// Shipping code passes one of the guarded clients from internal/security: a
+// typed address from a viewer gets security.GuardedClient() even when the
+// install allows private networks. Tests pass a plain client to reach a
+// server on this machine; TestFetcherClients_ShippingCodeUsesGuardedClients
+// holds shipping code to the guarded ones. A nil client means the one
+// NewFetcher uses.
+func NewFetcherWithClient(client *http.Client) *Fetcher {
+	if client == nil {
+		client = ChartRepoHTTPClient()
+	}
 	return &Fetcher{
-		client:      &http.Client{},
+		client:      client,
 		indexCache:  make(map[string]*repoIndex),
 		valuesCache: make(map[string]string),
 		chartCache:  make(map[string]*chartMetadata),
 	}
-}
-
-// NewFetcherWithClient is NewFetcher with the HTTP client given by the caller.
-// It is for the calls where the repository address was typed by a caller with
-// a low role: those pass security.GuardedClient(), which checks every
-// redirect and the real address at connect time. A nil client means the plain
-// one.
-func NewFetcherWithClient(client *http.Client) *Fetcher {
-	f := NewFetcher()
-	if client != nil {
-		f.client = client
-	}
-	return f
 }
 
 // getIndex fetches and caches the repo index.
@@ -156,29 +246,38 @@ func (f *Fetcher) getIndex(ctx context.Context, repoURL string) (*repoIndex, err
 		// written https://<token>@host/org/repo — and these errors do not
 		// stay inside the process: several handlers put them straight into
 		// an API reply with writeError(err.Error()).
-		return nil, fmt.Errorf("the chart index request could not be built (%s)",
-			credsafe.PlainFailureReason(err))
+		return nil, &IndexRequestError{msg: fmt.Sprintf("the chart index request could not be built (%s)",
+			credsafe.PlainFailureReason(err))}
 	}
 
 	resp, err := f.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("the chart index request did not complete (%s)",
-			credsafe.PlainFailureReason(err))
+		return nil, &IndexRequestError{msg: fmt.Sprintf("the chart index request did not complete (%s)",
+			credsafe.PlainFailureReason(err))}
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("fetching index returned status %d", resp.StatusCode)
+		return nil, &IndexStatusError{StatusCode: resp.StatusCode}
 	}
 
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 10*1024*1024))
+	// One byte more than the limit is read, so an index that is too big is
+	// told apart from one that is exactly the limit. A cut-off index used
+	// to go on to the parse below: it either failed with a confusing parse
+	// error, or — cut at the end of a line — parsed fine with the newest
+	// versions missing, so a version that IS published was called "not
+	// found".
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxIndexBytes+1))
 	if err != nil {
 		return nil, fmt.Errorf("reading index: %w", err)
+	}
+	if len(body) > maxIndexBytes {
+		return nil, fmt.Errorf("reading index: %w", ErrIndexTooLarge)
 	}
 
 	var parsed repoIndex
 	if err := yaml.Unmarshal(body, &parsed); err != nil {
-		return nil, fmt.Errorf("parsing index: %w", err)
+		return nil, &IndexParseError{Err: err}
 	}
 
 	// The parsed index is filled in completely BEFORE it is published here,
@@ -206,7 +305,7 @@ func (f *Fetcher) ListVersions(ctx context.Context, repoURL, chartName string) (
 
 	versions, ok := idx.Entries[chartName]
 	if !ok {
-		return nil, fmt.Errorf("chart %q not found in repo", chartName)
+		return nil, &chartNotInIndexError{chart: chartName}
 	}
 
 	return versions, nil
@@ -435,7 +534,7 @@ func (f *Fetcher) FetchValues(ctx context.Context, repoURL, chartName, version s
 
 	resolvedVersion, chartURL, ok := resolveChartVersion(versions, version)
 	if !ok {
-		return "", fmt.Errorf("version %s not found for chart %s", version, chartName)
+		return "", &versionNotFoundError{version: version, chart: chartName}
 	}
 
 	cacheKey := repoURL + "/" + chartName + "/" + resolvedVersion
@@ -520,7 +619,7 @@ func (f *Fetcher) fetchChartYAML(ctx context.Context, repoURL, chartName, versio
 
 	resolvedVersion, chartURL, ok := resolveChartVersion(versions, version)
 	if !ok {
-		return nil, fmt.Errorf("version %s not found for chart %s", version, chartName)
+		return nil, &versionNotFoundError{version: version, chart: chartName}
 	}
 
 	cacheKey := repoURL + "/" + chartName + "/" + resolvedVersion
@@ -618,18 +717,40 @@ func extractGitHubRepoFromURL(rawURL string) string {
 	return parts[0] + "/" + repo
 }
 
-// FetchReleaseNotes tries to get release notes for a chart version.
-// Precedence: Chart.yaml sources[] → Chart.yaml home → guessGitHubRepo heuristic.
-func (f *Fetcher) FetchReleaseNotes(ctx context.Context, repoURL, chartName, version string) (string, error) {
-	// This method carries on after fetchChartYAML fails — it falls back to
-	// guessing a GitHub repository from the address — so it cannot rely on
-	// getIndex's refusal having stopped it. Same rule, asked again here, not
-	// a second rule.
-	if err := credsafe.ValidateSupportedRepoURL(repoURL); err != nil {
-		return "", err
-	}
+// releaseNotesNoRepo is what FetchReleaseNotes says when it finds no GitHub
+// repository for the chart.
+const releaseNotesNoRepo = "Release notes not available (no GitHub repository found for this chart)."
 
-	// 1. Try Chart.yaml sources/home for a GitHub URL.
+// githubAPIBase is where the GitHub releases are read from.
+const githubAPIBase = "https://api.github.com"
+
+// Release notes across a jump over many versions (LO-07). One GitHub call
+// lists the releases. At most maxReleaseNotesShown of them are shown, newest
+// first, each cut at maxReleaseNoteBody, and no more than
+// maxReleaseNotesTotal in all, so the page and the AI prompt stay readable.
+const (
+	maxReleaseNotesShown = 10
+	maxReleaseNoteBody   = 3000
+	maxReleaseNotesTotal = 15000
+	// maxReleaseListBytes caps the one list answer. A list cut off at the
+	// cap does not parse, and Sharko asks for the newest release alone.
+	maxReleaseListBytes = 5 << 20
+	// releaseListPerPage is the most releases GitHub gives in one answer.
+	releaseListPerPage = 100
+)
+
+// githubRelease is one release as the GitHub API returns it.
+type githubRelease struct {
+	TagName string `json:"tag_name"`
+	Name    string `json:"name"`
+	Body    string `json:"body"`
+	Draft   bool   `json:"draft"`
+}
+
+// githubRepoFor finds the GitHub repository whose releases describe this
+// chart: Chart.yaml sources[], then Chart.yaml home, then guessGitHubRepo.
+// "" means none was found.
+func (f *Fetcher) githubRepoFor(ctx context.Context, repoURL, chartName, version string) string {
 	var githubRepo string
 	if meta, err := f.fetchChartYAML(ctx, repoURL, chartName, version); err == nil {
 		// sources[] first
@@ -646,74 +767,313 @@ func (f *Fetcher) FetchReleaseNotes(ctx context.Context, repoURL, chartName, ver
 			}
 		}
 	}
-
-	// 2. Fall back to heuristic if Chart.yaml didn't yield a repo.
 	if githubRepo == "" {
 		githubRepo = guessGitHubRepo(repoURL, chartName)
 	}
+	return githubRepo
+}
 
-	if githubRepo == "" {
-		return "Release notes not available (no GitHub repository found for this chart).", nil
-	}
-
-	// Fetch from GitHub Releases API
-	// Try tag patterns: {chartName}-{version}, v{version}, {version}
-	tagPatterns := []string{
+// releaseTagsFor is the tags a release of this chart version may carry:
+// {chartName}-{version}, v{version}, {version}.
+func releaseTagsFor(chartName, version string) []string {
+	return []string{
 		chartName + "-" + version,
 		"v" + version,
 		version,
 	}
+}
 
-	for _, tag := range tagPatterns {
-		notes, err := f.fetchGitHubRelease(ctx, githubRepo, tag)
-		if err == nil && notes != "" {
-			// Truncate to 3000 chars to keep LLM context manageable
-			if len(notes) > 3000 {
-				notes = notes[:3000] + "\n... (truncated)"
-			}
-			return notes, nil
-		}
+// FetchReleaseNotes tries to get release notes for a chart version.
+// Precedence: Chart.yaml sources[] → Chart.yaml home → guessGitHubRepo heuristic.
+func (f *Fetcher) FetchReleaseNotes(ctx context.Context, repoURL, chartName, version string) (string, error) {
+	// This method carries on after fetchChartYAML fails — it falls back to
+	// guessing a GitHub repository from the address — so it cannot rely on
+	// getIndex's refusal having stopped it. Same rule, asked again here, not
+	// a second rule.
+	if err := credsafe.ValidateSupportedRepoURL(repoURL); err != nil {
+		return "", err
 	}
 
-	return "Release notes not found for version " + version + " (tried GitHub releases for " + githubRepo + ").", nil
+	githubRepo := f.githubRepoFor(ctx, repoURL, chartName, version)
+	if githubRepo == "" {
+		return releaseNotesNoRepo, nil
+	}
+	if notes, ok := f.fetchOneRelease(ctx, githubRepo, chartName, version); ok {
+		return notes, nil
+	}
+	return releaseNotesNotFound(version, githubRepo), nil
+}
+
+func releaseNotesNotFound(version, githubRepo string) string {
+	return "Release notes not found for version " + version + " (tried GitHub releases for " + githubRepo + ")."
+}
+
+// fetchOneRelease asks GitHub for the release of one version, trying each
+// tag spelling in turn. It returns the notes in the one-release shape
+// ("Release: name (tag)", a blank line, the body).
+func (f *Fetcher) fetchOneRelease(ctx context.Context, githubRepo, chartName, version string) (string, bool) {
+	for _, tag := range releaseTagsFor(chartName, version) {
+		notes, err := f.fetchGitHubRelease(ctx, githubRepo, tag)
+		if err == nil && notes != "" {
+			// Cut long notes to keep the page and the AI prompt readable.
+			return cutReleaseNoteBody(notes), true
+		}
+	}
+	return "", false
+}
+
+// FetchReleaseNotesBetween gets the release notes of every chart version
+// after fromVersion, up to and including toVersion, newest first (LO-07: a
+// jump over many versions used to show only the newest release).
+//
+// A jump of one version, or an empty fromVersion, gives exactly what
+// FetchReleaseNotes gives for toVersion. Otherwise the notes start with one
+// sentence that says how many of the versions in the jump are shown.
+func (f *Fetcher) FetchReleaseNotesBetween(ctx context.Context, repoURL, chartName, fromVersion, toVersion string) (string, error) {
+	if err := credsafe.ValidateSupportedRepoURL(repoURL); err != nil {
+		return "", err
+	}
+	between := f.versionsBetween(ctx, repoURL, chartName, fromVersion, toVersion)
+	if len(between) <= 1 {
+		return f.FetchReleaseNotes(ctx, repoURL, chartName, toVersion)
+	}
+
+	githubRepo := f.githubRepoFor(ctx, repoURL, chartName, toVersion)
+	if githubRepo == "" {
+		return releaseNotesNoRepo, nil
+	}
+
+	// One call for the whole list. A version with no release, or with an
+	// empty one, is left out and counted as not shown.
+	var entries []string
+	if releases, err := f.listGitHubReleases(ctx, githubRepo); err == nil {
+		byTag := make(map[string]githubRelease, len(releases))
+		for _, r := range releases {
+			if r.Draft || r.Body == "" {
+				continue
+			}
+			byTag[r.TagName] = r
+		}
+		for _, v := range between {
+			for _, tag := range releaseTagsFor(chartName, v) {
+				if r, ok := byTag[tag]; ok {
+					entries = append(entries, formatReleaseEntry(r))
+					break
+				}
+			}
+		}
+	}
+	if len(entries) == 0 {
+		// The list could not be read, or holds none of these versions (it
+		// gives the newest releases only). Ask for the newest one alone.
+		one, ok := f.fetchOneRelease(ctx, githubRepo, chartName, toVersion)
+		if !ok {
+			return releaseNotesNotFound(toVersion, githubRepo), nil
+		}
+		entries = []string{"## " + one}
+	}
+
+	var shown []string
+	used := 0
+	for _, e := range entries {
+		if len(shown) == maxReleaseNotesShown || used+len(e) > maxReleaseNotesTotal {
+			break
+		}
+		shown = append(shown, e)
+		used += len(e)
+	}
+	if len(shown) == 0 {
+		shown = entries[:1]
+	}
+
+	return releaseNotesHeader(len(shown), len(between), fromVersion, toVersion, githubRepo) +
+		"\n\n" + strings.Join(shown, "\n\n"), nil
+}
+
+// releaseNotesHeader is the sentence that opens the release notes of a jump
+// over more than one version.
+func releaseNotesHeader(shown, total int, fromVersion, toVersion, githubRepo string) string {
+	if shown >= total && total == 2 {
+		return fmt.Sprintf("Release notes for both versions after %s, up to %s, newest first.",
+			fromVersion, toVersion)
+	}
+	if shown >= total {
+		return fmt.Sprintf("Release notes for all %d versions after %s, up to %s, newest first.",
+			total, fromVersion, toVersion)
+	}
+	return fmt.Sprintf("Release notes for %d of the %d versions after %s, up to %s, newest first. "+
+		"For the others, see the [releases on GitHub](https://github.com/%s/releases).",
+		shown, total, fromVersion, toVersion, githubRepo)
+}
+
+// formatReleaseEntry is one release in a list of several: a heading, then
+// the body cut at maxReleaseNoteBody.
+func formatReleaseEntry(r githubRelease) string {
+	return fmt.Sprintf("## Release: %s (%s)\n\n%s", r.Name, r.TagName, cutReleaseNoteBody(r.Body))
+}
+
+// cutReleaseNoteBody cuts text longer than maxReleaseNoteBody bytes and says
+// so. The cut never lands inside a character (PRE-UP-7): a cut at the byte
+// count alone could split a character that takes more than one byte (an
+// accented letter, an emoji) in half, and the page showed a broken character
+// where the notes stopped.
+func cutReleaseNoteBody(text string) string {
+	if len(text) <= maxReleaseNoteBody {
+		return text
+	}
+	end := maxReleaseNoteBody
+	for end > 0 && !utf8.RuneStart(text[end]) {
+		end--
+	}
+	return text[:end] + "\n... (truncated)"
+}
+
+// versionsBetween lists the chart versions the repository index publishes
+// after fromVersion, up to and including toVersion, newest first. A
+// pre-release is left out unless toVersion is one. nil when the index cannot
+// be read or either end is not a version Sharko can compare.
+func (f *Fetcher) versionsBetween(ctx context.Context, repoURL, chartName, fromVersion, toVersion string) []string {
+	from, okFrom := parseChartSemver(fromVersion)
+	to, okTo := parseChartSemver(toVersion)
+	if !okFrom || !okTo || compareChartSemver(from, to) >= 0 {
+		return nil
+	}
+	versions, err := f.ListVersions(ctx, repoURL, chartName)
+	if err != nil {
+		return nil
+	}
+	type found struct {
+		spelling string
+		v        chartSemver
+	}
+	var out []found
+	seen := map[chartSemver]bool{}
+	for _, cv := range versions {
+		v, ok := parseChartSemver(cv.Version)
+		if !ok || seen[v] {
+			continue
+		}
+		if v.pre != "" && to.pre == "" {
+			continue
+		}
+		if compareChartSemver(v, from) <= 0 || compareChartSemver(v, to) > 0 {
+			continue
+		}
+		seen[v] = true
+		out = append(out, found{cv.Version, v})
+	}
+	sort.SliceStable(out, func(i, j int) bool { return compareChartSemver(out[i].v, out[j].v) > 0 })
+	spellings := make([]string, len(out))
+	for i, x := range out {
+		spellings[i] = x.spelling
+	}
+	return spellings
+}
+
+// chartSemver is a chart version read as major.minor.patch with an optional
+// pre-release part. Build metadata ("+...") is dropped.
+type chartSemver struct {
+	major, minor, patch int
+	pre                 string
+}
+
+func parseChartSemver(version string) (chartSemver, bool) {
+	var v chartSemver
+	s := strings.TrimPrefix(version, "v")
+	if i := strings.IndexByte(s, '+'); i >= 0 {
+		s = s[:i]
+	}
+	if i := strings.IndexByte(s, '-'); i >= 0 {
+		v.pre = s[i+1:]
+		s = s[:i]
+	}
+	parts := strings.Split(s, ".")
+	if len(parts) != 3 {
+		return v, false
+	}
+	nums := [3]int{}
+	for i, p := range parts {
+		n, err := strconv.Atoi(p)
+		if err != nil || n < 0 {
+			return v, false
+		}
+		nums[i] = n
+	}
+	v.major, v.minor, v.patch = nums[0], nums[1], nums[2]
+	return v, true
+}
+
+// compareChartSemver is -1, 0 or 1. A release is newer than any pre-release
+// of the same numbers; two pre-releases compare as text.
+func compareChartSemver(a, b chartSemver) int {
+	for _, d := range [3]int{a.major - b.major, a.minor - b.minor, a.patch - b.patch} {
+		if d < 0 {
+			return -1
+		}
+		if d > 0 {
+			return 1
+		}
+	}
+	switch {
+	case a.pre == b.pre:
+		return 0
+	case a.pre == "":
+		return 1
+	case b.pre == "":
+		return -1
+	}
+	return strings.Compare(a.pre, b.pre)
+}
+
+// listGitHubReleases reads the newest releases of a GitHub repository in one
+// call.
+func (f *Fetcher) listGitHubReleases(ctx context.Context, repo string) ([]githubRelease, error) {
+	var releases []githubRelease
+	path := fmt.Sprintf("/repos/%s/releases?per_page=%d", repo, releaseListPerPage)
+	if err := f.githubAPIGet(ctx, path, maxReleaseListBytes, &releases); err != nil {
+		return nil, err
+	}
+	return releases, nil
 }
 
 func (f *Fetcher) fetchGitHubRelease(ctx context.Context, repo, tag string) (string, error) {
-	url := fmt.Sprintf("https://api.github.com/repos/%s/releases/tags/%s", repo, tag)
-	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
+	var release githubRelease
+	if err := f.githubAPIGet(ctx, fmt.Sprintf("/repos/%s/releases/tags/%s", repo, tag), maxReleaseListBytes, &release); err != nil {
+		return "", err
+	}
+	if release.Body == "" {
+		return "", fmt.Errorf("empty release body")
+	}
+	return fmt.Sprintf("Release: %s (%s)\n\n%s", release.Name, release.TagName, release.Body), nil
+}
+
+// githubAPIGet reads one GitHub API answer into out, reading no more than
+// limit bytes of it.
+func (f *Fetcher) githubAPIGet(ctx context.Context, path string, limit int64, out interface{}) error {
+	req, err := http.NewRequestWithContext(ctx, "GET", githubAPIBase+path, nil)
 	if err != nil {
 		// Address-free, same reason as getIndex above (BF12). The host is
 		// a literal here, but the repository and tag in the path are not,
 		// and the rule is about the whole address.
-		return "", fmt.Errorf("the release-notes request could not be built (%s)",
+		return fmt.Errorf("the release-notes request could not be built (%s)",
 			credsafe.PlainFailureReason(err))
 	}
 	req.Header.Set("Accept", "application/vnd.github.v3+json")
 
 	resp, err := f.client.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("the release-notes request did not complete (%s)",
+		return fmt.Errorf("the release-notes request did not complete (%s)",
 			credsafe.PlainFailureReason(err))
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != 200 {
-		return "", fmt.Errorf("GitHub returned %d", resp.StatusCode)
+		return fmt.Errorf("GitHub returned %d", resp.StatusCode)
 	}
-
-	var release struct {
-		TagName string `json:"tag_name"`
-		Name    string `json:"name"`
-		Body    string `json:"body"`
+	if err := json.NewDecoder(io.LimitReader(resp.Body, limit)).Decode(out); err != nil {
+		return fmt.Errorf("parsing GitHub release: %w", err)
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&release); err != nil {
-		return "", fmt.Errorf("parsing GitHub release: %w", err)
-	}
-
-	if release.Body == "" {
-		return "", fmt.Errorf("empty release body")
-	}
-	return fmt.Sprintf("Release: %s (%s)\n\n%s", release.Name, release.TagName, release.Body), nil
+	return nil
 }
 
 // guessGitHubRepo maps common Helm repo URLs to GitHub repos.

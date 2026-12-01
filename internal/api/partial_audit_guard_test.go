@@ -340,7 +340,7 @@ var auditResultWriters = map[string]auditResultSite{
 		how: "SINGLE DEFINITE OUTCOME. One cluster's adopt finishing (or being released) after " +
 			"its pull request merged or closed. No item list, so no partial to fold.",
 	},
-	"record": {
+	"recordBy": {
 		file: "connection_credential_check.go",
 		how: "SINGLE DEFINITE OUTCOME, read-only. One connection's credential check: it ran " +
 			"or it did not, and it writes nothing either way. No item list, so no partial to fold.",
@@ -354,8 +354,8 @@ var auditResultWriters = map[string]auditResultSite{
 	"runInitOperation": {
 		file: "init.go",
 		how: "SINGLE DEFINITE OUTCOME. Every failing step returns before this line, so the " +
-			"entry is only written when init finished. Orchestrator.InitRepo, which is the " +
-			"only thing on this endpoint's side that produces a \"partial\", has no caller.",
+			"entry is only written when init finished. Orchestrator.InitRepo, the old path " +
+			"that produced a \"partial\", is gone.",
 	},
 	"handleGitWebhook": {
 		file: "webhooks.go",

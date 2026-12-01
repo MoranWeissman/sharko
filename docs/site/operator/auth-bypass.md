@@ -84,7 +84,7 @@ valid signature made with the webhook secret.
 4. **Change every password and token Sharko holds.** Treat all of them as known to the attacker.
 
    - **The admin password.** This works while Sharko is stopped. It writes a new random password
-     and prints it:
+     and prints it. If Sharko is running, it logs `admin` out everywhere within 30 seconds:
 
      ```sh
      sharko reset-admin --namespace "$SHARKO_NS" --secret sharko

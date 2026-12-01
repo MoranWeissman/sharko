@@ -49,10 +49,12 @@ func helmIndexYAMLFor(chart string, versions []string) string {
 }
 
 // newTestUpgradeSvc creates an UpgradeService with a real helm.Fetcher (backed by httptest) and optional advisory mock.
+// The fetcher has a plain client: helm.NewFetcher refuses a chart repository
+// on this machine, which is where httptest serves it.
 func newTestUpgradeSvc(advSrc advisorySource) *UpgradeService {
 	return &UpgradeService{
 		parser:              config.NewParser(),
-		fetcher:             helm.NewFetcher(),
+		fetcher:             helm.NewFetcherWithClient(&http.Client{}),
 		advisories:          advSrc,
 		managedClustersPath: "configuration/managed-clusters.yaml",
 	}
@@ -846,7 +848,9 @@ func TestGetAISummary_ChainedFromV4CheckUpgrade(t *testing.T) {
 	defer fakeLLM.Close()
 
 	aiClient := ai.NewClient(ai.Config{Provider: ai.ProviderOllama, OllamaURL: fakeLLM.URL, OllamaModel: "test-model"})
-	svc := NewUpgradeService(aiClient, nil, "")
+	// The chart repository is an httptest server on this machine, which the
+	// fetcher NewUpgradeService makes refuses.
+	svc := NewUpgradeService(aiClient, nil, "").WithChartFetcher(helm.NewFetcherWithClient(&http.Client{}))
 	if !svc.IsAIEnabled() {
 		t.Fatal("expected IsAIEnabled() true with a configured provider")
 	}

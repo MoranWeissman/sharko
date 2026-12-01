@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, ArrowRight, Wrench, X } from 'lucide-react'
 import type { RepoStatusReason } from '@/services/api'
+import { ARGOCD_TOKEN_REFUSED_HEADING } from '@/hooks/useArgoCDAccess'
 
 /**
  * Non-blocking, dismissible banner shown at the top of the app whenever
@@ -15,7 +16,7 @@ import type { RepoStatusReason } from '@/services/api'
  * "the repo was never set up", throwing the user into the re-bootstrap
  * wizard. Later, an expired ArgoCD token produced the same false "the engine
  * app already exists but is not healthy" claim. None of that is a setup
- * problem — it belongs in Settings → Connections, or (for a genuinely broken
+ * problem — it belongs in Settings → Connection, or (for a genuinely broken
  * engine app) a user-invited repair screen. So instead of hard-blocking the
  * app or auto-opening the wizard, Sharko keeps the user in their working app
  * and surfaces the actual problem here, with a way to fix it.
@@ -23,6 +24,13 @@ import type { RepoStatusReason } from '@/services/api'
  * The amber/warning styling + AlertTriangle icon + dismiss X mirror the
  * established AttributionNudge / DriftAlertsPanel inline-banner pattern.
  */
+
+/**
+ * LO-58: the banner's body while ArgoCD refuses Sharko's token. Its first
+ * line is ARGOCD_TOKEN_REFUSED_HEADING, the same words every page uses.
+ */
+export const ARGOCD_TOKEN_REFUSED_BANNER_BODY =
+  'The token may have expired, or someone deleted it in ArgoCD. Until you replace it in Settings → Connection, anything that comes from ArgoCD shows as unknown or not checked.'
 
 /** Words of the bar shown while the Git host is limiting Sharko. Pinned by exact text. */
 export const GIT_LIMIT_BANNER_HEADING = "Your Git host is limiting Sharko's requests right now."
@@ -66,8 +74,8 @@ function bannerContent(reason?: RepoStatusReason): BannerContent {
       }
     case 'argocd_auth_failed':
       return {
-        heading: "Sharko's ArgoCD credential is no longer valid.",
-        body: "ArgoCD rejected the token Sharko uses to check on the cluster — the token is likely expired or was revoked.",
+        heading: ARGOCD_TOKEN_REFUSED_HEADING,
+        body: ARGOCD_TOKEN_REFUSED_BANNER_BODY,
         action: 'settings',
       }
     case 'argocd_forbidden':
@@ -78,13 +86,13 @@ function bannerContent(reason?: RepoStatusReason): BannerContent {
       // and offering one would wrongly imply Sharko found something broken.
       return {
         heading: "ArgoCD refused Sharko's token permission to read applications.",
-        body: "The token is valid but lacks permission to check the engine app, so Sharko can't confirm whether it's healthy. Grant the token permission, or replace it, in Settings → Connections.",
+        body: "The token is valid but lacks permission to check the engine app, so Sharko can't confirm whether it's healthy. Grant the token permission, or replace it, in Settings → Connection.",
         action: 'settings',
       }
     case 'argocd_unreachable':
       return {
-        heading: "Sharko can't reach ArgoCD right now.",
-        body: "Sharko couldn't get an answer from ArgoCD, so it can't confirm whether the cluster is in sync.",
+        heading: "Sharko got no usable answer from ArgoCD right now.",
+        body: "Sharko couldn't get a usable answer from ArgoCD, so it can't confirm whether the cluster is in sync.",
         action: 'settings',
       }
     case 'bootstrap_unreachable':
@@ -153,7 +161,7 @@ export function ConnectionErrorBanner({
             to="/settings?section=connections"
             className="mt-2 inline-flex items-center gap-1 rounded-md border border-amber-400 bg-amber-100 px-3 py-1 text-xs font-medium hover:bg-amber-200 dark:border-amber-700 dark:bg-amber-900 dark:hover:bg-amber-800"
           >
-            Open Settings → Connections
+            Open Settings → Connection
             <ArrowRight className="h-3 w-3" />
           </Link>
         )}

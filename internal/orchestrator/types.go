@@ -457,7 +457,16 @@ type UnadoptClusterResult struct {
 	Error   string        `json:"error,omitempty"`
 	Message string        `json:"message,omitempty"`
 	DryRun  *DryRunResult `json:"dry_run,omitempty"`
+	// Code is set only on a "failed" result whose cause the caller can act
+	// on: UnadoptCodeOtherRemovalWaiting when another removal or un-adopt of
+	// the same cluster still waits in its pull request.
+	Code string `json:"code,omitempty"`
 }
+
+// UnadoptCodeOtherRemovalWaiting marks a failed un-adopt that stopped
+// because another removal or un-adopt of the same cluster still waits in
+// its pull request. The API answers it with 409.
+const UnadoptCodeOtherRemovalWaiting = "other_removal_waiting"
 
 // RemoveClusterRequest is the input for cluster removal with configurable cleanup.
 type RemoveClusterRequest struct {
@@ -482,6 +491,10 @@ type RemoveClusterResult struct {
 	Error          string        `json:"error,omitempty"`
 	Message        string        `json:"message,omitempty"`
 	DryRun         *DryRunResult `json:"dry_run,omitempty"`
+	// LoginKept is set when the cluster's login is kept in AWS Secrets
+	// Manager or in a Kubernetes Secret: Sharko never deletes it, and this
+	// says where it stays (LO-103). Empty when the login is not there.
+	LoginKept string `json:"login_kept,omitempty"`
 }
 
 // DisableAddonRequest is the input for disabling an addon on a cluster.
@@ -548,29 +561,4 @@ type InitRepoRequest struct {
 	AutoMerge       *bool  `json:"auto_merge,omitempty"`
 	GitUsername     string `json:"git_username,omitempty"`
 	GitToken        string `json:"git_token,omitempty"`
-}
-
-// InitRepoResult is the output of a successful repo initialization.
-type InitRepoResult struct {
-	Status string          `json:"status"`
-	Repo   *InitRepoInfo   `json:"repo,omitempty"`
-	ArgoCD *InitArgocdInfo `json:"argocd,omitempty"`
-}
-
-// InitRepoInfo holds Git repo details in the init response.
-type InitRepoInfo struct {
-	URL          string   `json:"url,omitempty"`
-	Branch       string   `json:"branch,omitempty"`
-	FilesCreated []string `json:"files_created"`
-	PRUrl        string   `json:"pr_url,omitempty"`
-	PRID         int      `json:"pr_id,omitempty"`
-	Merged       bool     `json:"merged"`
-}
-
-// InitArgocdInfo holds ArgoCD bootstrap details in the init response.
-type InitArgocdInfo struct {
-	Bootstrapped bool   `json:"bootstrapped"`
-	RootApp      string `json:"root_app,omitempty"`
-	SyncStatus   string `json:"sync_status,omitempty"`
-	SyncError    string `json:"sync_error,omitempty"`
 }

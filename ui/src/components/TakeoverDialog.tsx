@@ -92,6 +92,23 @@ const ROW_TONE: Record<TakeoverFinding['status'], string> = {
 }
 
 /**
+ * The words a check uses when there is nothing for the person to do. Only a
+ * check that says exactly this hides its "What to do" line.
+ */
+const NOTHING_TO_DO = 'Nothing to do.'
+
+/**
+ * Whether a check shows its "What to do" line. A check that is not green
+ * always does. A green one does when it still asks something of the person,
+ * for example "Go ahead and take it over again to finish." (I2-B).
+ */
+export function showsWhatToDo(f: TakeoverFinding): boolean {
+  if (f.status !== 'ok') return true
+  const todo = (f.what_to_do ?? '').trim()
+  return todo !== '' && todo !== NOTHING_TO_DO
+}
+
+/**
  * PreflightReportView — the four checks. Presentational only, exported so
  * the same rendering can be dropped inline on the cluster page without the
  * modal wrapper.
@@ -123,7 +140,7 @@ export function PreflightReportView({ report }: { report: TakeoverReport }) {
             </div>
             <p className="ml-6 mt-0.5 text-sm text-[#3a6a8a] dark:text-gray-400">{f.detail}</p>
             <p className="ml-6 mt-1 text-sm text-[#3a6a8a] dark:text-gray-400">{f.what_it_means}</p>
-            {f.status !== 'ok' && (
+            {showsWhatToDo(f) && (
               <p
                 data-testid={`takeover-todo-${f.id}`}
                 className="ml-6 mt-1.5 rounded-md bg-white/70 px-2.5 py-1.5 text-xs font-medium text-[#0a2a4a] ring-1 ring-black/5 dark:bg-black/20 dark:text-gray-200 dark:ring-white/10"

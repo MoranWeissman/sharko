@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { ClustersOverview } from '@/views/ClustersOverview';
+import { ClustersOverview, ROLE_ARN_HELP } from '@/views/ClustersOverview';
 import { AuthContext } from '@/hooks/useAuth';
 
 // V2-cleanup-88.5 — the two-layer registration dialog. V2-cleanup-89.2
@@ -140,8 +140,15 @@ describe('ClustersOverview — two-layer registration dialog (V2-cleanup-88.5)',
     // credentials, not cluster type, so the strip never claims the
     // cluster IS or ISN'T EKS.
     expect(
-      screen.getByText(/Sharko will connect with the credentials you provide/),
+      screen.getByText(/Sharko has no AWS login of its own here, so it will use the cluster login you enter below\./),
     ).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('the credentials you provide');
+    // LO-48: the Role ARN help names no thing the reader cannot find.
+    expect(screen.getByText(ROLE_ARN_HELP)).toBeInTheDocument();
+    expect(ROLE_ARN_HELP).toBe(
+      'Only fill this in to connect through a different AWS role. If you leave it empty, Sharko uses its own AWS login.',
+    );
+    expect(document.body.textContent).not.toContain('identity shown above');
     const guideLink = screen.getByRole('link', { name: /see the setup guide/i });
     expect(guideLink).toHaveAttribute(
       'href',
@@ -246,12 +253,12 @@ describe('ClustersOverview — two-layer registration dialog (V2-cleanup-88.5)',
     expect(screen.queryByTestId('identity-strip')).not.toBeInTheDocument();
     expect(screen.queryByText(/Running on EKS\?/)).not.toBeInTheDocument();
     // Amazon EKS: the line shows, right where its fields are.
-    fireEvent.change(screen.getByDisplayValue(/Paste kubeconfig/i), { target: { value: 'eks-token' } });
+    fireEvent.change(screen.getByDisplayValue(/Paste a kubeconfig/i), { target: { value: 'eks-token' } });
     expect(await screen.findByTestId('identity-strip')).toBeInTheDocument();
     expect(screen.getByText(/Running on EKS\?/)).toBeInTheDocument();
   });
 
-  it('S37: switching to "Manage a cluster ArgoCD already connects to" drops the Amazon EKS fields and the identity line', async () => {
+  it('S37: switching to "Me, or ArgoCD already has it" drops the Amazon EKS fields and the identity line', async () => {
     mockGetSystemCapabilities.mockResolvedValue({ aws: { detected: false, method: 'none' }, hub_platform: 'unknown' });
     renderView();
     await openAddDialog();

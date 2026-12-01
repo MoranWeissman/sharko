@@ -98,6 +98,11 @@ jobs:
         env:
           GOTMPDIR: /tmp
           E2E_OFFLINE: "0"
+          # A failed kind-backed test saves its own clusters' state here
+          # (node status, pod events, ArgoCD logs, kind node logs) before
+          # the harness deletes them. See tests/e2e/harness/diagnostics.go.
+          # Absolute: each test binary runs from its own package folder.
+          E2E_DIAG_DIR: ${{ github.workspace }}/_dist/kind-diagnostics
         run: make test-e2e-report
 
       - name: Upload coverage HTML
@@ -115,6 +120,23 @@ jobs:
           name: release-e2e-junit-${{ github.event.workflow_run.head_branch }}
           path: _dist/e2e-junit.xml
           retention-days: 30
+
+      # The harness already saved each failed test's clusters under
+      # _dist/kind-diagnostics/<TestName>/ before deleting them. This step
+      # only catches clusters still alive when the job stopped (for example
+      # a go test timeout, where no cleanup runs).
+      - name: Save kind cluster diagnostics on failure
+        if: failure()
+        run: scripts/ci/kind-diagnostics.sh _dist/kind-diagnostics
+
+      - name: Upload kind cluster diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-e2e-kind-diagnostics-${{ github.event.workflow_run.head_branch }}
+          path: _dist/kind-diagnostics
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Cleanup stale kind clusters
         if: always()
@@ -704,6 +726,7 @@ jobs:
           build-args: |
             CACHE_BUST=${{ github.event.workflow_run.head_sha }}
             COMMIT=${{ github.event.workflow_run.head_sha }}
+            RELEASE_BUILD=true
             VERSION=${{ steps.version.outputs.VERSION }}
           cache-from: type=gha
           # ignore-error=true: on run 30956764008 (2026-08-04) the image

@@ -4,9 +4,8 @@
         "description": "Addon management server for Kubernetes clusters, built on ArgoCD.",
         "title": "Sharko API",
         "contact": {},
-        "version": "1.0.0"
+        "version": "4.0"
     },
-    "host": "localhost:8080",
     "basePath": "/api/v1",
     "paths": {
         "/addons": {
@@ -62,6 +61,13 @@
                     },
                     "409": {
                         "description": "Addon already exists in catalog (code addon_already_exists), or the repo uses the v4 layout (code repo_layout)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "422": {
+                        "description": "The chart repository address is not allowed (code chart_repo_address_blocked)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -134,6 +140,13 @@
                 "responses": {
                     "200": {
                         "description": "Addon list",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "400": {
+                        "description": "page or per_page is not a whole number of 1 or more",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -271,8 +284,15 @@
                             "additionalProperties": true
                         }
                     },
+                    "422": {
+                        "description": "catalog.yaml is blank (code empty_catalog_file), or a cluster file is not valid (code cluster_file_invalid)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
                     "502": {
-                        "description": "Sharko could not reach the Git host or the chart repository",
+                        "description": "Sharko could not reach the Git host or the chart repository (code chart_repo_unreadable), or could not read catalog.yaml (code catalog_unreadable)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -602,6 +622,13 @@
                             "additionalProperties": true
                         }
                     },
+                    "422": {
+                        "description": "catalog.yaml is in the repo but blank (code empty_catalog_file)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
                     "500": {
                         "description": "Internal error",
                         "schema": {
@@ -691,8 +718,15 @@
                             "additionalProperties": true
                         }
                     },
+                    "422": {
+                        "description": "catalog.yaml is blank (code empty_catalog_file), or a cluster file is not valid (code cluster_file_invalid)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
                     "502": {
-                        "description": "Sharko could not reach the Git host or the chart repository (code chart_repo_unreadable)",
+                        "description": "Sharko could not reach the Git host or the chart repository (code chart_repo_unreadable), or could not read catalog.yaml (code catalog_unreadable)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -772,8 +806,15 @@
                             "additionalProperties": true
                         }
                     },
+                    "422": {
+                        "description": "catalog.yaml is blank (code empty_catalog_file), or a cluster file is not valid (code cluster_file_invalid)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
                     "502": {
-                        "description": "Sharko could not reach the Git host or the chart repository (code chart_repo_unreadable)",
+                        "description": "Sharko could not reach the Git host or the chart repository (code chart_repo_unreadable), or could not read catalog.yaml (code catalog_unreadable)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -808,7 +849,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Addon values",
+                        "description": "Addon values (values_yaml is empty when the add-on is in the catalog but has no global values file)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -816,6 +857,20 @@
                     },
                     "400": {
                         "description": "Bad request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "404": {
+                        "description": "No add-on with that name",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "422": {
+                        "description": "catalog.yaml is in the repo but blank (code empty_catalog_file)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -1809,7 +1864,7 @@
                 ],
                 "responses": {
                     "200": {
-                        "description": "Session token, username, and role",
+                        "description": "Session token, username, role, and must_change_password (true when the user must pick a new password before anything else)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -2042,7 +2097,7 @@
                         }
                     },
                     "422": {
-                        "description": "The addons cannot be added or enabled as asked — see the code field",
+                        "description": "The addons cannot be added or enabled as asked — see the code field (code chart_repo_address_blocked when a typed chart repository address is not allowed)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -2125,7 +2180,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Removes one addon's entry from catalog.yaml — and its values/global/{name}.yaml (plus any stray values/clusters/*/{name}.yaml left over from an earlier enable/disable cycle) — as one pull request. Refuses with 409 (code addon_enabled_on_clusters) when the addon is still switched on in any cluster: a delete must never leave a cluster pointing an enabled addon at a catalog entry that no longer exists — switch it off on those clusters first (DELETE /api/v1/v4/clusters/{cluster}/addons/{addon}), then delete it here. Without confirmation (yes: true in the body, or ?confirm=true) and without dry_run, returns a 400 impact report naming every file the delete would touch — the same contract shape as DELETE /api/v1/addons/{name} (the v3 door), so a client written against that one confirms this one the same way. dry_run returns a 200 preview with real diffs.",
+                "description": "Removes one addon's entry from catalog.yaml — and its values/global/{name}.yaml (plus any stray values/clusters/*/{name}.yaml left over from an earlier enable/disable cycle) — as one pull request. Refuses with 409 (code addon_enabled_on_clusters) when the addon is still switched on in any cluster: a delete must never leave a cluster pointing an enabled addon at a catalog entry that no longer exists — switch it off on those clusters first (DELETE /api/v1/v4/clusters/{cluster}/addons/{addon}), then delete it here. Without confirmation (yes: true in the body, or ?confirm=true) and without dry_run, returns a 400 impact report naming every file the delete would touch — the same contract shape as DELETE /api/v1/addons/{name} (the v3 door), so a client written against that one confirms this one the same way. dry_run returns a 200 preview with real diffs. While another pull request Sharko opened that changes catalog.yaml is still open, the impact report, the preview and the answer carry a warnings list that names it: once one of the two is merged, Git may not be able to merge the other.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2195,7 +2250,7 @@
                         }
                     },
                     "422": {
-                        "description": "catalog.yaml exists but is blank (code empty_catalog_file)",
+                        "description": "catalog.yaml exists but is blank (code empty_catalog_file), or a cluster-addons file Sharko has to check for this add-on is not a valid cluster file (code cluster_file_invalid)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -2216,7 +2271,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Changes one or more fields of an addon ALREADY in catalog.yaml and opens a pull request with exactly that edit — merge semantics: only the fields present in the request body change, everything else on the existing entry is left exactly as it was. This is an edit, not a rebuild — POST /api/v1/catalog/addons is the door for a brand-new entry. `settings` merges field-by-field onto whatever settings block is already there; `secrets`, `additional_sources` and `extra_helm_values` each replace the existing value whole when sent. Supports dry_run (returns a preview with the real diff, no side effects) and the same auto_merge override every other catalog write accepts. The real write is one pull request touching only catalog.yaml.",
+                "description": "Changes one or more fields of an addon ALREADY in catalog.yaml and opens a pull request with exactly that edit — merge semantics: only the fields present in the request body change, everything else on the existing entry is left exactly as it was. This is an edit, not a rebuild — POST /api/v1/catalog/addons is the door for a brand-new entry. `settings` merges field-by-field onto whatever settings block is already there; `secrets`, `additional_sources` and `extra_helm_values` each replace the existing value whole when sent. Supports dry_run (returns a preview with the real diff, no side effects) and the same auto_merge override every other catalog write accepts. The real write is one pull request touching only catalog.yaml. An edit that asks for what the entry already has opens no pull request and answers 400 with code nothing_to_change, for a dry run too.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2253,7 +2308,7 @@
                         }
                     },
                     "400": {
-                        "description": "Bad request, invalid addon name, or an empty edit (code invalid_request)",
+                        "description": "Bad request, invalid addon name, or an empty edit (code invalid_request); the entry already has what was asked, so no pull request was opened (code nothing_to_change)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -2281,7 +2336,7 @@
                         }
                     },
                     "422": {
-                        "description": "catalog.yaml exists but is blank (code empty_catalog_file), or the edit leaves the entry incomplete (code incomplete_entry, with a problems array)",
+                        "description": "catalog.yaml exists but is blank (code empty_catalog_file), the edit leaves the entry incomplete (code incomplete_entry, with a problems array), or the new chart repository address is not allowed (code chart_repo_address_blocked)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -2543,6 +2598,13 @@
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/github_com_MoranWeissman_sharko_internal_models.ClustersResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "page or per_page is not a whole number of 1 or more",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
                         }
                     }
                 }
@@ -3063,7 +3125,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Removes a cluster with configurable cleanup scope.\nPass cleanup=all (default) to remove Git config and clean up ArgoCD + remote secrets.\nPass cleanup=git to remove Git config only. Pass cleanup=none for managed-clusters entry only.\nRequires yes=true for confirmation. Pass dry_run=true to preview.\nOn a v4 repo, the Git side removes the cluster from the root managed-clusters.yaml and deletes cluster-addons/{name}.yaml plus every Helm values file under values/clusters/{name}/ (cleanup=all/git); cleanup=none only removes the managed-clusters.yaml entry. ArgoCD-side behavior (remote secret cleanup, the ArgoCD cluster Secret delete/skip decision) is the same on every repo layout.",
+                "description": "Removes a cluster with configurable cleanup scope.\nPass cleanup=all (default) to remove Git config and clean up ArgoCD + remote secrets.\nPass cleanup=git to remove Git config only. Pass cleanup=none for managed-clusters entry only.\nRequires yes=true for confirmation. Pass dry_run=true to preview.\nSharko never deletes a cluster's login from the secrets backend. When the login is kept in AWS Secrets Manager, login_kept says so and gives the secret name and region; when it is kept in a Kubernetes Secret, the Secret's name and namespace.\nOn a v4 repo, the Git side removes the cluster from the root managed-clusters.yaml and deletes cluster-addons/{name}.yaml plus every Helm values file under values/clusters/{name}/ (cleanup=all/git); cleanup=none only removes the managed-clusters.yaml entry. ArgoCD-side behavior (remote secret cleanup, the ArgoCD cluster Secret delete/skip decision) is the same on every repo layout.",
                 "consumes": [
                     "application/json"
                 ],
@@ -5123,6 +5185,13 @@
                             "$ref": "#/definitions/internal_api.testClusterResponse"
                         }
                     },
+                    "400": {
+                        "description": "The request body is not valid JSON",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
@@ -5210,18 +5279,23 @@
                             "additionalProperties": true
                         }
                     },
-                    "409": {
-                        "description": "Cluster was not adopted, or the repo carries both the old and the new layout (code repo_layout)",
+                    "404": {
+                        "description": "Sharko cannot find a cluster with this name in ArgoCD",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
                         }
                     },
-                    "502": {
-                        "description": "Gateway error",
+                    "409": {
+                        "description": "Cluster was not adopted, the repo carries both the old and the new layout (code repo_layout), or another removal of this cluster still waits in its pull request (code other_removal_waiting, nothing was changed)",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/internal_api.unadoptFailedResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "The un-adopt did not happen: Git or the mark on the ArgoCD connection failed. Nothing was changed. Read error and detail",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.unadoptFailedResponse"
                         }
                     }
                 }
@@ -5234,7 +5308,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Reads out, one by one, what unregistering this cluster will do — what leaves the repo, what happens to its ArgoCD connection, what is deployed there today, and which ApplicationSets may react to the labels a takeover carried over.\nWrites nothing and deletes nothing. It is the read that comes before the removal.",
+                "description": "Reads out, one by one, what unregistering this cluster will do — what leaves the repo, what happens to its ArgoCD connection, what is deployed there today, where its login stays when it is kept in AWS Secrets Manager (id login-in-aws) or in a Kubernetes Secret (id login-in-k8s-secret): Sharko never deletes it, and which ApplicationSets may react to the labels a takeover carried over.\nWrites nothing and deletes nothing. It is the read that comes before the removal.",
                 "produces": [
                     "application/json"
                 ],
@@ -5249,6 +5323,12 @@
                         "name": "name",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The removal you are about to do: cleanup=all (the default) deletes a connection Sharko owns; cleanup=git or cleanup=none keeps it",
+                        "name": "cleanup",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -5671,7 +5751,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Updates an existing connection configuration; empty token fields retain their saved values. A request whose `git` or `argocd` block carries none of that block's identifying fields (e.g. a GitOps-settings-only or secrets-provider-only save) is treated as not touching that section — the stored `git`/`argocd` config is kept as-is instead of being overwritten with empty values. Secrets backend rules, for both `provider` (cluster credentials) and `addon_secret_provider` (addon secret values): a block that is left out keeps the saved one; a block whose `type` is empty clears the saved one (for the addon backend that means addon secret values come from the cluster backend again); a block with a `type` replaces the saved one, except that when it names the same backend as the saved one (aliases count as the same) and leaves `namespace` or `role_arn` empty, the saved `namespace` and `role_arn` are kept. A different backend starts clean.",
+                "description": "Updates an existing connection configuration; empty token fields retain their saved values. A request whose `git` or `argocd` block carries none of that block's identifying fields (e.g. a GitOps-settings-only or secrets-provider-only save) is treated as not touching that section — the stored `git`/`argocd` config is kept as-is instead of being overwritten with empty values. Secrets backend rules, for both `provider` (cluster credentials) and `addon_secret_provider` (addon secret values): a block that is left out keeps the saved one; a block whose `type` is empty clears the saved one (for the addon backend that means addon secret values come from the cluster backend again); a block with a `type` replaces the saved one, except that when it names the same backend as the saved one (aliases count as the same), an empty `namespace` keeps the saved `namespace`, and a block that leaves the `role_arn` key out keeps the saved `role_arn`. A `role_arn` that is sent wins, even an empty one, which clears the saved default AWS role. A `role_arn` that is not an IAM role ARN (`arn:aws:iam::\u003caccount\u003e:role/\u003cname\u003e`) is refused with 400. A different backend starts clean.",
                 "consumes": [
                     "application/json"
                 ],
@@ -5771,6 +5851,13 @@
                     },
                     "401": {
                         "description": "Unauthorized",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "404": {
+                        "description": "No connection with that name",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -6352,6 +6439,13 @@
                     },
                     "202": {
                         "description": "Operation accepted — poll operation_id for progress",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "400": {
+                        "description": "The request body is not valid JSON",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -7189,6 +7283,13 @@
                             "$ref": "#/definitions/internal_api.NotificationListResponse"
                         }
                     },
+                    "400": {
+                        "description": "page or per_page is not a whole number of 1 or more",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
@@ -7494,7 +7595,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Lists the clusters the credentials backend has sign-in details for, and marks which ones ArgoCD already has.\nThis is what GET /clusters/available used to send. The CLI's batch register --from-provider uses it.",
+                "description": "Lists the clusters the credentials backend has sign-in details for, and marks the ones Sharko already has: the same name in Git or ArgoCD, a cluster in Git whose secret path is this secret, an open register pull request, or an ArgoCD cluster with the same address.\nregistered_as gives the name Sharko knows the cluster by when it is another name. This is what GET /clusters/available used to send. The CLI's add-clusters --from-provider uses it.",
                 "produces": [
                     "application/json"
                 ],
@@ -7518,7 +7619,7 @@
                         }
                     },
                     "502": {
-                        "description": "Gateway error",
+                        "description": "Sharko could not read the credentials backend, ArgoCD or Git",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -7668,7 +7769,7 @@
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Filter by status (open, merged, closed, finishing). Empty = open ones plus merged or closed ones Sharko is still finishing.",
+                        "description": "Filter by status (open, merged, closed, finishing). Empty = open ones, merged or closed ones Sharko is still finishing, and merged or closed ones where Sharko gave up (finish_gave_up is true; kept for 30 days).",
                         "name": "status",
                         "in": "query"
                     },
@@ -7708,6 +7809,13 @@
                         "description": "List of tracked PRs (sorted newest-first)",
                         "schema": {
                             "$ref": "#/definitions/internal_api.PRListResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "status is not one of open, merged, closed or finishing",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
                         }
                     },
                     "500": {
@@ -7762,8 +7870,15 @@
                             "$ref": "#/definitions/internal_api.MergedPRsResponse"
                         }
                     },
-                    "500": {
-                        "description": "Internal error",
+                    "429": {
+                        "description": "The Git provider turned Sharko down for asking too often",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "502": {
+                        "description": "Sharko could not read the merged pull requests from the Git provider. The message is one fixed Sharko sentence, never the Git provider's own error text, which can carry the repository token.",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -7959,7 +8074,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Checks whether the GitOps repository has been bootstrapped (the engine pin at sharko-engine.yaml exists on the base branch) AND whether the ArgoCD bootstrap Application is Synced + Healthy. The wizard gate in the UI uses bootstrap_synced to auto-open the recovery wizard when the cluster-side bootstrap is missing or degraded even though the repo files are present — except for reason \"argocd_auth_failed\" (ArgoCD rejected Sharko's token), \"argocd_forbidden\" (ArgoCD rejected Sharko's token with a 403 — the token is valid but lacks permission to read applications), or \"argocd_unreachable\" (Sharko could not get a usable answer from ArgoCD), which are credential/permission/connectivity problems the wizard cannot fix, so the UI surfaces those as a banner instead of re-opening setup.",
+                "description": "Checks whether the GitOps repository has been bootstrapped (the engine pin at sharko-engine.yaml exists on the base branch) AND whether the ArgoCD bootstrap Application is Synced + Healthy. The wizard gate in the UI uses bootstrap_synced to auto-open the recovery wizard when the cluster-side bootstrap is missing or degraded even though the repo files are present — except for reason \"argocd_auth_failed\" (ArgoCD refused Sharko's token), \"argocd_forbidden\" (ArgoCD refused Sharko's token with a 403 — the token is valid but lacks permission to read applications), or \"argocd_unreachable\" (Sharko could not get a usable answer from ArgoCD), which are credential/permission/connectivity problems the wizard cannot fix, so the UI surfaces those as a banner instead of re-opening setup.",
                 "produces": [
                     "application/json"
                 ],
@@ -8331,7 +8446,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns the managed-cluster self-heal setting (default false). On a repo in the v4 layout this setting does not matter for add-on labels: Sharko always puts them back on its own, because Git is the record of what runs where. Taking an add-on label off by hand uninstalls the add-on until Sharko puts the label back. On an older layout, false means drift is only reported and true means Sharko puts the labels back.",
+                "description": "Returns the managed-cluster self-heal setting (default false). On a repo in the v4 layout this setting does not matter for add-on labels: Sharko always puts them back on its own, because Git is the record of what runs where. Taking an add-on label off by hand uninstalls the add-on until Sharko puts the label back. On an older layout, false means drift is only reported and true means Sharko puts the labels back. Each row of GET /system/managed-secrets says in puts_back_on_its_own whether Sharko puts that secret back on its own. That answer already counts this setting, so a row on a v4 repo can say true while this says false.",
                 "produces": [
                     "application/json"
                 ],
@@ -8361,7 +8476,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Sets the managed-cluster self-heal setting. It never turns off the always-on put-back of add-on labels on a repo in the v4 layout; it only decides whether Sharko also puts labels back on an older layout. Admin only.",
+                "description": "Sets the managed-cluster self-heal setting. It never turns off the always-on put-back of add-on labels on a repo in the v4 layout; it only decides whether Sharko also puts labels back on an older layout. The puts_back_on_its_own field on each managed-secrets row already counts this setting. Admin only.",
                 "consumes": [
                     "application/json"
                 ],
@@ -8518,7 +8633,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Reports what Sharko has auto-detected about its own runtime: whether it is running with an AWS identity (EKS Pod Identity / IRSA / default credential chain) and, best-effort, whether the hub cluster looks like EKS. Detection is cached for the life of the process — sts:GetCallerIdentity is called at most once, never per-request. Any authenticated user may read this; the register-cluster screen needs it before the user has picked a role.",
+                "description": "Reports what Sharko has auto-detected about its own runtime: whether it is running with an AWS identity (EKS Pod Identity / IRSA / default credential chain) and, best-effort, whether the hub cluster looks like EKS. Detection is cached for the life of the process — sts:GetCallerIdentity is called at most once, never per-request. Any authenticated user may read this; the register-cluster screen needs it before the user has picked a role. The identity ARN (which holds the AWS account number) is sent to admins only: for a viewer or an operator, identity_arn is left out, while detected and method stay.",
                 "produces": [
                     "application/json"
                 ],
@@ -8600,6 +8715,13 @@
                         "description": "Managed secrets summary",
                         "schema": {
                             "$ref": "#/definitions/internal_api.managedSecretsResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "page or per_page is not a whole number of 1 or more",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
                         }
                     },
                     "403": {
@@ -8912,7 +9034,28 @@
                         }
                     },
                     "400": {
-                        "description": "Bad request",
+                        "description": "Bad request, or the chart repository does not list target_version (code version_not_found)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "404": {
+                        "description": "Add-on is not in the catalog (code not_in_catalog)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "409": {
+                        "description": "AI is off (code ai_not_configured)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -8966,7 +9109,21 @@
                         }
                     },
                     "400": {
-                        "description": "Bad request",
+                        "description": "Bad request, or the chart repository does not list target_version (code version_not_found)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "404": {
+                        "description": "Add-on is not in the catalog (code not_in_catalog)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -9022,6 +9179,13 @@
                     },
                     "400": {
                         "description": "Bad request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "404": {
+                        "description": "Add-on is not in the catalog (code not_in_catalog)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -9084,6 +9248,13 @@
                     },
                     "403": {
                         "description": "Forbidden — requires addon.list",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "404": {
+                        "description": "Add-on is not in the catalog (code not_in_catalog)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -9436,6 +9607,13 @@
                             "additionalProperties": true
                         }
                     },
+                    "404": {
+                        "description": "No user has this name",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
                     "500": {
                         "description": "The user could not be saved",
                         "schema": {
@@ -9497,6 +9675,13 @@
                             "additionalProperties": true
                         }
                     },
+                    "404": {
+                        "description": "No user has this name",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
                     "500": {
                         "description": "The user could not be removed",
                         "schema": {
@@ -9514,7 +9699,10 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Resets a user's password and returns a new temporary password (admin only)",
+                "description": "Resets a user's password and returns a new temporary password (admin only). The API keys the user created are revoked too, unless the body says \"revoke_api_keys\": false. The body can be left out.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -9529,11 +9717,19 @@
                         "name": "username",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "description": "Whether the user's API keys are revoked too (default true)",
+                        "name": "body",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.ResetPasswordRequest"
+                        }
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "Temp password",
+                        "description": "Temp password, and the API keys that were revoked",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -9555,6 +9751,13 @@
                     },
                     "403": {
                         "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "404": {
+                        "description": "No user has this name",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -10717,6 +10920,10 @@
                 "namespace": {
                     "type": "string"
                 },
+                "reason": {
+                    "description": "Reason is Sharko's own sentence for why the application is in Error or\nfailing (broken YAML in a values file, a bad chart version, a failed\nsync). It is chosen from the KIND of ArgoCD failure and never carries\nArgoCD's own text, which quotes the repository address.",
+                    "type": "string"
+                },
                 "status": {
                     "type": "string"
                 },
@@ -10831,6 +11038,10 @@
                     "description": "AddonSecretsReady reports whether Sharko currently has resolvable\ncredentials for this cluster (V2-cleanup-88.3 — lazy credentials).\nComputed on every read via CredentialsResolvable — a cheap\npresence-of-config check (creds_source / connection mode / whether a\nsecrets backend is configured), NOT a live probe, mirroring the\nDerivedHealthStatus precedent above. true means a secret-bearing\naddon can likely be enabled on this cluster without hitting the\nEnableAddon pre-flight rejection; false means the UI should surface\n\"add connection credentials before enabling an addon with secrets\"\ninstead of letting the request round-trip into a 422. Registration\nitself never requires credentials — this field only matters once the\noperator tries to enable a secret-bearing addon.",
                     "type": "boolean"
                 },
+                "adopt_unfinished": {
+                    "description": "AdoptUnfinished is true when an adopt of this cluster was cut off\nafter its pull request merged (LO-110): the entry is in Git and was\nwritten by adopt, ArgoCD has the connection, but the connection is\nnot Sharko's yet, and Sharko is not still finishing an adopt pull\nrequest for it. Running adopt again finishes it, with no new pull\nrequest. Read on every list; never stored in Git.",
+                    "type": "boolean"
+                },
                 "adopted": {
                     "description": "Adopted is true when the cluster's ArgoCD connection carries\nSharko's adopted mark (sharko.dev/adopted, or one of its two older\nspellings). Read from ArgoCD on every list; never stored in Git.",
                     "type": "boolean"
@@ -10842,6 +11053,10 @@
                 "connection_managed_by": {
                     "description": "ConnectionManagedBy mirrors the managed-clusters.yaml entry's\nconnectionManagedBy field onto the API surface (V2-cleanup-57.2).\nEmpty means Sharko-managed (the default); \"user\" means the user\ncreated and maintains the ArgoCD cluster Secret and Sharko only\nsyncs addon labels onto it. The UI renders a read-only\n\"connection: managed by you\" caption off this field.",
                     "type": "string"
+                },
+                "connection_not_owned": {
+                    "description": "ConnectionNotOwned is true for an entry with no addedBy mark and no\nlogin recorded (no credsSource, no secretPath, not a connection\n\"managed by you\") whose ArgoCD connection exists but is not Sharko's\n(LO-99). An adopt or take over cut off in a Sharko version before\nthe addedBy mark leaves exactly that, and running it again is refused\nas a name clash. The way out is to remove the cluster from Sharko,\nkeeping the connection, then adopt it again. Sharko cannot prove\nwhere such an entry came from, so the page only says what is true and\nwhat to do. Read on every list; never stored in Git.",
+                    "type": "boolean"
                 },
                 "connection_status": {
                     "type": "string"
@@ -10913,7 +11128,11 @@
                     "type": "string"
                 },
                 "taken_over": {
-                    "description": "TakenOver is true when the cluster's ArgoCD connection carries\nsharko.dev/taken-over-at, i.e. Sharko took it over from another\nowner. The UI shows \"Remove the old labels\" only then.",
+                    "description": "TakenOver is true when the cluster's ArgoCD connection carries\nsharko.dev/taken-over-at, i.e. Sharko took it over from another\nowner with a take over. An adopt writes sharko.dev/adopted-at\ninstead (LO-99). The UI shows \"Remove the old labels\" when this or\nAdopted is true.",
+                    "type": "boolean"
+                },
+                "takeover_unfinished": {
+                    "description": "TakeoverUnfinished is the same for a take over (LO-110): the entry\nwas written by a take over, ArgoCD has the connection, but the\nconnection is not Sharko's yet, and Sharko is not still finishing a\ntake over pull request for it. Running take over again finishes it,\nwith no new pull request. Read on every list; never stored in Git.",
                     "type": "boolean"
                 },
                 "target_platform": {
@@ -11108,7 +11327,8 @@
                     "type": "string",
                     "enum": [
                         "auth_refused",
-                        "unreachable"
+                        "unreachable",
+                        "answered_with_error"
                     ]
                 },
                 "clusters": {
@@ -11277,7 +11497,8 @@
                         "register",
                         "adopt",
                         "takeover",
-                        "remove"
+                        "remove",
+                        "unadopt"
                     ]
                 },
                 "pr_number": {
@@ -12631,6 +12852,10 @@
                 "git": {
                     "$ref": "#/definitions/github_com_MoranWeissman_sharko_internal_orchestrator.GitResult"
                 },
+                "login_kept": {
+                    "description": "LoginKept is set when the cluster's login is kept in AWS Secrets\nManager or in a Kubernetes Secret: Sharko never deletes it, and this\nsays where it stays (LO-103). Empty when the login is not there.",
+                    "type": "string"
+                },
                 "message": {
                     "type": "string"
                 },
@@ -12741,6 +12966,10 @@
         "github_com_MoranWeissman_sharko_internal_orchestrator.UnadoptClusterResult": {
             "type": "object",
             "properties": {
+                "code": {
+                    "description": "Code is set only on a \"failed\" result whose cause the caller can act\non: UnadoptCodeOtherRemovalWaiting when another removal or un-adopt of\nthe same cluster still waits in its pull request.",
+                    "type": "string"
+                },
                 "dry_run": {
                     "$ref": "#/definitions/github_com_MoranWeissman_sharko_internal_orchestrator.DryRunResult"
                 },
@@ -13206,6 +13435,10 @@
                 "description": {
                     "type": "string"
                 },
+                "finish_gave_up": {
+                    "description": "FinishGaveUp is true when Sharko still tracks this merged pull\nrequest and every try to do the work after it failed, so Sharko\nstopped trying. The work after the merge was not done (LO-67).",
+                    "type": "boolean"
+                },
                 "merged_at": {
                     "type": "string"
                 },
@@ -13223,6 +13456,10 @@
                 },
                 "pr_url": {
                     "type": "string"
+                },
+                "takeover": {
+                    "description": "Takeover is true when Sharko still tracks this pull request and it is\na take over (LO-36).",
+                    "type": "boolean"
                 }
             }
         },
@@ -13289,6 +13526,10 @@
                 "created_at": {
                     "type": "string"
                 },
+                "finish_gave_up": {
+                    "description": "FinishGaveUp is true when the pull request merged or closed but every\ntry to do the work after it failed and Sharko stopped trying. The\nstatus above still says what Git said; this says the work after it\nwas not done (LO-67).",
+                    "type": "boolean"
+                },
                 "last_polled_at": {
                     "type": "string"
                 },
@@ -13325,6 +13566,10 @@
                         "closed",
                         "finishing"
                     ]
+                },
+                "takeover": {
+                    "description": "Takeover is true when this pull request is a take over of a cluster\nanother tool managed. A take over keeps the adopt-cluster operation\ncode (it ends the same way), so this is what tells the two apart for\nthe people who read the list (LO-36).",
+                    "type": "boolean"
                 },
                 "user": {
                     "type": "string"
@@ -13363,6 +13608,14 @@
                 "errors": {
                     "type": "integer"
                 },
+                "last_error": {
+                    "description": "LastError is the plain sentence for the first error of the last run\n(the same safe sentence the System page shows, never the raw error\ntext, so it passes the same leak check). Omitted when the last run had\nno errors.",
+                    "type": "string"
+                },
+                "last_error_cluster": {
+                    "description": "LastErrorCluster names the cluster LastError is about, when it is\nabout one.",
+                    "type": "string"
+                },
                 "last_run": {
                     "description": "LastRun is RFC3339, omitted (not null, not the Go zero time) when no\nreconcile run has completed yet.",
                     "type": "string"
@@ -13398,6 +13651,15 @@
                 },
                 "reason": {
                     "type": "string"
+                }
+            }
+        },
+        "internal_api.ResetPasswordRequest": {
+            "type": "object",
+            "properties": {
+                "revoke_api_keys": {
+                    "description": "RevokeAPIKeys says whether the API keys the user created are revoked\nwith the reset. Left out, they are revoked.",
+                    "type": "boolean"
                 }
             }
         },
@@ -13627,6 +13889,10 @@
                 "last_repaired_detail": {
                     "type": "string"
                 },
+                "puts_back_on_its_own": {
+                    "description": "PutsBackOnItsOwn (P2-C3) reports whether Sharko puts THIS row back\non its own: true for every values row except a foreign one (P1-A's\nownership gate means Sharko never touches a secret it did not\ncreate, so it can never self-heal one either).",
+                    "type": "boolean"
+                },
                 "secret_name": {
                     "type": "string"
                 },
@@ -13634,7 +13900,7 @@
                     "type": "string"
                 },
                 "self_heals": {
-                    "description": "SelfHeals (P2-C3) reports whether Sharko will repair THIS row on its\nown: true for every values row except a foreign one (P1-A's\nownership gate means Sharko never touches a secret it did not\ncreate, so it can never self-heal one either).",
+                    "description": "Deprecated: self_heals is the old name of puts_back_on_its_own. It is kept for this minor version only, always carries the same value, and will be removed. Read puts_back_on_its_own.",
                     "type": "boolean"
                 },
                 "source": {
@@ -14579,6 +14845,10 @@
                     "description": "ManagementMode is sharko_managed, self_managed, legacy_inline or\nforeign_owned.",
                     "type": "string"
                 },
+                "puts_back_on_its_own": {
+                    "description": "PutsBackOnItsOwn (P2-C3) reports whether Sharko puts THIS row back\non its own, without anyone clicking Sync — derived from the real rule\n(see connectionPutsBackOnItsOwn): a deleted connection Sharko manages\nalways comes back; label drift is always put back for a self-managed\nconnection or a v4 repo, and for a v3 repo's managed clusters only\nwhen the managed_cluster_self_heal setting is on. It used to be\ncalled self_heals, which read like that setting and said the\nopposite of it on every v4 row (LO-127). The old name is still sent\nnext to it, as self_heals, for this minor version.",
+                    "type": "boolean"
+                },
                 "qualifier": {
                     "description": "Qualifier is the sentence beside the headline when the verification is\nnarrower than the whole connection, or the connection's data is\nmanaged outside Sharko. Absent when the state needs none.",
                     "type": "string"
@@ -14590,7 +14860,7 @@
                     "type": "string"
                 },
                 "self_heals": {
-                    "description": "SelfHeals (P2-C3) reports whether Sharko will repair THIS row on its\nown, without a human clicking Sync — derived from the real rule (see\nconnectionSelfHeals): self-managed connections and v4 repos always\nheal; a v3 repo's managed clusters heal only when the\nmanaged_cluster_self_heal setting is on.",
+                    "description": "Deprecated: self_heals is the old name of puts_back_on_its_own. It is kept for this minor version only, always carries the same value, and will be removed. Read puts_back_on_its_own.",
                     "type": "boolean"
                 },
                 "source": {
@@ -14726,11 +14996,12 @@
                     "type": "boolean"
                 },
                 "argo_unavailable_reason": {
-                    "description": "ArgoUnavailableReason says why ArgoCD could not be read, when Sharko\nknows: \"auth_refused\" (ArgoCD said no to Sharko's login) or\n\"unreachable\" (no answer from ArgoCD). It is set together with\nargo_unavailable. While it is set, total_clusters is the number of\nclusters in Git, and no cluster is counted as healthy, degraded or\ndisconnected, because Sharko does not know their health.",
+                    "description": "ArgoUnavailableReason says why ArgoCD could not be read, when Sharko\nknows: \"auth_refused\" (ArgoCD said no to Sharko's login) or\n\"unreachable\" (no answer from ArgoCD) or \"answered_with_error\" (ArgoCD\nanswered with an error such as 404 or 500). It is set together with\nargo_unavailable. While it is set, total_clusters is the number of\nclusters in Git, and no cluster is counted as healthy, degraded or\ndisconnected, because Sharko does not know their health.",
                     "type": "string",
                     "enum": [
                         "auth_refused",
-                        "unreachable"
+                        "unreachable",
+                        "answered_with_error"
                     ]
                 },
                 "clusters": {
@@ -14795,7 +15066,7 @@
             "type": "object",
             "properties": {
                 "managed_cluster_self_heal": {
-                    "description": "ManagedClusterSelfHeal says whether Sharko puts back, on its own,\nlabels that someone changed by hand on a repo that is not in the v4\nlayout. It does NOT switch off the add-on labels of a repo in the v4\nlayout: those are always put back on its own, whatever\nthis says, because Git is the record of what runs where and the\nlabel is what installs an add-on. Taking an add-on label off by hand\ntherefore uninstalls the add-on until Sharko puts the label back\n(walk 2, finding 3: the setting and the docs said \"off\", Sharko put the\nlabel back anyway).",
+                    "description": "ManagedClusterSelfHeal says whether Sharko puts back, on its own,\nlabels that someone changed by hand on a repo that is not in the v4\nlayout. It does NOT switch off the add-on labels of a repo in the v4\nlayout: those are always put back on its own, whatever\nthis says, because Git is the record of what runs where and the\nlabel is what installs an add-on. Taking an add-on label off by hand\ntherefore uninstalls the add-on until Sharko puts the label back\n(walk 2, finding 3: the setting and the docs said \"off\", Sharko put the\nlabel back anyway).\n\nLO-127: each row of GET /system/managed-secrets says, in\nputs_back_on_its_own, whether Sharko puts that secret back on its\nown. That answer already counts this setting. The row field used to\nbe called self_heals, so a v4 row said \"self_heals: true\" next to\nthis setting's \"false\" and read like a contradiction.",
                     "type": "boolean"
                 }
             }
@@ -14846,7 +15117,11 @@
                 "namespace": {
                     "type": "string"
                 },
+                "puts_back_on_its_own": {
+                    "type": "boolean"
+                },
                 "self_heals": {
+                    "description": "Deprecated: self_heals is the old name of puts_back_on_its_own. It is kept for this minor version only, always carries the same value, and will be removed. Read puts_back_on_its_own.",
                     "type": "boolean"
                 },
                 "source": {
@@ -14963,6 +15238,10 @@
                     ]
                 },
                 "has_github_token": {
+                    "type": "boolean"
+                },
+                "must_change_password": {
+                    "description": "MustChangePassword is true when the user must pick a new password\nbefore Sharko does anything else for them. Always false for an API\nkey.",
                     "type": "boolean"
                 },
                 "role": {
@@ -15393,6 +15672,10 @@
                 "reachable": {
                     "type": "boolean"
                 },
+                "request_id": {
+                    "description": "RequestID is set on a failed check. Several of its sentences send the\nperson to the server log \"for this request id\"; the check answers 200,\nso the id has to be in the body to be found (SERVER-1).",
+                    "type": "string"
+                },
                 "result": {
                     "$ref": "#/definitions/github_com_MoranWeissman_sharko_internal_verify.Result"
                 },
@@ -15423,6 +15706,33 @@
                     "items": {
                         "type": "string"
                     }
+                }
+            }
+        },
+        "internal_api.unadoptFailedResponse": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "detail": {
+                    "type": "string"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "request_id": {
+                    "description": "RequestID is the id the server log carries for this call, handed over\non the 502 so \"look in the server log\" can be followed (SERVER-1).",
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
                 }
             }
         },

@@ -23,6 +23,8 @@ sharko login --server https://sharko.your-domain.com --username admin --password
 
 The saved token belongs to the server you logged in to. If you give another address with `--server`, the CLI does not send the token there. It stops with: "you are not logged in to ADDRESS. The saved login belongs to another Sharko server and is never sent anywhere else. Run 'sharko login --server ADDRESS' first."
 
+When the user must pick a new password first, `sharko login` adds: "You must pick a new password before Sharko does anything else for you. Run: sharko user passwd". Until then every other command is refused.
+
 ### `sharko version`
 
 Show the CLI version and the server version.
@@ -32,6 +34,8 @@ sharko version
 # Sharko CLI: 4.0.8
 # Server: https://sharko.your-domain.com (connected, 4.0.8, Kubernetes)
 ```
+
+A build of a release says the plain number, for example `4.1.0`. A build from the main branch says the number of the last release, then `-dev+` and the commit, for example `4.1.0-dev+6f7f217`, so it does not look like the release.
 
 ---
 
@@ -99,13 +103,13 @@ sharko validate-config managed-clusters.yaml
 # Validate every YAML in a directory (recursive)
 sharko validate-config templates/bootstrap/configuration/
 
-# Quiet mode — only show failures + summary, no per-file pass lines
+# Quiet mode — only show failures + summary, no per-file pass or skip lines
 sharko validate-config --quiet .
 ```
 
 | Flag | Description |
 |------|-------------|
-| `-q`, `--quiet` | Suppress per-file pass lines; only show failures + summary. |
+| `-q`, `--quiet` | Suppress per-file pass and skip lines; only show failures + summary. |
 
 **File selection in directory mode.** The walker descends recursively and picks up every
 `*.yaml` / `*.yml` file. For each file it peeks at the top-level `apiVersion`:
@@ -136,7 +140,7 @@ skip: sharko-engine.yaml (not a Sharko-enveloped file)
    ✘ /clusters/0: missing properties: 'name' (line 4)
    → for details: https://raw.githubusercontent.com/MoranWeissman/sharko/main/docs/schemas/managed-clusters.v1.json
 
-1 file(s) failed validation
+1 file failed validation
 ```
 
 **CI use.** A GitHub Actions job named *Sharko Config Validation* runs `validate-config` on
@@ -164,7 +168,7 @@ sharko add-cluster <name> [flags]
 | `--creds-source <source>` | How Sharko gets the cluster's credentials: `eks-token`, `secret-kubeconfig` or `inline-kubeconfig`. These are the same choices as the register dialog in the UI. Leave it out and Sharko works it out from the other flags |
 | `--secret-path <name>` | Name or path of the secret that holds the credentials. Used with `secret-kubeconfig` (the stored kubeconfig) and, optionally, `eks-token` |
 | `--role-arn <arn>` | AWS role Sharko takes on to reach this cluster. With `eks-token` it is the role used to make the token. With `secret-kubeconfig` it is the role used to read the stored kubeconfig. Not allowed with `inline-kubeconfig` |
-| `--kubeconfig-file <path>` | A kubeconfig file to hand to Sharko once. `inline-kubeconfig` only. This source is off by default. An admin has to turn on "Allow legacy inline credentials" in Settings first |
+| `--kubeconfig-file <path>` | A kubeconfig file to hand to Sharko once. Only its current context is sent; every other cluster and login in the file stays on your machine. `inline-kubeconfig` only. This source is off by default. An admin has to turn on "Allow legacy inline credentials" in Settings first |
 | `--connection-managed-by <who>` | Who looks after the ArgoCD cluster secret: `sharko` (the default) or `user`. With `user` you make the secret yourself and Sharko never writes it |
 | `--dry-run` | Preview the registration without making changes — prints the PR title, effective addons, secrets that would be created, the connectivity check result, and per-file the exact diff the pull request would contain |
 
@@ -223,6 +227,10 @@ a script), it cannot ask, so it stops with an error and changes nothing. Add
 A batch can take a minute or two. If the command stops waiting for the server,
 some clusters may be registered and some may not. Do not run it again straight
 away. Run `sharko pr list` or open the Clusters page to see which ones went in.
+
+A cluster Sharko already has is skipped. The command prints `Skipping <name>: it is already registered as <other>.` Sharko counts a cluster as already registered when its name is in Git or ArgoCD, when its secret path is used, when a register pull request for it is open, or when ArgoCD has the same address.
+
+When Sharko could not read a cluster's login, the check says "Sharko could not read its login" instead of "no login found". The register steps in the API then carry `credentials_unreadable`. When no secrets store is set up at all, the step is `credentials_no_store`.
 
 ### `sharko remove-cluster`
 
@@ -302,7 +310,7 @@ The command exits `0` only when the cluster answered. It exits `1` when the clus
 
 ### `sharko adopt`
 
-Adopt one or more existing ArgoCD clusters into Sharko management. Opens a pull request that adds each cluster to `managed-clusters.yaml`. The clusters are already in ArgoCD but not yet managed by Sharko. Nothing is adopted until the pull request is merged. The command says `PR opened, waiting for merge:` with the link, and exits `0` while it waits. When the pull request is merged, Sharko takes over the ArgoCD connection and marks it adopted. If it is closed without a merge, nothing changes on the cluster.
+Adopt one or more existing ArgoCD clusters into Sharko management. Opens a pull request that adds each cluster to `managed-clusters.yaml`. The clusters are already in ArgoCD but not yet managed by Sharko. Nothing is adopted until the pull request is merged. The command says `PR opened, waiting for merge:` with the link, and exits `0` while it waits. When the pull request is merged, Sharko starts managing the ArgoCD connection and marks it adopted. If it is closed without a merge, nothing changes on the cluster.
 
 ```bash
 sharko adopt <cluster1> [cluster2] ... [flags]
@@ -317,7 +325,7 @@ sharko adopt <cluster1> [cluster2] ... [flags]
 | `--acknowledge <id,id,...>` | Ids of the warnings you have read. `--yes` does not skip warnings. `--dry-run` shows them |
 | `--auto-merge` | Auto-merge the adoption PR (overrides the server default) |
 
-A cluster that is already adopted is not adopted twice. The command prints `<name>: already adopted, nothing to do` and opens no pull request. If an earlier adopt was cut off, run the command again: it records the open pull request again, or, when that pull request already merged, takes over the ArgoCD connection without a new pull request.
+A cluster that is already adopted is not adopted twice. The command prints `<name>: already adopted, nothing to do` and opens no pull request. If an earlier adopt was cut off, run the command again: it records the open pull request again, or, when that pull request already merged, starts managing the ArgoCD connection without a new pull request.
 
 ### `sharko unadopt-cluster`
 
@@ -333,6 +341,8 @@ sharko unadopt-cluster <name>
 | `--dry-run` | Preview what would happen without making changes — prints per-file the exact diff the pull request would contain |
 
 A name Sharko does not know is answered with a plain "not found" (HTTP 404).
+
+When the un-adopt did not happen, the command prints why and exits with a non-zero code, for example `API error (HTTP 502): ...`. Nothing was changed. On HTTP 409, another removal of the same cluster is still waiting for its pull request, so merge or close that pull request, then run the command again.
 
 ### `sharko list-clusters`
 
@@ -393,6 +403,20 @@ sharko remove-addon <name> [--confirm]
 ```
 
 Without `--confirm`, runs a dry-run and shows what the removal would change. With `--confirm`, opens the removal PR.
+
+If another pull request that Sharko opened also changes `catalog.yaml` and is still open, the dry run prints a line that starts with `Warning:`:
+
+```text
+Warning: Pull request #1 ("sharko: remove reloader from the catalog") also changes catalog.yaml and is still open. Once one of the two is merged, Git may not be able to merge the other. Merge or close it before you merge this removal.
+```
+
+If the removal is merged straight away (auto-merge), the line says so instead:
+
+```text
+Warning: Pull request #1 ("sharko: remove reloader from the catalog") also changes catalog.yaml and is still open. This removal is already merged, so Git may not be able to merge that pull request now. Check it, and update it or close it.
+```
+
+It is only a warning. The removal still goes ahead. In the API, the impact report, the dry run and the answer of `DELETE /api/v1/catalog/addons/{name}` carry the same sentence in a `warnings` list.
 
 On a repo in the new format, Sharko will not remove an addon that is still switched on for a cluster. The command names those clusters. Switch it off on each one first with `sharko disable-addon <cluster> <name>`, then run `remove-addon` again.
 
@@ -692,7 +716,7 @@ Example:
 sharko add-to-catalog cert-manager --from-marketplace --version 1.14.5
 ```
 
-The version must exist in the chart repository. A version that is not there is refused before any pull request, with the same sentence as in [`upgrade-addon`](#sharko-upgrade-addon). If Sharko cannot reach the chart repository, the add still goes through, with a warning: "Sharko could not reach the chart repository of metrics-server, so it did not check that version 3.12.1 exists. If the version is wrong, ArgoCD will not be able to install it."
+The version must exist in the chart repository. A version that is not there is refused before any pull request, with the same sentence as in [`upgrade-addon`](#sharko-upgrade-addon). If Sharko cannot reach the chart repository, the add still goes through, with a warning: "Sharko could not reach the chart repository of metrics-server, so it did not check that version 3.12.1 exists. If the version is wrong, ArgoCD will not be able to install it." Two more cases give a warning in the same way. The first is when the chart repository asks for a sign-in: "The chart repository of metrics-server asks for a sign-in, and Sharko cannot sign in to a chart repository yet, so it did not check that version 3.12.1 exists. If the version is wrong, ArgoCD will not be able to install it." The second is when its list of versions is bigger than 10 MB: "The list of versions in the chart repository of metrics-server is bigger than 10 MB, the most Sharko reads, so it did not check that version 3.12.1 exists. If the version is wrong, ArgoCD will not be able to install it."
 
 If the addon is already in the catalog with the same chart, version and namespace, nothing is opened: "X is already in your catalog, with the same chart, version and namespace. Nothing to do, and no pull request was opened." With a different version the command opens a pull request that updates the entry. Everything else in the entry that you did not name (settings, secrets, extra sources, extra Helm values) is kept. The same pull request moves the values Sharko copied from the old chart in `values/global/<addon>.yaml` to the new chart's defaults, the same way [`upgrade-addon`](#sharko-upgrade-addon) does.
 
@@ -855,7 +879,7 @@ sharko pr refresh <id>         # force-refresh a tracked PR's status
 sharko pr wait <id>            # wait for a PR to be merged or closed
 ```
 
-`sharko pr list` takes `--cluster <name>`, `--user <name>`, `--status open|merged|closed` and `-o table|json`.
+`sharko pr list` takes `--cluster <name>`, `--user <name>`, `--status open|merged|closed|finishing` and `-o table|json`. Without `--status` you see open pull requests, the ones Sharko is still finishing, and the merged or closed ones where Sharko gave up (it keeps those for 30 days). Use `--status merged` or `--status closed` to see finished ones. When Sharko gave up on the work after a merge, the status reads "merged, but the work Sharko does after it kept failing, so Sharko stopped trying. Finish it by hand: look at the cluster and its ArgoCD connection." The API list shows the same as `finish_gave_up: true`.
 
 `sharko pr wait <id>` keeps checking and exits `0` when the pull request is merged, `1` when it is closed without a merge, and `2` when the wait runs out. `--timeout` sets how long it waits.
 
@@ -863,18 +887,22 @@ sharko pr wait <id>            # wait for a PR to be merged or closed
 
 ## User Commands
 
-Manage Sharko user accounts (admin only).
+Manage Sharko user accounts. `sharko user passwd` is for everyone; the others are for admins only.
 
 ```bash
 sharko user list                          # list all users
 sharko user create <username>             # create a new user
 sharko user delete <username>             # delete a user
 sharko user update <username>             # update a user's role or enabled status
+sharko user reset-password <username>     # give a user a new temporary password
+sharko user passwd                        # change your own password
 ```
+
+`sharko user passwd` (also `sharko user change-password`) changes the password of the user you are logged in as. It asks for your current password, then for the new one twice. A new password needs at least 12 characters. You stay logged in, and every other place where you were logged in is logged out. A new user, and a user whose password was reset, must do this (or use the web page) before Sharko does anything else for them; `sharko login` tells them so.
 
 `sharko user update` takes `--role admin|operator|viewer` and `--enabled=true|false`. Changing only the role leaves a switched-off account switched off. Pass `--enabled=true` to switch it on again.
 
-There is no command to change a user's password. An admin resets it in **Settings → Users**, or through the API. A reset logs the user out everywhere.
+`sharko user reset-password <username>` makes a new temporary password and prints it once. The user is logged out everywhere, and the API keys they created are revoked. Add `--keep-api-keys` to keep those keys working. An admin can do the same in **Settings → Users**.
 
 `sharko user delete` also logs the user out and revokes the API keys they created. A disabled user is refused on every call, and so are the keys they created, until the user is enabled again.
 
@@ -892,7 +920,9 @@ sharko reset-admin
 | `--namespace <ns>` | Kubernetes namespace where Sharko is installed |
 | `--secret <name>` | Name of the Sharko credentials Secret |
 
-Use this when you have lost access to the admin account and need to recover it. The command generates a new random password and prints it.
+Use this when you have lost access to the admin account and need to recover it. The command generates a new random password and prints it. Sharko then logs `admin` out everywhere, so a login made with the old password stops working. The next time you log in as `admin`, Sharko asks you to pick a new password.
+
+The command also writes the new password into the `sharko-initial-admin-secret` Secret, so you can read it with `kubectl`. If you made a Secret with that name yourself, the command leaves it as it is, and the new password is not in it.
 
 ---
 

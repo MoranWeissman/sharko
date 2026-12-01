@@ -22,7 +22,7 @@ This means: operational actions always commit as the platform, with a trailer fo
 1. Open **Settings → My Account**.
 2. Generate a GitHub Personal Access Token with `repo` scope (or fine-grained equivalent: contents read/write, pull requests read/write) on the GitOps repository.
 3. Paste it into the **Personal GitHub Token** field and click **Save token**.
-4. Click **Test** to verify the token works against GitHub.
+4. Saving the token also tests it, and the page shows the answer, for example "Token saved. Token valid (GitHub login: <you>)". If the test fails, you see "Token saved, but the test failed: <the reason>". The token stays saved either way. **Test** is still there if you want to check it again later.
 
 Your token is encrypted at rest using the same encryption key as Sharko's connection store. It is never returned to the UI after saving — only a `Token configured` indicator is shown.
 

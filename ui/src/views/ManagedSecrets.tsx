@@ -398,10 +398,12 @@ import {
   SYNC_ADDON_LABELS_HINT,
   SHARKO_REAPPLIES_ADDON_LABELS,
   syncAddonLabelsConfirmText,
+  resyncToastType,
 } from '@/components/ClusterActionHints'
 import { SecretsSubnav } from '@/components/SecretsSubnav'
 import { SecretTiles } from './SecretTiles'
 import { ConnectionReconciliationView } from './ConnectionReconciliationView'
+import { ArgoCDTokenRefusedNote } from '@/components/ArgoCDTokenRefusedNote'
 import { CONNECTION_SENTENCES } from '@/generated/connection-sentences'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -460,8 +462,12 @@ export const FOREIGN_OWNER_FACT = 'This secret was created by something other th
  * neither is written to; the repairs are the engines' own job on their own
  * schedule, which is what makes this safe to press.
  */
-const REFRESH_ALL_HINT =
-  "Asks Sharko to check every secret against its source — connection secrets against Git, addon values against your secrets store. Checking only: nothing is written. The engines' own loops do the repairs."
+export const REFRESH_ALL_HINT =
+  "Asks Sharko to check every connection secret's labels against Git and every addon value against your secrets store. Checking only: nothing is written. Sharko reads the cluster logins on its own schedule, about every 15 minutes. Each connection page shows when it last did."
+
+/** LO-53: the line on a connection page that says when Sharko last read the cluster login. */
+export const LOGINS_NOT_READ_YET = 'Cluster logins not read yet.'
+export const LOGINS_READ_PREFIX = 'Cluster logins last read'
 
 /** The toast "Check all now" raises. It says exactly what was started, so it never claims more than it did. */
 export function checkAllToast(hasConnections: boolean): string {
@@ -548,7 +554,7 @@ export interface UnifiedRow {
   /** (P2-C1) Full commit SHA the last successful write was built from. Connection rows only. */
   appliedRevision?: string
   /** (P2-C3) Will Sharko fix this row on its own, without a human clicking Sync. */
-  selfHeals: boolean
+  putsBackOnItsOwn: boolean
   /** (P2-C6) Which side moved for an out-of-sync connection row: 'git' or 'cluster'. Connection rows only. */
   driftSource?: 'git' | 'cluster'
   /**
@@ -620,7 +626,7 @@ export function buildUnifiedRows(
     comparedRevision: r.compared_revision,
     comparedPath: r.compared_path,
     appliedRevision: r.applied_revision,
-    selfHeals: r.self_heals,
+    putsBackOnItsOwn: r.puts_back_on_its_own,
     driftSource: r.drift_source,
     credentialCheck: r.credential_check,
     credentialCheckDetail: r.credential_check_detail,
@@ -640,7 +646,7 @@ export function buildUnifiedRows(
     lastCheckError: r.last_check_error,
     consecutiveFailures: r.consecutive_failures,
     sourceLabel: r.source || valuesSourceLabel,
-    selfHeals: r.self_heals,
+    putsBackOnItsOwn: r.puts_back_on_its_own,
   }))
   // leftover-secrets S1.2 — orphaned rows fold in as kind 'values' on
   // purpose: they have no live secret Sharko compares against a store (the
@@ -662,7 +668,7 @@ export function buildUnifiedRows(
     sourceLabel: r.source,
     // Sharko never repairs an orphaned row on its own — the whole point of
     // the state is that nothing asks for it anymore.
-    selfHeals: false,
+    putsBackOnItsOwn: false,
   }))
   return [...conn, ...values, ...orphaned]
 }
@@ -2111,7 +2117,7 @@ function HealthConclusion({ row, verdict }: { row: UnifiedRow; verdict: DiffVerd
           browser. Nothing on this page receives that promise from the
           server: the fleet response's rows (ConnectionSecretRow and
           AddonValuesSecretRow in services/models.ts) carry state, headline,
-          qualifier and the self_heals flag, and no plan sentence at all.
+          qualifier and the puts_back_on_its_own flag, and no plan sentence at all.
           So the browser was the only author of it, and it had already
           drifted from the server's own wording for the same fact.
 
@@ -2132,7 +2138,7 @@ function HealthConclusion({ row, verdict }: { row: UnifiedRow; verdict: DiffVerd
           about this page — what the reader has to do — not a claim about
           server behaviour. HL-1: the button is named per row kind, see
           syncActionLabel. */}
-      {(row.state === 'out_of_sync' || row.state === 'missing') && !row.selfHeals && (
+      {(row.state === 'out_of_sync' || row.state === 'missing') && !row.putsBackOnItsOwn && (
         <p className="text-sm text-[#2a5a7a] dark:text-gray-400" data-testid="detail-awaiting-sync">
           {`Waiting for ${syncActionLabel(row.kind)}.`}
         </p>
@@ -2320,6 +2326,15 @@ export function SecretDetailContent({
             {fightWarningSentence(row.fightCount ?? 0)}
           </p>
         )}
+        <p className="text-[13px] text-[#5a8aaa] dark:text-gray-500" data-testid="logins-read-line">
+          {row.credentialCheckedAt ? (
+            <>
+              {LOGINS_READ_PREFIX} <TimeChip iso={row.credentialCheckedAt} />
+            </>
+          ) : (
+            LOGINS_NOT_READ_YET
+          )}
+        </p>
         <ConnectionReconciliationView
           cluster={row.cluster}
           onRequestSync={() => onRequestSync(row)}
@@ -3454,7 +3469,7 @@ export function ManagedSecrets({ area }: { area?: SecretsArea } = {}) {
     try {
       if (syncTarget.kind === 'connection') {
         const result = await resyncClusterLabels(syncTarget.cluster)
-        showToast(result.message, 'success')
+        showToast(result.message, resyncToastType(result.outcome))
       } else {
         const result = await syncAddonValuesSecret(syncTarget.cluster, syncTarget.addon!)
         showToast(result.message, 'success')
@@ -3590,6 +3605,9 @@ export function ManagedSecrets({ area }: { area?: SecretsArea } = {}) {
             {SECRET_SYNC_DOC_LINK_TEXT}
           </a>
         </p>
+        {/* LO-58: the HEALTH column's "Not checked" has this one reason
+            while ArgoCD refuses Sharko's token. */}
+        {area !== 'addons' && <ArgoCDTokenRefusedNote className="mt-2" />}
       </div>
 
       {/* SN-3: the navigation between the two subpages — real links that

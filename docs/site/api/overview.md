@@ -68,7 +68,7 @@ Create API keys via the CLI (`sharko token create`) or the Settings UI.
 | Role | Permissions |
 |------|------------|
 | `admin` | Everything: manage users, other people's API keys, connections, the AI provider, and the actions that remove things |
-| `operator` | Day-to-day changes: register and adopt clusters, enable and disable addons, edit the catalog, create API keys. Cannot manage users or remove clusters and addons. |
+| `operator` | Add and adopt clusters, turn add-ons on and off, add and change add-ons in the catalog, upgrade add-ons, set up Git connections and make their own API keys. Cannot remove clusters, take add-ons out of the catalog, delete connections, manage users or other people's keys, or change the AI setup or the Settings switches. |
 | `viewer` | Read-only access to clusters, addons, health data, the activity history, and the list of users and API keys |
 
 Each endpoint has a minimum role. Writes need `operator` or `admin`, and a few reach past the caller's own work and need `admin`. The full table is in [Security → Application Roles](../operator/security.md#application-roles). The server checks the role on every request, and a refusal is a `403` with a message that names the action and the role you have.
@@ -84,6 +84,12 @@ All responses are JSON. Successful responses use HTTP 2xx. Errors use standard H
 }
 ```
 
+An error with a status of 500 or higher also carries a `request_id`. So does a failed connection test or cluster test, which answers `200` with the failure inside the body. It is the same value as the `X-Request-ID` response header. Give it to the person who runs Sharko, so they can find the matching lines in the log.
+
+A path that exists, called with a method it does not take, answers `405` with an `Allow` header that lists the methods it does take. The list includes `HEAD` wherever `GET` is taken, and `OPTIONS`, because Sharko answers both. A list call (clusters, add-ons, notifications, managed secrets) with a `page` or `per_page` that is not a whole number of 1 or more answers `400`.
+
+The API description (`/swagger/doc.json`) says version `4.0` and names no fixed host, so the "Try it out" buttons call the address you opened it from.
+
 ## Health Check
 
 No authentication required:
@@ -97,4 +103,4 @@ Use this endpoint for liveness probes and external monitoring.
 
 ## Rate Limiting
 
-Authentication endpoints are rate-limited. Calls that change something are limited to 30 per minute per address; over that, Sharko answers HTTP 429 with the code "sharko_rate_limit", `Retry-After: 60` and "Sharko is getting too many requests from your address right now. Try again in a moment." When a Git host limits Sharko, the answer is HTTP 429 with the code "upstream_rate_limit" and "GitHub, or another service Sharko uses, says Sharko has asked too often. Try again in a moment." See [Security](../operator/security.md#rate-limiting) for trusted proxy configuration.
+Signing in is limited to 5 failed tries a minute per address. After that, Sharko answers HTTP 429 with "too many failed login attempts, please try again later". Calls that change something are limited to 30 per minute per address, and the checks that use POST (the connection, secrets provider and AI tests, the secret check, the upgrade check, and a cluster's diagnose and doctor checks) are limited to 60 per minute; over that, Sharko answers HTTP 429 with the code "sharko_rate_limit", `Retry-After: 60` and "Sharko is getting too many requests from your address right now. Try again in a moment." When a Git host limits Sharko, the answer is HTTP 429 with the code "upstream_rate_limit" and "GitHub, or another service Sharko uses, says Sharko has asked too often. Try again in a moment." See [Security](../operator/security.md#rate-limiting) for trusted proxy configuration.

@@ -75,14 +75,24 @@ func (c *Client) SetAIProvider(t *testing.T, provider string) map[string]any {
 	return out
 }
 
-// TestAIConfig wraps POST /api/v1/ai/test-config. The handler always
-// returns 200 OK with `status: ok` or `status: error` in the body — even
-// for malformed input — so the typed return is map[string]any.
+// TestAIConfig wraps POST /api/v1/ai/test-config. For a provider Sharko
+// supports, the handler answers 200 OK with `status: ok` or `status: error`
+// in the body (a failed provider test is answered 200 on purpose), so the
+// typed return is map[string]any. A provider name Sharko does not support is
+// answered 400 instead; use TestAIConfigRaw for that.
 func (c *Client) TestAIConfig(t *testing.T, req SaveAIConfigRequest) map[string]any {
 	t.Helper()
 	out := map[string]any{}
 	c.PostJSON(t, "/api/v1/ai/test-config", req, &out)
 	return out
+}
+
+// TestAIConfigRaw wraps POST /api/v1/ai/test-config and returns the raw
+// response, so a test can pin a non-2xx answer (400 for an unsupported
+// provider, with the body {"error":"unsupported provider: <name>"}).
+func (c *Client) TestAIConfigRaw(t *testing.T, req SaveAIConfigRequest, opts ...RequestOption) *http.Response {
+	t.Helper()
+	return c.Do(t, http.MethodPost, "/api/v1/ai/test-config", req, opts...)
 }
 
 // TestAIConnection wraps POST /api/v1/ai/test. Returns 503 when AI is not
@@ -189,9 +199,10 @@ func (c *Client) TestProvider(t *testing.T, req ProviderTestRequest, opts ...Req
 	return c.Do(t, http.MethodPost, "/api/v1/providers/test", req, opts...)
 }
 
-// TestProviderConfig wraps POST /api/v1/providers/test-config. Always
-// returns 200 with {status, message?, ...} in the body — even on bad
-// configs (the handler treats unknown provider type as a soft error).
+// TestProviderConfig wraps POST /api/v1/providers/test-config. A well-formed
+// request is answered 200 with {status, message?, ...} in the body, even for
+// a type Sharko does not know (a soft error). A body that is not valid JSON
+// is answered 400, but this helper only sends valid JSON.
 func (c *Client) TestProviderConfig(t *testing.T, req ProviderTestRequest) map[string]any {
 	t.Helper()
 	out := map[string]any{}

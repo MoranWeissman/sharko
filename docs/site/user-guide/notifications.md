@@ -21,6 +21,10 @@ Each notification shows:
 - The nature of the issue (version mismatch, sync failure, etc.)
 - A **Go to** link that navigates directly to the relevant page
 
+## How Often the Bell Updates
+
+The bell keeps asking the server for new notes. While a connection problem is open, it asks more often, so the note goes away soon after you fix the problem. A connection note has an **Open Cluster connections** link that takes you to the page where you can fix it.
+
 ## Upgrade Alerts
 
 When a newer version of an addon is available (based on Helm chart version checks), Sharko generates an upgrade alert for each affected addon. The alert includes:

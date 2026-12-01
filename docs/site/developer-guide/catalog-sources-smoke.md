@@ -304,6 +304,8 @@ SHARKO_THIRDPARTY_URL='https://gist.githubusercontent.com/youruser/<gist-id>/raw
 ./scripts/smoke/third-party-catalog.sh
 ```
 
+The login step picks a new password at the first login, because Sharko asks for one there. It saves the new password in `~/.sharko-dev-pw` (set `SHARKO_DEV_PW_CACHE` to use another file).
+
 See `scripts/smoke/third-party-catalog.sh --help` for the full env
 var list. The script asserts the same response shape and source
 state this runbook walks manually, and exits non-zero if any

@@ -81,74 +81,119 @@ func TestValidateRepoURL_RejectsGitTransportSchemes(t *testing.T) {
 	}
 }
 
+// realChartIndexError is the error a real helm.Fetcher returns for a chart
+// repository that answers with status and body (status 0: nothing listens).
+// A plain client, so it can reach this machine.
+func realChartIndexError(t *testing.T, status int, body string) error {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}))
+	addr := srv.URL
+	if status == 0 {
+		srv.Close()
+	} else {
+		t.Cleanup(srv.Close)
+	}
+	_, err := helm.NewFetcherWithClient(&http.Client{}).ListVersions(context.Background(), addr, "demo")
+	if err == nil {
+		t.Fatalf("the fetch from %s succeeded — the case proves nothing", addr)
+	}
+	return err
+}
+
+// TestClassifyValidateError_AllBranches pins the whole message for each kind
+// of failure, from the error a real fetcher gives, and bans the repository's
+// own words (LO raw API answers): the YAML error that quotes the index, and
+// the network error with the address in it.
 func TestClassifyValidateError_AllBranches(t *testing.T) {
+	const repo = "https://example.test"
 	cases := []struct {
 		name   string
 		err    error
 		want   validateErrorCode
-		substr string
+		msg    string
+		banned []string
+		rawHas string // proves the ban means something: the raw error does say it
 	}{
 		{
-			name:   "context deadline → timeout",
-			err:    context.DeadlineExceeded,
-			want:   validateErrTimeout,
-			substr: "timed out",
+			name: "context deadline → timeout",
+			err:  context.DeadlineExceeded,
+			want: validateErrTimeout,
+			msg:  "timed out fetching index.yaml from https://example.test",
 		},
 		{
-			name:   "wrapped deadline still classifies as timeout",
-			err:    wrapErr(context.DeadlineExceeded),
-			want:   validateErrTimeout,
-			substr: "timed out",
+			name: "wrapped deadline still classifies as timeout",
+			err:  wrapErr(context.DeadlineExceeded),
+			want: validateErrTimeout,
+			msg:  "timed out fetching index.yaml from https://example.test",
 		},
 		{
-			name:   "chart missing → chart_not_found",
-			err:    errors.New(`chart "ghost" not found in repo`),
-			want:   validateErrChartNotFound,
-			substr: "is not present",
+			name: "chart missing → chart_not_found",
+			err:  realChartIndexError(t, http.StatusOK, "apiVersion: v1\nentries:\n  other: []\n"),
+			want: validateErrChartNotFound,
+			msg:  "chart demo is not present in this repository's index.yaml",
 		},
 		{
-			name:   "yaml parse failure → index_parse_error",
-			err:    errors.New("parsing index: yaml: line 3: invalid scalar"),
+			name: "yaml parse failure → index_parse_error",
+			// The YAML error quotes the line it could not read.
+			err:    realChartIndexError(t, http.StatusOK, "entries: s3cr3t\n"),
 			want:   validateErrIndexParseError,
-			substr: "malformed",
+			msg:    "index.yaml at https://example.test is malformed",
+			banned: []string{"s3cr3t", "yaml:", "parsing index", "unmarshal"},
+			rawHas: "s3cr3t",
 		},
 		{
-			name:   "non-200 status → repo_unreachable",
-			err:    errors.New("fetching index returned status 404"),
-			want:   validateErrRepoUnreachable,
-			substr: "could not fetch",
+			name: "non-200 status → repo_unreachable",
+			err:  realChartIndexError(t, http.StatusNotFound, "no such file"),
+			want: validateErrRepoUnreachable,
+			msg:  "could not fetch index.yaml from https://example.test: fetching index returned status 404",
 		},
 		{
 			name:   "network error → repo_unreachable",
-			err:    errors.New("fetching index: dial tcp: lookup example.test: no such host"),
+			err:    realChartIndexError(t, 0, ""),
 			want:   validateErrRepoUnreachable,
-			substr: "could not fetch",
+			msg:    "could not fetch index.yaml from https://example.test: the chart index request did not complete (the connection was refused)",
+			banned: []string{"dial tcp", "127.0.0.1", "Get \""},
+			rawHas: "did not complete",
 		},
 		{
 			name:   "io error → repo_unreachable",
 			err:    errors.New("reading index: unexpected EOF"),
 			want:   validateErrRepoUnreachable,
-			substr: "could not fetch",
+			msg:    "could not fetch index.yaml from https://example.test. The server log has more detail.",
+			banned: []string{"unexpected EOF", "reading index"},
 		},
 		{
-			name: "unknown error falls back to repo_unreachable",
-			err:  errors.New("something weird"),
-			want: validateErrRepoUnreachable,
+			name:   "unknown error falls back to repo_unreachable",
+			err:    errors.New("something weird at https://user:pw@mirror.example.test"),
+			want:   validateErrRepoUnreachable,
+			msg:    "could not fetch index.yaml from https://example.test. The server log has more detail.",
+			banned: []string{"something weird", "user:pw"},
 		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			out := classifyValidateError(c.err, "https://example.test", "demo")
+			if c.rawHas != "" && !strings.Contains(c.err.Error(), c.rawHas) {
+				t.Fatalf("the real error %q does not say %q — the ban below proves nothing", c.err, c.rawHas)
+			}
+			out := classifyValidateError(c.err, repo, "demo")
 			if out.Valid {
 				t.Fatal("Valid=true, want false")
 			}
 			if out.ErrorCode != c.want {
 				t.Errorf("ErrorCode = %q, want %q", out.ErrorCode, c.want)
 			}
-			if c.substr != "" && !strings.Contains(out.Message, c.substr) {
-				t.Errorf("Message %q does not contain %q", out.Message, c.substr)
+			if out.Message != c.msg {
+				t.Errorf("Message:\n got: %q\nwant: %q", out.Message, c.msg)
 			}
-			if out.Repo != "https://example.test" || out.Chart != "demo" {
+			for _, b := range c.banned {
+				if strings.Contains(out.Message, b) {
+					t.Errorf("Message %q carries the repository's own words %q", out.Message, b)
+				}
+			}
+			if out.Repo != repo || out.Chart != "demo" {
 				t.Errorf("repo/chart not echoed: got repo=%q chart=%q", out.Repo, out.Chart)
 			}
 		})
@@ -228,8 +273,12 @@ func TestHandleValidateCatalogChart_BlocksSSRF(t *testing.T) {
 	if body.ErrorCode != validateErrSSRFBlocked {
 		t.Errorf("ErrorCode = %q, want %q", body.ErrorCode, validateErrSSRFBlocked)
 	}
-	if !strings.Contains(body.Message, "not allowed") {
-		t.Errorf("Message = %q, want explanatory text", body.Message)
+	// No caller header here means an admin (callerRole), who gets the plain
+	// sentence (leftover LO-20). A viewer still gets "this URL is not
+	// allowed", pinned in TestLO20_ViewerCheckRoutes.
+	const want = "Sharko never uses the chart repository address http://127.0.0.1: it points at Sharko's own machine or at the machine's own network setup, and no chart repository lives there. Nothing was changed."
+	if body.Message != want {
+		t.Errorf("Message = %q, want %q", body.Message, want)
 	}
 }
 

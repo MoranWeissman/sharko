@@ -261,6 +261,31 @@ function UpgradeWarnings({ warnings }: { warnings?: string[] | null }) {
   )
 }
 
+/** Plain sentences from the server about removing an add-on from the
+ *  catalog, for example that another pull request that changes catalog.yaml
+ *  is still open, so one of the two may not merge. Shown with the preview and
+ *  after the removal. Once the removal is merged there is nothing left to
+ *  merge first, so the heading says so (UPGRADES-2). */
+function RemoveWarnings({ warnings, merged = false }: { warnings?: string[] | null; merged?: boolean }) {
+  if (!warnings || warnings.length === 0) return null
+  return (
+    <div
+      data-testid="remove-warnings"
+      className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 dark:border-amber-700 dark:bg-amber-950/40"
+    >
+      <p className="flex items-center gap-2 text-sm font-semibold text-amber-800 dark:text-amber-300">
+        <AlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
+        {merged ? 'Something to check' : 'Before you merge'}
+      </p>
+      <ul className="mt-1 list-disc space-y-1 pl-6 text-sm text-amber-800 dark:text-amber-300">
+        {warnings.map((w) => (
+          <li key={w}>{w}</li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 function UpgradeVersionList({
   addonName,
   currentVersion,
@@ -636,10 +661,14 @@ function InlineUpgradeResults({
           className="mb-4 rounded-lg border border-[#6aade0] bg-white p-4 dark:border-gray-700 dark:bg-gray-900"
         >
           <p className="text-sm font-semibold text-[#0a2a4a] dark:text-gray-100">
-            {(result.follows_default ?? []).length} setting{(result.follows_default ?? []).length !== 1 ? 's' : ''} in the global values file move to the new chart defaults
+            {(result.follows_default ?? []).length === 1
+              ? '1 setting in the global values file moves to the new chart defaults'
+              : `${(result.follows_default ?? []).length} settings in the global values file move to the new chart defaults`}
           </p>
           <p className="mt-0.5 text-xs text-[#2a5a7a] dark:text-gray-400">
-            Nobody changed these, so an upgrade for all clusters updates them in the same pull request.
+            {(result.follows_default ?? []).length === 1
+              ? 'Nobody changed it, so an upgrade for all clusters updates it in the same pull request.'
+              : 'Nobody changed these, so an upgrade for all clusters updates them in the same pull request.'}
           </p>
           <div className="mt-2 space-y-1">
             {(result.follows_default ?? []).slice(0, 8).map((f: ValueDiffEntry) => (
@@ -1229,8 +1258,8 @@ function SubsetUpgradePanel({
           <PRLifecycleProgress
             result={result}
             autoMergeExpected={merged === true}
-            mergedLabel={`PR merged — ${selected.size} cluster(s) set to ${targetVersion}`}
-            openLabel={`PR open for review — ${selected.size} cluster(s) move to ${targetVersion} once it merges`}
+            mergedLabel={`PR merged — ${selected.size === 1 ? '1 cluster is' : `${selected.size} clusters are`} set to ${targetVersion}`}
+            openLabel={`PR open for review — ${selected.size === 1 ? '1 cluster moves' : `${selected.size} clusters move`} to ${targetVersion} once it merges`}
           />
           <UpgradeWarnings warnings={result.warnings} />
         </div>
@@ -1452,14 +1481,19 @@ export function AddonDetail() {
 
   // Look up the matching catalog entry so we can show source attribution
   // in the Overview. Failure is non-fatal — older test fixtures may not
-  // mock getCuratedCatalogEntry / listCatalogSources.
+  // mock listCuratedCatalog / listCatalogSources.
+  //
+  // LO-11: read the marketplace LIST and pick the entry by name. Asking for
+  // /marketplace/addons/<name> answered 404 (and a red line in the browser
+  // console) for every add-on that did not come from the marketplace.
   useEffect(() => {
     if (!name) return
-    if (typeof api.getCuratedCatalogEntry !== 'function') return
+    if (typeof api.listCuratedCatalog !== 'function') return
     let cancelled = false
-    api.getCuratedCatalogEntry(name)
-      .then((e) => {
-        if (!cancelled) setCatalogEntry(e)
+    api.listCuratedCatalog()
+      .then((resp) => {
+        if (cancelled) return
+        setCatalogEntry(resp?.addons?.find((e) => e.name === name) ?? null)
       })
       .catch(() => {
         if (!cancelled) setCatalogEntry(null)
@@ -1577,8 +1611,11 @@ export function AddonDetail() {
       .getConnections()
       .then((res: ConnectionsListResponse) => {
         const active = res.connections.find(c => c.name === res.active_connection || c.is_active)
-        if (active?.argocd_server_url) {
-          setArgocdBaseURL(active.argocd_server_url.replace(/\/$/, ''))
+        // Links use only the public address from the Helm chart. The saved
+        // server address is the one Sharko calls (often inside the cluster)
+        // and does not open from a browser, so it is never used for a link.
+        if (res.argocd_public_url) {
+          setArgocdBaseURL(res.argocd_public_url.replace(/\/$/, ''))
         }
         // Build the GitHub deep-link base for "Edit in GitHub". Only GitHub is
         // supported for the deep link today — Azure DevOps URLs use a
@@ -1688,8 +1725,10 @@ export function AddonDetail() {
       const { merged } = extractPR(result)
       setRemoveModalOpen(false)
       setRemoving(false)
-      if (merged) {
-        // PR already merged — the addon is gone, leave the page.
+      if (merged && !(result.warnings && result.warnings.length > 0)) {
+        // PR already merged and nothing to say — the addon is gone, leave
+        // the page. With a warning (another pull request that changes
+        // catalog.yaml is still open) stay, so it is not lost (UPGRADES-2).
         navigate('/addons')
         return
       }
@@ -2114,6 +2153,7 @@ export function AddonDetail() {
               </div>
             )}
             {removePreview && <DryRunPreview result={removePreview} />}
+            {removePreview && <RemoveWarnings warnings={removePreview.warnings} />}
             {removePreviewError && (
               <div
                 role="alert"
@@ -2137,6 +2177,12 @@ export function AddonDetail() {
             mergedLabel={`PR merged — ${name} removed from the catalog`}
             openLabel={`PR open for review — ${name} will be removed once it merges`}
           />
+          <div className="mt-2">
+            <RemoveWarnings
+              warnings={removeResult.warnings}
+              merged={(removeResult?.merged ?? removeResult?.result?.merged) === true}
+            />
+          </div>
         </div>
       )}
 
@@ -2519,6 +2565,14 @@ export function AddonDetail() {
                             <StatusBadge
                               status={app.health_status ?? 'Unknown'}
                             />
+                            {app.reason && (
+                              <p
+                                data-testid="addon-app-reason"
+                                className="mt-1 max-w-xs text-xs text-[#3a6a8a] dark:text-gray-400"
+                              >
+                                {app.reason}
+                              </p>
+                            )}
                           </td>
                           <td className="px-4 py-3">
                             <span className="font-mono text-xs text-[#1a4a6a] dark:text-gray-400">

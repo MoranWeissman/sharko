@@ -34,13 +34,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"strings"
 
 	"github.com/MoranWeissman/sharko/internal/audit"
 	"github.com/MoranWeissman/sharko/internal/authz"
-	"github.com/MoranWeissman/sharko/internal/helm"
+	"github.com/MoranWeissman/sharko/internal/logging"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
 )
 
@@ -127,7 +126,11 @@ func (s *Server) handleAnnotateAddonValues(w http.ResponseWriter, r *http.Reques
 		writeNoActiveArgocdConnection(w, r)
 		return
 	}
-	ctx, git, tokRes, err := s.GitProviderForTier(r.Context(), r, audit.Tier2)
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	ctx, git, tokRes, err := s.GitProviderForTier(opCtx, r, audit.Tier2)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
@@ -136,7 +139,7 @@ func (s *Server) handleAnnotateAddonValues(w http.ResponseWriter, r *http.Reques
 
 	addon, gerr := s.addonSvc.GetAddonDetail(ctx, name, git, ac)
 	if gerr != nil {
-		writeError(w, http.StatusBadGateway, "looking up addon: "+gerr.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "look_up_addon", gitReadFailedSentence("the add-on catalog", gerr), gerr)
 		return
 	}
 	if addon == nil {
@@ -167,7 +170,7 @@ func (s *Server) handleAnnotateAddonValues(w http.ResponseWriter, r *http.Reques
 		}
 	}
 
-	raw, ferr := helm.NewFetcher().FetchValues(ctx, repoURL, chart, version)
+	raw, ferr := catalogChartFetcher().FetchValues(ctx, repoURL, chart, version)
 	if ferr != nil {
 		// B13 — the chart download's error text carries the repo token.
 		writeChartRepoError(w, r, chartRepoFetchValues, ferr)
@@ -237,7 +240,7 @@ func (s *Server) handleAnnotateAddonValues(w http.ResponseWriter, r *http.Reques
 		)
 	}
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "ai_annotate_values", orchestratorFailureSentence(err), err)
 		return
 	}
 
@@ -260,7 +263,7 @@ func (s *Server) handleAnnotateAddonValues(w http.ResponseWriter, r *http.Reques
 		AISkipReason: annRes.SkipReason,
 	}
 	writeJSON(w, http.StatusOK, withAttributionWarning(resp, tokRes))
-	slog.Info("ai annotate run", "addon", name, "chart", chart, "version", version, "skip_reason", annRes.SkipReason)
+	logging.LoggerFromContext(r.Context()).Info("ai annotate run", "addon", name, "chart", chart, "version", version, "skip_reason", annRes.SkipReason)
 }
 
 // setAIOptOutRequest is the body of the per-addon opt-out toggle.
@@ -295,7 +298,7 @@ func (s *Server) handleSetAddonAIOptOut(w http.ResponseWriter, r *http.Request) 
 	}
 	var req setAIOptOutRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 
@@ -310,7 +313,11 @@ func (s *Server) handleSetAddonAIOptOut(w http.ResponseWriter, r *http.Request) 
 		writeNoActiveArgocdConnection(w, r)
 		return
 	}
-	ctx, git, tokRes, err := s.GitProviderForTier(r.Context(), r, audit.Tier2)
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	ctx, git, tokRes, err := s.GitProviderForTier(opCtx, r, audit.Tier2)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
@@ -367,7 +374,7 @@ func (s *Server) handleSetAddonAIOptOut(w http.ResponseWriter, r *http.Request) 
 		)
 	}
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "ai_opt_out", orchestratorFailureSentence(err), err)
 		return
 	}
 

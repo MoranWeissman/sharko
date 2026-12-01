@@ -275,6 +275,8 @@ func pendingWaitsTo(operation string) string {
 		return "take it over"
 	case models.PendingOperationRemove:
 		return "remove it"
+	case models.PendingOperationUnadopt:
+		return "un-adopt it"
 	default:
 		return "change it"
 	}

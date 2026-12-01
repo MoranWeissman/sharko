@@ -118,8 +118,9 @@ func TestConnectionErrorFields_ArgocdAuthFailure_KeepsSentinelHint(t *testing.T)
 	err := fmt.Errorf("checking token: %w", argocd.ErrTokenInvalid)
 	body := connectionErrorFields(connectionKindArgoCD, err)
 	hint, _ := body["hint"].(string)
-	if !strings.Contains(hint, "Settings") || !strings.Contains(hint, "Connections") {
-		t.Errorf("expected the existing ArgoCD-sentinel hint naming Settings → Connections, got %q", hint)
+	const wantHint = "check the ArgoCD token in Settings → Connection and replace it if it's expired."
+	if hint != wantHint {
+		t.Errorf("hint = %q, want exactly %q (the Settings page is named Connection)", hint, wantHint)
 	}
 	if strings.Contains(hint, "Git token") || strings.Contains(hint, "secrets-provider") {
 		t.Errorf("argocd kind must not get the git/vault override, got %q", hint)

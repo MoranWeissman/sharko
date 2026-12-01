@@ -268,7 +268,9 @@ for what that looks like and what to do.
 
 ## Checking the setup
 
-1. See what Sharko found about itself:
+1. See what Sharko found about itself. Use an admin's API key: for anyone
+   else, the answer leaves out `identity_arn`, because it holds the AWS
+   account number.
 
    ```bash
    curl -s https://sharko.example.com/api/v1/system/capabilities \

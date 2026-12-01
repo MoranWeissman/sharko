@@ -244,8 +244,8 @@ func TestHelp_ExactTexts(t *testing.T) {
 	wantAdopt := "Adopt one or more existing ArgoCD clusters. Sharko adds each cluster to\n" +
 		"managed-clusters.yaml in your Git repo through a pull request. The clusters\n" +
 		"are already in ArgoCD but not yet managed by Sharko. When the pull request is\n" +
-		"merged, Sharko takes over the ArgoCD connection and marks it as adopted. If\n" +
-		"the pull request is closed without a merge, nothing changes on the cluster.\n\n" +
+		"merged, Sharko starts managing the ArgoCD connection and marks it as adopted.\n" +
+		"If the pull request is closed without a merge, nothing changes on the cluster.\n\n" +
 		"Sharko checks each cluster first, the same way take over does. If it finds\n" +
 		"something you should read (for example an ApplicationSet that could delete\n" +
 		"what it installed), it stops and prints each warning with an id. Read them,\n" +
@@ -253,5 +253,9 @@ func TestHelp_ExactTexts(t *testing.T) {
 		"question; it does not skip warnings. --dry-run prints the warnings too."
 	if adoptCmd.Long != wantAdopt {
 		t.Errorf("adopt help:\n got %q\nwant %q", adoptCmd.Long, wantAdopt)
+	}
+	// UI-7: an adopt does not take anything over; that is the other action.
+	if strings.Contains(adoptCmd.Long, "takes over the ArgoCD connection") {
+		t.Error("adopt help still says Sharko takes over the ArgoCD connection")
 	}
 }

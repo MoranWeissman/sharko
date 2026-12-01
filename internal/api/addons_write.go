@@ -6,12 +6,11 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strings"
 
 	"github.com/MoranWeissman/sharko/internal/audit"
 	"github.com/MoranWeissman/sharko/internal/authz"
 	"github.com/MoranWeissman/sharko/internal/credsafe"
-	"github.com/MoranWeissman/sharko/internal/helm"
+	"github.com/MoranWeissman/sharko/internal/gitops"
 	"github.com/MoranWeissman/sharko/internal/logging"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
 )
@@ -29,6 +28,7 @@ import (
 // @Failure 400 {object} map[string]interface{} "Bad request"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 409 {object} map[string]interface{} "Addon already exists in catalog (code addon_already_exists), or the repo uses the v4 layout (code repo_layout)"
+// @Failure 422 {object} map[string]interface{} "The chart repository address is not allowed (code chart_repo_address_blocked)"
 // @Failure 502 {object} map[string]interface{} "Gateway error"
 // @Router /addons [post]
 // handleAddAddon handles POST /api/v1/addons — add a new addon to the catalog.
@@ -47,7 +47,7 @@ func (s *Server) handleAddAddon(w http.ResponseWriter, r *http.Request) {
 	// confusing upstream-connection error.
 	var req orchestrator.AddAddonRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 	if req.Name == "" {
@@ -75,6 +75,11 @@ func (s *Server) handleAddAddon(w http.ResponseWriter, r *http.Request) {
 		writeCodedError(w, http.StatusBadRequest, CodeUnsupportedRepoURL, err.Error(), nil)
 		return
 	}
+	// The same address check as everywhere else a chart repository address is
+	// typed, before anything is fetched from it (leftover LO-20).
+	if refuseBlockedChartRepos(w, r, req.RepoURL) {
+		return
+	}
 
 	// Now that the request is well-formed, resolve the upstream connections.
 	ac, err := s.connSvc.GetActiveArgocdClient()
@@ -84,7 +89,11 @@ func (s *Server) handleAddAddon(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Tier 2: configuration change — prefer per-user PAT, fall back to service token.
-	ctx, git, tokRes, err := s.GitProviderForTier(r.Context(), r, audit.Tier2)
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	ctx, git, tokRes, err := s.GitProviderForTier(opCtx, r, audit.Tier2)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
@@ -102,7 +111,7 @@ func (s *Server) handleAddAddon(w http.ResponseWriter, r *http.Request) {
 	// the preview fast and avoids burning registry/LLM quota on a request
 	// that writes nothing.
 	if !req.DryRun && req.RepoURL != "" && req.Chart != "" && req.Version != "" {
-		if upstream, ferr := helm.NewFetcher().FetchValues(ctx, req.RepoURL, req.Chart, req.Version); ferr == nil {
+		if upstream, ferr := typedChartRepoFetcher(chartRepoPrivateAllowedFor(r)).FetchValues(ctx, req.RepoURL, req.Chart, req.Version); ferr == nil {
 			req.UpstreamValues = []byte(upstream)
 		} else {
 			slog.Info("smart-values pre-fetch failed; falling back to minimal stub",
@@ -161,7 +170,7 @@ func (s *Server) handleAddAddon(w http.ResponseWriter, r *http.Request) {
 			writeCodedError(w, http.StatusConflict, CodeRepoLayout, err.Error(), nil)
 			return
 		}
-		if strings.Contains(err.Error(), "already exists in catalog") {
+		if errors.Is(err, gitops.ErrAddonAlreadyInCatalog) {
 			source := req.Source
 			if source == "" {
 				source = "manual"
@@ -179,7 +188,7 @@ func (s *Server) handleAddAddon(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "add_addon", orchestratorFailureSentence(err), err)
 		return
 	}
 
@@ -188,6 +197,7 @@ func (s *Server) handleAddAddon(w http.ResponseWriter, r *http.Request) {
 	// and skip the `addon_added` audit event — mirrors register-cluster's
 	// dry-run handling.
 	if req.DryRun {
+		enrichDryRun(ctx, addonAddCheckedEvent, fmt.Sprintf("addon:%s", req.Name), "checked adding this add-on to the catalog without changing anything")
 		writeJSON(w, http.StatusOK, result)
 		return
 	}
@@ -284,7 +294,11 @@ func (s *Server) handleRemoveAddon(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Tier 2: configuration change.
-	ctx, git, tokRes, err := s.GitProviderForTier(r.Context(), r, audit.Tier2)
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	ctx, git, tokRes, err := s.GitProviderForTier(opCtx, r, audit.Tier2)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
@@ -296,7 +310,12 @@ func (s *Server) handleRemoveAddon(w http.ResponseWriter, r *http.Request) {
 		DryRun    bool  `json:"dry_run,omitempty"`
 	}
 	if r.Body != nil && r.ContentLength > 0 {
-		_ = json.NewDecoder(r.Body).Decode(&reqBody)
+		if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+			// A body Sharko cannot read is a bad request, not a removal with
+			// default options (PRE-SV-4).
+			writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
+			return
+		}
 	}
 
 	// Support dry_run via query param as well (common for DELETE).
@@ -308,7 +327,7 @@ func (s *Server) handleRemoveAddon(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("confirm") != "true" && !reqBody.DryRun {
 		catalog, err := s.addonSvc.GetCatalog(ctx, git, ac)
 		if err != nil {
-			writeError(w, http.StatusBadGateway, "failed to fetch addon catalog: "+err.Error())
+			writeStepFailure(w, r, http.StatusBadGateway, "remove_addon_impact", gitReadFailedSentence("the add-on catalog", err), err)
 			return
 		}
 
@@ -352,12 +371,13 @@ func (s *Server) handleRemoveAddon(w http.ResponseWriter, r *http.Request) {
 			writeCodedError(w, http.StatusConflict, CodeRepoLayout, err.Error(), nil)
 			return
 		}
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "remove_addon", orchestratorFailureSentence(err), err)
 		return
 	}
 
 	// Dry-run: return preview without side effects.
 	if reqBody.DryRun {
+		enrichDryRun(ctx, addonRemoveCheckedEvent, fmt.Sprintf("addon:%s", name), "checked removing this add-on from the catalog without changing anything")
 		writeJSON(w, http.StatusOK, result)
 		return
 	}
@@ -407,7 +427,11 @@ func (s *Server) handleConfigureAddon(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Tier 2: configuration change.
-	ctx, git, tokRes, err := s.GitProviderForTier(r.Context(), r, audit.Tier2)
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	ctx, git, tokRes, err := s.GitProviderForTier(opCtx, r, audit.Tier2)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
@@ -415,7 +439,7 @@ func (s *Server) handleConfigureAddon(w http.ResponseWriter, r *http.Request) {
 
 	var req orchestrator.ConfigureAddonRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 	req.Name = name
@@ -428,16 +452,20 @@ func (s *Server) handleConfigureAddon(w http.ResponseWriter, r *http.Request) {
 			writeCodedError(w, http.StatusConflict, CodeRepoLayout, err.Error(), nil)
 			return
 		}
-		if strings.Contains(err.Error(), "not found") {
-			writeError(w, http.StatusNotFound, err.Error())
+		// 404 only for an addon the catalog does not have, picked by the
+		// error's type. A catalog read that failed is a Git failure: 502, in
+		// Sharko's words (CatalogReadFailedError), never the Git host's.
+		if errors.Is(err, gitops.ErrAddonNotInCatalog) {
+			writeStepFailure(w, r, http.StatusNotFound, "configure_addon", orchestratorFailureSentence(err), err)
 			return
 		}
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "configure_addon", orchestratorFailureSentence(err), err)
 		return
 	}
 
 	// Dry-run: return preview without side effects.
 	if req.DryRun {
+		enrichDryRun(ctx, addonConfigureCheckedEvent, fmt.Sprintf("addon:%s", req.Name), "checked changing this add-on's settings without changing anything")
 		writeJSON(w, http.StatusOK, result)
 		return
 	}

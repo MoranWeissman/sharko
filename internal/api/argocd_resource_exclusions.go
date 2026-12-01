@@ -2,11 +2,15 @@ package api
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"strings"
 
 	"github.com/MoranWeissman/sharko/internal/authz"
+	"github.com/MoranWeissman/sharko/internal/orchestrator"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
@@ -53,16 +57,19 @@ func (s *Server) handleCheckResourceExclusions(w http.ResponseWriter, r *http.Re
 // label exclusion is present. It returns (true, detail) when configured and
 // (false, reason) when not configured or when the check cannot be performed
 // (e.g. not running in-cluster).
+//
+// The detail never carries Kubernetes' own words (the service account, the
+// namespace's RBAC rules, an address); those go to the server log with the
+// request id, and the detail names the kind of failure in Sharko's words.
 func checkArgoCDResourceExclusions(ctx context.Context) (bool, string) {
-	cfg, err := rest.InClusterConfig()
-	if err != nil {
+	client, err := resourceExclusionsClient()
+	if errors.Is(err, errResourceExclusionsNotInCluster) {
 		// Not running in-cluster (local dev); report unknown.
 		return false, "not running in-cluster — cannot read argocd-cm; configure resource exclusions manually"
 	}
-
-	client, err := kubernetes.NewForConfig(cfg)
 	if err != nil {
-		return false, "could not create Kubernetes client: " + err.Error()
+		orchestrator.LogAnswerFailure(ctx, "resource_exclusions_client", "", err)
+		return false, ResourceExclusionsClientFailedDetail
 	}
 
 	namespace := os.Getenv("ARGOCD_NAMESPACE")
@@ -72,7 +79,14 @@ func checkArgoCDResourceExclusions(ctx context.Context) (bool, string) {
 
 	cm, err := client.CoreV1().ConfigMaps(namespace).Get(ctx, "argocd-cm", metav1.GetOptions{})
 	if err != nil {
-		return false, "could not read argocd-cm in namespace " + namespace + ": " + err.Error()
+		orchestrator.LogAnswerFailure(ctx, "resource_exclusions_read", "", err)
+		if apierrors.IsForbidden(err) || apierrors.IsUnauthorized(err) {
+			// argocd-cm lives in ArgoCD's namespace, not Sharko's, so the
+			// general "in its namespace" hint pointed at the wrong place
+			// (MF review 2, finding 6).
+			return false, fmt.Sprintf(ResourceExclusionsReadNotAllowedFmt, namespace, namespace)
+		}
+		return false, "could not read argocd-cm in namespace " + namespace + ". " + orchestrator.KubernetesReason(err)
 	}
 
 	exclusions, ok := cm.Data["resource.exclusions"]
@@ -87,4 +101,30 @@ func checkArgoCDResourceExclusions(ctx context.Context) (bool, string) {
 	}
 
 	return false, "resource.exclusions exists but does not include a sharko Secret exclusion"
+}
+
+// ResourceExclusionsReadNotAllowedFmt is the detail when Kubernetes refused
+// Sharko's read of argocd-cm. Both verbs are ArgoCD's namespace. Exported
+// so tests pin it by exact text.
+const ResourceExclusionsReadNotAllowedFmt = "could not read argocd-cm in namespace %s. Kubernetes did not let Sharko read it. Check that Sharko's service account is allowed to read ConfigMaps in the %s namespace."
+
+// ResourceExclusionsClientFailedDetail is the detail when Sharko runs in a
+// cluster but could not make a Kubernetes client from the pod's own
+// settings. Exported so tests pin it by exact text.
+const ResourceExclusionsClientFailedDetail = "could not create Kubernetes client. " + orchestrator.ServerLogHasMoreReason
+
+// errResourceExclusionsNotInCluster is resourceExclusionsClient finding no
+// in-cluster settings (rest.InClusterConfig failed): local dev.
+var errResourceExclusionsNotInCluster = errors.New("not running in a cluster")
+
+// resourceExclusionsClient is the Kubernetes client the check reads argocd-cm
+// with: the pod's own, from rest.InClusterConfig. A var so a test can hand in
+// a fake clientset. Any InClusterConfig failure is
+// errResourceExclusionsNotInCluster, as it always was.
+var resourceExclusionsClient = func() (kubernetes.Interface, error) {
+	cfg, err := rest.InClusterConfig()
+	if err != nil {
+		return nil, errResourceExclusionsNotInCluster
+	}
+	return kubernetes.NewForConfig(cfg)
 }

@@ -63,7 +63,7 @@ sharko login --server https://sharko.your-cluster.com
 # Enter: admin / <initial-password>
 ```
 
-Or open the UI in a browser and use the same credentials. The login page displays the Sharko banner with a product description. You will be prompted to change the password on first login.
+Or open the UI in a browser and use the same credentials. The login page displays the Sharko banner with a product description. Sharko then asks you to pick a new password before it does anything else. On the command line, run `sharko user passwd`.
 
 ---
 
@@ -357,7 +357,7 @@ Example permission mapping:
 
 | Action | Minimum Role |
 |--------|-------------|
-| `cluster.list`, `addon.list` | Viewer |
+| `cluster.list`, `addon.list`, `upgrade.check`, `upgrade.ai-summary` | Viewer |
 | `cluster.register`, `cluster.adopt`, `addon.upgrade` | Operator |
 | `cluster.remove`, `token.create`, `user.create` | Admin |
 
@@ -396,7 +396,7 @@ The `STATUS` column reads `active`, `expired`, or `legacy-no-expiry`. The last o
 sharko token renew backstage --expires-in-days 180
 ```
 
-Renewing gives the key a fresh window counted from now. **The key value does not change**, so pipelines already holding it keep working with nothing to redeploy. Renewing an expired key brings it straight back.
+In the UI, **Settings → API Keys → Renew** asks how long the key should run (30, 90, 180 or 365 days, counted from today); see [Renewing a key](site/user-guide/connections.md#renewing-a-key). Renewing gives the key a fresh window counted from now. **The key value does not change**, so pipelines already holding it keep working with nothing to redeploy. Renewing an expired key brings it straight back.
 
 ### Revoke an API Key
 
@@ -912,7 +912,7 @@ Sharko supports embedding external dashboards (Grafana, Datadog, etc.) in the UI
 
 **"Sharko has no usable ArgoCD connection..."**
 No ArgoCD connection is configured or set as active, or the one that is
-cannot be used. Go to Settings > Connections and add/activate an ArgoCD
+cannot be used. Go to Settings → Connection and add/activate an ArgoCD
 connection. The message is the same for every reason on purpose — the
 reason is on the server log line for that request id, because on the Git
 side the reason can be the access token itself.

@@ -14,6 +14,7 @@ import (
 
 	"github.com/MoranWeissman/sharko/internal/audit"
 	"github.com/MoranWeissman/sharko/internal/authz"
+	"github.com/MoranWeissman/sharko/internal/logging"
 	"github.com/MoranWeissman/sharko/internal/prtracker"
 )
 
@@ -45,8 +46,23 @@ type PRItem struct {
 	// merged or closed while Sharko still has to finish its work on the
 	// cluster (EP3 dry run round S, S21); otherwise the same as
 	// last_status.
-	Status     string `json:"status" enums:"open,merged,closed,finishing"`
+	Status string `json:"status" enums:"open,merged,closed,finishing"`
+	// FinishGaveUp is true when the pull request merged or closed but every
+	// try to do the work after it failed and Sharko stopped trying. The
+	// status above still says what Git said; this says the work after it
+	// was not done (LO-67).
+	FinishGaveUp bool `json:"finish_gave_up,omitempty"`
+	// Takeover is true when this pull request is a take over of a cluster
+	// another tool managed. A take over keeps the adopt-cluster operation
+	// code (it ends the same way), so this is what tells the two apart for
+	// the people who read the list (LO-36).
+	Takeover   bool   `json:"takeover,omitempty"`
 	LastPolled string `json:"last_polled_at"`
+}
+
+// isTakeoverPR says whether a tracked pull request is a take over.
+func isTakeoverPR(pr prtracker.PRInfo) bool {
+	return pr.FollowUp != nil && pr.FollowUp.Finish == prtracker.FinishTakeover
 }
 
 // Default and hard cap for the ?limit= query parameter on /api/v1/prs.
@@ -66,13 +82,14 @@ const (
 // @Tags prs
 // @Produce json
 // @Security BearerAuth
-// @Param status query string false "Filter by status (open, merged, closed, finishing). Empty = open ones plus merged or closed ones Sharko is still finishing."
+// @Param status query string false "Filter by status (open, merged, closed, finishing). Empty = open ones, merged or closed ones Sharko is still finishing, and merged or closed ones where Sharko gave up (finish_gave_up is true; kept for 30 days)."
 // @Param cluster query string false "Filter by cluster name"
 // @Param addon query string false "Filter by addon name"
 // @Param user query string false "Filter by user"
 // @Param operation query string false "Comma-separated list of operation codes to include (e.g. addon-add,values-edit). Empty = all."
 // @Param limit query int false "Maximum entries to return (default 100, hard cap 500)"
 // @Success 200 {object} PRListResponse "List of tracked PRs (sorted newest-first)"
+// @Failure 400 {object} map[string]interface{} "status is not one of open, merged, closed or finishing"
 // @Failure 500 {object} map[string]interface{} "Internal error"
 // @Router /prs [get]
 func (s *Server) handleListPRs(w http.ResponseWriter, r *http.Request) {
@@ -86,6 +103,12 @@ func (s *Server) handleListPRs(w http.ResponseWriter, r *http.Request) {
 	}
 
 	status := r.URL.Query().Get("status")
+	switch status {
+	case "", "open", "merged", "closed", "finishing":
+	default:
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("status must be one of open, merged, closed or finishing, got %q", status))
+		return
+	}
 	cluster := r.URL.Query().Get("cluster")
 	addon := r.URL.Query().Get("addon")
 	user := r.URL.Query().Get("user")
@@ -103,9 +126,17 @@ func (s *Server) handleListPRs(w http.ResponseWriter, r *http.Request) {
 
 	limit := parseLimit(r, prsDefaultLimit, prsMaxLimit)
 
-	prs, err := s.prTracker.ListPRsFiltered(r.Context(), status, cluster, addon, user, operations)
+	// No status asked: the default list. It also carries a merged or
+	// closed pull request whose finish was given up, so the page can show
+	// the "Not finished" mark (SERVER-3, I2-A).
+	listStatus := status
+	if listStatus == "" {
+		listStatus = prtracker.StatusPending
+	}
+	prs, err := s.prTracker.ListPRsFiltered(r.Context(), listStatus, cluster, addon, user, operations)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		// PRE-SV-1: the reply never quotes the error's own words.
+		writeServerError(w, http.StatusInternalServerError, "list_prs", err)
 		return
 	}
 
@@ -124,20 +155,22 @@ func (s *Server) handleListPRs(w http.ResponseWriter, r *http.Request) {
 	items := make([]PRItem, 0, len(prs))
 	for _, pr := range prs {
 		items = append(items, PRItem{
-			PRID:       pr.PRID,
-			PRUrl:      pr.PRUrl,
-			PRBranch:   pr.PRBranch,
-			PRTitle:    pr.PRTitle,
-			PRBase:     pr.PRBase,
-			Cluster:    pr.Cluster,
-			Addon:      pr.Addon,
-			Operation:  pr.Operation,
-			User:       pr.User,
-			Source:     pr.Source,
-			CreatedAt:  pr.CreatedAt.Format("2006-01-02T15:04:05Z"),
-			LastStatus: pr.LastStatus,
-			Status:     prtracker.ListStatus(pr),
-			LastPolled: pr.LastPolled.Format("2006-01-02T15:04:05Z"),
+			PRID:         pr.PRID,
+			PRUrl:        pr.PRUrl,
+			PRBranch:     pr.PRBranch,
+			PRTitle:      pr.PRTitle,
+			PRBase:       pr.PRBase,
+			Cluster:      pr.Cluster,
+			Addon:        pr.Addon,
+			Operation:    pr.Operation,
+			User:         pr.User,
+			Source:       pr.Source,
+			CreatedAt:    pr.CreatedAt.Format("2006-01-02T15:04:05Z"),
+			LastStatus:   pr.LastStatus,
+			Status:       prtracker.ListStatus(pr),
+			FinishGaveUp: pr.GaveUp,
+			Takeover:     isTakeoverPR(pr),
+			LastPolled:   pr.LastPolled.Format("2006-01-02T15:04:05Z"),
 		})
 	}
 
@@ -176,7 +209,8 @@ func (s *Server) handleGetPR(w http.ResponseWriter, r *http.Request) {
 
 	pr, err := s.prTracker.GetPR(r.Context(), id)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		// PRE-SV-1: the reply never quotes the error's own words.
+		writeServerError(w, http.StatusInternalServerError, "get_pr", err)
 		return
 	}
 	if pr == nil {
@@ -185,19 +219,21 @@ func (s *Server) handleGetPR(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, PRItem{
-		PRID:       pr.PRID,
-		PRUrl:      pr.PRUrl,
-		PRBranch:   pr.PRBranch,
-		PRTitle:    pr.PRTitle,
-		PRBase:     pr.PRBase,
-		Cluster:    pr.Cluster,
-		Operation:  pr.Operation,
-		User:       pr.User,
-		Source:     pr.Source,
-		CreatedAt:  pr.CreatedAt.Format("2006-01-02T15:04:05Z"),
-		LastStatus: pr.LastStatus,
-		Status:     prtracker.ListStatus(*pr),
-		LastPolled: pr.LastPolled.Format("2006-01-02T15:04:05Z"),
+		PRID:         pr.PRID,
+		PRUrl:        pr.PRUrl,
+		PRBranch:     pr.PRBranch,
+		PRTitle:      pr.PRTitle,
+		PRBase:       pr.PRBase,
+		Cluster:      pr.Cluster,
+		Operation:    pr.Operation,
+		User:         pr.User,
+		Source:       pr.Source,
+		CreatedAt:    pr.CreatedAt.Format("2006-01-02T15:04:05Z"),
+		LastStatus:   pr.LastStatus,
+		Status:       prtracker.ListStatus(*pr),
+		FinishGaveUp: pr.GaveUp,
+		Takeover:     isTakeoverPR(*pr),
+		LastPolled:   pr.LastPolled.Format("2006-01-02T15:04:05Z"),
 	})
 }
 
@@ -281,19 +317,21 @@ func (s *Server) handleRefreshPR(w http.ResponseWriter, r *http.Request) {
 		Resource: fmt.Sprintf("pr:%d", id),
 	})
 	writeJSON(w, http.StatusOK, PRItem{
-		PRID:       pr.PRID,
-		PRUrl:      pr.PRUrl,
-		PRBranch:   pr.PRBranch,
-		PRTitle:    pr.PRTitle,
-		PRBase:     pr.PRBase,
-		Cluster:    pr.Cluster,
-		Operation:  pr.Operation,
-		User:       pr.User,
-		Source:     pr.Source,
-		CreatedAt:  pr.CreatedAt.Format("2006-01-02T15:04:05Z"),
-		LastStatus: pr.LastStatus,
-		Status:     s.refreshedStatus(r.Context(), *pr),
-		LastPolled: pr.LastPolled.Format("2006-01-02T15:04:05Z"),
+		PRID:         pr.PRID,
+		PRUrl:        pr.PRUrl,
+		PRBranch:     pr.PRBranch,
+		PRTitle:      pr.PRTitle,
+		PRBase:       pr.PRBase,
+		Cluster:      pr.Cluster,
+		Operation:    pr.Operation,
+		User:         pr.User,
+		Source:       pr.Source,
+		CreatedAt:    pr.CreatedAt.Format("2006-01-02T15:04:05Z"),
+		LastStatus:   pr.LastStatus,
+		Status:       s.refreshedStatus(r.Context(), *pr),
+		FinishGaveUp: pr.GaveUp,
+		Takeover:     isTakeoverPR(*pr),
+		LastPolled:   pr.LastPolled.Format("2006-01-02T15:04:05Z"),
 	})
 }
 
@@ -348,7 +386,8 @@ func (s *Server) handleDeletePR(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := s.prTracker.StopTracking(r.Context(), id); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		// PRE-SV-1: the reply never quotes the error's own words.
+		writeServerError(w, http.StatusInternalServerError, "delete_pr", err)
 		return
 	}
 
@@ -391,6 +430,13 @@ type MergedPRItem struct {
 	Operation   string `json:"operation,omitempty"`
 	CreatedAt   string `json:"created_at,omitempty"`
 	MergedAt    string `json:"merged_at,omitempty"`
+	// FinishGaveUp is true when Sharko still tracks this merged pull
+	// request and every try to do the work after it failed, so Sharko
+	// stopped trying. The work after the merge was not done (LO-67).
+	FinishGaveUp bool `json:"finish_gave_up,omitempty"`
+	// Takeover is true when Sharko still tracks this pull request and it is
+	// a take over (LO-36).
+	Takeover bool `json:"takeover,omitempty"`
 }
 
 // MergedPRsResponse wraps the list with a cap-aware count so the UI can show
@@ -415,6 +461,10 @@ var (
 	mergedPRsCacheVal = map[string]mergedPRsCacheEntry{}
 )
 
+// MergedPRsUnreadableMessage is what GET /prs/merged answers when the Git
+// provider would not give Sharko the merged pull requests (PRE-SV-1).
+const MergedPRsUnreadableMessage = "Sharko could not read the merged pull requests from your Git provider. Try again in a moment. If it keeps failing, check the Git connection in Settings."
+
 // handleListMergedPRs handles GET /api/v1/prs/merged
 //
 // @Summary List recently-merged pull requests
@@ -426,8 +476,9 @@ var (
 // @Param addon query string false "Filter by addon name (best-effort title/branch match)"
 // @Param limit query int false "Maximum entries (default 20, max 100)"
 // @Success 200 {object} MergedPRsResponse "List of merged PRs"
+// @Failure 429 {object} map[string]interface{} "The Git provider turned Sharko down for asking too often"
+// @Failure 502 {object} map[string]interface{} "Sharko could not read the merged pull requests from the Git provider. The message is one fixed Sharko sentence, never the Git provider's own error text, which can carry the repository token."
 // @Failure 503 {object} map[string]interface{} "No usable Git connection. The message is one fixed Sharko sentence pointing at Settings — never the underlying error's own text, which can carry the repository token (B1)."
-// @Failure 500 {object} map[string]interface{} "Internal error"
 // @Router /prs/merged [get]
 func (s *Server) handleListMergedPRs(w http.ResponseWriter, r *http.Request) {
 	if !authz.RequireWithResponse(w, r, "pr.list") {
@@ -460,7 +511,18 @@ func (s *Server) handleListMergedPRs(w http.ResponseWriter, r *http.Request) {
 		// The provider implementations set pr.Status = "merged" for those.
 		prs, err := gp.ListPullRequests(r.Context(), "closed")
 		if err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
+			// PRE-SV-1: an error from the Git host can carry the repository
+			// address with its token in it, so the reply never quotes it.
+			// A Git host that turned Sharko down for asking too often gets
+			// the usual sentence for that; anything else gets one fixed
+			// sentence, and the log gets the error through the redacting
+			// handler.
+			if classifyUpstreamError(err) == http.StatusTooManyRequests {
+				writeServerError(w, http.StatusTooManyRequests, "list_merged_prs", err)
+				return
+			}
+			logging.LoggerFromContext(r.Context()).Warn("[prs] could not read the merged pull requests from the Git host", "error", err)
+			writeCodedError(w, http.StatusBadGateway, "pr_provider_unreachable", MergedPRsUnreadableMessage, nil)
 			return
 		}
 
@@ -510,7 +572,37 @@ func (s *Server) handleListMergedPRs(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// What Sharko itself still knows about these pull requests: a finish
+	// that gave up, and a take over. Read on every call, not cached with the
+	// list, so a mark never lags behind the tracker.
+	s.markTrackedMergedPRs(r.Context(), filtered)
+
 	writeJSON(w, http.StatusOK, MergedPRsResponse{PRs: filtered, Limit: limit})
+}
+
+// markTrackedMergedPRs sets FinishGaveUp and Takeover on the merged rows
+// Sharko still tracks. items is the per-request copy, never the cached
+// slice. A tracker that cannot be read leaves the rows unmarked: the list
+// itself is still true.
+func (s *Server) markTrackedMergedPRs(ctx context.Context, items []MergedPRItem) {
+	if s.prTracker == nil || len(items) == 0 {
+		return
+	}
+	tracked, err := s.prTracker.ListPRsFiltered(ctx, "merged", "", "", "", nil)
+	if err != nil {
+		logging.LoggerFromContext(ctx).Warn("[prs] could not read the tracked pull requests, the merged list goes out without their marks", "error", err)
+		return
+	}
+	byID := make(map[int]prtracker.PRInfo, len(tracked))
+	for _, pr := range tracked {
+		byID[pr.PRID] = pr
+	}
+	for i := range items {
+		if pr, ok := byID[items[i].PRID]; ok {
+			items[i].FinishGaveUp = pr.GaveUp
+			items[i].Takeover = isTakeoverPR(pr)
+		}
+	}
 }
 
 // inferCluster pulls the cluster name out of a Sharko-generated PR title or
@@ -518,6 +610,12 @@ func (s *Server) handleListMergedPRs(w http.ResponseWriter, r *http.Request) {
 // like "Register cluster <name>" or "Update <addon> overrides on cluster <name>".
 // Returns "" when nothing matches — the UI shows "—" then.
 func inferCluster(title, branch string) string {
+	// Only a pull request Sharko opened carries a cluster Sharko can name. A
+	// person's own pull request that happens to say "cluster" in its title
+	// used to get the next word as its cluster ("cluster configs" -> "configs").
+	if !strings.HasPrefix(branch, "sharko/") {
+		return ""
+	}
 	// Try title patterns first ("on cluster <name>").
 	low := strings.ToLower(title)
 	if i := strings.Index(low, "cluster "); i >= 0 {

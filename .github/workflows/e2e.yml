@@ -74,6 +74,11 @@ jobs:
         env:
           GOTMPDIR: /tmp
           E2E_OFFLINE: "0"
+          # A failed kind-backed test saves its own clusters' state here
+          # (node status, pod events, ArgoCD logs, kind node logs) before
+          # the harness deletes them. See tests/e2e/harness/diagnostics.go.
+          # Absolute: each test binary runs from its own package folder.
+          E2E_DIAG_DIR: ${{ github.workspace }}/_dist/kind-diagnostics
         run: make test-e2e-report
 
       - name: Upload coverage HTML
@@ -91,6 +96,23 @@ jobs:
           name: e2e-junit-${{ github.run_number }}
           path: _dist/e2e-junit.xml
           retention-days: 30
+
+      # The harness already saved each failed test's clusters under
+      # _dist/kind-diagnostics/<TestName>/ before deleting them. This step
+      # only catches clusters still alive when the job stopped (for example
+      # a go test timeout, where no cleanup runs).
+      - name: Save kind cluster diagnostics on failure
+        if: failure()
+        run: scripts/ci/kind-diagnostics.sh _dist/kind-diagnostics
+
+      - name: Upload kind cluster diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-kind-diagnostics-${{ github.run_number }}
+          path: _dist/kind-diagnostics
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Publish test results
         if: always()
@@ -294,6 +316,11 @@ jobs:
           GOTMPDIR: /tmp
           E2E_SHARKO_MODE: helm
           SHARKO_E2E_IMAGE_TAG: e2e-${{ github.sha }}
+          # A failed kind-backed test saves its own clusters' state here
+          # (node status, pod events, ArgoCD logs, kind node logs) before
+          # the harness deletes them. See tests/e2e/harness/diagnostics.go.
+          # Absolute: each test binary runs from its own package folder.
+          E2E_DIAG_DIR: ${{ github.workspace }}/_dist/kind-diagnostics
         run: make test-e2e-helm
 
       - name: Diagnostics on failure
@@ -312,6 +339,23 @@ jobs:
             echo "--- argocd pods in $c ---"
             kubectl --context "kind-$c" get pods -n argocd -o wide || true
           done
+
+      # The harness already saved each failed test's clusters under
+      # _dist/kind-diagnostics/<TestName>/ before deleting them. This step
+      # only catches clusters still alive when the job stopped (for example
+      # a go test timeout, where no cleanup runs).
+      - name: Save kind cluster diagnostics on failure
+        if: failure()
+        run: scripts/ci/kind-diagnostics.sh _dist/kind-diagnostics
+
+      - name: Upload kind cluster diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-helm-kind-diagnostics-${{ github.run_number }}
+          path: _dist/kind-diagnostics
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Cleanup stale kind clusters
         if: always()

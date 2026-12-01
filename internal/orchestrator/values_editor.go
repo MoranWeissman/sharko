@@ -44,7 +44,7 @@ func (o *Orchestrator) SetGlobalAddonValues(ctx context.Context, addonName, valu
 // dryRun, when true, returns a preview of what would be committed (no side effects).
 func (o *Orchestrator) SetGlobalAddonValuesWithOp(ctx context.Context, addonName, valuesYAML, opCode, titleOverride string, autoMerge *bool, dryRun bool) (*GitResult, error) {
 	if addonName == "" {
-		return nil, fmt.Errorf("addon name is required")
+		return nil, &ownWordsError{msg: "addon name is required"}
 	}
 	if err := validateYAML(valuesYAML); err != nil {
 		return nil, fmt.Errorf("invalid YAML: %w", err)
@@ -98,7 +98,7 @@ func (o *Orchestrator) SetGlobalAddonValuesWithOp(ctx context.Context, addonName
 // opCode/title plumbing) mirrors the v3 sibling exactly.
 func (o *Orchestrator) SetGlobalAddonValuesV4WithOp(ctx context.Context, addonName, valuesYAML, opCode, titleOverride string, autoMerge *bool, dryRun bool) (*GitResult, error) {
 	if addonName == "" {
-		return nil, fmt.Errorf("addon name is required")
+		return nil, &ownWordsError{msg: "addon name is required"}
 	}
 	if err := validateYAML(valuesYAML); err != nil {
 		return nil, fmt.Errorf("invalid YAML: %w", err)
@@ -155,10 +155,10 @@ func (o *Orchestrator) SetGlobalAddonValuesV4WithOp(ctx context.Context, addonNa
 // dryRun, when true, returns a preview of what would be committed (no side effects).
 func (o *Orchestrator) SetClusterAddonValues(ctx context.Context, clusterName, addonName, overridesYAML string, autoMerge *bool, dryRun bool) (*GitResult, error) {
 	if clusterName == "" {
-		return nil, fmt.Errorf("cluster name is required")
+		return nil, &ownWordsError{msg: "cluster name is required"}
 	}
 	if addonName == "" {
-		return nil, fmt.Errorf("addon name is required")
+		return nil, &ownWordsError{msg: "addon name is required"}
 	}
 
 	// Referential integrity (V2-cleanup-22, Part 2 / decision #3): writing
@@ -231,7 +231,7 @@ func (o *Orchestrator) SetClusterAddonValues(ctx context.Context, clusterName, a
 // dashboard panel.
 func (o *Orchestrator) CommitFilesAsPR(ctx context.Context, files map[string][]byte, operation string) (*GitResult, error) {
 	if len(files) == 0 {
-		return nil, fmt.Errorf("no files to commit")
+		return nil, &ownWordsError{msg: "no files to commit"}
 	}
 	return o.commitChanges(ctx, files, nil, operation)
 }
@@ -241,7 +241,7 @@ func (o *Orchestrator) CommitFilesAsPR(ctx context.Context, files map[string][]b
 // badge.
 func (o *Orchestrator) CommitFilesAsPRWithMeta(ctx context.Context, files map[string][]byte, operation string, meta PRMetadata) (*GitResult, error) {
 	if len(files) == 0 {
-		return nil, fmt.Errorf("no files to commit")
+		return nil, &ownWordsError{msg: "no files to commit"}
 	}
 	return o.commitChangesWithMeta(ctx, files, nil, operation, meta)
 }

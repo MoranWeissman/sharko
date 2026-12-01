@@ -2,7 +2,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { NotificationBell } from '@/components/NotificationBell';
+import {
+  NotificationBell,
+  BELL_POLL_MS,
+  BELL_POLL_PROBLEM_OPEN_MS,
+  SETTINGS_CONNECTION_ACTION_LABEL,
+  CLUSTER_CONNECTIONS_ACTION_LABEL,
+} from '@/components/NotificationBell';
+import { NOTIFICATION_CODES } from '@/generated/notification-codes';
 
 // connhealth-2: the bell renders connection-health alerts (NotificationType
 // `connection`, written by the Story 1 backend poller) and, when clicked,
@@ -374,5 +381,69 @@ describe('NotificationBell — rows, read marks and viewers (ep3 fix 6)', () => 
     await screen.findByText('1');
     fireEvent.click(screen.getByLabelText('Notifications'));
     await waitFor(() => expect(markAllNotificationsRead).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe('NotificationBell - LO-55 / LO-56 routing and poll rate', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockRole = 'admin';
+    markAllNotificationsRead.mockResolvedValue({});
+    markNotificationRead.mockResolvedValue({});
+  });
+
+  const credNote = {
+    id: 'cred-1',
+    type: 'connection',
+    code: NOTIFICATION_CODES.clusterCredentialCheckFailed,
+    title: 'Sharko could not read a cluster login',
+    description: 'One cluster login could not be read.',
+    timestamp: new Date().toISOString(),
+    read: false,
+  };
+
+  it('LO-55: a cluster-login note opens Cluster connections, not Settings', async () => {
+    getNotifications.mockResolvedValue({ notifications: [credNote] });
+    renderBell();
+    fireEvent.click(screen.getByLabelText('Notifications'));
+    const item = await screen.findByText('Sharko could not read a cluster login');
+    expect(screen.getByText(CLUSTER_CONNECTIONS_ACTION_LABEL)).toBeInTheDocument();
+    expect(CLUSTER_CONNECTIONS_ACTION_LABEL).toBe('Open Cluster connections');
+    expect(screen.queryByText(/Settings/)).not.toBeInTheDocument();
+    fireEvent.click(item);
+    expect(mockNavigate).toHaveBeenCalledWith('/secrets/connections');
+    expect(mockNavigate).not.toHaveBeenCalledWith('/settings?section=connections');
+  });
+
+  it('LO-55: a Git alert still opens Settings, named in the singular', async () => {
+    getNotifications.mockResolvedValue({ notifications: [connectionNotification] });
+    renderBell();
+    fireEvent.click(screen.getByLabelText('Notifications'));
+    await screen.findByText("Sharko can't reach your Git connection");
+    expect(SETTINGS_CONNECTION_ACTION_LABEL).toBe('Open Settings → Connection');
+    expect(screen.getByText('Open Settings → Connection')).toBeInTheDocument();
+    expect(screen.queryByText(/Connections/)).not.toBeInTheDocument();
+  });
+
+  it('LO-56: polls every 30s normally and every 10s while a connection problem shows', async () => {
+    expect(BELL_POLL_MS).toBe(30_000);
+    expect(BELL_POLL_PROBLEM_OPEN_MS).toBe(10_000);
+    const spy = vi.spyOn(globalThis, 'setInterval');
+    try {
+      getNotifications.mockResolvedValue({ notifications: [] });
+      const quiet = renderBell();
+      await waitFor(() => expect(getNotifications).toHaveBeenCalled());
+      expect(spy.mock.calls.some((c) => c[1] === BELL_POLL_MS)).toBe(true);
+      expect(spy.mock.calls.some((c) => c[1] === BELL_POLL_PROBLEM_OPEN_MS)).toBe(false);
+      quiet.unmount();
+      spy.mockClear();
+      getNotifications.mockResolvedValue({ notifications: [connectionNotification] });
+      renderBell();
+      await waitFor(() =>
+        expect(spy.mock.calls.some((c) => c[1] === BELL_POLL_PROBLEM_OPEN_MS)).toBe(true),
+      );
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

@@ -624,6 +624,10 @@ func TestNoAdversarialAddressReachesThePod(t *testing.T) {
 			address := address
 			t.Run(f.valuesPath+" keeps "+address, func(t *testing.T) {
 				stdout, stderr, err := renderWithAddressFile(t, f, address)
+				if refusedForNoWebScheme(f, address) {
+					assertWebSchemeRefusal(t, f, address, stderr, err)
+					return
+				}
 				if err != nil {
 					t.Fatalf("the chart refused %q, which the rule allows and which rendered before "+
 						"this change:\n%s", address, stderr)

@@ -29,13 +29,13 @@ const (
 	// uses to check on the bootstrap app. This is a credential problem, not
 	// a repo-sync problem — distinct from TitleArgoRepoBroken, which
 	// implies ArgoCD looked at the repo and found it broken.
-	TitleArgoAuthFailed = "ArgoCD rejected Sharko's token"
+	TitleArgoAuthFailed = "ArgoCD refused Sharko's token"
 	// TitleArgoUnreachable is raised when Sharko could not get a usable
 	// answer from ArgoCD at all (not a permission problem, not an invalid
 	// token — e.g. a network blip). Distinct from TitleArgoRepoBroken:
 	// Sharko never established that anything is actually broken, only that
 	// it could not check.
-	TitleArgoUnreachable = "Sharko can't reach ArgoCD"
+	TitleArgoUnreachable = "Sharko got no usable answer from ArgoCD"
 	// TitleArgoForbidden is raised when ArgoCD rejects the LIST with a 403:
 	// the token is valid but lacks permission to read applications. This is
 	// a permission problem, not a repo-sync problem — distinct from
@@ -62,7 +62,7 @@ const (
 	// LeadArgoAuthFailed — ArgoCD rejected the token Sharko authenticates with.
 	LeadArgoAuthFailed = "ArgoCD rejected the token Sharko uses to check on the bootstrap app, so Sharko can't confirm the cluster is in sync."
 	// LeadArgoUnreachable — no usable answer from ArgoCD at all.
-	LeadArgoUnreachable = "Sharko couldn't get an answer from ArgoCD, so it can't confirm whether the cluster is in sync."
+	LeadArgoUnreachable = "Sharko couldn't get a usable answer from ArgoCD, so it can't confirm whether the cluster is in sync."
 	// LeadArgoForbidden — the token is valid but lacks permission.
 	LeadArgoForbidden = "ArgoCD refused Sharko's token permission to read applications, so Sharko can't confirm the cluster is in sync."
 )
@@ -192,7 +192,7 @@ type ConnectionPoller struct {
 	// Code of the alert currently open for each connection, so a later
 	// healthy transition resolves the SAME alert even when a health closure
 	// raises a different kind of failure across checks (e.g. argoHealthFn
-	// switching between "can't sync the repo" and "rejected Sharko's token"
+	// switching between "can't sync the repo" and "refused Sharko's token"
 	// without ever going healthy in between). Empty when no alert is
 	// currently open for that connection.
 	//
@@ -292,7 +292,7 @@ func (p *ConnectionPoller) check() {
 // The middle case used to fall through the "no change" no-op: a health
 // closure that reclassifies WHY a connection is unhealthy without it ever
 // recovering in between (e.g. argoHealthFn moving from "ArgoCD can't sync
-// the repo" to "ArgoCD rejected Sharko's token") never updated the bell —
+// the repo" to "ArgoCD refused Sharko's token") never updated the bell —
 // the first classification sat there, actively wrong, until the connection
 // either recovered or the process restarted.
 //

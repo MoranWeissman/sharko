@@ -14,7 +14,7 @@ vi.mock('@/services/api', () => ({
 
 const response: UnregisterConsequencesResponse = {
   cluster: 'prod-eu',
-  summary: 'Unregistering prod-eu has 2 thing(s) worth reading carefully first. Nothing has been changed yet.',
+  summary: 'Unregistering prod-eu has 1 warning to read carefully first, out of the 2 things listed below. Nothing has been changed yet.',
   confirmation_required: 'Nothing here has happened yet. To go ahead, send DELETE …',
   consequences: [
     {
@@ -98,6 +98,54 @@ describe('UnregisterConsequencesPanel', () => {
     // of asserting sync — on a slow CI runner the two renders don't land in
     // the same tick (same flake class fixed in #647).
     await waitFor(() => expect(onReadyChange).toHaveBeenCalledWith(true));
+  });
+
+  // UI-3: ticking "Keep this cluster's connection in ArgoCD" asks again, and
+  // the list then says what that removal does — not that the connection
+  // gets deleted.
+  it('asks again when the keep box changes, and shows the new answer only', async () => {
+    const kept: UnregisterConsequencesResponse = {
+      ...response,
+      consequences: [
+        {
+          id: 'argocd-connection',
+          title: 'Its ArgoCD connection stays',
+          detail: "You chose to keep this cluster's connection, so ArgoCD keeps it. Once the pull request is merged, Sharko only takes its own label off it.",
+          what_it_means: 'ArgoCD keeps reaching the cluster, and what it runs there keeps running. Sharko stops managing the cluster.',
+          severity: 'info',
+        },
+      ],
+    };
+    mockConsequences.mockImplementation((_name: string, keep?: boolean) =>
+      Promise.resolve(keep ? kept : response),
+    );
+    const { rerender } = render(<UnregisterConsequencesPanel clusterName="prod-eu" open />);
+    await waitFor(() => expect(screen.getByText('Its ArgoCD connection gets deleted')).toBeInTheDocument());
+    expect(mockConsequences).toHaveBeenLastCalledWith('prod-eu', false);
+
+    rerender(<UnregisterConsequencesPanel clusterName="prod-eu" open keepConnection />);
+    await waitFor(() => expect(screen.getByText('Its ArgoCD connection stays')).toBeInTheDocument());
+    expect(mockConsequences).toHaveBeenLastCalledWith('prod-eu', true);
+    expect(screen.queryByText('Its ArgoCD connection gets deleted')).not.toBeInTheDocument();
+    expect(screen.getByTestId('unregister-consequence-argocd-connection')).toHaveAttribute('data-severity', 'info');
+  });
+
+  it('an older answer that lands after the box changed is not shown', async () => {
+    let resolveFull: (v: UnregisterConsequencesResponse) => void = () => {};
+    const kept: UnregisterConsequencesResponse = {
+      ...response,
+      consequences: [{ ...response.consequences[1], title: 'Its ArgoCD connection stays', severity: 'info' }],
+    };
+    mockConsequences.mockImplementation((_name: string, keep?: boolean) =>
+      keep ? Promise.resolve(kept) : new Promise((resolve) => { resolveFull = resolve; }),
+    );
+    const { rerender } = render(<UnregisterConsequencesPanel clusterName="prod-eu" open />);
+    rerender(<UnregisterConsequencesPanel clusterName="prod-eu" open keepConnection />);
+    await waitFor(() => expect(screen.getByText('Its ArgoCD connection stays')).toBeInTheDocument());
+    resolveFull(response);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.queryByText('Its ArgoCD connection gets deleted')).not.toBeInTheDocument();
+    expect(screen.getByText('Its ArgoCD connection stays')).toBeInTheDocument();
   });
 
   it('onReadyChange reports false while the confirmation is closed', () => {

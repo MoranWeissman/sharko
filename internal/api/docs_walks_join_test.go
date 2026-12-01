@@ -70,7 +70,8 @@ func TestDocsWalksJoinPins(t *testing.T) {
 		// Story C: login, roles, keys, AI settings.
 		{security, "Log out ends the login on the server."},
 		{security, "Changing a role never turns a disabled account back on."},
-		{security, "Sharko does not force the change."},
+		// Since leftover LO-24 Sharko does make the user pick a new password.
+		{security, "They must pick a new password when they log in."},
 		{security, "an operator can revoke a key they own, and revoking anyone else's key needs an admin."},
 		{endpoints, "| Revoke a key you own | operator |"},
 		{endpoints, "An API key has no password to change. Log in as the user to change that user's password."},
@@ -88,7 +89,7 @@ func TestDocsWalksJoinPins(t *testing.T) {
 		{audit, "The person or key that asked is not allowed to do this, so nothing was changed."},
 		{drift, "the field **Last checked** shows when that check ran"},
 		{drift, "No differences found at the last check — this secret's addon labels matched Git."},
-		{security, "— register and adopt clusters, turn addons on and off, add addons to the catalog. Cannot remove things, change settings or manage users"},
+		{security, "— add and adopt clusters, turn add-ons on and off, add and change add-ons in the catalog, upgrade add-ons, set up Git connections and make their own API keys. Cannot remove clusters, take add-ons out of the catalog, delete connections, manage users or other people's keys, or change the AI setup or the Settings switches"},
 		// Story E: server and command line.
 		{clusters, "If an earlier adopt did not finish, run the adopt again."},
 		{commands, "X is already in your catalog, with the same chart, version and namespace. Nothing to do, and no pull request was opened."},
@@ -126,7 +127,10 @@ func TestDocsWalksJoinPins(t *testing.T) {
 		{aiRunbook, "The list does not include `custom-openai`"},
 		{endpoints, "| Revoke a key | admin |"},
 		{security, "must change it on first login"},
+		{security, "Sharko does not force the change."},
 		{commands, "must change it on first login"},
+		// LO-31: the old operator line on the Users page.
+		{security, "Cannot remove things, change settings or manage users"},
 		// Story D.
 		{overview, "Other endpoints are not currently rate-limited."},
 		{drift, "(the **Last sync** line)"},

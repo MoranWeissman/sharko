@@ -11,7 +11,7 @@ import (
 
 func init() {
 	connectCmd.Flags().String("name", "", "Connection name (required)")
-	connectCmd.Flags().String("git-provider", "", "Git provider: github or azuredevops (required)")
+	connectCmd.Flags().String("git-provider", "", "Git provider: github, azuredevops or gitea (required)")
 	connectCmd.Flags().String("git-repo", "", "Git repository URL (required)")
 	connectCmd.Flags().String("git-token", "", "Git personal access token")
 	connectCmd.Flags().String("argocd-url", "", "ArgoCD server URL")

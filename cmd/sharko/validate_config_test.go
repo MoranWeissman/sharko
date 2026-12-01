@@ -153,7 +153,7 @@ func TestValidateConfig_SingleInvalidFile_Exit1(t *testing.T) {
 		"schema violations (kind: ManagedClusters)", // kind callout
 		"   ✘ ", // at least one violation, indented + prefixed
 		"→ for details: https://raw.githubusercontent.com/MoranWeissman/sharko/main/docs/schemas/managed-clusters.v1.json", // remediation pointer
-		"1 file(s) failed validation", // summary footer
+		"1 file failed validation", // summary footer
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in output:\n%s", want, out)
@@ -239,7 +239,7 @@ func TestValidateConfig_MalformedNoTemplate_Fail_Exit1(t *testing.T) {
 	if strings.Contains(out, "Helm/Go template") {
 		t.Errorf("non-template malformed YAML must not be skipped as a template, got:\n%s", out)
 	}
-	if !strings.Contains(out, "1 file(s) failed validation") {
+	if !strings.Contains(out, "1 file failed validation") {
 		t.Errorf("expected failure summary footer, got:\n%s", out)
 	}
 }
@@ -247,7 +247,7 @@ func TestValidateConfig_MalformedNoTemplate_Fail_Exit1(t *testing.T) {
 // TestValidateConfig_Directory_MixedFiles_AggregatesExit — directory
 // containing one valid + one invalid + one non-Sharko file: exit 1,
 // each file gets its own line in the appropriate verdict, and the
-// summary says "1 file(s) failed validation" (not 2 — the skipped
+// summary says "1 file failed validation" (not 2 — the skipped
 // file doesn't count toward the failure tally).
 func TestValidateConfig_Directory_MixedFiles_AggregatesExit(t *testing.T) {
 	t.Parallel()
@@ -267,7 +267,7 @@ func TestValidateConfig_Directory_MixedFiles_AggregatesExit(t *testing.T) {
 		"✓ " + validPath,
 		"✘ " + invalidPath + ":",
 		"skip: " + skipPath,
-		"1 file(s) failed validation",
+		"1 file failed validation",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in output:\n%s", want, out)
@@ -275,14 +275,13 @@ func TestValidateConfig_Directory_MixedFiles_AggregatesExit(t *testing.T) {
 	}
 	// Negative assertion: the summary must NOT count the skipped file
 	// or the valid file as failures.
-	if strings.Contains(out, "2 file(s) failed validation") || strings.Contains(out, "3 file(s) failed validation") {
+	if strings.Contains(out, "2 files failed validation") || strings.Contains(out, "3 files failed validation") {
 		t.Errorf("summary incorrectly counted non-fail files toward failure total:\n%s", out)
 	}
 }
 
 // TestValidateConfig_QuietFlag_SuppressesPassLines — --quiet should
-// suppress ✓ lines for valid files but still show ✘ failures (none
-// in this test) and skip lines.
+// suppress ✓ and skip lines but still show ✘ failures.
 func TestValidateConfig_QuietFlag_SuppressesPassLines(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -299,11 +298,16 @@ func TestValidateConfig_QuietFlag_SuppressesPassLines(t *testing.T) {
 	if strings.Contains(out, "✓ "+validPath) {
 		t.Errorf("--quiet should suppress ✓ pass lines, but got:\n%s", out)
 	}
-	// Skip lines are signal, not noise — they should still appear so
-	// the operator (and CI log scraper) knows the tool actually saw
-	// the file and made a routing decision.
-	if !strings.Contains(out, "skip: "+skipPath) {
-		t.Errorf("--quiet should still show skip lines, but missing %q in:\n%s", skipPath, out)
+	// LO-86: -q means only failures and the summary, so skip lines go too.
+	if strings.Contains(out, "skip: ") {
+		t.Errorf("--quiet should hide skip lines, got:\n%s", out)
+	}
+	var loud bytes.Buffer
+	if err := runValidateConfig(&loud, dir, false); err != nil {
+		t.Fatalf("runValidateConfig: %v", err)
+	}
+	if !strings.Contains(loud.String(), "skip: "+skipPath) {
+		t.Errorf("without -q the skip line must show, missing %q in:\n%s", skipPath, loud.String())
 	}
 }
 

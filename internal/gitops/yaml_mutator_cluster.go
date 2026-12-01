@@ -68,6 +68,10 @@ type ClusterEntryInput struct {
 	// (V2-cleanup-62.2, eks-token creds source only). "" omits the field
 	// (legacy shape preserved).
 	RoleARN string
+	// AddedBy marks an entry written by an adopt or a take over (LO-99):
+	// models.EntryAddedByAdopt / models.EntryAddedByTakeover. "" omits the
+	// field (a cluster Sharko registered itself).
+	AddedBy string
 }
 
 // AddClusterEntry adds a new cluster to the managed-clusters.yaml spec.
@@ -97,6 +101,7 @@ func AddClusterEntry(data []byte, entry ClusterEntryInput) ([]byte, error) {
 		ConnectionManagedBy: entry.ConnectionManagedBy,
 		CredsSource:         entry.CredsSource,
 		RoleARN:             entry.RoleARN,
+		AddedBy:             entry.AddedBy,
 	}
 	// Always set Labels to a non-nil map when labels are provided, so
 	// the emitted YAML carries `labels: { ... }` rather than `labels: null`.
@@ -129,11 +134,23 @@ func RemoveClusterEntry(data []byte, name string) ([]byte, error) {
 		filtered = append(filtered, c)
 	}
 	if !found {
-		return nil, fmt.Errorf("cluster %q not found in managed-clusters.yaml", name)
+		return nil, &ClusterNotInFileError{Name: name}
 	}
 	spec.Clusters = filtered
 
 	return saveKeepingHeader(data, spec)
+}
+
+// ClusterNotInFileError means the cluster has no entry in
+// managed-clusters.yaml. Its text is Sharko's own, so an answer may carry
+// it as it is; the type lets a caller tell it from a file that does not
+// parse, whose error quotes lines of the file.
+type ClusterNotInFileError struct {
+	Name string
+}
+
+func (e *ClusterNotInFileError) Error() string {
+	return fmt.Sprintf("cluster %q not found in managed-clusters.yaml", e.Name)
 }
 
 // EnableAddonLabel sets addonName to the canonical "enabled" value
@@ -170,7 +187,7 @@ func setClusterAddonLabel(data []byte, clusterName, addonName, value string) ([]
 		break
 	}
 	if !found {
-		return nil, fmt.Errorf("cluster %q not found in managed-clusters.yaml", clusterName)
+		return nil, &ClusterNotInFileError{Name: clusterName}
 	}
 
 	return saveKeepingHeader(data, spec)
@@ -196,7 +213,7 @@ func UpdateClusterSecretPath(data []byte, clusterName, secretPath string) ([]byt
 		break
 	}
 	if !found {
-		return nil, fmt.Errorf("cluster %q not found in managed-clusters.yaml", clusterName)
+		return nil, &ClusterNotInFileError{Name: clusterName}
 	}
 
 	return saveKeepingHeader(data, spec)

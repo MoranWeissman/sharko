@@ -99,7 +99,7 @@ func TestWriteV4OrchestratorError(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			w := httptest.NewRecorder()
-			writeV4OrchestratorError(w, tc.err)
+			writeV4OrchestratorError(w, httptest.NewRequest(http.MethodPost, "/", nil), tc.err)
 			if w.Code != tc.wantStatus {
 				t.Errorf("status = %d, want %d (body: %s)", w.Code, tc.wantStatus, w.Body.String())
 			}
@@ -114,7 +114,7 @@ func TestWriteV4OrchestratorError(t *testing.T) {
 func TestWriteV4OrchestratorError_UnknownAddonWording(t *testing.T) {
 	w := httptest.NewRecorder()
 	err := fmt.Errorf("%w: addon %q is not in the catalog — check the spelling", orchestrator.ErrV4AddonNotInCatalog, "does-not-exist")
-	writeV4OrchestratorError(w, err)
+	writeV4OrchestratorError(w, httptest.NewRequest(http.MethodPost, "/", nil), err)
 
 	var body map[string]interface{}
 	if decodeErr := json.NewDecoder(w.Body).Decode(&body); decodeErr != nil {

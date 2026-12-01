@@ -13,6 +13,7 @@ package orchestrator
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -20,6 +21,33 @@ import (
 	"github.com/MoranWeissman/sharko/internal/config"
 	"github.com/MoranWeissman/sharko/internal/models"
 )
+
+// ErrCatalogEditNothingToChange marks an edit that asks for what the entry
+// already has. No pull request is opened: it would carry no change.
+var ErrCatalogEditNothingToChange = errors.New("nothing to change in the catalog entry")
+
+// CatalogEditNothingToChangeMessage is the sentence for
+// ErrCatalogEditNothingToChange.
+func CatalogEditNothingToChangeMessage(name string) string {
+	return fmt.Sprintf("Your catalog already has %s set this way. Nothing to change, and no pull request was opened.", name)
+}
+
+// catalogEntryShape is the entry as catalog.yaml would hold it, so two
+// entries can be compared. An empty settings block is the same as none.
+// It goes through config.SaveAddonCatalog, the checked catalog writer, under
+// the entry's own name. The bytes are only compared, never written.
+func catalogEntryShape(name string, e config.AddonCatalogEntry) ([]byte, error) {
+	if e.Settings != nil && isEmptyAddonSettings(*e.Settings) {
+		e.Settings = nil
+	}
+	return config.SaveAddonCatalog(config.AddonCatalogSpec{Addons: map[string]config.AddonCatalogEntry{name: e}})
+}
+
+func isEmptyAddonSettings(s config.AddonSettings) bool {
+	return s.Namespace == "" && s.CreateNamespace == nil && len(s.SyncOptions) == 0 &&
+		len(s.IgnoreDifferences) == 0 && s.Prune == nil && s.SelfHeal == nil &&
+		s.PreserveResourcesOnDeletion == nil
+}
 
 // EditCatalogEntryRequest is the input for PATCH /api/v1/catalog/addons/{name}
 // — a merge-semantics edit of one EXISTING catalog.yaml entry. Every field
@@ -113,11 +141,12 @@ func (o *Orchestrator) EditCatalogEntry(ctx context.Context, req EditCatalogEntr
 		return nil, err
 	}
 	if catalogExists && len(bytes.TrimSpace(existingCatalog)) == 0 {
-		return nil, fmt.Errorf("%w: %s", ErrCatalogFileEmpty, CatalogFileEmptyMessage)
+		return nil, CatalogFileEmptyError()
 	}
 	spec, err := parseCatalogBody(existingCatalog)
 	if err != nil {
-		return nil, fmt.Errorf("reading %s: %w", config.AddonCatalogPath, err)
+		return nil, &catalogReadError{path: config.AddonCatalogPath, branch: o.gitops.BaseBranch, parse: true, err: err,
+			text: fmt.Sprintf("reading %s: %v", config.AddonCatalogPath, err)}
 	}
 
 	entry, ok := spec.Addons[req.Name]
@@ -126,6 +155,9 @@ func (o *Orchestrator) EditCatalogEntry(ctx context.Context, req EditCatalogEntr
 	}
 
 	before := entry
+	// Taken now: the settings merge below writes into the same settings
+	// block that before points at.
+	beforeShape, beforeShapeErr := catalogEntryShape(req.Name, entry)
 	if req.RepoURL != nil {
 		entry.RepoURL = *req.RepoURL
 	}
@@ -164,10 +196,20 @@ func (o *Orchestrator) EditCatalogEntry(ctx context.Context, req EditCatalogEntr
 	// A changed version (or a changed chart address, which changes what the
 	// version means) has to exist before the pull request opens
 	// (chart_version_check.go).
+	// The entry keeps the version as the chart repository spells it.
 	if entry.Version != before.Version || entry.RepoURL != before.RepoURL || entry.Chart != before.Chart {
-		if err := o.checkChartVersion(ctx, req.Name, entry.RepoURL, entry.Chart, entry.Version); err != nil {
+		resolved, err := o.checkChartVersion(ctx, req.Name, entry.RepoURL, entry.Chart, entry.Version)
+		if err != nil {
 			return nil, err
 		}
+		entry.Version = resolved
+		spec.Addons[req.Name] = entry
+	}
+
+	// The edit asks for what the entry already has: say so, and open no
+	// pull request (it would carry no change). A dry run answers the same.
+	if afterShape, err := catalogEntryShape(req.Name, entry); err == nil && beforeShapeErr == nil && bytes.Equal(beforeShape, afterShape) {
+		return nil, newUserFacingError(ErrCatalogEditNothingToChange, CatalogEditNothingToChangeMessage(req.Name))
 	}
 
 	catalogBody, reformatted, err := writeCatalogFile(
@@ -214,7 +256,7 @@ func (o *Orchestrator) EditCatalogEntry(ctx context.Context, req EditCatalogEntr
 			DryRun: &DryRunResult{
 				EffectiveAddons: []string{req.Name},
 				FilesToWrite:    previews,
-				PRTitle:         o.gitops.CommitPrefix + " " + title,
+				PRTitle:         o.gitops.CommitPrefix + " " + strings.ToLower(title),
 				SecretsToCreate: []string{},
 			},
 			Warnings: warnings,

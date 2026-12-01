@@ -2,6 +2,7 @@ package api
 
 import (
 	"fmt"
+	"github.com/MoranWeissman/sharko/internal/logging"
 	"log/slog"
 	"net"
 	"net/http"
@@ -355,7 +356,7 @@ func logIgnoredForwarding(r *http.Request, peer netip.Addr) {
 	if n == 0 {
 		return
 	}
-	slog.Debug("ignoring forwarding headers from a peer that is not a trusted proxy",
+	logging.LoggerFromContext(r.Context()).Debug("ignoring forwarding headers from a peer that is not a trusted proxy",
 		"peer", peer.String(),
 		"forwarded_entry_count", n,
 		"setting", TrustedProxiesEnv,

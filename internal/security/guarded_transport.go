@@ -39,13 +39,60 @@ func GuardedClient() *http.Client {
 	}
 }
 
+// GuardedClientAllowingPrivateNetworks is GuardedClient with private networks
+// let through, on every redirect and at connect time, by the same rule as
+// ValidateExternalURLAllowingPrivateNetworks. Loopback, link-local, the fixed
+// cloud machine addresses, multicast and the "no address" address stay
+// refused (leftover LO-20).
+func GuardedClientAllowingPrivateNetworks() *http.Client {
+	return &http.Client{
+		Transport:     guardedTransport(blockedDialAddressAllowingPrivateNetworks),
+		CheckRedirect: checkGuardedRedirectAllowingPrivateNetworks,
+	}
+}
+
+// UntypedAddressClient is the HTTP client for a fetch from an address no
+// caller typed: a chart repository named in the catalog in Git (an upgrade,
+// the changelog, the values editor, the version list, the freshness check,
+// the advisories; must-fix round AUTH-6), and the fixed web search address
+// the AI assistant uses (PRE-AUTH-3).
+//
+// Every redirect and the real address at connect time get the same address
+// ranges as GuardedClient, and private networks are let through only when
+// allowPrivate is set. SHARKO_URL_ALLOWLIST does not apply: it is the list of
+// hosts a caller may type, and it never covered these addresses.
+func UntypedAddressClient(allowPrivate bool) *http.Client {
+	check := blockedDialAddress
+	if allowPrivate {
+		check = blockedDialAddressAllowingPrivateNetworks
+	}
+	return &http.Client{
+		Transport: guardedTransport(check),
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			return checkRedirectWith(req, via, func(raw string) error {
+				return validateURL(raw, allowPrivate, false)
+			})
+		},
+	}
+}
+
 // checkGuardedRedirect runs the same check on every address a redirect names
 // that the typed address went through.
 func checkGuardedRedirect(req *http.Request, via []*http.Request) error {
+	return checkRedirectWith(req, via, ValidateExternalURL)
+}
+
+// checkGuardedRedirectAllowingPrivateNetworks is checkGuardedRedirect for
+// GuardedClientAllowingPrivateNetworks.
+func checkGuardedRedirectAllowingPrivateNetworks(req *http.Request, via []*http.Request) error {
+	return checkRedirectWith(req, via, ValidateExternalURLAllowingPrivateNetworks)
+}
+
+func checkRedirectWith(req *http.Request, via []*http.Request, validate func(string) error) error {
 	if len(via) >= maxGuardedRedirects {
 		return errors.New("too many redirects")
 	}
-	if err := ValidateExternalURL(req.URL.String()); err != nil {
+	if err := validate(req.URL.String()); err != nil {
 		return ErrBlockedAtConnect
 	}
 	return nil
@@ -55,11 +102,21 @@ func checkGuardedRedirect(req *http.Request, via []*http.Request) error {
 // address is the real "ip:port", after any name was resolved. An address that
 // cannot be read is refused.
 func blockedDialAddress(address string) error {
+	return blockedDialAddressFor(address, false)
+}
+
+// blockedDialAddressAllowingPrivateNetworks is blockedDialAddress for
+// GuardedClientAllowingPrivateNetworks.
+func blockedDialAddressAllowingPrivateNetworks(address string) error {
+	return blockedDialAddressFor(address, true)
+}
+
+func blockedDialAddressFor(address string, allowPrivate bool) error {
 	host, _, err := net.SplitHostPort(address)
 	if err != nil {
 		return ErrBlockedAtConnect
 	}
-	if classifyBlocked(net.ParseIP(host)) != "" {
+	if classifyBlockedFor(net.ParseIP(host), allowPrivate) != "" {
 		return ErrBlockedAtConnect
 	}
 	return nil

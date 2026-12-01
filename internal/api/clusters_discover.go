@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"sort"
 	"strings"
@@ -14,6 +13,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/authz"
 	"github.com/MoranWeissman/sharko/internal/credsafe"
 	"github.com/MoranWeissman/sharko/internal/events"
+	"github.com/MoranWeissman/sharko/internal/logging"
 	"github.com/MoranWeissman/sharko/internal/models"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
 	"github.com/MoranWeissman/sharko/internal/providers"
@@ -102,7 +102,7 @@ func (s *Server) handleDiscoverClusters(w http.ResponseWriter, r *http.Request) 
 	var registering map[string]bool
 	if s.argoSecretManager != nil {
 		if secretNames, registering, err = s.argoSecretManager.ClusterSecretIndex(r.Context()); err != nil {
-			slog.Warn("[cluster-discover] could not read ArgoCD's cluster Secrets, sending the list without secret names", "error", err)
+			logging.LoggerFromContext(r.Context()).Warn("[cluster-discover] could not read ArgoCD's cluster Secrets, sending the list without secret names", "error", err)
 			secretNames, registering = nil, nil
 		}
 	}
@@ -155,37 +155,74 @@ func (s *Server) listArgoClustersOrFail(w http.ResponseWriter, r *http.Request, 
 	// carries no token or URL — only the operational condition.
 	if errors.Is(err, argocd.ErrPermissionDenied) {
 		s.emitWarning(events.ReasonArgoCDAuthFailed,
-			"Host ArgoCD rejected Sharko's token: the account does not have permission to list clusters.")
+			"Host ArgoCD refused Sharko's token: the account does not have permission to list clusters.")
 	} else {
 		s.emitWarning(events.ReasonArgoCDUnreachable,
 			"Host ArgoCD is unreachable: Sharko could not list clusters from the ArgoCD API.")
 	}
 	// PUBLIC BOUNDARY. err can be a *url.Error carrying the full ArgoCD
 	// base URL, so the answer is the classified sentence, never err's text.
-	slog.Error("listing ArgoCD clusters failed", "handler", logTag, "step", "list-argocd-clusters")
+	logging.LoggerFromContext(r.Context()).Error("listing ArgoCD clusters failed", "handler", logTag, "step", "list-argocd-clusters")
 	writeError(w, http.StatusBadGateway, argoListFailureSentence(argoReadClusters, err))
 	return nil, false
 }
 
 // providerClusterEntry is one cluster in GET /providers/clusters.
 type providerClusterEntry struct {
-	Name       string `json:"name"`
-	Region     string `json:"region"`
-	Registered bool   `json:"registered"`
+	Name   string `json:"name"`
+	Region string `json:"region"`
+	// Registered is true when Sharko already has this cluster: by name in
+	// Git or ArgoCD, by a cluster whose secret path is this secret, by an
+	// open register pull request, or by an ArgoCD cluster with the same
+	// address (LO-107).
+	Registered bool `json:"registered"`
+	// RegisteredAs is the name Sharko knows the cluster by, when that is
+	// not Name. Left out otherwise.
+	RegisteredAs string `json:"registered_as,omitempty"`
+}
+
+// normalizeServerAddress makes two spellings of one API server address
+// compare equal: case and a trailing slash do not matter.
+func normalizeServerAddress(server string) string {
+	return strings.TrimRight(strings.ToLower(strings.TrimSpace(server)), "/")
+}
+
+// registeredAs says whether Sharko already has the backend cluster pc, and
+// under which name. The checks run in order: the same name first, then the
+// secret path of a fleet cluster, then an ArgoCD cluster with the same
+// address.
+func registeredAs(pc providers.ClusterInfo, names map[string]bool, fleet []models.Cluster, argoClusters []models.ArgocdCluster) (string, bool) {
+	if names[pc.Name] {
+		return pc.Name, true
+	}
+	for _, c := range fleet {
+		key := c.CredentialLookupKey()
+		if key == pc.Name || (pc.SecretName != "" && key == pc.SecretName) {
+			return c.Name, true
+		}
+	}
+	if server := normalizeServerAddress(pc.Server); server != "" {
+		for _, c := range argoClusters {
+			if normalizeServerAddress(c.Server) == server {
+				return c.Name, true
+			}
+		}
+	}
+	return "", false
 }
 
 // handleListProviderClusters godoc
 //
 // @Summary List clusters in the credentials backend
-// @Description Lists the clusters the credentials backend has sign-in details for, and marks which ones ArgoCD already has.
-// @Description This is what GET /clusters/available used to send. The CLI's batch register --from-provider uses it.
+// @Description Lists the clusters the credentials backend has sign-in details for, and marks the ones Sharko already has: the same name in Git or ArgoCD, a cluster in Git whose secret path is this secret, an open register pull request, or an ArgoCD cluster with the same address.
+// @Description registered_as gives the name Sharko knows the cluster by when it is another name. This is what GET /clusters/available used to send. The CLI's add-clusters --from-provider uses it.
 // @Tags clusters
 // @Produce json
 // @Security BearerAuth
 // @Success 200 {object} map[string]interface{} "Clusters in the credentials backend"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 503 {object} map[string]interface{} "Credentials provider not configured"
-// @Failure 502 {object} map[string]interface{} "Gateway error"
+// @Failure 502 {object} map[string]interface{} "Sharko could not read the credentials backend, ArgoCD or Git"
 // @Router /providers/clusters [get]
 func (s *Server) handleListProviderClusters(w http.ResponseWriter, r *http.Request) {
 	if !authz.RequireWithResponse(w, r, "cluster.discover") {
@@ -206,8 +243,9 @@ func (s *Server) handleListProviderClusters(w http.ResponseWriter, r *http.Reque
 	// instead of the backend's raw text; anything else keeps its text.
 	providerClusters, err := s.credProvider().ListClusters()
 	if err != nil {
-		slog.Error("[provider-clusters] listing provider clusters failed", "step", "list-provider-clusters")
-		writeError(w, http.StatusBadGateway, "failed to list provider clusters: "+credsafe.Sentence(err))
+		logging.LoggerFromContext(r.Context()).Error("[provider-clusters] listing provider clusters failed", "step", "list-provider-clusters")
+		writeStepFailure(w, r, http.StatusBadGateway, "list_provider_clusters",
+			"failed to list provider clusters: "+credsafeOr(err, orchestrator.ServerLogHasMoreReason), err)
 		return
 	}
 
@@ -216,17 +254,43 @@ func (s *Server) handleListProviderClusters(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	registered := make(map[string]bool, len(argoClusters))
-	for _, c := range argoClusters {
-		registered[c.Name] = true
+	// The fleet record in Git is read too. If it cannot be read, no list
+	// goes out: a list that marks a cluster as new when Sharko could not
+	// check would have add-clusters register it a second time (LO-107).
+	gp, err := s.connSvc.GetActiveGitProvider()
+	if err != nil {
+		writeNoActiveGitConnection(w, r)
+		return
 	}
+	fleet, err := s.clusterSvc.ManagedClusters(r.Context(), gp)
+	if err != nil {
+		writeUpstreamError(w, "list_provider_clusters", err)
+		return
+	}
+
+	names := make(map[string]bool, len(argoClusters)+len(fleet))
+	for _, c := range argoClusters {
+		names[c.Name] = true
+	}
+	for _, c := range fleet {
+		names[c.Name] = true
+	}
+	for _, p := range resolvePendingRegistrations(r.Context(), s.readCache, gp, s.gitopsConfig().CommitPrefix) {
+		if p.Operation == models.PendingOperationRegister {
+			names[p.ClusterName] = true
+		}
+	}
+
 	entries := make([]providerClusterEntry, 0, len(providerClusters))
 	for _, pc := range providerClusters {
-		entries = append(entries, providerClusterEntry{
-			Name:       pc.Name,
-			Region:     pc.Region,
-			Registered: registered[pc.Name],
-		})
+		entry := providerClusterEntry{Name: pc.Name, Region: pc.Region}
+		if as, ok := registeredAs(pc, names, fleet, argoClusters); ok {
+			entry.Registered = true
+			if as != pc.Name {
+				entry.RegisteredAs = as
+			}
+		}
+		entries = append(entries, entry)
 	}
 
 	writeJSON(w, http.StatusOK, map[string]interface{}{
@@ -275,6 +339,19 @@ type testClusterResponse struct {
 	// remove afterwards. A warning never turns a passing test into a failure.
 	Warnings []string      `json:"warnings,omitempty"`
 	Result   verify.Result `json:"result"`
+	// RequestID is set on a failed check. Several of its sentences send the
+	// person to the server log "for this request id"; the check answers 200,
+	// so the id has to be in the body to be found (SERVER-1).
+	RequestID string `json:"request_id,omitempty"`
+}
+
+// writeTestClusterResult answers a connectivity check. A failed check carries
+// the request id the server log has for it.
+func writeTestClusterResult(w http.ResponseWriter, resp testClusterResponse) {
+	if !resp.Success {
+		resp.RequestID = w.Header().Get("X-Request-ID")
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 // newTestClusterResponse builds a testClusterResponse from a verify.Result,
@@ -308,11 +385,16 @@ func newTestClusterResponse(name string, result verify.Result) testClusterRespon
 // @Param name path string true "Cluster name"
 // @Param body body testClusterRequest false "Optional test options"
 // @Success 200 {object} testClusterResponse "Connectivity result"
+// @Failure 400 {object} map[string]interface{} "The request body is not valid JSON"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 503 {object} map[string]interface{} "Service unavailable. error_code one of: no_secrets_backend, argocd_provider_iam_required, argocd_provider_exec_unsupported, argocd_provider_unsupported_auth"
 // @Router /clusters/{name}/test [post]
 // handleTestCluster handles POST /api/v1/clusters/{name}/test — test connectivity to a cluster.
 func (s *Server) handleTestCluster(w http.ResponseWriter, r *http.Request) {
+	// Every line of this check carries the request_id the answer carries, so the
+	// sentences that point at "the server log for this request id" can be
+	// followed (SERVER-1).
+	log := logging.LoggerFromContext(r.Context())
 	if !authz.RequireWithResponse(w, r, "cluster.test") {
 		// A refused test is still a test. With no name set here the audit
 		// row took its name from the route and read "clusters_created",
@@ -325,12 +407,18 @@ func (s *Server) handleTestCluster(w http.ResponseWriter, r *http.Request) {
 	}
 
 	name := r.PathValue("name")
-	slog.Info("[cluster-test] testing cluster", "name", name)
+	log.Info("[cluster-test] testing cluster", "name", name)
 
 	// Parse optional request body.
 	var req testClusterRequest
 	if r.Body != nil && r.ContentLength > 0 {
-		_ = json.NewDecoder(r.Body).Decode(&req)
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			// A body Sharko cannot read is a bad request, not a test with
+			// default options (PRE-SV-4). The row is still a cluster test.
+			audit.Enrich(r.Context(), clusterTestAuditFields(name, false))
+			writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
+			return
+		}
 	}
 
 	if s.credProvider() == nil {
@@ -339,12 +427,12 @@ func (s *Server) handleTestCluster(w http.ResponseWriter, r *http.Request) {
 		// unreachable, the *test feature* is unavailable because no
 		// secrets backend is wired up on the active connection. Return a
 		// structured payload so the UI can render a dedicated "test
-		// unavailable" state with a path to Settings → Connections.
+		// unavailable" state with a path to Settings → Secrets Provider.
 		audit.Enrich(r.Context(), clusterTestAuditFields(name, false))
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{
-			"error":      "Cluster connectivity test requires a secrets backend (Vault / AWS Secrets Manager / file-store) on the active connection. Configure one in Settings → Connections to enable testing.",
+		writeUnavailable(w, map[string]string{
+			"error":      "Cluster connectivity test needs a secrets backend (ArgoCD, AWS Secrets Manager or Kubernetes Secrets). Choose one in Settings → Secrets Provider to turn testing on.",
 			"error_code": "no_secrets_backend",
-			"hint":       "configure a secrets backend on the active connection via Settings → Connections",
+			"hint":       "choose a secrets backend in Settings → Secrets Provider",
 		})
 		return
 	}
@@ -354,7 +442,7 @@ func (s *Server) handleTestCluster(w http.ResponseWriter, r *http.Request) {
 	// creds_source — an inline-registered cluster is read from the ArgoCD
 	// cluster Secret regardless of the configured backend type, so Test
 	// works on mixed inline + backend fleets.
-	slog.Info("[cluster-test] fetching credentials", "name", name)
+	log.Info("[cluster-test] fetching credentials", "name", name)
 	creds, err := s.fetchClusterCredentials(r.Context(), name)
 	if err != nil {
 		// When the active credentials provider is ArgoCDProvider (the
@@ -367,8 +455,8 @@ func (s *Server) handleTestCluster(w http.ResponseWriter, r *http.Request) {
 		// branch-specific copy off the stable error_code field.
 		var argoErr *providers.ArgoCDProviderError
 		if errors.As(err, &argoErr) {
-			slog.Warn("[cluster-test] argocd provider unavailable shape",
-				"name", name, "code", argoErr.Code, "cluster", argoErr.ClusterName, "server", argoErr.Server)
+			log.Warn("[cluster-test] argocd provider unavailable shape",
+				"name", name, "step", "fetch-credentials", "code", argoErr.Code, "cluster", argoErr.ClusterName, "server", argoErr.Server)
 			// V3 E1: the IAM-required code is returned when Sharko parsed the
 			// cluster's AWS-IAM connection shape but could not MINT an EKS
 			// token with its own identity — surface that as a Warning event.
@@ -386,8 +474,8 @@ func (s *Server) handleTestCluster(w http.ResponseWriter, r *http.Request) {
 		// returns the one fixed sentence for a credentials-backend failure
 		// (recognised by TYPE, through the %w chain) and leaves every other
 		// error's text alone.
-		safeMsg := credsafe.Sentence(err)
-		slog.Error("[cluster-test] failed", "name", name, "step", "fetch-credentials", "error", safeMsg)
+		orchestrator.LogAnswerFailure(r.Context(), "cluster_test_credentials", name, err)
+		safeMsg := credsafeOr(err, credsafe.Message)
 		// On AWS, say the real cause, picked by the error's TYPES (ep4
 		// round T, T2): no AWS login, the login turned down, or no answer
 		// from AWS. These are the same sentences the Diagnostics page and
@@ -402,10 +490,22 @@ func (s *Server) handleTestCluster(w http.ResponseWriter, r *http.Request) {
 		if sentence, ok := secretNotFoundSentence(err); ok {
 			safeMsg = sentence
 		}
+		errorCode := verify.ErrorCode("ERR_AUTH")
+		// LO-86: a name Sharko has never heard of is not a login problem.
+		if credsafe.IsNotFound(err) && s.clusterUnknownToSharko(r, name) {
+			safeMsg = ClusterTestUnknownMessage(name)
+			errorCode = verify.ErrorCode("ERR_UNKNOWN_CLUSTER")
+		}
+		// The log line says the same sentence the answer says. It used to be
+		// written before the real cause was picked, so the log kept the
+		// general "the server log for this request id says which step
+		// failed" sentence while the answer named the cause (LO-73). Every
+		// sentence here is one of Sharko's own, picked by the error's TYPES.
+		log.Error("[cluster-test] failed", "name", name, "step", "fetch-credentials", "error", safeMsg)
 		result := verify.Result{
 			Success:      false,
 			Stage:        verifyStageCredentials,
-			ErrorCode:    "ERR_AUTH",
+			ErrorCode:    errorCode,
 			ErrorMessage: safeMsg,
 			Steps: []verify.Step{
 				{Name: "Fetch credentials", Status: "fail", Detail: safeMsg},
@@ -438,21 +538,21 @@ func (s *Server) handleTestCluster(w http.ResponseWriter, r *http.Request) {
 		if credsafe.IsNotFound(err) {
 			suggestions, searchErr := s.credProvider().SearchSecrets(name)
 			if searchErr != nil {
-				slog.Warn("[cluster-test] SearchSecrets failed", "name", name, "error", credsafe.Sentence(searchErr))
+				log.Warn("[cluster-test] SearchSecrets failed", "name", name, "error", credsafe.Sentence(searchErr))
 			}
 			if len(suggestions) > 0 {
 				resp.Suggestions = suggestions
-				slog.Info("[cluster-test] found secret suggestions", "name", name, "count", len(suggestions))
+				log.Info("[cluster-test] found secret suggestions", "name", name, "count", len(suggestions))
 			}
 		}
 
 		audit.Enrich(r.Context(), clusterTestAuditFields(name, false))
-		writeJSON(w, http.StatusOK, resp)
+		writeTestClusterResult(w, resp)
 		return
 	}
-	slog.Info("[cluster-test] credentials obtained", "name", name, "server", creds.Server)
+	log.Info("[cluster-test] credentials obtained", "name", name, "server", creds.Server)
 
-	slog.Info("[cluster-test] building k8s client", "name", name)
+	log.Info("[cluster-test] building k8s client", "name", name)
 	client, err := remoteclient.NewClientFromKubeconfig(creds.Raw)
 	if err != nil {
 		// PUBLIC BOUNDARY. The client is built FROM the credential material, so
@@ -467,8 +567,9 @@ func (s *Server) handleTestCluster(w http.ResponseWriter, r *http.Request) {
 		// in the fixed sentence when the error came from the credentials
 		// backend.
 		code := verify.ClassifyError(err)
-		safeMsg := verify.FriendlyMessage(code).String()
-		slog.Error("[cluster-test] failed", "name", name, "step", "build-client",
+		eks := code == verify.ERR_AUTH && s.clusterIsEKS(r.Context(), name, creds.Server)
+		safeMsg := verify.FriendlyMessageFor(code, eks).String()
+		log.Error("[cluster-test] failed", "name", name, "step", "build-client",
 			"code", code, "diagnostic", credsafe.Sentence(err))
 		result := verify.Result{
 			Success:      false,
@@ -485,13 +586,18 @@ func (s *Server) handleTestCluster(w http.ResponseWriter, r *http.Request) {
 			},
 		}
 		audit.Enrich(r.Context(), clusterTestAuditFields(name, false))
-		writeJSON(w, http.StatusOK, newTestClusterResponse(name, result))
+		writeTestClusterResult(w, newTestClusterResponse(name, result))
 		return
 	}
 
 	// Stage 1: secret CRUD cycle.
-	slog.Info("[cluster-test] running Stage 1 verification", "name", name)
+	log.Info("[cluster-test] running Stage 1 verification", "name", name)
 	result := verify.Stage1(r.Context(), client, verify.TestNamespace())
+	// An EKS cluster that answers 401 almost always has no access entry for
+	// the AWS role Sharko uses; say that, not "make a new token" (LO-100).
+	if result.ErrorCode == verify.ERR_AUTH && s.clusterIsEKS(r.Context(), name, creds.Server) {
+		result = result.ForEKS()
+	}
 
 	// Prepend the "Fetch credentials" step to the result steps.
 	credStep := verify.Step{Name: "Fetch credentials", Status: "pass"}
@@ -500,12 +606,12 @@ func (s *Server) handleTestCluster(w http.ResponseWriter, r *http.Request) {
 	resp := newTestClusterResponse(name, result)
 
 	if result.Success {
-		slog.Info("[cluster-test] Stage 1 passed", "name", name, "version", result.ServerVersion)
+		log.Info("[cluster-test] Stage 1 passed", "name", name, "version", result.ServerVersion)
 	} else {
 		// ErrorMessage is the catalog sentence now, which would make every
 		// failure of a given code log identically. Diagnostic() is the real
 		// cause — this log line is the one place it is meant to appear.
-		slog.Error("[cluster-test] Stage 1 failed", "name", name,
+		log.Error("[cluster-test] Stage 1 failed", "name", name,
 			"code", result.ErrorCode, "diagnostic", result.Diagnostic())
 		// V3 E1: surface the connectivity-test failure as a k8s Warning event.
 		// The message names the cluster and the verify error CODE (an
@@ -517,7 +623,7 @@ func (s *Server) handleTestCluster(w http.ResponseWriter, r *http.Request) {
 
 	// Stage 2: ArgoCD round-trip (stub).
 	if req.Deep {
-		slog.Info("[cluster-test] running Stage 2 (deep) verification", "name", name)
+		log.Info("[cluster-test] running Stage 2 (deep) verification", "name", name)
 		stage2Result := verify.Stage2(r.Context(), nil, name, 0)
 		resp = newTestClusterResponse(name, stage2Result)
 		// Stage 1 already ran and may have left something behind; keep
@@ -528,13 +634,13 @@ func (s *Server) handleTestCluster(w http.ResponseWriter, r *http.Request) {
 	// Record observation for cluster status tracking.
 	if s.obsStore != nil {
 		if err := s.obsStore.RecordTestResult(r.Context(), name, resp.Result); err != nil {
-			slog.Error("[cluster-test] failed to record observation", "name", name, "error", err)
+			log.Error("[cluster-test] failed to record observation", "name", name, "error", err)
 		}
 	}
 
 	audit.Enrich(r.Context(), clusterTestAuditFields(name, resp.Success))
 
-	writeJSON(w, http.StatusOK, resp)
+	writeTestClusterResult(w, resp)
 }
 
 // clusterTestAuditFields describes a connection test for the audit log as a
@@ -572,8 +678,12 @@ func clusterTestAuditFields(name string, ok bool) audit.Fields {
 // uses the "error_code" key — that is what the UI keys off for this
 // surface, so a rename would silently break the UI dispatch.
 func writeStructuredError(w http.ResponseWriter, status int, code, message string) {
-	writeJSON(w, status, map[string]string{
+	body := map[string]string{
 		"error":      message,
 		"error_code": code,
-	})
+	}
+	if id := requestIDFor(w, status); id != "" {
+		body["request_id"] = id
+	}
+	writeJSON(w, status, body)
 }

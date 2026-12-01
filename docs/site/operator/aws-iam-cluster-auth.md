@@ -155,7 +155,8 @@ curl -s https://sharko.example.com/api/v1/system/capabilities \
   IRSA annotation, no Pod Identity association, and nothing in the normal
   AWS credential chain. Fix that first (see Mitigation step 2).
 - `"detected": true` with a `method` and `identity_arn` means Sharko has an
-  identity. Then either it is not allowed `sts:AssumeRole` on the cluster's
+  identity. Use an admin's API key for this call: for anyone else, the answer
+  leaves out `identity_arn`, because it holds the AWS account number. Then either it is not allowed `sts:AssumeRole` on the cluster's
   role, or the role's trust policy does not list Sharko's role.
 
 ### 4. Check that the cluster's role really trusts Sharko

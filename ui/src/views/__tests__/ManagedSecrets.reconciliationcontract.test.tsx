@@ -115,7 +115,7 @@ const sharkoManagedClean: ConnectionSecretRow = {
   headline: CONNECTION_SENTENCES.headlineConnectionSynced,
   health: 'connected',
   source: 'git',
-  self_heals: true,
+  puts_back_on_its_own: true,
   last_checked: '2026-08-19T00:00:00Z',
 }
 
@@ -133,7 +133,7 @@ const sharkoManagedEKS: ConnectionSecretRow = {
   headline: CONNECTION_SENTENCES.headlineConfigurationMatchesEKS,
   health: 'connected',
   source: 'git',
-  self_heals: true,
+  puts_back_on_its_own: true,
   last_checked: '2026-08-19T00:00:00Z',
 }
 
@@ -153,7 +153,7 @@ const legacyInlineClean: ConnectionSecretRow = {
     CONNECTION_SENTENCES.qualifierLegacyInline,
   health: 'connected',
   source: 'git',
-  self_heals: true,
+  puts_back_on_its_own: true,
   last_checked: '2026-08-19T00:00:00Z',
 }
 
@@ -172,7 +172,7 @@ const selfManagedClean: ConnectionSecretRow = {
   qualifier: CONNECTION_SENTENCES.qualifierSelfManaged,
   health: 'connected',
   source: 'git',
-  self_heals: true,
+  puts_back_on_its_own: true,
   last_checked: '2026-08-19T00:00:00Z',
 }
 
@@ -217,7 +217,7 @@ const foreignOwned: ConnectionSecretRow = {
   headline: CONNECTION_SENTENCES.headlineBlocked,
   health: 'connected',
   source: 'git',
-  self_heals: false,
+  puts_back_on_its_own: false,
   last_checked: '2026-08-19T00:00:00Z',
 }
 
@@ -422,7 +422,7 @@ describe('the browser refuses a synced claim the verification cannot support', (
   })
 
   it('a row with no canonical answer at all reads "Not checked yet", never the old label-only Synced', () => {
-    const preB5 = { kind: 'connection', key: 'connection-old', cluster: 'old', state: 'in_sync', sourceLabel: 'git', selfHeals: true } as UnifiedRow
+    const preB5 = { kind: 'connection', key: 'connection-old', cluster: 'old', state: 'in_sync', sourceLabel: 'git', putsBackOnItsOwn: true } as UnifiedRow
     expect(rowStatus(preB5)).toBe('unknown')
     expect(connectionRowLabel(preB5)).toBe(CONNECTION_SENTENCES.headlineNotCheckedYet)
   })
@@ -535,7 +535,7 @@ describe('B13 item 9 — the nothing-to-apply sentence is shared with the cluste
       syncState: 'synced',
       verificationScope: 'full',
       headline: CONNECTION_SENTENCES.headlineConnectionSynced,
-      selfHeals: true,
+      putsBackOnItsOwn: true,
     }
     expect(syncGateFor(inSync)).toEqual({
       disabled: true,
@@ -571,7 +571,7 @@ describe('the Sync addon labels wording is shared with the cluster page', () => 
     syncState: 'out_of_sync',
     verificationScope: 'full',
     headline: CONNECTION_SENTENCES.headlineOutOfSync,
-    selfHeals: false,
+    putsBackOnItsOwn: false,
   }
 
   it("the button's hint is the shared sentence, character for character", () => {
@@ -603,7 +603,7 @@ describe('the Sync addon labels wording is shared with the cluster page', () => 
       addon: 'grafana',
       state: 'out_of_sync',
       sourceLabel: 'AWS Secrets Manager',
-      selfHeals: false,
+      putsBackOnItsOwn: false,
     }
     expect(syncConfirmDescription(valuesRow)).toBe(
       'This writes the secret on cluster "prod-eu" now. No pull request. It pushes the current value from AWS Secrets Manager onto the cluster. If the secret doesn\'t exist yet, this creates it.',
@@ -640,7 +640,7 @@ describe('the self-managed converge sentence is the SERVER\'S sentence', () => {
     syncState: 'out_of_sync',
     verificationScope: 'full',
     headline: CONNECTION_SENTENCES.headlineAddonLabelsOutOfSync,
-    selfHeals: true,
+    putsBackOnItsOwn: true,
   }
 
   it('is the server\'s literal, character for character', () => {

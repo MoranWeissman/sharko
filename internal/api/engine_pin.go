@@ -104,7 +104,9 @@ func (s *Server) handleCheckEnginePin(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		writeError(w, http.StatusBadGateway, err.Error())
+		// Sharko's own words: no Git connection, or the engine pin file not
+		// in the shape Sharko writes. The error goes to the log.
+		writeStepFailure(w, r, http.StatusBadGateway, "engine_pin_check", orchestratorFailureSentence(err), err)
 		return
 	}
 
@@ -134,7 +136,7 @@ func (s *Server) handleUpgradeEnginePin(w http.ResponseWriter, r *http.Request) 
 	var req EngineUpgradePinRequest
 	if r.Body != nil && r.ContentLength != 0 {
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+			writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 			return
 		}
 	}
@@ -142,9 +144,13 @@ func (s *Server) handleUpgradeEnginePin(w http.ResponseWriter, r *http.Request) 
 		req.DryRun = true
 	}
 
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
 	// Tier 2: configuration change — prefer per-user PAT, fall back to
 	// service token. Same tier addon-write and addon-configure use.
-	ctx, git, tokRes, err := s.GitProviderForTier(r.Context(), r, audit.Tier2)
+	ctx, git, tokRes, err := s.GitProviderForTier(opCtx, r, audit.Tier2)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
@@ -155,12 +161,15 @@ func (s *Server) handleUpgradeEnginePin(w http.ResponseWriter, r *http.Request) 
 	result, err := orch.UpgradeEnginePin(ctx, req.AutoMerge, req.DryRun)
 	if err != nil {
 		// "no engine pin" / "already up to date" are caller-fixable
-		// conditions, not upstream failures — surface as 400.
-		writeError(w, http.StatusBadRequest, err.Error())
+		// conditions, not upstream failures — surface as 400. Those two are
+		// Sharko's own words; a pin file that does not parse, or a Git step
+		// that failed, is said in Sharko's words, the error in the log.
+		writeStepFailure(w, r, http.StatusBadRequest, "engine_pin_upgrade", orchestratorFailureSentence(err), err)
 		return
 	}
 
 	if req.DryRun {
+		enrichDryRun(ctx, enginePinUpgradeCheckedEvent, "engine:sharko-engine", "checked upgrading the engine pin without changing anything")
 		writeJSON(w, http.StatusOK, result)
 		return
 	}

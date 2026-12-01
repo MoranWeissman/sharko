@@ -68,6 +68,8 @@ test results — they can differ from ArgoCD's connection above.
 | **Operational** | Emerald | At least one addon is deployed and healthy on this cluster. |
 | **Unreachable** | Red | The last connection test failed. Check the cluster address, its sign-in details and the network. |
 
+The Clusters list also shows a **Sharko test** chip for each cluster: **reachable**, **failing** or **not run**. A cluster whose EKS renewal is failing counts as not connected, even when ArgoCD last reported it as connected.
+
 ## Deploy check (test workload through ArgoCD)
 
 Shown inside the status pill popover. The Cluster Detail page does not show a **Passed** word. Its header shows a green **Connectivity verified ✓** badge instead.

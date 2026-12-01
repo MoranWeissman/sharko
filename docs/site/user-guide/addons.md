@@ -204,6 +204,20 @@ Without `--confirm`, the command runs a dry-run and shows what the removal would
 
 Via UI: **Addons → [addon name] → Remove** — the UI requires explicit confirmation.
 
+If another pull request that Sharko opened also changes `catalog.yaml` and is still open, the dry run, the answer to the removal and the UI carry a warning. The command prints it as a `Warning: ...` line, and the UI shows it under **Before you merge**:
+
+```text
+Pull request #1 ("sharko: remove reloader from the catalog") also changes catalog.yaml and is still open. Once one of the two is merged, Git may not be able to merge the other. Merge or close it before you merge this removal.
+```
+
+If the removal is merged straight away (auto-merge), the warning says so instead, and the UI shows it under **Something to check**:
+
+```text
+Pull request #1 ("sharko: remove reloader from the catalog") also changes catalog.yaml and is still open. This removal is already merged, so Git may not be able to merge that pull request now. Check it, and update it or close it.
+```
+
+It is only a warning. The removal still goes ahead.
+
 ### What stays on the cluster after you switch an addon off
 
 When you switch an addon off on a cluster and the pull request is merged, ArgoCD deletes the addon's Application and the workloads it was running (Deployments, Services, and so on). Some things can stay behind on the cluster:

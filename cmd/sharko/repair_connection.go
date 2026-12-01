@@ -157,10 +157,9 @@ Run with --check-only to look without changing anything.`,
 
 		if check.Status == "check_failed" {
 			fmt.Println()
-			fmt.Println("The check did not finish, so Sharko will not change anything.")
-			if check.FailureReason != "" {
-				fmt.Printf("  %s\n", check.FailureReason)
-			}
+			// The line above already says the check could not finish and why
+			// (printConnectionCheck), so it is not said a second time (LO-74).
+			fmt.Println("Sharko did not change anything.")
 			// Exit non-zero: a script must be able to tell "could not look" from
 			// "looked and it was fine".
 			return fmt.Errorf("the connection check for %q did not finish", name)
@@ -227,7 +226,7 @@ Run with --check-only to look without changing anything.`,
 
 		fmt.Println()
 		if result.Repaired {
-			fmt.Printf("Changed %d part(s) of %s's connection:\n", len(result.FieldsRepaired), name)
+			fmt.Printf("Changed %s of %s's connection:\n", plural(len(result.FieldsRepaired), "part", "parts"), name)
 			for _, f := range result.FieldsRepaired {
 				fmt.Printf("  %s\n", f)
 			}
@@ -235,8 +234,8 @@ Run with --check-only to look without changing anything.`,
 			fmt.Printf("%s's connection already matched the Git-defined connection. Nothing was changed.\n", name)
 		}
 		if result.PreservedForeignLabels > 0 || result.PreservedForeignDataKeys > 0 {
-			fmt.Printf("  Left alone: %d label(s) and %d connection setting(s) that are not Sharko's.\n",
-				result.PreservedForeignLabels, result.PreservedForeignDataKeys)
+			fmt.Printf("  Left alone: %s and %s that are not Sharko's.\n",
+				plural(result.PreservedForeignLabels, "label", "labels"), plural(result.PreservedForeignDataKeys, "connection setting", "connection settings"))
 		}
 		if result.Message != "" {
 			fmt.Printf("  %s\n", result.Message)

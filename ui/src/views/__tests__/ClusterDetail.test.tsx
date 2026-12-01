@@ -993,7 +993,7 @@ describe('ClusterDetail', () => {
       mockTestClusterConnection.mockResolvedValueOnce(
         unavailable(
           'no_secrets_backend',
-          'Cluster connectivity test requires a secrets backend (Vault / AWS Secrets Manager / file-store) on the active connection. Configure one in Settings → Connections to enable testing.',
+          'Cluster connectivity test needs a secrets backend (ArgoCD, AWS Secrets Manager or Kubernetes Secrets). Choose one in Settings → Secrets Provider to turn testing on.',
         ),
       );
       await clickTestAndWaitForBanner('test-unavailable-banner');
@@ -1003,8 +1003,10 @@ describe('ClusterDetail', () => {
       expect(banner).toHaveTextContent('Cluster test unavailable');
       expect(banner).toHaveTextContent(/secrets backend/i);
 
-      const link = screen.getByRole('link', { name: /Open Settings → Connections/i });
-      expect(link).toHaveAttribute('href', '/settings?section=connections');
+      // I2: the secrets backend is chosen under Settings → Secrets Provider.
+      const link = screen.getByRole('link', { name: /^Open Settings → Secrets Provider$/ });
+      expect(link).toHaveAttribute('href', '/settings?section=secrets-provider');
+      expect(screen.queryByRole('link', { name: /^Open Settings → Connection$/ })).not.toBeInTheDocument();
     });
 
     it('renders argocd_provider_iam_required banner with IAM setup guide link', async () => {
@@ -1253,6 +1255,32 @@ describe('ClusterDetail', () => {
       });
     });
 
+    // LO-103: the line about the login left in AWS goes with the note.
+    it('carries where the login stays in AWS to the Clusters page', async () => {
+      const line =
+        'Sharko does not delete this cluster\'s login. It stays in AWS Secrets Manager in region eu-west-1, under the name "prod-eu". Delete it there if you no longer need it. Until it is deleted in AWS, Test Secrets Store still counts it, and adding clusters from the secrets store offers this cluster again.';
+      mockDeregisterCluster.mockResolvedValue({
+        git: { merged: true, pr_id: 7, pr_url: 'https://github.com/example/repo/pull/7' },
+        login_kept: line,
+      });
+      await openRemoveModal();
+      fireEvent.click(screen.getByRole('button', { name: /^Remove$/i }));
+
+      await waitFor(() => {
+        expect(mockNavigate).toHaveBeenCalledWith('/clusters', {
+          state: {
+            removalPR: {
+              cluster: 'prod-eu',
+              pr_url: 'https://github.com/example/repo/pull/7',
+              pr_id: 7,
+              merged: true,
+              login_kept: line,
+            },
+          },
+        });
+      });
+    });
+
     it('open PR: navigates to /clusters with removalPR state', async () => {
       mockDeregisterCluster.mockResolvedValue({
         git: { merged: false, pr_id: 12, pr_url: 'https://github.com/example/repo/pull/12' },
@@ -1291,6 +1319,53 @@ describe('ClusterDetail', () => {
   // panel has actually rendered something. The confirm button must stay
   // disabled while UnregisterConsequencesPanel is still loading, and
   // unlock once it has (data OR error — either counts as "shown").
+  // LO-51: the window offers the same choice the CLI has (--cleanup=git).
+  describe('LO-51: remove window can keep the ArgoCD connection', () => {
+    async function openRemove() {
+      mockDeregisterCluster.mockResolvedValue({ git: { merged: false, pr_id: 1 } });
+      renderView();
+      await waitFor(() => expect(screen.getByText('prod-eu')).toBeInTheDocument());
+      fireEvent.click(screen.getByRole('button', { name: /Remove Cluster/i }));
+      await waitFor(() => expect(screen.getByText(/Remove cluster "prod-eu"\?/i)).toBeInTheDocument());
+      await waitFor(() => expect(screen.getByRole('button', { name: /^Remove$/i })).not.toBeDisabled());
+    }
+
+    it('shows the exact choice text, unticked by default, and removes everything when left alone', async () => {
+      await openRemove();
+      expect(screen.getByText("Keep this cluster's connection in ArgoCD")).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          'Sharko stops managing the cluster, but ArgoCD keeps its login and anything it already runs there. Only the Sharko label comes off.',
+        ),
+      ).toBeInTheDocument();
+      const box = screen.getByTestId('keep-argo-connection') as HTMLInputElement;
+      expect(box.checked).toBe(false);
+      fireEvent.click(screen.getByRole('button', { name: /^Remove$/i }));
+      await waitFor(() => expect(mockDeregisterCluster).toHaveBeenCalledWith('prod-eu'));
+    });
+
+    // UI-3: the consequences above the box follow it.
+    it('ticking the box asks for the consequences of keeping the connection', async () => {
+      await openRemove();
+      expect(mockUnregisterConsequences).toHaveBeenLastCalledWith('prod-eu', false);
+      fireEvent.click(screen.getByTestId('keep-argo-connection'));
+      await waitFor(() => expect(mockUnregisterConsequences).toHaveBeenLastCalledWith('prod-eu', true));
+      fireEvent.click(screen.getByTestId('keep-argo-connection'));
+      await waitFor(() => expect(mockUnregisterConsequences).toHaveBeenLastCalledWith('prod-eu', false));
+    });
+
+    it('ticking the box sends cleanup git (keep the connection)', async () => {
+      await openRemove();
+      fireEvent.click(screen.getByTestId('keep-argo-connection'));
+      // The list is asked again for the new choice; Remove waits for it.
+      await waitFor(() => expect(screen.getByRole('button', { name: /^Remove$/i })).not.toBeDisabled());
+      fireEvent.click(screen.getByRole('button', { name: /^Remove$/i }));
+      await waitFor(() =>
+        expect(mockDeregisterCluster).toHaveBeenCalledWith('prod-eu', undefined, false, 'git'),
+      );
+    });
+  });
+
   describe('remove-cluster confirm gate — UnregisterConsequencesPanel must load first', () => {
     it('the confirm button starts disabled and stays disabled while the consequences are still loading', async () => {
       let resolveConsequences: (v: unknown) => void = () => {};

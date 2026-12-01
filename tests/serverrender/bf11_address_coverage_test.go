@@ -86,6 +86,7 @@ import (
 var validatedAddresses = []string{
 	"ai.baseURL",
 	"ai.ollama.url",
+	"connection.argocd.publicURL",
 	"connection.argocd.serverURL",
 	"connection.git.repoURL",
 }

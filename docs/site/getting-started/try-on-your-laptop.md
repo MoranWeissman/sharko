@@ -100,7 +100,7 @@ Open the page:
 kubectl port-forward svc/sharko 8080:80 -n sharko --context kind-hub
 ```
 
-Go to [http://localhost:8080](http://localhost:8080) and log in as `admin`. Then follow [First Run](first-run.md). In step 3, set **Secrets Provider** to **Kubernetes Secrets**. Sharko will then read a cluster's kubeconfig from a Kubernetes Secret in the `sharko` namespace.
+Go to [http://localhost:8080](http://localhost:8080) and log in as `admin` with the password from the file. Sharko asks you to pick a new password before anything else. The password in the file stops working after that, so you can delete the file now. Then follow [First Run](first-run.md). In step 3, set **Secrets Provider** to **Kubernetes Secrets**. Sharko will then read a cluster's kubeconfig from a Kubernetes Secret in the `sharko` namespace.
 
 ## 6. Give Sharko the spoke's kubeconfig
 

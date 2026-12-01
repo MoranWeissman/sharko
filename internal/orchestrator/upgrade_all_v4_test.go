@@ -64,15 +64,17 @@ func seedPodinfoV4Repo(t *testing.T, git *mockGitProvider, catalogVersion string
 
 	orch := New(nil, nil, newMockArgocd(), git, defaultGitOps(), defaultPaths(), nil)
 	// The chart repository in these tests publishes 6.7.1, 6.8.0 and 6.9.0.
-	orch.SetChartVersionCheck(func(_ context.Context, _, chart, version string) (bool, bool, error) {
+	// Like the real lookup, a "v" in front is accepted and the answer is
+	// the version as the repository spells it.
+	orch.SetChartVersionCheck(func(_ context.Context, _, chart, version string) (string, bool, bool, error) {
 		if chart != "podinfo" {
-			return true, true, nil
+			return version, true, true, nil
 		}
-		switch version {
+		switch strings.TrimPrefix(version, "v") {
 		case "6.7.1", "6.8.0", "6.9.0":
-			return true, true, nil
+			return strings.TrimPrefix(version, "v"), true, true, nil
 		}
-		return false, true, nil
+		return "", false, true, nil
 	})
 	orch.SetChartDefaultsFetcher(func(_ context.Context, _, _, version string) ([]byte, error) {
 		return podinfoChartValues(version), nil
@@ -312,8 +314,8 @@ func TestUpgrade_V4_ChartRepositoryUnreachable_DoesNotBlameTheVersion(t *testing
 	git := newMockGitProvider()
 	orch := seedPodinfoV4Repo(t, git, "6.7.1")
 	seedClusterAddonsEntry(t, git, "spoke-1", "podinfo", models.ClusterAddonsAddon{Enabled: true})
-	orch.SetChartVersionCheck(func(context.Context, string, string, string) (bool, bool, error) {
-		return false, true, errors.New(`Get "https://stefanprodan.github.io/podinfo/index.yaml?access_token=hunter2": dial tcp: no such host`)
+	orch.SetChartVersionCheck(func(context.Context, string, string, string) (string, bool, bool, error) {
+		return "", false, true, errors.New(`Get "https://stefanprodan.github.io/podinfo/index.yaml?access_token=hunter2": dial tcp: no such host`)
 	})
 
 	_, err := orch.UpgradeAddon(context.Background(), UpgradeAddonRequest{Addon: "podinfo", Version: "6.8.0"})
@@ -346,8 +348,8 @@ func TestUpgrade_V4_RepositoryThatCannotBeListed_IsNotChecked(t *testing.T) {
 	git := newMockGitProvider()
 	orch := seedPodinfoV4Repo(t, git, "6.7.1")
 	seedClusterAddonsEntry(t, git, "spoke-1", "podinfo", models.ClusterAddonsAddon{Enabled: true})
-	orch.SetChartVersionCheck(func(context.Context, string, string, string) (bool, bool, error) {
-		return false, false, nil
+	orch.SetChartVersionCheck(func(context.Context, string, string, string) (string, bool, bool, error) {
+		return "", false, false, nil
 	})
 	if _, err := orch.UpgradeAddon(context.Background(), UpgradeAddonRequest{Addon: "podinfo", Version: "6.8.0"}); err != nil {
 		t.Fatalf("expected the upgrade to go on, got %v", err)
@@ -506,8 +508,11 @@ func TestUpgradeAddons_V4_Batch_OnePullRequest(t *testing.T) {
 func TestAddToCatalog_VersionThatDoesNotExist_IsRefused(t *testing.T) {
 	git := newMockGitProvider()
 	orch := seedPodinfoV4Repo(t, git, "6.7.1")
-	orch.SetChartVersionCheck(func(_ context.Context, _, _, version string) (bool, bool, error) {
-		return version != "9.9.9", true, nil
+	orch.SetChartVersionCheck(func(_ context.Context, _, _, version string) (string, bool, bool, error) {
+		if version == "9.9.9" {
+			return "", false, true, nil
+		}
+		return version, true, true, nil
 	})
 
 	for _, dryRun := range []bool{false, true} {
@@ -540,8 +545,8 @@ func TestAddToCatalog_VersionThatDoesNotExist_IsRefused(t *testing.T) {
 func TestAddToCatalog_ChartRepositoryUnreachable_AddsAndSaysSo(t *testing.T) {
 	git := newMockGitProvider()
 	orch := seedPodinfoV4Repo(t, git, "6.7.1")
-	orch.SetChartVersionCheck(func(context.Context, string, string, string) (bool, bool, error) {
-		return false, true, errors.New("dial tcp: i/o timeout")
+	orch.SetChartVersionCheck(func(context.Context, string, string, string) (string, bool, bool, error) {
+		return "", false, true, errors.New("dial tcp: i/o timeout")
 	})
 	result, err := orch.AddToCatalog(context.Background(), AddToCatalogRequest{
 		Addons: []CatalogAddonInput{{

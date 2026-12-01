@@ -430,3 +430,17 @@ describe('mapActivityEntries', () => {
     expect(item.noChangesMade).toBe(false)
   })
 })
+
+// UI-4: the page calls this action "Take ownership" everywhere, so the
+// activity list does too.
+describe('the take over title uses the same words as the button', () => {
+  it('says "Took ownership of the connection"', () => {
+    expect(ACTIVITY_EVENT_TITLES.cluster_taken_over.title).toBe('Took ownership of the connection')
+  })
+
+  it('no title says "taken over"', () => {
+    for (const mapping of Object.values(ACTIVITY_EVENT_TITLES)) {
+      expect(mapping.title).not.toMatch(/taken over|take over/i)
+    }
+  })
+})

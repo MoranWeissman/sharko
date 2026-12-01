@@ -223,6 +223,10 @@ type ConnectionResponse struct {
 type ConnectionsListResponse struct {
 	Connections      []ConnectionResponse `json:"connections"`
 	ActiveConnection string               `json:"active_connection,omitempty"`
+	// ArgocdPublicURL is the address a browser can open to reach ArgoCD, from
+	// the Helm value connection.argocd.publicURL. "View in ArgoCD" links use
+	// only this. Empty means no link is shown.
+	ArgocdPublicURL string `json:"argocd_public_url,omitempty"`
 }
 
 // CreateConnectionRequest is the API request to create a new connection.

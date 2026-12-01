@@ -27,10 +27,10 @@ import (
 func (o *Orchestrator) DisableAddon(ctx context.Context, req DisableAddonRequest) (*DisableAddonResult, error) {
 	log := logging.LoggerFromContext(ctx)
 	if req.Cluster == "" {
-		return nil, fmt.Errorf("cluster name is required")
+		return nil, &ownWordsError{msg: "cluster name is required"}
 	}
 	if req.Addon == "" {
-		return nil, fmt.Errorf("addon name is required")
+		return nil, &ownWordsError{msg: "addon name is required"}
 	}
 
 	// This writes the addon on/off labels in the v3 cluster registry, which
@@ -48,7 +48,7 @@ func (o *Orchestrator) DisableAddon(ctx context.Context, req DisableAddonRequest
 		cleanup = "all"
 	}
 	if cleanup != "all" && cleanup != "labels" && cleanup != "none" {
-		return nil, fmt.Errorf("invalid cleanup scope %q: must be all, labels, or none", cleanup)
+		return nil, &ownWordsError{msg: fmt.Sprintf("invalid cleanup scope %q: must be all, labels, or none", cleanup)}
 	}
 
 	result := &DisableAddonResult{
@@ -66,7 +66,8 @@ func (o *Orchestrator) DisableAddon(ctx context.Context, req DisableAddonRequest
 	// Generate file content (shared between dry-run and real path).
 	existingValues, valuesErr := o.git.GetFileContent(ctx, valuesPath, o.gitops.BaseBranch)
 	if valuesErr != nil {
-		return nil, fmt.Errorf("reading values file for cluster %q: %w", req.Cluster, valuesErr)
+		return nil, &gitReadError{path: valuesPath, branch: o.gitops.BaseBranch,
+			err: fmt.Errorf("reading values file for cluster %q: %w", req.Cluster, valuesErr)}
 	}
 
 	clusterAddonsData, _ := o.git.GetFileContent(ctx, clusterAddonsPath, o.gitops.BaseBranch)
@@ -90,7 +91,7 @@ func (o *Orchestrator) DisableAddon(ctx context.Context, req DisableAddonRequest
 				"cluster", req.Cluster, "addon", req.Addon, "error", labelErr)
 			result.Status = "failed"
 			result.FailedStep = "update_addon_label"
-			result.Error = labelErr.Error()
+			result.Error = labelEditError(labelErr)
 			result.Message = fmt.Sprintf("Could not clear the addon label for %s on cluster %s; no change was committed. Retry with cleanup=none to update only the values file, or make sure the cluster is in managed-clusters.yaml.", req.Addon, req.Cluster)
 			return result, nil
 		}
@@ -135,7 +136,7 @@ func (o *Orchestrator) DisableAddon(ctx context.Context, req DisableAddonRequest
 
 	// Require confirmation.
 	if !req.Yes {
-		return nil, fmt.Errorf("confirmation required: set yes: true in request body")
+		return nil, &ownWordsError{msg: "confirmation required: set yes: true in request body"}
 	}
 
 	var steps []string
@@ -170,11 +171,12 @@ func (o *Orchestrator) DisableAddon(ctx context.Context, req DisableAddonRequest
 	gitResult, gitErr := o.commitChangesWithMeta(ctx, files, nil, fmt.Sprintf("disable addon %s on cluster %s", req.Addon, req.Cluster),
 		o.prMeta(req.AutoMerge, "addon-disable", fmt.Sprintf("Disable %s on cluster %s", req.Addon, req.Cluster), req.Cluster, req.Addon))
 	if gitErr != nil {
+		LogAnswerFailure(ctx, "addon_git", req.Cluster, gitErr)
 		if gitResult != nil {
 			result.Status = "partial"
 			result.CompletedSteps = steps
 			result.FailedStep = "pr_merge"
-			result.Error = gitErr.Error()
+			result.Error = GitErrorSentence(gitErr)
 			result.Message = fmt.Sprintf("PR created but merge failed: %s", gitResult.PRUrl)
 			result.Git = gitResult
 			return result, nil
@@ -182,7 +184,7 @@ func (o *Orchestrator) DisableAddon(ctx context.Context, req DisableAddonRequest
 		result.Status = "failed"
 		result.CompletedSteps = steps
 		result.FailedStep = "git_commit"
-		result.Error = gitErr.Error()
+		result.Error = GitErrorSentence(gitErr)
 		result.Message = "Git commit failed while disabling addon"
 		return result, nil
 	}
@@ -222,10 +224,10 @@ func (o *Orchestrator) DisableAddon(ctx context.Context, req DisableAddonRequest
 func (o *Orchestrator) EnableAddon(ctx context.Context, req EnableAddonRequest) (*EnableAddonResult, error) {
 	log := logging.LoggerFromContext(ctx)
 	if req.Cluster == "" {
-		return nil, fmt.Errorf("cluster name is required")
+		return nil, &ownWordsError{msg: "cluster name is required"}
 	}
 	if req.Addon == "" {
-		return nil, fmt.Errorf("addon name is required")
+		return nil, &ownWordsError{msg: "addon name is required"}
 	}
 
 	// Same second-registry hazard as DisableAddon — see the note there.
@@ -272,7 +274,8 @@ func (o *Orchestrator) EnableAddon(ctx context.Context, req EnableAddonRequest) 
 	// Generate file content (shared between dry-run and real path).
 	existingValues, valuesErr := o.git.GetFileContent(ctx, valuesPath, o.gitops.BaseBranch)
 	if valuesErr != nil {
-		return nil, fmt.Errorf("reading values file for cluster %q: %w", req.Cluster, valuesErr)
+		return nil, &gitReadError{path: valuesPath, branch: o.gitops.BaseBranch,
+			err: fmt.Errorf("reading values file for cluster %q: %w", req.Cluster, valuesErr)}
 	}
 
 	clusterAddonsData, _ := o.git.GetFileContent(ctx, clusterAddonsPath, o.gitops.BaseBranch)
@@ -296,7 +299,7 @@ func (o *Orchestrator) EnableAddon(ctx context.Context, req EnableAddonRequest) 
 				"cluster", req.Cluster, "addon", req.Addon, "error", labelErr)
 			result.Status = "failed"
 			result.FailedStep = "update_addon_label"
-			result.Error = labelErr.Error()
+			result.Error = labelEditError(labelErr)
 			result.Message = fmt.Sprintf("Could not set the addon label for %s on cluster %s; no change was committed. Make sure the cluster is registered in managed-clusters.yaml, then retry.", req.Addon, req.Cluster)
 			return result, nil
 		}
@@ -339,7 +342,7 @@ func (o *Orchestrator) EnableAddon(ctx context.Context, req EnableAddonRequest) 
 
 	// Require confirmation.
 	if !req.Yes {
-		return nil, fmt.Errorf("confirmation required: set yes: true in request body")
+		return nil, &ownWordsError{msg: "confirmation required: set yes: true in request body"}
 	}
 
 	var steps []string
@@ -369,11 +372,12 @@ func (o *Orchestrator) EnableAddon(ctx context.Context, req EnableAddonRequest) 
 	gitResult, gitErr := o.commitChangesWithMeta(ctx, files, nil, fmt.Sprintf("enable addon %s on cluster %s", req.Addon, req.Cluster),
 		o.prMeta(req.AutoMerge, "addon-enable", fmt.Sprintf("Enable %s on cluster %s", req.Addon, req.Cluster), req.Cluster, req.Addon))
 	if gitErr != nil {
+		LogAnswerFailure(ctx, "addon_git", req.Cluster, gitErr)
 		if gitResult != nil {
 			result.Status = "partial"
 			result.CompletedSteps = steps
 			result.FailedStep = "pr_merge"
-			result.Error = gitErr.Error()
+			result.Error = GitErrorSentence(gitErr)
 			result.Message = fmt.Sprintf("PR created but merge failed: %s", gitResult.PRUrl)
 			result.Git = gitResult
 			return result, nil
@@ -381,7 +385,7 @@ func (o *Orchestrator) EnableAddon(ctx context.Context, req EnableAddonRequest) 
 		result.Status = "failed"
 		result.CompletedSteps = steps
 		result.FailedStep = "git_commit"
-		result.Error = gitErr.Error()
+		result.Error = GitErrorSentence(gitErr)
 		result.Message = "Git commit failed while enabling addon"
 		return result, nil
 	}

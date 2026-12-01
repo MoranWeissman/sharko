@@ -77,6 +77,7 @@ func TestDocsWalksFPins(t *testing.T) {
 		{"docs/site/user-guide/values-editing.md", "ArgoCD still shows the addon as Synced and Healthy, and nothing changes on the cluster."},
 		{"docs/site/user-guide/values-editing.md", "(`sharko validate` does not check a v4 repo.)"},
 		{"docs/site/user-guide/values-editing.md", "Helm reads a dotted name in quotes as one key with dots in it, not as a path."},
+		{"docs/site/user-guide/values-editing.md", "The block at the bottom is written as nested YAML, with `<set per cluster>` where a value goes."},
 		// addons.md
 		{"docs/site/user-guide/addons.md", "On a v4 repo, use `sharko add-to-catalog`."},
 		{"docs/site/user-guide/addons.md", "`sharko add-addon` is the command for the older (v3) layout. On a v4 repo it is refused with a `409`. There is no `--values` flag on either command."},
@@ -102,8 +103,8 @@ func TestDocsWalksFPins(t *testing.T) {
 		{"docs/site/user-guide/connections.md", "`gemini`, `claude`, `openai`, `ollama`, or `custom-openai`"},
 		{"docs/site/user-guide/connections.md", "The AI assistant shows up as a floating panel on every page **only after a provider is saved**."},
 		{"docs/site/user-guide/connections.md", "There is no switch for this in the AI settings."},
-		{"docs/site/user-guide/connections.md", "**Settings → Connection** does not have a Provider field, so it cannot be changed there."},
-		{"docs/site/operator/gitea-provider.md", "**Settings → Connection** does not have a Provider field, so it cannot switch a connection to Gitea later."},
+		{"docs/site/user-guide/connections.md", "in the **Git provider** field. The field offers **Work it out from the address**, **GitHub (including GitHub Enterprise)** and **Gitea**. |"},
+		{"docs/site/operator/gitea-provider.md", "You can also pick it later in **Settings → Connection**, in the **Git provider** field."},
 		{"docs/site/operator/ai-config.md", "| Custom OpenAI-compatible (`custom-openai`) | API key and base URL |"},
 		// secrets provider
 		{"docs/site/user-guide/secrets-provider.md", "The message lists more names than Sharko supports. Only `aws-sm` and `k8s-secrets` work for addon secret values today."},
@@ -119,7 +120,7 @@ func TestDocsWalksFPins(t *testing.T) {
 		{"docs/site/cli/commands.md", "!!! warning \"Not for a v4 repo\""},
 		{"docs/site/cli/commands.md", "`sharko pr wait <id>` keeps checking and exits `0` when the pull request is merged, `1` when it is closed without a merge, and `2` when the wait runs out."},
 		// API roles
-		{"docs/site/api/overview.md", "| `operator` | Day-to-day changes:"},
+		{"docs/site/api/overview.md", "| `operator` | Add and adopt clusters, turn add-ons on and off, add and change add-ons in the catalog, upgrade add-ons, set up Git connections and make their own API keys. Cannot remove clusters, take add-ons out of the catalog, delete connections, manage users or other people's keys, or change the AI setup or the Settings switches. |"},
 		{"docs/site/api/endpoints.md", "| `GET` | `/api/v1/tokens` | List API keys (any signed-in user; never shows the key values) |"},
 		// chart values that do not exist
 		{"docs/site/developer-guide/logging.md", "The Helm chart has no setting for it. Set it through `extraEnv`:"},

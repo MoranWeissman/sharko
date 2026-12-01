@@ -13,6 +13,11 @@ import (
 	"github.com/MoranWeissman/sharko/internal/models"
 )
 
+// ErrClusterNotAdopted is in the chain of the error UnadoptCluster returns
+// for a cluster Sharko did not adopt. The API picks its 409 by it, not by
+// the error's words.
+var ErrClusterNotAdopted = errors.New("cluster was not adopted by Sharko")
+
 // UnadoptCluster reverses a cluster adoption:
 //  1. Check that the cluster has the adopted annotation (error if not).
 //  2. Create PR to remove the cluster from Sharko's records (step 4 below).
@@ -33,7 +38,7 @@ import (
 func (o *Orchestrator) UnadoptCluster(ctx context.Context, name string, req UnadoptClusterRequest) (*UnadoptClusterResult, error) {
 	log := logging.LoggerFromContext(ctx)
 	if name == "" {
-		return nil, fmt.Errorf("cluster name is required")
+		return nil, &ownWordsError{msg: "cluster name is required"}
 	}
 	// Fail closed: everything from here can write, and answering "not v4"
 	// wrongly recreates configuration/managed-clusters.yaml on a v4 repo —
@@ -51,22 +56,29 @@ func (o *Orchestrator) UnadoptCluster(ctx context.Context, name string, req Unad
 	// either rename carries only an older annotation and must stay
 	// unadoptable.
 	if o.argoSecretManager != nil {
+		// A failed read is marked as a failed read of the connection, so
+		// the answer names that step whatever kind of error it was (a
+		// Kubernetes status, a refused connection, a client timeout, or two
+		// connections with the same name). The text is the one it always
+		// had, and Unwrap keeps the Kubernetes NotFound reachable for the
+		// handler's 404.
 		adopted, err := o.argoSecretManager.GetAnnotation(ctx, name, AnnotationAdopted)
 		if err != nil {
-			return nil, fmt.Errorf("checking adopted annotation for cluster %q: %w", name, err)
+			return nil, &connectionReadFailed{err: fmt.Errorf("checking adopted annotation for cluster %q: %w", name, err)}
 		}
 		if adopted != "true" {
 			doubledPrefix, doubledPrefixErr := o.argoSecretManager.GetAnnotation(ctx, name, AnnotationAdoptedDoubledPrefixLegacy)
 			if doubledPrefixErr != nil {
-				return nil, fmt.Errorf("checking adopted annotation for cluster %q: %w", name, doubledPrefixErr)
+				return nil, &connectionReadFailed{err: fmt.Errorf("checking adopted annotation for cluster %q: %w", name, doubledPrefixErr)}
 			}
 			if doubledPrefix != "true" {
 				legacy, legacyErr := o.argoSecretManager.GetAnnotation(ctx, name, AnnotationAdoptedLegacy)
 				if legacyErr != nil {
-					return nil, fmt.Errorf("checking adopted annotation for cluster %q: %w", name, legacyErr)
+					return nil, &connectionReadFailed{err: fmt.Errorf("checking adopted annotation for cluster %q: %w", name, legacyErr)}
 				}
 				if legacy != "true" {
-					return nil, fmt.Errorf("cluster %q was not adopted (missing %s annotation) — use remove-cluster instead", name, AnnotationAdopted)
+					msg := fmt.Sprintf("cluster %q was not adopted by Sharko, so there is nothing to give back. Use remove-cluster instead", name)
+					return nil, &stepError{sentence: msg, text: msg, err: ErrClusterNotAdopted}
 				}
 			}
 		}
@@ -200,9 +212,10 @@ func (o *Orchestrator) UnadoptCluster(ctx context.Context, name string, req Unad
 	// R13).
 	if len(files) == 0 && len(deletePaths) == 0 {
 		if err := o.finishUnadopt(ctx, name, followUp); err != nil {
-			result.Status = "partial"
-			result.Error = err.Error()
-			result.Message = fmt.Sprintf("The pull request was merged, but Sharko could not take its marks off the ArgoCD cluster Secret for %s: %s", name, err.Error())
+			unadoptMarksNotRemoved(ctx, result, name, err)
+			// This call opened no pull request, so the message must not
+			// say one was merged.
+			result.Message = UnadoptNothingInGitMarksNotRemovedMessage(name, err)
 			return result, nil
 		}
 		result.Status = "success"
@@ -217,12 +230,14 @@ func (o *Orchestrator) UnadoptCluster(ctx context.Context, name string, req Unad
 	// the mark is on, nothing deletes the connection.
 	markedKeep, markErr := o.markKeptConnectionFor(ctx, name, followUp, models.PendingMarkOpUnadopt)
 	if markErr != nil {
+		LogAnswerFailure(ctx, "unadopt_keep_mark", name, markErr)
 		result.Status = "failed"
-		result.Error = markErr.Error()
+		result.Error = keepMarkError(markErr)
 		result.Message = UnadoptKeepMarkFailedMessage(name)
 		var other *OtherRemovalWaitingError
 		if errors.As(markErr, &other) {
 			result.Message = other.Error()
+			result.Code = UnadoptCodeOtherRemovalWaiting
 		}
 		return result, nil
 	}
@@ -242,9 +257,12 @@ func (o *Orchestrator) UnadoptCluster(ctx context.Context, name string, req Unad
 				"cluster", name, "pr_id", gitResult.PRID, "error", setErr)
 		}
 	}
+	if gitErr != nil {
+		LogAnswerFailure(ctx, "unadopt_git", name, gitErr)
+	}
 	if gitErr != nil && gitResult != nil && errors.Is(gitErr, ErrPRNotRecorded) {
 		result.Status = "partial"
-		result.Error = gitErr.Error()
+		result.Error = GitErrorSentence(gitErr)
 		result.Message = PRNotRecordedMessage("un-adopt", gitResult.PRUrl)
 		result.Git = gitResult
 		return result, nil
@@ -252,13 +270,13 @@ func (o *Orchestrator) UnadoptCluster(ctx context.Context, name string, req Unad
 	if gitErr != nil {
 		if gitResult != nil {
 			result.Status = "partial"
-			result.Error = gitErr.Error()
+			result.Error = GitErrorSentence(gitErr)
 			result.Message = fmt.Sprintf("PR created but merge failed: %s. Nothing on the cluster's ArgoCD connection was changed — Sharko finishes the un-adopt after the PR is merged.", gitResult.PRUrl)
 			result.Git = gitResult
 			return result, nil
 		}
 		result.Status = "failed"
-		result.Error = gitErr.Error()
+		result.Error = GitErrorSentence(gitErr)
 		result.Message = UnadoptGitFailedMessage
 		return result, nil
 	}
@@ -278,13 +296,43 @@ func (o *Orchestrator) UnadoptCluster(ctx context.Context, name string, req Unad
 
 	followUp.PRID = gitResult.PRID
 	if err := o.finishUnadopt(ctx, name, followUp); err != nil {
-		result.Status = "partial"
-		result.Error = err.Error()
-		result.Message = fmt.Sprintf("The pull request was merged, but Sharko could not take its marks off the ArgoCD cluster Secret for %s: %s", name, err.Error())
+		unadoptMarksNotRemoved(ctx, result, name, err)
 		return result, nil
 	}
 	result.Status = "success"
 	return result, nil
+}
+
+// unadoptMarksNotRemoved fills in the answer when the Git side of an
+// un-adopt is done but the marks could not come off the cluster's ArgoCD
+// connection (MF-LAST 3). Before, the message and the error field carried
+// Kubernetes' own words, which quote the Secret, the namespace and whatever
+// the API server said. Now both say which kind of failure it was, read from
+// the error's type (connectionWriteError, the PRE-CL-4 rule), and the error
+// itself goes to the server log, on a line that carries the request id.
+func unadoptMarksNotRemoved(ctx context.Context, result *UnadoptClusterResult, name string, err error) {
+	logging.LoggerFromContext(ctx).Warn("un-adopt: Git is done, but Sharko could not take its marks off the cluster's ArgoCD connection",
+		"cluster", name, "error", err)
+	result.Status = "partial"
+	result.Error = connectionWriteError(err)
+	result.Message = UnadoptMarksNotRemovedMessage(name, err)
+}
+
+// UnadoptMarksNotRemovedMessage is the answer when the pull request side of
+// an un-adopt is done but Sharko could not take its marks off the cluster's
+// ArgoCD connection. The second sentence is picked from the error's type,
+// never from its words. Exported so tests pin it by exact text.
+func UnadoptMarksNotRemovedMessage(name string, err error) string {
+	return fmt.Sprintf("The pull request was merged, but Sharko could not take its marks off the ArgoCD cluster Secret for %s. %s", name, connectionWriteError(err))
+}
+
+// UnadoptNothingInGitMarksNotRemovedMessage is the answer when the cluster
+// is already gone from Git, so this un-adopt opened no pull request, and
+// Sharko could not take its marks off the cluster's ArgoCD connection. The
+// second half is picked from the error's type, never from its words.
+// Exported so tests pin it by exact text.
+func UnadoptNothingInGitMarksNotRemovedMessage(name string, err error) string {
+	return fmt.Sprintf("Cluster %s was already gone from Git, so no pull request was needed, but Sharko could not take its marks off the ArgoCD cluster Secret for %s. %s", name, name, connectionWriteError(err))
 }
 
 // UnadoptKeepMarkFailedMessage is the answer when Sharko could not put the

@@ -249,6 +249,10 @@ func ProvisionTopology(t *testing.T, req ProvisionRequest) []KindCluster {
 			}
 		}
 		doneMu.Unlock()
+		// t.Failed() is still false here (t.Fatalf comes below), so
+		// DestroyTopology would not save anything: save it now, for every
+		// cluster, including the one that failed.
+		SaveFailureDiagnostics(t, clusters)
 		if len(rollback) > 0 {
 			t.Logf("harness: rolling back %d partially-provisioned cluster(s) after error", len(rollback))
 			DestroyTopology(t, rollback)
@@ -334,10 +338,19 @@ func provisionOne(ctx context.Context, t *testing.T, c KindCluster, req Provisio
 //
 // Never calls t.Fatal — cleanup failures are logged but do not fail the
 // test. The caller's primary assertions take precedence.
+//
+// When the test has already failed, it first saves each cluster's state
+// with SaveFailureDiagnostics (a no-op unless E2E_DIAG_DIR is set).
 func DestroyTopology(t *testing.T, clusters []KindCluster) {
 	t.Helper()
 	if len(clusters) == 0 {
 		return
+	}
+	// A failed test's clusters are about to be deleted, and with them
+	// everything that says why it failed. Save that first (only when
+	// E2E_DIAG_DIR is set; see diagnostics.go).
+	if t.Failed() {
+		SaveFailureDiagnostics(t, clusters)
 	}
 	req := ProvisionRequest{}.resolved() // pick up env-var binary overrides
 

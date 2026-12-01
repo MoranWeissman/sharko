@@ -28,7 +28,7 @@
 #   create          eksctl create cluster (one nodegroup, one small node)
 #   role-setup      throwaway IAM role + EKS access entry (assume-role proof)
 #   token-check     aws eks get-token + live connectivity check
-#   register-help   exact values to paste into Sharko's Register Cluster UI
+#   register-help   exact values to paste into Sharko's Register New Cluster dialog
 #   teardown        SPOKE-ONLY teardown (kept as-is; see env-down for both)
 #   status          BOTH clusters' state + combined running cost estimate
 #
@@ -58,6 +58,10 @@
 #   EKS_TEST_K8S_VERSION         default: "" (let eksctl pick its current default)
 #   EKS_TEST_KUBECONFIG          default: ${TMPDIR:-/tmp}/<cluster-name>.kubeconfig
 #   EKS_TEST_HUB_KUBECONFIG      default: ${TMPDIR:-/tmp}/<hub-name>.kubeconfig
+#   EKS_TEST_HUB_PW_FILE         default: ~/.sharko-eks-hub-pw  (mode 0600) — the
+#                                hub Sharko admin password. At the first login
+#                                Sharko asks for a new one; the script picks it
+#                                and saves it here. Read before the Secret.
 #   SHARKO_EKS_TEST_ROLE_NAME    default: sharko-eks-live-test-role
 #   SHARKO_EKS_HUB_ROLE_NAME     default: sharko-eks-live-hub-role
 #   EKS_TEST_SHARKO_IMAGE_TAG    REQUIRED by hub-up/env-up. No default — the
@@ -98,6 +102,7 @@ NODEGROUP_NAME="ng-live-test"
 HUB_CLUSTER_NAME="${EKS_TEST_HUB_CLUSTER_NAME:-sharko-eks-live-hub}"
 HUB_NODE_TYPE="${EKS_TEST_HUB_NODE_TYPE:-t3.medium}"
 HUB_KUBECONFIG_PATH="${EKS_TEST_HUB_KUBECONFIG:-${TMPDIR:-/tmp}/${HUB_CLUSTER_NAME}.kubeconfig}"
+HUB_PW_FILE="${EKS_TEST_HUB_PW_FILE:-${HOME}/.sharko-eks-hub-pw}"
 HUB_ROLE_NAME="${SHARKO_EKS_HUB_ROLE_NAME:-sharko-eks-live-hub-role}"
 HUB_POLICY_NAME="sharko-eks-live-hub-policy"   # inline policy on the hub role
 HUB_NODEGROUP_NAME="ng-live-hub"
@@ -121,6 +126,11 @@ ARGOCD_MANIFEST_URL="https://raw.githubusercontent.com/argoproj/argo-cd/stable/m
 # Sharko is installed from the repo's OWN Helm chart at charts/sharko/).
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+
+# The admin login, including the new password Sharko asks for at the first
+# login (LO-24). Functions only; nothing runs when it is sourced.
+# shellcheck source=scripts/lib/sharko-login.sh disable=SC1091
+. "${SCRIPT_DIR}/lib/sharko-login.sh"
 
 # Rough, non-authoritative cost inputs — for the "this spends real money"
 # reminder and the `status` estimate only. Check AWS Billing for the truth.
@@ -445,20 +455,23 @@ hub_api() {
     if [ -z "$HUB_API_BODY" ]; then
         HUB_API_BODY="$(mktemp "${TMPDIR:-/tmp}/sharko-hub-api.XXXXXX")"
     fi
+    # The token goes to curl through a pipe (sharko_curl), not on the
+    # command line, where ps shows it (leftover PRE-BL-2).
     local -a args=(-sS --max-time 60 -X "$method"
-        -H "Authorization: Bearer ${HUB_TOKEN:-}"
         -H "Content-Type: application/json"
         -o "$HUB_API_BODY" -w '%{http_code}')
     if [ -n "$body" ]; then
         args+=(-d "$body")
     fi
-    curl "${args[@]}" "${HUB_HOST}${path}" 2>/dev/null || echo "000"
+    sharko_curl "${HUB_TOKEN:-}" "${args[@]}" "${HUB_HOST}${path}" 2>/dev/null || echo "000"
 }
 
 # hub_admin_password: read the hub Sharko bootstrap admin password from the
 # dedicated sharko-initial-admin-secret (the chart's default writeInitialSecret
 # path — mirrors ArgoCD's argocd-initial-admin-secret). Polls up to 60s
-# because the pod writes it shortly after first boot.
+# because the pod writes it shortly after first boot. Sharko deletes this
+# Secret once the first password is changed (LO-24), so hub_sharko_login reads
+# $HUB_PW_FILE first.
 hub_admin_password() {
     local i pw
     for i in $(seq 1 12); do
@@ -502,26 +515,45 @@ hub_pf_start() {
 }
 
 # hub_sharko_login: sets $HUB_TOKEN from POST /api/v1/auth/login on the hub.
+# The password comes from $HUB_PW_FILE first, then from
+# sharko-initial-admin-secret. At the first login Sharko asks for a new
+# password; lib/sharko-login.sh picks one, changes it and saves it in
+# $HUB_PW_FILE (LO-24), the way the e2e harness does.
 HUB_TOKEN=""
 hub_sharko_login() {
-    local pw
+    local pw="" tried=""
+    HUB_TOKEN=""
+    if [ -r "$HUB_PW_FILE" ]; then
+        pw=$(cat "$HUB_PW_FILE" 2>/dev/null || true)
+    fi
+    if [ -n "$pw" ]; then
+        if sharko_admin_login "$HUB_HOST" "$pw" "$HUB_PW_FILE"; then
+            HUB_TOKEN="$SHARKO_LOGIN_TOKEN"
+            return 0
+        fi
+        if [ "$SHARKO_LOGIN_STATUS" != "401" ]; then
+            log_fail "hub Sharko login failed (no token). First 200 chars of response:"
+            printf '         %s\n' "$SHARKO_LOGIN_RESPONSE" >&2
+            return 1
+        fi
+        tried="$pw"
+        log_info "the password in ${HUB_PW_FILE} was refused (left from an older hub?); trying sharko-initial-admin-secret"
+    fi
     pw=$(hub_admin_password)
-    if [ -z "$pw" ]; then
-        log_fail "could not read the hub admin password (secret sharko-initial-admin-secret in namespace ${HUB_NAMESPACE})"
+    if [ -z "$pw" ] || [ "$pw" = "$tried" ]; then
+        log_fail "could not read the hub admin password (not in ${HUB_PW_FILE}, and no secret sharko-initial-admin-secret in namespace ${HUB_NAMESPACE})"
+        echo "       Sharko deletes that Secret once the first password is changed. If ${HUB_PW_FILE} is lost, set a new password:" >&2
+        echo "         KUBECONFIG=${HUB_KUBECONFIG_PATH} kubectl exec -n ${HUB_NAMESPACE} deployment/sharko -- sharko reset-admin --namespace ${HUB_NAMESPACE} --secret sharko" >&2
         return 1
     fi
-    local payload resp
-    payload=$(J_U=admin J_P="$pw" json_build username=J_U password=J_P)
-    resp=$(curl -sS --max-time 10 -X POST -H "Content-Type: application/json" \
-        -d "$payload" "${HUB_HOST}/api/v1/auth/login" 2>/dev/null || true)
-    HUB_TOKEN=$(printf '%s' "$resp" | python3 -c \
-        'import json,sys
-try: print(json.load(sys.stdin).get("token",""))
-except Exception: pass' 2>/dev/null || true)
-    if [ -z "$HUB_TOKEN" ]; then
+    if ! sharko_admin_login "$HUB_HOST" "$pw" "$HUB_PW_FILE"; then
         log_fail "hub Sharko login failed (no token). First 200 chars of response:"
-        printf '         %s\n' "$(printf '%s' "$resp" | head -c 200)" >&2
+        printf '         %s\n' "$SHARKO_LOGIN_RESPONSE" >&2
         return 1
+    fi
+    HUB_TOKEN="$SHARKO_LOGIN_TOKEN"
+    if [ "$SHARKO_LOGIN_CHANGED" != "1" ]; then
+        sharko_save_password "$HUB_PW_FILE" "$SHARKO_LOGIN_PASSWORD" || true
     fi
     return 0
 }
@@ -577,8 +609,7 @@ ghcr_image_pullable() {
 try: print(json.load(sys.stdin).get("token",""))
 except Exception: pass' 2>/dev/null || true)
     [ -n "$tok" ] || return 1
-    curl -fsSL --max-time 15 -o /dev/null \
-        -H "Authorization: Bearer ${tok}" \
+    sharko_curl "${tok}" -fsSL --max-time 15 -o /dev/null \
         -H "Accept: application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.docker.distribution.manifest.v2+json" \
         "https://ghcr.io/v2/${repo_path}/manifests/${SHARKO_IMAGE_TAG}" 2>/dev/null
 }
@@ -711,7 +742,7 @@ EOF
     echo "       Inspect it yourself:  KUBECONFIG=${KUBECONFIG_PATH} kubectl get nodes"
     echo "       Next: $0 token-check          (prove the eks-token path)"
     echo "             $0 role-setup           (optional — assume-role proof)"
-    echo "             $0 register-help        (paste values into Sharko's UI)"
+    echo "             $0 register-help        (values for Sharko's Register New Cluster dialog)"
     return 0
 }
 
@@ -829,16 +860,32 @@ EOF
     fi
 
     log_info "creating EKS access entry for ${role_arn}"
-    local ae_err ae_rc
-    ae_err=$(aws eks create-access-entry \
-        --cluster-name "$CLUSTER_NAME" --region "$REGION" \
-        --principal-arn "$role_arn" --type STANDARD 2>&1)
-    ae_rc=$?
-    if [ "$ae_rc" -ne 0 ] && ! printf '%s' "$ae_err" | grep -qi "ResourceInUseException\|already exists"; then
-        log_fail "aws eks create-access-entry failed:"
-        echo "$ae_err" >&2
-        return 1
-    fi
+    # A role that was created seconds ago is often not yet visible to EKS
+    # (IAM is eventually consistent): the first create-access-entry says
+    # "InvalidParameterException ... principalArn". Retry a few times with a
+    # pause instead of failing the whole step (LO-123).
+    local ae_err ae_rc ae_try=1
+    local ae_max="${EKS_TEST_ROLE_RETRIES:-6}"
+    local ae_wait="${EKS_TEST_ROLE_RETRY_SECONDS:-10}"
+    while :; do
+        ae_err=$(aws eks create-access-entry \
+            --cluster-name "$CLUSTER_NAME" --region "$REGION" \
+            --principal-arn "$role_arn" --type STANDARD 2>&1)
+        ae_rc=$?
+        [ "$ae_rc" -eq 0 ] && break
+        if printf '%s' "$ae_err" | grep -qi "ResourceInUseException\|already exists"; then
+            ae_rc=0
+            break
+        fi
+        if [ "$ae_try" -ge "$ae_max" ]; then
+            log_fail "aws eks create-access-entry failed after ${ae_try} tries:"
+            echo "$ae_err" >&2
+            return 1
+        fi
+        log_warn "access entry not accepted yet (try ${ae_try}/${ae_max}) — the new role may still be spreading through AWS; waiting ${ae_wait}s"
+        ae_try=$((ae_try + 1))
+        sleep "$ae_wait"
+    done
     log_ok "access entry present"
 
     log_info "associating AmazonEKSClusterAdminPolicy (cluster-wide scope)"
@@ -971,9 +1018,9 @@ do_register_help() {
         case "$arg" in
             -h|--help)
                 cat <<EOF
-eks-live-test.sh register-help — exact values for Sharko's Register Cluster UI
+eks-live-test.sh register-help — exact values for Sharko's Register New Cluster dialog
 
-Prints the fields to paste into the Register Cluster dialog
+Prints the fields to fill in the "Register New Cluster" dialog
 (ui/src/views/ClustersOverview.tsx), grounded against the actual UI fields
 and the backend RegisterClusterRequest struct (internal/orchestrator/types.go).
 Makes no AWS or Sharko calls.
@@ -999,10 +1046,7 @@ aws-sm (Region: ${REGION}) before registering this cluster.
 ${BOLD}Prerequisite — create the AWS Secrets Manager secret${RESET}
 Sharko reads this secret's JSON on every credential fetch (field names are
 the real Go struct tags, internal/providers/aws_sm.go structuredEKSSecret —
-NOTE: docs/site/operator/configuration.md's "Format 2" example uses
-different field names (server/ca/cluster_name/role_arn) that do NOT match
-this struct (host/caData/clusterName/roleArn) — that doc page has a
-pre-existing bug; use the fields below, not that doc, until it's fixed.
+docs/site/operator/configuration.md, "Format 2", lists the same fields).
 
 EOF
     local server ca_b64
@@ -1031,23 +1075,25 @@ EOF
     --secret-string '{ ..., "roleArn": "<arn printed by role-setup>" }'
   Sharko re-reads the secret on every fetch — no re-registration needed.)
 
-${BOLD}Leg 1 — Register Cluster dialog (baseline, no assumed role)${RESET}
-  Registration mode:        Direct
+${BOLD}Leg 1 — "Register New Cluster" dialog (baseline, no assumed role)${RESET}
+  Connection managed by:     Sharko (default)
   Cluster name:              ${CLUSTER_NAME}
-  Credential source:         "Amazon EKS — generate a token from cloud identity"
+  Credential source:         "Amazon EKS — Use a short-lived token from AWS"
                               (this sets creds_source=eks-token; Provider is
                               auto-set to "eks" by the UI, nothing to type)
   Region (optional):         ${REGION}
   Role ARN (optional):       leave blank for this leg — there's no role to
                               assume yet; see Leg 2 for how to supply one
-  Secret Path (optional):    leave blank (defaults to the cluster name, which
+  Secret name (optional):    leave blank (defaults to the cluster name, which
                               matches the secret you just created above)
+  Then press "Preview changes" to see the pull request, or the button that
+  opens it. Whether it merges by itself is set in Settings -> GitOps.
 
 ${BOLD}Leg 2 — prove the assume-role hop${RESET}
   1. Run: $0 role-setup                 (creates the throwaway role + access entry)
   2. Supply the printed role ARN to Sharko either way:
        a) UI: re-register (or edit) the cluster and paste it into the
-          Register Cluster dialog's "Role ARN" field. Persisted as role_arn
+          "Register New Cluster" dialog's "Role ARN" field. Persisted as role_arn
           on the cluster's managed-clusters.yaml entry and used at token
           mint time.
        b) Secret: put it into the SECRET's "roleArn" field instead (see
@@ -1056,11 +1102,45 @@ ${BOLD}Leg 2 — prove the assume-role hop${RESET}
      Precedence if both are set: the secret's roleArn wins over the
      per-cluster role_arn from the UI, which wins over the connection-level
      provider default.
-  3. In Sharko, click "Test cluster" (or trigger any addon deploy) again.
+  3. In Sharko, run the cluster's connectivity test (or trigger any addon deploy) again.
      This now exercises the assume-role hop for real, through Sharko's own
      registration + credential-fetch code.
 EOF
     return 0
+}
+
+# delete_iam_role <role-name> — remove a throwaway role the way IAM wants it:
+# a role with inline or attached policies, or an instance profile, will not
+# delete. Strip those first, then delete, and retry once after a short wait.
+# Returns 0 when the role is gone, 1 when it is still there (LO-123: the old
+# teardown ran a bare delete-role and only warned).
+delete_iam_role() {
+    local role="$1" p try
+    for p in $(aws iam list-role-policies --role-name "$role" --query 'PolicyNames[]' --output text 2>/dev/null); do
+        [ "$p" = "None" ] && continue
+        aws iam delete-role-policy --role-name "$role" --policy-name "$p" >/dev/null 2>&1 || true
+    done
+    for p in $(aws iam list-attached-role-policies --role-name "$role" --query 'AttachedPolicies[].PolicyArn' --output text 2>/dev/null); do
+        [ "$p" = "None" ] && continue
+        aws iam detach-role-policy --role-name "$role" --policy-arn "$p" >/dev/null 2>&1 || true
+    done
+    for p in $(aws iam list-instance-profiles-for-role --role-name "$role" --query 'InstanceProfiles[].InstanceProfileName' --output text 2>/dev/null); do
+        [ "$p" = "None" ] && continue
+        aws iam remove-role-from-instance-profile --instance-profile-name "$p" --role-name "$role" >/dev/null 2>&1 || true
+    done
+    for try in 1 2 3; do
+        if aws iam delete-role --role-name "$role" >/dev/null 2>&1; then
+            log_ok "IAM role '${role}' deleted"
+            return 0
+        fi
+        if ! aws iam get-role --role-name "$role" >/dev/null 2>&1; then
+            log_ok "IAM role '${role}' is gone"
+            return 0
+        fi
+        sleep "${EKS_TEST_ROLE_RETRY_SECONDS:-5}"
+    done
+    log_warn "could not delete IAM role '${role}' — delete it by hand: aws iam delete-role --role-name ${role}"
+    return 1
 }
 
 # =====================================================================
@@ -1083,7 +1163,8 @@ cluster from 'hub-up'. For the hub (or everything at once) use:
 Deletes (best-effort, idempotent — safe to re-run):
   1. EKS access entry for the throwaway role (if present)
   2. The cluster itself (eksctl delete cluster --wait)
-  3. The throwaway IAM role (if present)
+  3. The throwaway IAM role (if present), after its inline and attached
+     policies are removed; retried, and reported as a leftover if it stays
   4. The local kubeconfig temp file
 
 Then scans for anything still billing, tagged sharko:cluster=${CLUSTER_NAME}
@@ -1130,12 +1211,8 @@ EOF
     fi
 
     if [ -n "$role_arn" ] && [ "$role_arn" != "None" ]; then
-        log_info "deleting IAM role '${ROLE_NAME}'"
-        if aws iam delete-role --role-name "$ROLE_NAME" >/dev/null 2>&1; then
-            log_ok "IAM role deleted"
-        else
-            log_warn "could not delete IAM role '${ROLE_NAME}' — it may still have attached policies; check manually"
-        fi
+        log_info "deleting IAM role '${ROLE_NAME}' (inline and attached policies first)"
+        delete_iam_role "$ROLE_NAME"
     else
         log_info "IAM role '${ROLE_NAME}' not present (already torn down)"
     fi
@@ -1177,6 +1254,14 @@ EOF
 
     if aws iam get-role --role-name "$ROLE_NAME" >/dev/null 2>&1; then
         log_warn "LEFTOVER: IAM role '${ROLE_NAME}' still exists"
+        leftovers=$((leftovers + 1))
+    fi
+
+    # The Secrets Manager secret that register-help tells you to create is
+    # not made by this script, so teardown does not delete it — but it must
+    # not be forgotten either (it costs a little every month).
+    if aws secretsmanager describe-secret --region "$REGION" --secret-id "$CLUSTER_NAME" >/dev/null 2>&1; then
+        log_warn "LEFTOVER: Secrets Manager secret '${CLUSTER_NAME}' still exists — delete it when you are done: aws secretsmanager delete-secret --region ${REGION} --secret-id ${CLUSTER_NAME} --force-delete-without-recovery"
         leftovers=$((leftovers + 1))
     fi
 
@@ -1879,8 +1964,7 @@ print("/".join(parts[:2]))')
         fi
         local root_app_file
         root_app_file="$(mktemp "${TMPDIR:-/tmp}/sharko-root-app.XXXXXX.yaml")"
-        if ! curl -fsSL --max-time 30 \
-            -H "Authorization: Bearer ${SHARKO_GITHUB_TOKEN}" \
+        if ! sharko_curl "${SHARKO_GITHUB_TOKEN}" -fsSL --max-time 30 \
             -H "Accept: application/vnd.github.raw+json" \
             "https://api.github.com/repos/${owner_repo}/contents/root-app.yaml?ref=${EKS_TEST_GITOPS_BRANCH:-main}" \
             -o "$root_app_file"; then
@@ -2106,7 +2190,7 @@ EOF
     echo
     log_ok "hub is up: Sharko + ArgoCD on '${HUB_CLUSTER_NAME}', zero stored AWS keys"
     echo "       Sharko UI:  ${HUB_HOST}  (port-forward already running)"
-    echo "       Admin pw:   KUBECONFIG=${HUB_KUBECONFIG_PATH} kubectl get secret sharko-initial-admin-secret -n ${HUB_NAMESPACE} -o jsonpath='{.data.password}' | base64 -d"
+    echo "       Admin pw:   cat ${HUB_PW_FILE}   (picked by this script at the first login)"
     echo "       Next:       $0 spoke-connect      (wire the phase-1 spoke into this hub)"
     return 0
 }
@@ -2630,7 +2714,7 @@ EOF
     echo "  ${BOLD}Sharko UI (hub)${RESET}"
     echo "    KUBECONFIG=${HUB_KUBECONFIG_PATH} kubectl port-forward -n ${HUB_NAMESPACE} svc/sharko ${HUB_LOCAL_PORT}:80"
     echo "    open ${HUB_HOST}   (login: admin)"
-    echo "    password: KUBECONFIG=${HUB_KUBECONFIG_PATH} kubectl get secret sharko-initial-admin-secret -n ${HUB_NAMESPACE} -o jsonpath='{.data.password}' | base64 -d"
+    echo "    password: cat ${HUB_PW_FILE}   (picked by this script at the first login)"
     echo
     echo "  ${BOLD}ArgoCD UI (hub)${RESET}"
     echo "    KUBECONFIG=${HUB_KUBECONFIG_PATH} kubectl port-forward -n argocd svc/argocd-server ${HUB_ARGOCD_LOCAL_PORT}:443"
@@ -2789,20 +2873,14 @@ EOF
     # ---- 4. hub role (inline policy first — a role with policies won't delete) ----
     if [ -n "$hub_role_arn" ] && [ "$hub_role_arn" != "None" ]; then
         log_info "deleting inline policy + hub IAM role '${HUB_ROLE_NAME}'"
-        aws iam delete-role-policy --role-name "$HUB_ROLE_NAME" \
-            --policy-name "$HUB_POLICY_NAME" >/dev/null 2>&1 || true
-        if aws iam delete-role --role-name "$HUB_ROLE_NAME" >/dev/null 2>&1; then
-            log_ok "hub IAM role deleted"
-        else
-            log_warn "could not delete IAM role '${HUB_ROLE_NAME}' — check manually"
-        fi
+        delete_iam_role "$HUB_ROLE_NAME"
     else
         log_info "hub IAM role '${HUB_ROLE_NAME}' not present (already torn down)"
     fi
 
     # ---- 5. local artifacts ----
-    log_info "removing hub kubeconfig + killing hub port-forwards"
-    rm -f "$HUB_KUBECONFIG_PATH"
+    log_info "removing hub kubeconfig + hub admin password file + killing hub port-forwards"
+    rm -f "$HUB_KUBECONFIG_PATH" "$HUB_PW_FILE" "${HUB_PW_FILE}.new"
     pkill -f "port-forward.*svc/sharko ${HUB_LOCAL_PORT}:" 2>/dev/null || true
     pkill -f "port-forward.*svc/argocd-server ${HUB_ARGOCD_LOCAL_PORT}:" 2>/dev/null || true
 
@@ -2895,7 +2973,7 @@ ${BOLD}Phase 1 — spoke only (hub on local kind)${RESET}
   create          Create the throwaway spoke '${CLUSTER_NAME}' (~15-20 min)
   role-setup      Optional — throwaway IAM role + access entry (assume-role proof)
   token-check     Prove the eks-token path against the real cluster
-  register-help   Exact values to paste into Sharko's Register Cluster UI
+  register-help   Exact values to paste into Sharko's Register New Cluster dialog
   teardown        Delete the SPOKE + role + leftover scan (spoke-only, as always)
 
 ${BOLD}Phase 2 — the full hub-on-EKS simulation (V2-cleanup-62.3)${RESET}
@@ -2935,6 +3013,7 @@ ${BOLD}Configuration${RESET} (env vars; defaults shown)
   EKS_TEST_HUB_NODE_TYPE      ${HUB_NODE_TYPE}
   EKS_TEST_KUBECONFIG         ${KUBECONFIG_PATH}
   EKS_TEST_HUB_KUBECONFIG     ${HUB_KUBECONFIG_PATH}
+  EKS_TEST_HUB_PW_FILE        ${HUB_PW_FILE}
   SHARKO_EKS_TEST_ROLE_NAME   ${ROLE_NAME}
   SHARKO_EKS_HUB_ROLE_NAME    ${HUB_ROLE_NAME}
   EKS_TEST_HUB_SHARKO_PORT    ${HUB_LOCAL_PORT}

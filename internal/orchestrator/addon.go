@@ -12,13 +12,13 @@ import (
 // AddAddon adds a new addon to the catalog and generates its global values file.
 func (o *Orchestrator) AddAddon(ctx context.Context, req AddAddonRequest) (*GitResult, error) {
 	if req.Name == "" {
-		return nil, fmt.Errorf("addon name is required")
+		return nil, &ownWordsError{msg: "addon name is required"}
 	}
 	if req.Chart == "" {
-		return nil, fmt.Errorf("addon chart is required")
+		return nil, &ownWordsError{msg: "addon chart is required"}
 	}
 	if req.RepoURL == "" {
-		return nil, fmt.Errorf("addon repo_url is required")
+		return nil, &ownWordsError{msg: "addon repo_url is required"}
 	}
 	// Refused here, at the door, so the operator hears the rule before
 	// Sharko touches Git. The canonical writer refuses too — this is the
@@ -38,7 +38,8 @@ func (o *Orchestrator) AddAddon(ctx context.Context, req AddAddonRequest) (*GitR
 	catalogPath := o.paths.Catalog
 	catalogData, err := o.git.GetFileContent(ctx, catalogPath, o.gitops.BaseBranch)
 	if err != nil {
-		return nil, fmt.Errorf("reading addons-catalog.yaml: %w", err)
+		return nil, &catalogReadError{path: catalogPath, branch: o.gitops.BaseBranch, err: err,
+			text: fmt.Sprintf("reading addons-catalog.yaml: %v", err)}
 	}
 
 	// Append the new entry to the catalog.
@@ -51,7 +52,8 @@ func (o *Orchestrator) AddAddon(ctx context.Context, req AddAddonRequest) (*GitR
 	}
 	updatedCatalog, err := gitops.AddCatalogEntry(catalogData, entry)
 	if err != nil {
-		return nil, fmt.Errorf("adding addon %q to catalog: %w", req.Name, err)
+		return nil, catalogEditError(catalogPath, o.gitops.BaseBranch,
+			fmt.Sprintf("adding addon %q to catalog: %v", req.Name, err), err)
 	}
 
 	// Generate the global values file. Two paths:
@@ -135,7 +137,7 @@ func (o *Orchestrator) AddAddon(ctx context.Context, req AddAddonRequest) (*GitR
 // RemoveAddon removes an addon's catalog entry and global values file.
 func (o *Orchestrator) RemoveAddon(ctx context.Context, req RemoveAddonRequest) (*GitResult, error) {
 	if req.Name == "" {
-		return nil, fmt.Errorf("addon name is required")
+		return nil, &ownWordsError{msg: "addon name is required"}
 	}
 
 	// Same v3-catalog-file write as AddAddon, same refusal on a v4 repo.
@@ -147,13 +149,15 @@ func (o *Orchestrator) RemoveAddon(ctx context.Context, req RemoveAddonRequest) 
 	catalogPath := o.paths.Catalog
 	catalogData, err := o.git.GetFileContent(ctx, catalogPath, o.gitops.BaseBranch)
 	if err != nil {
-		return nil, fmt.Errorf("reading addons-catalog.yaml: %w", err)
+		return nil, &catalogReadError{path: catalogPath, branch: o.gitops.BaseBranch, err: err,
+			text: fmt.Sprintf("reading addons-catalog.yaml: %v", err)}
 	}
 
 	// Remove the entry from the catalog.
 	updatedCatalog, err := gitops.RemoveCatalogEntry(catalogData, req.Name)
 	if err != nil {
-		return nil, fmt.Errorf("removing addon %q from catalog: %w", req.Name, err)
+		return nil, catalogEditError(catalogPath, o.gitops.BaseBranch,
+			fmt.Sprintf("removing addon %q from catalog: %v", req.Name, err), err)
 	}
 
 	globalValuesPath := path.Join(o.paths.GlobalValues, req.Name+".yaml")

@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"github.com/MoranWeissman/sharko/internal/security"
 )
 
 // Advisory describes the security and breaking-change profile of a single chart version.
@@ -55,9 +57,16 @@ const (
 
 // NewService constructs a Service using ArtifactHub as primary and the
 // release-notes keyword parser as fallback.
+//
+// The fallback reads index.yaml from the chart repository address in the
+// catalog, so a nil client means the guarded client (must-fix round
+// AUTH-6): every redirect and the real address at connect time are checked
+// and inside addresses are refused. The server passes
+// helm.ChartRepoHTTPClient(), which also lets private networks through when
+// the install allows them.
 func NewService(httpClient *http.Client) *Service {
 	if httpClient == nil {
-		httpClient = &http.Client{Timeout: 5 * time.Second}
+		httpClient = security.UntypedAddressClient(false)
 	}
 	return &Service{
 		primary:  newArtifactHubSource(httpClient),

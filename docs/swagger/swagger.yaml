@@ -816,6 +816,13 @@ definitions:
         type: string
       namespace:
         type: string
+      reason:
+        description: |-
+          Reason is Sharko's own sentence for why the application is in Error or
+          failing (broken YAML in a values file, a bad chart version, a failed
+          sync). It is chosen from the KIND of ArgoCD failure and never carries
+          ArgoCD's own text, which quotes the repository address.
+        type: string
       status:
         type: string
       sync_status:
@@ -903,6 +910,15 @@ definitions:
           itself never requires credentials — this field only matters once the
           operator tries to enable a secret-bearing addon.
         type: boolean
+      adopt_unfinished:
+        description: |-
+          AdoptUnfinished is true when an adopt of this cluster was cut off
+          after its pull request merged (LO-110): the entry is in Git and was
+          written by adopt, ArgoCD has the connection, but the connection is
+          not Sharko's yet, and Sharko is not still finishing an adopt pull
+          request for it. Running adopt again finishes it, with no new pull
+          request. Read on every list; never stored in Git.
+        type: boolean
       adopted:
         description: |-
           Adopted is true when the cluster's ArgoCD connection carries
@@ -929,6 +945,18 @@ definitions:
           syncs addon labels onto it. The UI renders a read-only
           "connection: managed by you" caption off this field.
         type: string
+      connection_not_owned:
+        description: |-
+          ConnectionNotOwned is true for an entry with no addedBy mark and no
+          login recorded (no credsSource, no secretPath, not a connection
+          "managed by you") whose ArgoCD connection exists but is not Sharko's
+          (LO-99). An adopt or take over cut off in a Sharko version before
+          the addedBy mark leaves exactly that, and running it again is refused
+          as a name clash. The way out is to remove the cluster from Sharko,
+          keeping the connection, then adopt it again. Sharko cannot prove
+          where such an entry came from, so the page only says what is true and
+          what to do. Read on every list; never stored in Git.
+        type: boolean
       connection_status:
         type: string
       connectivity_detail:
@@ -1033,7 +1061,17 @@ definitions:
         description: |-
           TakenOver is true when the cluster's ArgoCD connection carries
           sharko.dev/taken-over-at, i.e. Sharko took it over from another
-          owner. The UI shows "Remove the old labels" only then.
+          owner with a take over. An adopt writes sharko.dev/adopted-at
+          instead (LO-99). The UI shows "Remove the old labels" when this or
+          Adopted is true.
+        type: boolean
+      takeover_unfinished:
+        description: |-
+          TakeoverUnfinished is the same for a take over (LO-110): the entry
+          was written by a take over, ArgoCD has the connection, but the
+          connection is not Sharko's yet, and Sharko is not still finishing a
+          take over pull request for it. Running take over again finishes it,
+          with no new pull request. Read on every list; never stored in Git.
         type: boolean
       target_platform:
         description: |-
@@ -1222,6 +1260,7 @@ definitions:
         enum:
         - auth_refused
         - unreachable
+        - answered_with_error
         type: string
       clusters:
         items:
@@ -1348,6 +1387,7 @@ definitions:
         - adopt
         - takeover
         - remove
+        - unadopt
         type: string
       pr_number:
         type: integer
@@ -2541,6 +2581,12 @@ definitions:
         type: string
       git:
         $ref: '#/definitions/github_com_MoranWeissman_sharko_internal_orchestrator.GitResult'
+      login_kept:
+        description: |-
+          LoginKept is set when the cluster's login is kept in AWS Secrets
+          Manager or in a Kubernetes Secret: Sharko never deletes it, and this
+          says where it stays (LO-103). Empty when the login is not there.
+        type: string
       message:
         type: string
       name:
@@ -2629,6 +2675,12 @@ definitions:
     type: object
   github_com_MoranWeissman_sharko_internal_orchestrator.UnadoptClusterResult:
     properties:
+      code:
+        description: |-
+          Code is set only on a "failed" result whose cause the caller can act
+          on: UnadoptCodeOtherRemovalWaiting when another removal or un-adopt of
+          the same cluster still waits in its pull request.
+        type: string
       dry_run:
         $ref: '#/definitions/github_com_MoranWeissman_sharko_internal_orchestrator.DryRunResult'
       error:
@@ -3000,6 +3052,12 @@ definitions:
         type: string
       description:
         type: string
+      finish_gave_up:
+        description: |-
+          FinishGaveUp is true when Sharko still tracks this merged pull
+          request and every try to do the work after it failed, so Sharko
+          stopped trying. The work after the merge was not done (LO-67).
+        type: boolean
       merged_at:
         type: string
       operation:
@@ -3012,6 +3070,11 @@ definitions:
         type: string
       pr_url:
         type: string
+      takeover:
+        description: |-
+          Takeover is true when Sharko still tracks this pull request and it is
+          a take over (LO-36).
+        type: boolean
     type: object
   internal_api.MergedPRsResponse:
     properties:
@@ -3071,6 +3134,13 @@ definitions:
         type: string
       created_at:
         type: string
+      finish_gave_up:
+        description: |-
+          FinishGaveUp is true when the pull request merged or closed but every
+          try to do the work after it failed and Sharko stopped trying. The
+          status above still says what Git said; this says the work after it
+          was not done (LO-67).
+        type: boolean
       last_polled_at:
         type: string
       last_status:
@@ -3101,6 +3171,13 @@ definitions:
         - closed
         - finishing
         type: string
+      takeover:
+        description: |-
+          Takeover is true when this pull request is a take over of a cluster
+          another tool managed. A take over keeps the adopt-cluster operation
+          code (it ends the same way), so this is what tells the two apart for
+          the people who read the list (LO-36).
+        type: boolean
       user:
         type: string
     type: object
@@ -3125,6 +3202,18 @@ definitions:
         type: string
       errors:
         type: integer
+      last_error:
+        description: |-
+          LastError is the plain sentence for the first error of the last run
+          (the same safe sentence the System page shows, never the raw error
+          text, so it passes the same leak check). Omitted when the last run had
+          no errors.
+        type: string
+      last_error_cluster:
+        description: |-
+          LastErrorCluster names the cluster LastError is about, when it is
+          about one.
+        type: string
       last_run:
         description: |-
           LastRun is RFC3339, omitted (not null, not the Go zero time) when no
@@ -3153,6 +3242,14 @@ definitions:
         type: boolean
       reason:
         type: string
+    type: object
+  internal_api.ResetPasswordRequest:
+    properties:
+      revoke_api_keys:
+        description: |-
+          RevokeAPIKeys says whether the API keys the user created are revoked
+          with the reset. Left out, they are revoked.
+        type: boolean
     type: object
   internal_api.RestartSyncResult:
     properties:
@@ -3397,16 +3494,21 @@ definitions:
         type: string
       last_repaired_detail:
         type: string
+      puts_back_on_its_own:
+        description: |-
+          PutsBackOnItsOwn (P2-C3) reports whether Sharko puts THIS row back
+          on its own: true for every values row except a foreign one (P1-A's
+          ownership gate means Sharko never touches a secret it did not
+          create, so it can never self-heal one either).
+        type: boolean
       secret_name:
         type: string
       secret_namespace:
         type: string
       self_heals:
-        description: |-
-          SelfHeals (P2-C3) reports whether Sharko will repair THIS row on its
-          own: true for every values row except a foreign one (P1-A's
-          ownership gate means Sharko never touches a secret it did not
-          create, so it can never self-heal one either).
+        description: 'Deprecated: self_heals is the old name of puts_back_on_its_own.
+          It is kept for this minor version only, always carries the same value, and
+          will be removed. Read puts_back_on_its_own.'
         type: boolean
       source:
         description: |-
@@ -4334,6 +4436,18 @@ definitions:
           ManagementMode is sharko_managed, self_managed, legacy_inline or
           foreign_owned.
         type: string
+      puts_back_on_its_own:
+        description: |-
+          PutsBackOnItsOwn (P2-C3) reports whether Sharko puts THIS row back
+          on its own, without anyone clicking Sync — derived from the real rule
+          (see connectionPutsBackOnItsOwn): a deleted connection Sharko manages
+          always comes back; label drift is always put back for a self-managed
+          connection or a v4 repo, and for a v3 repo's managed clusters only
+          when the managed_cluster_self_heal setting is on. It used to be
+          called self_heals, which read like that setting and said the
+          opposite of it on every v4 row (LO-127). The old name is still sent
+          next to it, as self_heals, for this minor version.
+        type: boolean
       qualifier:
         description: |-
           Qualifier is the sentence beside the headline when the verification is
@@ -4345,12 +4459,9 @@ definitions:
       secret_namespace:
         type: string
       self_heals:
-        description: |-
-          SelfHeals (P2-C3) reports whether Sharko will repair THIS row on its
-          own, without a human clicking Sync — derived from the real rule (see
-          connectionSelfHeals): self-managed connections and v4 repos always
-          heal; a v3 repo's managed clusters heal only when the
-          managed_cluster_self_heal setting is on.
+        description: 'Deprecated: self_heals is the old name of puts_back_on_its_own.
+          It is kept for this minor version only, always carries the same value, and
+          will be removed. Read puts_back_on_its_own.'
         type: boolean
       source:
         description: |-
@@ -4479,13 +4590,15 @@ definitions:
         description: |-
           ArgoUnavailableReason says why ArgoCD could not be read, when Sharko
           knows: "auth_refused" (ArgoCD said no to Sharko's login) or
-          "unreachable" (no answer from ArgoCD). It is set together with
+          "unreachable" (no answer from ArgoCD) or "answered_with_error" (ArgoCD
+          answered with an error such as 404 or 500). It is set together with
           argo_unavailable. While it is set, total_clusters is the number of
           clusters in Git, and no cluster is counted as healthy, degraded or
           disconnected, because Sharko does not know their health.
         enum:
         - auth_refused
         - unreachable
+        - answered_with_error
         type: string
       clusters:
         items:
@@ -4538,6 +4651,12 @@ definitions:
           therefore uninstalls the add-on until Sharko puts the label back
           (walk 2, finding 3: the setting and the docs said "off", Sharko put the
           label back anyway).
+
+          LO-127: each row of GET /system/managed-secrets says, in
+          puts_back_on_its_own, whether Sharko puts that secret back on its
+          own. That answer already counts this setting. The row field used to
+          be called self_heals, so a v4 row said "self_heals: true" next to
+          this setting's "false" and read like a contradiction.
         type: boolean
     type: object
   internal_api.managedSecretRow:
@@ -4573,7 +4692,12 @@ definitions:
         type: string
       namespace:
         type: string
+      puts_back_on_its_own:
+        type: boolean
       self_heals:
+        description: 'Deprecated: self_heals is the old name of puts_back_on_its_own.
+          It is kept for this minor version only, always carries the same value, and
+          will be removed. Read puts_back_on_its_own.'
         type: boolean
       source:
         type: string
@@ -4726,6 +4850,12 @@ definitions:
         - session
         type: string
       has_github_token:
+        type: boolean
+      must_change_password:
+        description: |-
+          MustChangePassword is true when the user must pick a new password
+          before Sharko does anything else for them. Always false for an API
+          key.
         type: boolean
       role:
         type: string
@@ -5139,6 +5269,12 @@ definitions:
         type: string
       reachable:
         type: boolean
+      request_id:
+        description: |-
+          RequestID is set on a failed check. Several of its sentences send the
+          person to the server log "for this request id"; the check answers 200,
+          so the id has to be in the body to be found (SERVER-1).
+        type: string
       result:
         $ref: '#/definitions/github_com_MoranWeissman_sharko_internal_verify.Result'
       server_version:
@@ -5162,6 +5298,26 @@ definitions:
         items:
           type: string
         type: array
+    type: object
+  internal_api.unadoptFailedResponse:
+    properties:
+      code:
+        type: string
+      detail:
+        type: string
+      error:
+        type: string
+      message:
+        type: string
+      name:
+        type: string
+      request_id:
+        description: |-
+          RequestID is the id the server log carries for this call, handed over
+          on the 502 so "look in the server log" can be followed (SERVER-1).
+        type: string
+      status:
+        type: string
     type: object
   internal_api.unwrapGlobalsFile:
     properties:
@@ -5214,12 +5370,11 @@ definitions:
     - validateErrChartNotFound
     - validateErrTimeout
     - validateErrSSRFBlocked
-host: localhost:8080
 info:
   contact: {}
   description: Addon management server for Kubernetes clusters, built on ArgoCD.
   title: Sharko API
-  version: 1.0.0
+  version: "4.0"
 paths:
   /addons:
     post:
@@ -5260,6 +5415,11 @@ paths:
         "409":
           description: Addon already exists in catalog (code addon_already_exists),
             or the repo uses the v4 layout (code repo_layout)
+          schema:
+            additionalProperties: true
+            type: object
+        "422":
+          description: The chart repository address is not allowed (code chart_repo_address_blocked)
           schema:
             additionalProperties: true
             type: object
@@ -5469,6 +5629,11 @@ paths:
           schema:
             additionalProperties: true
             type: object
+        "422":
+          description: catalog.yaml is in the repo but blank (code empty_catalog_file)
+          schema:
+            additionalProperties: true
+            type: object
         "500":
           description: Internal error
           schema:
@@ -5544,9 +5709,15 @@ paths:
           schema:
             additionalProperties: true
             type: object
+        "422":
+          description: catalog.yaml is blank (code empty_catalog_file), or a cluster
+            file is not valid (code cluster_file_invalid)
+          schema:
+            additionalProperties: true
+            type: object
         "502":
           description: Sharko could not reach the Git host or the chart repository
-            (code chart_repo_unreadable)
+            (code chart_repo_unreadable), or could not read catalog.yaml (code catalog_unreadable)
           schema:
             additionalProperties: true
             type: object
@@ -5610,9 +5781,15 @@ paths:
           schema:
             additionalProperties: true
             type: object
+        "422":
+          description: catalog.yaml is blank (code empty_catalog_file), or a cluster
+            file is not valid (code cluster_file_invalid)
+          schema:
+            additionalProperties: true
+            type: object
         "502":
           description: Sharko could not reach the Git host or the chart repository
-            (code chart_repo_unreadable)
+            (code chart_repo_unreadable), or could not read catalog.yaml (code catalog_unreadable)
           schema:
             additionalProperties: true
             type: object
@@ -5634,12 +5811,23 @@ paths:
       - application/json
       responses:
         "200":
-          description: Addon values
+          description: Addon values (values_yaml is empty when the add-on is in the
+            catalog but has no global values file)
           schema:
             additionalProperties: true
             type: object
         "400":
           description: Bad request
+          schema:
+            additionalProperties: true
+            type: object
+        "404":
+          description: No add-on with that name
+          schema:
+            additionalProperties: true
+            type: object
+        "422":
+          description: catalog.yaml is in the repo but blank (code empty_catalog_file)
           schema:
             additionalProperties: true
             type: object
@@ -5981,6 +6169,11 @@ paths:
           schema:
             additionalProperties: true
             type: object
+        "400":
+          description: page or per_page is not a whole number of 1 or more
+          schema:
+            additionalProperties: true
+            type: object
         "503":
           description: Service unavailable
           schema:
@@ -6079,8 +6272,15 @@ paths:
           schema:
             additionalProperties: true
             type: object
+        "422":
+          description: catalog.yaml is blank (code empty_catalog_file), or a cluster
+            file is not valid (code cluster_file_invalid)
+          schema:
+            additionalProperties: true
+            type: object
         "502":
           description: Sharko could not reach the Git host or the chart repository
+            (code chart_repo_unreadable), or could not read catalog.yaml (code catalog_unreadable)
           schema:
             additionalProperties: true
             type: object
@@ -6515,7 +6715,8 @@ paths:
       - application/json
       responses:
         "200":
-          description: Session token, username, and role
+          description: Session token, username, role, and must_change_password (true
+            when the user must pick a new password before anything else)
           schema:
             additionalProperties: true
             type: object
@@ -6682,7 +6883,8 @@ paths:
             type: object
         "422":
           description: The addons cannot be added or enabled as asked — see the code
-            field
+            field (code chart_repo_address_blocked when a typed chart repository address
+            is not allowed)
           schema:
             additionalProperties: true
             type: object
@@ -6710,7 +6912,10 @@ paths:
         and without dry_run, returns a 400 impact report naming every file the delete
         would touch — the same contract shape as DELETE /api/v1/addons/{name} (the
         v3 door), so a client written against that one confirms this one the same
-        way. dry_run returns a 200 preview with real diffs.'
+        way. dry_run returns a 200 preview with real diffs. While another pull request
+        Sharko opened that changes catalog.yaml is still open, the impact report,
+        the preview and the answer carry a warnings list that names it: once one of
+        the two is merged, Git may not be able to merge the other.'
       parameters:
       - description: Addon name
         in: path
@@ -6757,7 +6962,9 @@ paths:
             additionalProperties: true
             type: object
         "422":
-          description: catalog.yaml exists but is blank (code empty_catalog_file)
+          description: catalog.yaml exists but is blank (code empty_catalog_file),
+            or a cluster-addons file Sharko has to check for this add-on is not a
+            valid cluster file (code cluster_file_invalid)
           schema:
             additionalProperties: true
             type: object
@@ -6825,7 +7032,9 @@ paths:
         each replace the existing value whole when sent. Supports dry_run (returns
         a preview with the real diff, no side effects) and the same auto_merge override
         every other catalog write accepts. The real write is one pull request touching
-        only catalog.yaml.'
+        only catalog.yaml. An edit that asks for what the entry already has opens
+        no pull request and answers 400 with code nothing_to_change, for a dry run
+        too.'
       parameters:
       - description: Addon name
         in: path
@@ -6846,7 +7055,9 @@ paths:
           schema:
             $ref: '#/definitions/github_com_MoranWeissman_sharko_internal_orchestrator.GitResult'
         "400":
-          description: Bad request, invalid addon name, or an empty edit (code invalid_request)
+          description: Bad request, invalid addon name, or an empty edit (code invalid_request);
+            the entry already has what was asked, so no pull request was opened (code
+            nothing_to_change)
           schema:
             additionalProperties: true
             type: object
@@ -6869,8 +7080,8 @@ paths:
             type: object
         "422":
           description: catalog.yaml exists but is blank (code empty_catalog_file),
-            or the edit leaves the entry incomplete (code incomplete_entry, with a
-            problems array)
+            the edit leaves the entry incomplete (code incomplete_entry, with a problems
+            array), or the new chart repository address is not allowed (code chart_repo_address_blocked)
           schema:
             additionalProperties: true
             type: object
@@ -7071,6 +7282,11 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/github_com_MoranWeissman_sharko_internal_models.ClustersResponse'
+        "400":
+          description: page or per_page is not a whole number of 1 or more
+          schema:
+            additionalProperties: true
+            type: object
       security:
       - BearerAuth: []
       summary: List clusters
@@ -7310,6 +7526,7 @@ paths:
         Pass cleanup=all (default) to remove Git config and clean up ArgoCD + remote secrets.
         Pass cleanup=git to remove Git config only. Pass cleanup=none for managed-clusters entry only.
         Requires yes=true for confirmation. Pass dry_run=true to preview.
+        Sharko never deletes a cluster's login from the secrets backend. When the login is kept in AWS Secrets Manager, login_kept says so and gives the secret name and region; when it is kept in a Kubernetes Secret, the Secret's name and namespace.
         On a v4 repo, the Git side removes the cluster from the root managed-clusters.yaml and deletes cluster-addons/{name}.yaml plus every Helm values file under values/clusters/{name}/ (cleanup=all/git); cleanup=none only removes the managed-clusters.yaml entry. ArgoCD-side behavior (remote secret cleanup, the ArgoCD cluster Secret delete/skip decision) is the same on every repo layout.
       parameters:
       - description: Cluster name
@@ -8907,6 +9124,11 @@ paths:
           description: Connectivity result
           schema:
             $ref: '#/definitions/internal_api.testClusterResponse'
+        "400":
+          description: The request body is not valid JSON
+          schema:
+            additionalProperties: true
+            type: object
         "401":
           description: Unauthorized
           schema:
@@ -8970,17 +9192,23 @@ paths:
           schema:
             additionalProperties: true
             type: object
+        "404":
+          description: Sharko cannot find a cluster with this name in ArgoCD
+          schema:
+            additionalProperties: true
+            type: object
         "409":
-          description: Cluster was not adopted, or the repo carries both the old and
-            the new layout (code repo_layout)
+          description: Cluster was not adopted, the repo carries both the old and
+            the new layout (code repo_layout), or another removal of this cluster
+            still waits in its pull request (code other_removal_waiting, nothing was
+            changed)
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/internal_api.unadoptFailedResponse'
         "502":
-          description: Gateway error
+          description: 'The un-adopt did not happen: Git or the mark on the ArgoCD
+            connection failed. Nothing was changed. Read error and detail'
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/internal_api.unadoptFailedResponse'
       security:
       - BearerAuth: []
       summary: Un-adopt a cluster
@@ -8989,13 +9217,18 @@ paths:
   /clusters/{name}/unregister/consequences:
     get:
       description: |-
-        Reads out, one by one, what unregistering this cluster will do — what leaves the repo, what happens to its ArgoCD connection, what is deployed there today, and which ApplicationSets may react to the labels a takeover carried over.
+        Reads out, one by one, what unregistering this cluster will do — what leaves the repo, what happens to its ArgoCD connection, what is deployed there today, where its login stays when it is kept in AWS Secrets Manager (id login-in-aws) or in a Kubernetes Secret (id login-in-k8s-secret): Sharko never deletes it, and which ApplicationSets may react to the labels a takeover carried over.
         Writes nothing and deletes nothing. It is the read that comes before the removal.
       parameters:
       - description: Cluster name
         in: path
         name: name
         required: true
+        type: string
+      - description: 'The removal you are about to do: cleanup=all (the default) deletes
+          a connection Sharko owns; cleanup=git or cleanup=none keeps it'
+        in: query
+        name: cleanup
         type: string
       produces:
       - application/json
@@ -9294,6 +9527,11 @@ paths:
           schema:
             additionalProperties: true
             type: object
+        "404":
+          description: No connection with that name
+          schema:
+            additionalProperties: true
+            type: object
         "500":
           description: Internal error
           schema:
@@ -9317,9 +9555,11 @@ paths:
         whose `type` is empty clears the saved one (for the addon backend that means
         addon secret values come from the cluster backend again); a block with a `type`
         replaces the saved one, except that when it names the same backend as the
-        saved one (aliases count as the same) and leaves `namespace` or `role_arn`
-        empty, the saved `namespace` and `role_arn` are kept. A different backend
-        starts clean.'
+        saved one (aliases count as the same), an empty `namespace` keeps the saved
+        `namespace`, and a block that leaves the `role_arn` key out keeps the saved
+        `role_arn`. A `role_arn` that is sent wins, even an empty one, which clears
+        the saved default AWS role. A `role_arn` that is not an IAM role ARN (`arn:aws:iam::<account>:role/<name>`)
+        is refused with 400. A different backend starts clean.'
       parameters:
       - description: Connection name
         in: path
@@ -9897,6 +10137,11 @@ paths:
             type: object
         "202":
           description: Operation accepted — poll operation_id for progress
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: The request body is not valid JSON
           schema:
             additionalProperties: true
             type: object
@@ -10544,6 +10789,11 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/internal_api.NotificationListResponse'
+        "400":
+          description: page or per_page is not a whole number of 1 or more
+          schema:
+            additionalProperties: true
+            type: object
         "401":
           description: Unauthorized
           schema:
@@ -10749,8 +10999,8 @@ paths:
   /providers/clusters:
     get:
       description: |-
-        Lists the clusters the credentials backend has sign-in details for, and marks which ones ArgoCD already has.
-        This is what GET /clusters/available used to send. The CLI's batch register --from-provider uses it.
+        Lists the clusters the credentials backend has sign-in details for, and marks the ones Sharko already has: the same name in Git or ArgoCD, a cluster in Git whose secret path is this secret, an open register pull request, or an ArgoCD cluster with the same address.
+        registered_as gives the name Sharko knows the cluster by when it is another name. This is what GET /clusters/available used to send. The CLI's add-clusters --from-provider uses it.
       produces:
       - application/json
       responses:
@@ -10765,7 +11015,7 @@ paths:
             additionalProperties: true
             type: object
         "502":
-          description: Gateway error
+          description: Sharko could not read the credentials backend, ArgoCD or Git
           schema:
             additionalProperties: true
             type: object
@@ -10861,7 +11111,8 @@ paths:
         by created_at descending.
       parameters:
       - description: Filter by status (open, merged, closed, finishing). Empty = open
-          ones plus merged or closed ones Sharko is still finishing.
+          ones, merged or closed ones Sharko is still finishing, and merged or closed
+          ones where Sharko gave up (finish_gave_up is true; kept for 30 days).
         in: query
         name: status
         type: string
@@ -10893,6 +11144,11 @@ paths:
           description: List of tracked PRs (sorted newest-first)
           schema:
             $ref: '#/definitions/internal_api.PRListResponse'
+        "400":
+          description: status is not one of open, merged, closed or finishing
+          schema:
+            additionalProperties: true
+            type: object
         "500":
           description: Internal error
           schema:
@@ -11046,8 +11302,15 @@ paths:
           description: List of merged PRs
           schema:
             $ref: '#/definitions/internal_api.MergedPRsResponse'
-        "500":
-          description: Internal error
+        "429":
+          description: The Git provider turned Sharko down for asking too often
+          schema:
+            additionalProperties: true
+            type: object
+        "502":
+          description: Sharko could not read the merged pull requests from the Git
+            provider. The message is one fixed Sharko sentence, never the Git provider's
+            own error text, which can carry the repository token.
           schema:
             additionalProperties: true
             type: object
@@ -11070,12 +11333,12 @@ paths:
         ArgoCD bootstrap Application is Synced + Healthy. The wizard gate in the UI
         uses bootstrap_synced to auto-open the recovery wizard when the cluster-side
         bootstrap is missing or degraded even though the repo files are present —
-        except for reason "argocd_auth_failed" (ArgoCD rejected Sharko's token), "argocd_forbidden"
-        (ArgoCD rejected Sharko's token with a 403 — the token is valid but lacks
-        permission to read applications), or "argocd_unreachable" (Sharko could not
-        get a usable answer from ArgoCD), which are credential/permission/connectivity
-        problems the wizard cannot fix, so the UI surfaces those as a banner instead
-        of re-opening setup.
+        except for reason "argocd_auth_failed" (ArgoCD refused Sharko's token), "argocd_forbidden"
+        (ArgoCD refused Sharko's token with a 403 — the token is valid but lacks permission
+        to read applications), or "argocd_unreachable" (Sharko could not get a usable
+        answer from ArgoCD), which are credential/permission/connectivity problems
+        the wizard cannot fix, so the UI surfaces those as a banner instead of re-opening
+        setup.
       produces:
       - application/json
       responses:
@@ -11341,7 +11604,10 @@ paths:
         Sharko always puts them back on its own, because Git is the record of what
         runs where. Taking an add-on label off by hand uninstalls the add-on until
         Sharko puts the label back. On an older layout, false means drift is only
-        reported and true means Sharko puts the labels back.'
+        reported and true means Sharko puts the labels back. Each row of GET /system/managed-secrets
+        says in puts_back_on_its_own whether Sharko puts that secret back on its own.
+        That answer already counts this setting, so a row on a v4 repo can say true
+        while this says false.'
       produces:
       - application/json
       responses:
@@ -11364,7 +11630,8 @@ paths:
       - application/json
       description: Sets the managed-cluster self-heal setting. It never turns off
         the always-on put-back of add-on labels on a repo in the v4 layout; it only
-        decides whether Sharko also puts labels back on an older layout. Admin only.
+        decides whether Sharko also puts labels back on an older layout. The puts_back_on_its_own
+        field on each managed-secrets row already counts this setting. Admin only.
       parameters:
       - description: Desired setting
         in: body
@@ -11471,7 +11738,9 @@ paths:
         chain) and, best-effort, whether the hub cluster looks like EKS. Detection
         is cached for the life of the process — sts:GetCallerIdentity is called at
         most once, never per-request. Any authenticated user may read this; the register-cluster
-        screen needs it before the user has picked a role.'
+        screen needs it before the user has picked a role. The identity ARN (which
+        holds the AWS account number) is sent to admins only: for a viewer or an operator,
+        identity_arn is left out, while detected and method stay.'
       produces:
       - application/json
       responses:
@@ -11535,6 +11804,11 @@ paths:
           description: Managed secrets summary
           schema:
             $ref: '#/definitions/internal_api.managedSecretsResponse'
+        "400":
+          description: page or per_page is not a whole number of 1 or more
+          schema:
+            additionalProperties: true
+            type: object
         "403":
           description: Forbidden
           schema:
@@ -11732,6 +12006,11 @@ paths:
           schema:
             additionalProperties: true
             type: object
+        "404":
+          description: Add-on is not in the catalog (code not_in_catalog)
+          schema:
+            additionalProperties: true
+            type: object
         "500":
           description: Internal error
           schema:
@@ -11771,6 +12050,11 @@ paths:
             type: object
         "403":
           description: Forbidden — requires addon.list
+          schema:
+            additionalProperties: true
+            type: object
+        "404":
+          description: Add-on is not in the catalog (code not_in_catalog)
           schema:
             additionalProperties: true
             type: object
@@ -11827,7 +12111,23 @@ paths:
             additionalProperties: true
             type: object
         "400":
-          description: Bad request
+          description: Bad request, or the chart repository does not list target_version
+            (code version_not_found)
+          schema:
+            additionalProperties: true
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties: true
+            type: object
+        "404":
+          description: Add-on is not in the catalog (code not_in_catalog)
+          schema:
+            additionalProperties: true
+            type: object
+        "409":
+          description: AI is off (code ai_not_configured)
           schema:
             additionalProperties: true
             type: object
@@ -11863,7 +12163,18 @@ paths:
             additionalProperties: true
             type: object
         "400":
-          description: Bad request
+          description: Bad request, or the chart repository does not list target_version
+            (code version_not_found)
+          schema:
+            additionalProperties: true
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties: true
+            type: object
+        "404":
+          description: Add-on is not in the catalog (code not_in_catalog)
           schema:
             additionalProperties: true
             type: object
@@ -11985,6 +12296,11 @@ paths:
           schema:
             additionalProperties: true
             type: object
+        "404":
+          description: No user has this name
+          schema:
+            additionalProperties: true
+            type: object
         "500":
           description: The user could not be removed
           schema:
@@ -12035,6 +12351,11 @@ paths:
           schema:
             additionalProperties: true
             type: object
+        "404":
+          description: No user has this name
+          schema:
+            additionalProperties: true
+            type: object
         "500":
           description: The user could not be saved
           schema:
@@ -12047,19 +12368,27 @@ paths:
       - auth
   /users/{username}/reset-password:
     post:
-      description: Resets a user's password and returns a new temporary password (admin
-        only)
+      consumes:
+      - application/json
+      description: 'Resets a user''s password and returns a new temporary password
+        (admin only). The API keys the user created are revoked too, unless the body
+        says "revoke_api_keys": false. The body can be left out.'
       parameters:
       - description: Username
         in: path
         name: username
         required: true
         type: string
+      - description: Whether the user's API keys are revoked too (default true)
+        in: body
+        name: body
+        schema:
+          $ref: '#/definitions/internal_api.ResetPasswordRequest'
       produces:
       - application/json
       responses:
         "200":
-          description: Temp password
+          description: Temp password, and the API keys that were revoked
           schema:
             additionalProperties: true
             type: object
@@ -12075,6 +12404,11 @@ paths:
             type: object
         "403":
           description: Forbidden
+          schema:
+            additionalProperties: true
+            type: object
+        "404":
+          description: No user has this name
           schema:
             additionalProperties: true
             type: object

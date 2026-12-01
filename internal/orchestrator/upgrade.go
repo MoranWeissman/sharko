@@ -57,10 +57,10 @@ func (o *Orchestrator) UpgradeAddon(ctx context.Context, req UpgradeAddonRequest
 // Affects every cluster using the global version.
 func (o *Orchestrator) UpgradeAddonGlobal(ctx context.Context, addonName, newVersion string, autoMerge *bool) (*GitResult, error) {
 	if addonName == "" {
-		return nil, fmt.Errorf("addon name is required")
+		return nil, &ownWordsError{msg: "addon name is required"}
 	}
 	if newVersion == "" {
-		return nil, fmt.Errorf("new version is required")
+		return nil, &ownWordsError{msg: "new version is required"}
 	}
 	// On a v4 repo this is the all-clusters upgrade (upgrade_all_v4.go).
 	// The code below writes the v3 addons-catalog.yaml, which a v4 repo does
@@ -102,13 +102,13 @@ func (o *Orchestrator) UpgradeAddonGlobal(ctx context.Context, addonName, newVer
 // Only affects that cluster (per-cluster override).
 func (o *Orchestrator) UpgradeAddonCluster(ctx context.Context, addonName, clusterName, newVersion string, autoMerge *bool) (*GitResult, error) {
 	if addonName == "" {
-		return nil, fmt.Errorf("addon name is required")
+		return nil, &ownWordsError{msg: "addon name is required"}
 	}
 	if clusterName == "" {
-		return nil, fmt.Errorf("cluster name is required")
+		return nil, &ownWordsError{msg: "cluster name is required"}
 	}
 	if newVersion == "" {
-		return nil, fmt.Errorf("new version is required")
+		return nil, &ownWordsError{msg: "new version is required"}
 	}
 	// On a v4 repo this is a one-cluster upgrade: the version pin in that
 	// cluster's cluster-addons file (upgrade_v4.go). The code below writes
@@ -148,7 +148,7 @@ func (o *Orchestrator) UpgradeAddonCluster(ctx context.Context, addonName, clust
 // UpgradeAddons upgrades multiple addons in one PR (global catalog changes).
 func (o *Orchestrator) UpgradeAddons(ctx context.Context, upgrades map[string]string, autoMerge *bool) (*GitResult, error) {
 	if len(upgrades) == 0 {
-		return nil, fmt.Errorf("at least one addon upgrade is required")
+		return nil, &ownWordsError{msg: "at least one addon upgrade is required"}
 	}
 	// On a v4 repo this is several all-clusters upgrades in ONE pull request
 	// (upgrade_all_v4.go). The code below writes the v3 addons-catalog.yaml.
@@ -175,7 +175,7 @@ func (o *Orchestrator) UpgradeAddons(ctx context.Context, upgrades map[string]st
 	var names []string
 	for addonName, newVersion := range upgrades {
 		if addonName == "" || newVersion == "" {
-			return nil, fmt.Errorf("addon name and version are required for each upgrade")
+			return nil, &ownWordsError{msg: "addon name and version are required for each upgrade"}
 		}
 		content, err = gitops.UpdateCatalogVersion(content, addonName, newVersion)
 		if err != nil {

@@ -442,6 +442,8 @@ var classifiedCommands = map[string]commandUnderTest{
 	"sharko user create":             {reachesServer, []string{"someone", "--role", "viewer"}},
 	"sharko user delete":             {reachesServer, []string{"someone", "--yes"}},
 	"sharko user list":               {reachesServer, nil},
+	"sharko user passwd":             {reachesServer, nil},
+	"sharko user reset-password":     {reachesServer, []string{"someone"}},
 	"sharko user update":             {reachesServer, []string{"someone", "--role", "viewer"}},
 	"sharko validate":                {neverTouchesTheServer, nil},
 	"sharko validate-catalog":        {neverTouchesTheServer, nil},
@@ -483,7 +485,7 @@ func TestCommandTree_EveryCommandIsClassified(t *testing.T) {
 	// is here to make a silent collapse of the walk impossible, not to
 	// approve of any particular number: when commands are added or removed
 	// on purpose, this number is edited on purpose too.
-	const commandsInTheCLI = 53
+	const commandsInTheCLI = 55
 	if len(walked) != commandsInTheCLI {
 		t.Errorf("the CLI has %d commands, this test was written against exactly %d — "+
 			"update the classification above and this number together:\n%s",

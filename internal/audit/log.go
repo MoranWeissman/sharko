@@ -212,6 +212,13 @@ type Fields struct {
 	// Empty means "not a failure, or nobody said", which is the right answer
 	// for every handler that succeeds.
 	Reason Reason
+
+	// Skip says this request must leave no audit line at all. It is for a
+	// request that reached no handler that does anything: an unknown path
+	// (404) or a known path asked with a method it does not take (405).
+	// Without it the middleware wrote a row named after the route, such as
+	// "addons_created", for a request that created nothing (PRE-SV-9).
+	Skip bool
 }
 
 type ctxKey struct{}
@@ -269,6 +276,9 @@ func Enrich(ctx context.Context, fields Fields) {
 	}
 	if fields.Reason != "" {
 		f.Reason = fields.Reason
+	}
+	if fields.Skip {
+		f.Skip = true
 	}
 }
 

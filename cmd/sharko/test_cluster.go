@@ -40,6 +40,7 @@ and deletes it.`,
 		var result struct {
 			Reachable     bool     `json:"reachable"`
 			Stage         string   `json:"stage"`
+			ErrorCode     string   `json:"error_code"`
 			ErrorMessage  string   `json:"error_message"`
 			ServerVersion string   `json:"server_version"`
 			Suggestions   []string `json:"suggestions"`
@@ -62,7 +63,11 @@ and deletes it.`,
 		// unreachable: say the test could not run, and why.
 		couldNotRun := result.Stage == testClusterStageCredentials
 		if couldNotRun {
-			fmt.Println(testClusterNotTestedLine)
+			if result.ErrorCode == testClusterUnknownCode {
+				fmt.Println(testClusterUnknownLine)
+			} else {
+				fmt.Println(testClusterNotTestedLine)
+			}
 		} else {
 			fmt.Println("Reachable: no")
 		}
@@ -90,9 +95,14 @@ and deletes it.`,
 // the same wire value as verifyStageCredentials in internal/api.
 const testClusterStageCredentials = "credentials"
 
+// testClusterUnknownCode is the error_code the server sends when Sharko has
+// no cluster with that name (ERR_UNKNOWN_CLUSTER in internal/api).
+const testClusterUnknownCode = "ERR_UNKNOWN_CLUSTER"
+
 // What `sharko test-cluster` says when the test did not pass (ep4 round T).
 const (
 	testClusterNotTestedLine  = "Reachable: not tested. Sharko could not read this cluster's login, so it did not try to reach the cluster."
+	testClusterUnknownLine    = "Reachable: not tested. Sharko has no cluster with this name."
 	testClusterCouldNotRunFmt = "the connection test for %q could not run"
 	testClusterFailedFmt      = "the connection test for %q did not pass"
 )

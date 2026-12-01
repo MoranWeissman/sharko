@@ -45,6 +45,9 @@ type mockArgoSecretManager struct {
 	// takenOver records the names TakeOverClusterSecret was called with, in
 	// call order, so tests can assert the swap happened (or did not).
 	takenOver []string
+	// takenOverAt records the take-over time each TakeOverClusterSecret
+	// call passed, in the same order (LO-99: an adopt passes "").
+	takenOverAt []string
 }
 
 func newMockArgoSecretManager() *mockArgoSecretManager {
@@ -115,11 +118,12 @@ func (m *mockArgoSecretManager) GetClusterSecretDetail(_ context.Context, name s
 // TakeOverClusterSecret returns the seeded result for name (defaulting to
 // Found:true, Changed:true — an ordinary successful swap) and records the
 // call.
-func (m *mockArgoSecretManager) TakeOverClusterSecret(_ context.Context, name string, _ bool, _ string, _ func(key string) bool) (TakeOverResult, error) {
+func (m *mockArgoSecretManager) TakeOverClusterSecret(_ context.Context, name string, _ bool, takenOverAt string, _ func(key string) bool) (TakeOverResult, error) {
 	if m.takeOverErr != nil {
 		return TakeOverResult{}, m.takeOverErr
 	}
 	m.takenOver = append(m.takenOver, name)
+	m.takenOverAt = append(m.takenOverAt, takenOverAt)
 	if res, ok := m.takeOverResults[name]; ok {
 		return res, nil
 	}

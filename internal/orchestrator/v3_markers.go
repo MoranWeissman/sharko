@@ -11,7 +11,7 @@ import (
 
 // RepoFileReader is the one-method read surface the v3-marker probe needs.
 // Both gitprovider.GitProvider and the API layer's test fakes satisfy it,
-// so the probe can be shared by the orchestrator's own InitRepo guard and
+// so the probe can be shared by the orchestrator's own v3 checks and
 // by the read-only /repo/status and /init/status handlers without either
 // side re-implementing the marker list.
 type RepoFileReader interface {
@@ -50,8 +50,7 @@ type RepoFileReader interface {
 // A read error of any kind (missing file, transport failure) counts as
 // "marker absent". This is deliberately the SAFE direction for the two
 // read-only status handlers, which have their own connection_error
-// classification for transport trouble; and for InitRepo the worst case of
-// a false "absent" is the pre-existing behaviour, not a new failure.
+// classification for transport trouble.
 func HasV3Markers(ctx context.Context, git RepoFileReader, branch string, extraMarkers ...string) bool {
 	if git == nil {
 		return false

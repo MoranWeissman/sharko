@@ -80,7 +80,7 @@ Sharko deletes the Secret of an adopted or taken-over cluster. With
 ## How to turn it on
 
 **In the UI:** go to **Clusters → Add Cluster**. In the **Connection
-managed by** list, pick **Manage a cluster ArgoCD already connects to**.
+managed by** list, pick **Me, or ArgoCD already has it**.
 The default choice is **Sharko (default)**.
 
 **Through the API:**

@@ -419,6 +419,18 @@ const ManagedSecretNotCreatedMessage = "This cluster's ArgoCD secret has not bee
 // somebody else's, and adopting it is a separate, deliberate action.
 const UnlabeledSecretExistsMessage = "A secret with this cluster's name already exists and Sharko did not create it — adopt the cluster instead of overwriting it."
 
+// CredentialsFetchFailedMessage is the exact ClusterReconcileRecord.Message
+// recorded when the background pass could not fetch a cluster's credentials
+// from the secrets backend. It never carries the backend's own words.
+//
+// It used to end with credsafe.Message, which sends the reader to "the server
+// log for this request id". A reconcile record is written by a background
+// pass and has no request id, so the sentence now points at the log line for
+// this cluster instead (PRE-SV-6). The log line names the cluster and the
+// step. The word "credentials" must stay: FailureSentence and
+// classifyFailureReason match on it.
+const CredentialsFetchFailedMessage = "Sharko couldn't fetch this cluster's credentials from the secrets backend. The Sharko server log has a line for this cluster that says which step failed."
+
 // AssignmentFileUnreadableCheckMessage and AssignmentFileUnreadableTickMessage
 // are the exact ClusterReconcileRecord.Message values recorded when a v4
 // repo's cluster-addons file for one cluster could not be read.
@@ -435,7 +447,7 @@ const UnlabeledSecretExistsMessage = "A secret with this cluster's name already 
 // has to say that it left them alone.
 const AssignmentFileUnreadableCheckMessage = "Sharko couldn't read this cluster's addon assignment file in Git, so it can't say whether the cluster secret matches."
 
-const AssignmentFileUnreadableTickMessage = "Sharko couldn't read this cluster's addon assignment file in Git this tick, so it left the addon labels on your ArgoCD cluster secret exactly as they are."
+const AssignmentFileUnreadableTickMessage = "Sharko couldn't read this cluster's addon assignment file in Git on the last check, so it left the addon labels on your ArgoCD cluster secret as they were."
 
 // pruneStaleReconcileRecords removes lastReconcile and fightState entries
 // for cluster names that were neither desired (in managed-clusters.yaml)

@@ -27,11 +27,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"time"
 
 	"github.com/MoranWeissman/sharko/internal/gitops"
 	"github.com/MoranWeissman/sharko/internal/gitprovider"
+	"github.com/MoranWeissman/sharko/internal/logging"
 	"github.com/MoranWeissman/sharko/internal/models"
 )
 
@@ -98,7 +98,7 @@ var ErrTakeoverNeedsV4Repo = fmt.Errorf(
 // addition to the ownership swap).
 func (o *Orchestrator) TakeoverClusterGit(ctx context.Context, req TakeoverClusterRequest) (*TakeoverGitResult, error) {
 	if req.Name == "" {
-		return nil, fmt.Errorf("cluster name is required")
+		return nil, &ownWordsError{msg: "cluster name is required"}
 	}
 	// Resolve the commit path before anything else, so a name that could
 	// climb out of the cluster-addons/ folder fails with a plain-English message
@@ -152,7 +152,7 @@ func (o *Orchestrator) TakeoverClusterGit(ctx context.Context, req TakeoverClust
 		}
 	}
 
-	build, err := o.buildTakeoverFiles(ctx, req.Name, req.Region)
+	build, err := o.buildTakeoverFiles(ctx, req.Name, req.Region, models.EntryAddedByTakeover)
 	if err != nil {
 		return nil, err
 	}
@@ -170,7 +170,7 @@ func (o *Orchestrator) TakeoverClusterGit(ctx context.Context, req TakeoverClust
 	}
 
 	if !req.Yes {
-		return nil, fmt.Errorf("confirmation required: set yes: true in request body")
+		return nil, &ownWordsError{msg: "confirmation required: set yes: true in request body"}
 	}
 
 	if result.NothingToWrite {
@@ -250,7 +250,7 @@ func (b *takeoverFilesBuild) unchanged() bool {
 func (o *Orchestrator) findOpenJoinPR(ctx context.Context, name string) (*gitprovider.PullRequest, string, error) {
 	prs, err := o.git.ListPullRequests(ctx, "open")
 	if err != nil {
-		slog.Warn("adopt or take over: could not list open pull requests", "cluster", name, "error", err)
+		logging.LoggerFromContext(ctx).Warn("adopt or take over: could not list open pull requests", "cluster", name, "error", err)
 		return nil, "", OpenPRsUnreadableError(name)
 	}
 	for _, op := range []string{"register", joinOpTakeover, joinOpAdopt} {
@@ -346,7 +346,7 @@ func (e *ClusterPRWaitingError) Error() string {
 // OpenPRsUnreadableError is the answer when the open pull requests cannot be
 // read before an adopt or a take over.
 func OpenPRsUnreadableError(name string) error {
-	return fmt.Errorf("Sharko could not read the open pull requests, so it cannot tell whether %s is already waiting in one. Nothing has changed. Try again.", name)
+	return &ownWordsError{msg: fmt.Sprintf("Sharko could not read the open pull requests, so it cannot tell whether %s is already waiting in one. Nothing has changed. Try again.", name)}
 }
 
 // files returns the map ready for commitChangesWithMeta / BatchCreateFiles.
@@ -370,10 +370,18 @@ func (b *takeoverFilesBuild) files() map[string][]byte {
 // whole, so a swallowed read error would open a pull request that drops
 // every OTHER cluster out of the fleet, or wipes an existing addon
 // assignment. Only a genuinely absent file starts from an empty document.
-func (o *Orchestrator) buildTakeoverFiles(ctx context.Context, name, region string) (*takeoverFilesBuild, error) {
+//
+// addedBy is the door's own mark on a NEW entry (LO-99):
+// models.EntryAddedByAdopt or models.EntryAddedByTakeover. The name-clash
+// check reads it later to tell a cut-off try of this same door from a
+// different cluster that shares the name. An entry already in the list is
+// left as it is.
+func (o *Orchestrator) buildTakeoverFiles(ctx context.Context, name, region, addedBy string) (*takeoverFilesBuild, error) {
 	clusterPath, err := v4ClusterAddonsPath(name)
 	if err != nil {
-		return nil, err
+		// Sharko's own check of the cluster name: its words say what is
+		// wrong with the name, so an answer may show them (LO L3).
+		return nil, &ownWordsError{msg: err.Error()}
 	}
 
 	connectionsData, connectionsExists, readErr := o.readFileForRewrite(ctx, V4ManagedClustersPath)
@@ -405,11 +413,12 @@ func (o *Orchestrator) buildTakeoverFiles(ctx context.Context, name, region stri
 	// The fleet entry carries no addon labels: in v4 those live in
 	// cluster-addons/<name>.yaml, and a takeover/adopt enables nothing.
 	updatedConnections, addErr := gitops.AddClusterEntry(connectionsData, gitops.ClusterEntryInput{
-		Name:   name,
-		Region: region,
+		Name:    name,
+		Region:  region,
+		AddedBy: addedBy,
 	})
 	if addErr != nil {
-		return nil, fmt.Errorf("adding %q to %s: %w", name, V4ManagedClustersPath, addErr)
+		return nil, &fileBuildError{path: V4ManagedClustersPath, cluster: name, err: fmt.Errorf("adding %q to %s: %w", name, V4ManagedClustersPath, addErr)}
 	}
 	// v4 naming polish item 3: managed-clusters.yaml was genuinely absent
 	// before this write — headers ride creation only.
@@ -495,7 +504,7 @@ func (o *Orchestrator) retrackJoinPR(ctx context.Context, pr *gitprovider.PullRe
 		PRBase:     o.gitops.BaseBranch,
 		Cluster:    cluster,
 		Operation:  "adopt-cluster",
-		User:       "system",
+		User:       prUser(ctx),
 		Source:     "api",
 		CreatedAt:  time.Now(),
 		LastStatus: "open",

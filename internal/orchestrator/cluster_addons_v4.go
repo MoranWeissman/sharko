@@ -143,17 +143,18 @@ func (o *Orchestrator) updateClusterAddonsV4(ctx context.Context, name string, a
 		fmt.Sprintf("update addons for cluster %s", name),
 		o.prMeta(autoMergeOverride, "update-cluster", fmt.Sprintf("Update addons for cluster %s", name), name, ""))
 	if gitErr != nil {
+		LogAnswerFailure(ctx, "update_addons_git", name, gitErr)
 		if gitResult != nil {
 			result.Status = "partial"
 			result.FailedStep = "pr_merge"
-			result.Error = gitErr.Error()
+			result.Error = GitErrorSentence(gitErr)
 			result.Message = fmt.Sprintf("Pull request opened for cluster %s but auto-merge failed. Merge manually: %s", name, gitResult.PRUrl)
 			result.Git = gitResult
 			return result, nil
 		}
 		result.Status = "partial"
 		result.FailedStep = "git_commit"
-		result.Error = gitErr.Error()
+		result.Error = GitErrorSentence(gitErr)
 		result.Message = fmt.Sprintf("Sharko could not open a pull request updating addons for cluster %s.", name)
 		return result, nil
 	}

@@ -18,6 +18,7 @@ import (
 
 	"github.com/MoranWeissman/sharko/internal/config"
 	"github.com/MoranWeissman/sharko/internal/gitprovider"
+	"github.com/MoranWeissman/sharko/internal/logging"
 	"github.com/MoranWeissman/sharko/internal/models"
 )
 
@@ -67,6 +68,9 @@ func (e *CatalogDeleteBlockedError) Error() string {
 type CatalogDeleteConfirmationError struct {
 	Addon        string
 	FilesRemoved []string
+	// Warnings are the same sentences a dry run carries, for example that
+	// another pull request that changes catalog.yaml is still open.
+	Warnings []string
 }
 
 func (e *CatalogDeleteConfirmationError) Error() string {
@@ -75,19 +79,51 @@ func (e *CatalogDeleteConfirmationError) Error() string {
 		e.Addon)
 }
 
+// ErrCatalogDeleteClusterFileInvalid marks a catalog removal (or its
+// preview) that stopped because one cluster-addons/<cluster>.yaml is not a
+// valid cluster file, so Sharko could not tell which clusters use the
+// add-on. The API answers it with 422 cluster_file_invalid.
+var ErrCatalogDeleteClusterFileInvalid = errors.New("a cluster file is not valid")
+
+// CatalogDeleteClusterFileInvalidMessage is the sentence for
+// ErrCatalogDeleteClusterFileInvalid. Exported so tests pin it by exact text.
+func CatalogDeleteClusterFileInvalidMessage(path, addon string) string {
+	return fmt.Sprintf(
+		"%s is not a valid cluster file, so Sharko could not check which clusters use %s. Nothing was changed. Fix that file in Git, then try again.",
+		path, addon)
+}
+
+// CatalogDeleteClusterReadFailedMessage is the start of the answer when Git
+// did not give back a cluster file (or the list of them) that the removal
+// has to check. The reason from GitHostReason goes after it. Exported so
+// tests pin it by exact text.
+func CatalogDeleteClusterReadFailedMessage(path, branch, addon string) string {
+	return fmt.Sprintf(
+		"Sharko could not read %s from %s, so it could not check which clusters use %s. Nothing was changed. ",
+		path, branchPhrase(branch), addon)
+}
+
 // v4AllClusterAddonsSpecs reads every cluster-addons/<cluster>.yaml in
 // V4ClustersDir. An absent or empty directory returns an empty, nil slice
 // rather than an error — mirrors the stance internal/service/v4addons.go's
 // listClusterAddonsSpecs takes for the same directory; that helper cannot
 // be reused here because internal/service depends on internal/orchestrator,
 // never the other way around.
-func (o *Orchestrator) v4AllClusterAddonsSpecs(ctx context.Context) ([]models.ClusterAddonsSpec, error) {
-	entries, err := o.git.ListDirectory(ctx, V4ClustersDir, o.gitops.BaseBranch)
+//
+// addonName is only for the answer: a file Git did not give back, or a
+// file that is not valid, stops the removal with a sentence that says
+// Sharko was checking which clusters use that add-on and changed nothing.
+// It used to fall through to "could not make the change in Git".
+func (o *Orchestrator) v4AllClusterAddonsSpecs(ctx context.Context, addonName string) ([]models.ClusterAddonsSpec, error) {
+	branch := o.gitops.BaseBranch
+	entries, err := o.git.ListDirectory(ctx, V4ClustersDir, branch)
 	if err != nil {
 		if errors.Is(err, gitprovider.ErrFileNotFound) {
 			return nil, nil
 		}
-		return nil, err
+		return nil, &stepError{
+			sentence: CatalogDeleteClusterReadFailedMessage("the "+V4ClustersDir+"/ folder", branch, addonName) + GitHostReason(err),
+			text:     fmt.Sprintf("listing %s: %v", V4ClustersDir, err), err: err}
 	}
 
 	var specs []models.ClusterAddonsSpec
@@ -101,11 +137,14 @@ func (o *Orchestrator) v4AllClusterAddonsSpecs(ctx context.Context) ([]models.Cl
 			if errors.Is(err, gitprovider.ErrFileNotFound) {
 				continue
 			}
-			return nil, fmt.Errorf("reading %s: %w", p, err)
+			return nil, &stepError{
+				sentence: CatalogDeleteClusterReadFailedMessage(p, branch, addonName) + GitHostReason(err),
+				text:     fmt.Sprintf("reading %s: %v", p, err), err: err}
 		}
 		spec, err := models.LoadClusterAddons(data)
 		if err != nil {
-			return nil, fmt.Errorf("parsing %s: %w", p, err)
+			logging.LoggerFromContext(ctx).Warn("catalog delete: a cluster file is not valid", "path", p, "error", err)
+			return nil, newUserFacingError(ErrCatalogDeleteClusterFileInvalid, CatalogDeleteClusterFileInvalidMessage(p, addonName))
 		}
 		specs = append(specs, spec)
 	}
@@ -119,7 +158,7 @@ func (o *Orchestrator) v4AllClusterAddonsSpecs(ctx context.Context) ([]models.Cl
 // an addon it once enabled and later switched off, and a delete should not
 // leave that orphaned either.
 func (o *Orchestrator) v4ClusterFootprintForAddon(ctx context.Context, addonName string) (enabledOn []string, strayValues []string, err error) {
-	specs, err := o.v4AllClusterAddonsSpecs(ctx)
+	specs, err := o.v4AllClusterAddonsSpecs(ctx, addonName)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -171,11 +210,12 @@ func (o *Orchestrator) DeleteFromCatalog(ctx context.Context, req DeleteFromCata
 		return nil, err
 	}
 	if catalogExists && len(bytes.TrimSpace(existingCatalog)) == 0 {
-		return nil, fmt.Errorf("%w: %s", ErrCatalogFileEmpty, CatalogFileEmptyMessage)
+		return nil, CatalogFileEmptyError()
 	}
 	spec, err := parseCatalogBody(existingCatalog)
 	if err != nil {
-		return nil, fmt.Errorf("reading %s: %w", config.AddonCatalogPath, err)
+		return nil, &catalogReadError{path: config.AddonCatalogPath, branch: o.gitops.BaseBranch, parse: true, err: err,
+			text: fmt.Sprintf("reading %s: %v", config.AddonCatalogPath, err)}
 	}
 	if _, ok := spec.Addons[req.Name]; !ok {
 		return nil, fmt.Errorf("%w: %s is not in your catalog", ErrV4AddonNotInCatalog, req.Name)
@@ -186,7 +226,8 @@ func (o *Orchestrator) DeleteFromCatalog(ctx context.Context, req DeleteFromCata
 	// call would then reject.
 	enabledOn, strayValues, err := o.v4ClusterFootprintForAddon(ctx, req.Name)
 	if err != nil {
-		return nil, fmt.Errorf("checking cluster usage of %s: %w", req.Name, err)
+		// Already Sharko's own sentence, naming the file and the add-on.
+		return nil, err
 	}
 	if len(enabledOn) > 0 {
 		return nil, &CatalogDeleteBlockedError{Addon: req.Name, Clusters: enabledOn}
@@ -202,10 +243,23 @@ func (o *Orchestrator) DeleteFromCatalog(ctx context.Context, req DeleteFromCata
 	}
 	existingDeletePaths = append(existingDeletePaths, strayValues...)
 
+	// Story A of epic NO-LEFTOVERS-2026-11-29, LO-09: two removals opened
+	// at the same time both edit catalog.yaml, and once one was merged Git
+	// could not merge the other, with nothing said before. Look for open
+	// pull requests that change catalog.yaml first, and say so in the
+	// impact report, the preview and the answer. Listed before this
+	// removal's own pull request is opened, so it never names itself.
+	clash := o.openCatalogPRs(ctx)
+	var warnings []string
+	if len(clash) > 0 {
+		warnings = append(warnings, OpenCatalogPRsMessage(clash))
+	}
+
 	if !req.Yes && !req.DryRun {
 		return nil, &CatalogDeleteConfirmationError{
 			Addon:        req.Name,
 			FilesRemoved: append([]string{config.AddonCatalogPath}, existingDeletePaths...),
+			Warnings:     warnings,
 		}
 	}
 
@@ -214,7 +268,6 @@ func (o *Orchestrator) DeleteFromCatalog(ctx context.Context, req DeleteFromCata
 	if err != nil {
 		return nil, fmt.Errorf("rendering %s: %w", config.AddonCatalogPath, err)
 	}
-	var warnings []string
 	if reformatted {
 		warnings = append(warnings, CatalogRewriteNote)
 	}
@@ -239,7 +292,7 @@ func (o *Orchestrator) DeleteFromCatalog(ctx context.Context, req DeleteFromCata
 			DryRun: &DryRunResult{
 				EffectiveAddons: []string{},
 				FilesToWrite:    previews,
-				PRTitle:         o.gitops.CommitPrefix + " " + title,
+				PRTitle:         o.gitops.CommitPrefix + " " + strings.ToLower(title),
 				SecretsToCreate: []string{},
 			},
 			Warnings: warnings,
@@ -252,6 +305,99 @@ func (o *Orchestrator) DeleteFromCatalog(ctx context.Context, req DeleteFromCata
 	if err != nil {
 		return nil, fmt.Errorf("committing catalog removal to Git: %w", err)
 	}
+	// UPGRADES-2: once the removal is merged (auto-merge), "merge or close
+	// it before you merge this removal" can no longer be followed. Say what
+	// is true now instead. The clash sentence is always warnings[0].
+	if gitResult.Merged && len(clash) > 0 {
+		warnings[0] = OpenCatalogPRsMergedMessage(clash)
+	}
 	gitResult.Warnings = append(gitResult.Warnings, warnings...)
 	return gitResult, nil
+}
+
+// openCatalogPRs lists the other pull requests that Sharko opened and that
+// change catalog.yaml while they are still open, or nothing. A list that
+// cannot be read only loses the warning: the removal itself does not depend
+// on it.
+func (o *Orchestrator) openCatalogPRs(ctx context.Context) []gitprovider.PullRequest {
+	prs, err := o.git.ListPullRequests(ctx, "open")
+	if err != nil {
+		logging.LoggerFromContext(ctx).Warn("catalog removal: could not list open pull requests", "error", err)
+		return nil
+	}
+	var clash []gitprovider.PullRequest
+	for _, pr := range prs {
+		if prChangesCatalog(pr, o.gitops.BaseBranch) {
+			clash = append(clash, pr)
+		}
+	}
+	return clash
+}
+
+// prChangesCatalog reports whether pr is a pull request Sharko opened
+// against base whose list of changed files names catalog.yaml. buildPRBody
+// writes that list into every pull request Sharko opens.
+func prChangesCatalog(pr gitprovider.PullRequest, base string) bool {
+	if pr.TargetBranch != "" && base != "" && pr.TargetBranch != base {
+		return false
+	}
+	if !strings.Contains(pr.Description, prBodyFooter) {
+		return false
+	}
+	for _, line := range strings.Split(pr.Description, "\n") {
+		switch strings.TrimSpace(line) {
+		case "- " + config.AddonCatalogPath, "- " + config.AddonCatalogPath + " (removed)":
+			return true
+		}
+	}
+	return false
+}
+
+// OpenCatalogPRsMessage is the sentence for open pull requests that also
+// change catalog.yaml, while this removal is not merged yet.
+func OpenCatalogPRsMessage(prs []gitprovider.PullRequest) string {
+	names := catalogPRNames(prs)
+	if len(names) == 1 {
+		return "Pull request " + names[0] + " also changes catalog.yaml and is still open. " +
+			"Once one of the two is merged, Git may not be able to merge the other. " +
+			"Merge or close it before you merge this removal."
+	}
+	return "Pull requests " + joinCatalogPRNames(names) + " also change catalog.yaml and are still open. " +
+		"Once one of them is merged, Git may not be able to merge the others. " +
+		"Merge or close them before you merge this removal."
+}
+
+// OpenCatalogPRsMergedMessage is the same news once this removal is already
+// merged (auto-merge): the other pull requests are the ones that may not
+// merge now.
+func OpenCatalogPRsMergedMessage(prs []gitprovider.PullRequest) string {
+	names := catalogPRNames(prs)
+	if len(names) == 1 {
+		return "Pull request " + names[0] + " also changes catalog.yaml and is still open. " +
+			"This removal is already merged, so Git may not be able to merge that pull request now. " +
+			"Check it, and update it or close it."
+	}
+	return "Pull requests " + joinCatalogPRNames(names) + " also change catalog.yaml and are still open. " +
+		"This removal is already merged, so Git may not be able to merge them now. " +
+		"Check them, and update them or close them."
+}
+
+// catalogPRNames names each pull request by its number and title, or by its
+// title alone when it has no number.
+func catalogPRNames(prs []gitprovider.PullRequest) []string {
+	names := make([]string, 0, len(prs))
+	for _, pr := range prs {
+		title := fmt.Sprintf("%q", pr.Title)
+		if n := PRNumber(pr.ID, pr.URL); n > 0 {
+			names = append(names, fmt.Sprintf("#%d (%s)", n, title))
+		} else {
+			names = append(names, title)
+		}
+	}
+	return names
+}
+
+// joinCatalogPRNames reads two or more names as "a, b and c".
+func joinCatalogPRNames(names []string) string {
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }

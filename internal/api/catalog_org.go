@@ -59,8 +59,7 @@ func (s *Server) loadOrgCatalog(ctx context.Context, gp gitprovider.GitProvider)
 		return config.AddonCatalogSpec{}, err
 	}
 	if len(bytes.TrimSpace(data)) == 0 {
-		return config.AddonCatalogSpec{}, fmt.Errorf("%w: %s",
-			orchestrator.ErrCatalogFileEmpty, orchestrator.CatalogFileEmptyMessage)
+		return config.AddonCatalogSpec{}, orchestrator.CatalogFileEmptyError()
 	}
 	spec, err := config.LoadAddonCatalog(data)
 	if err != nil {
@@ -219,7 +218,7 @@ func (s *Server) handleGetOrgCatalogAddon(w http.ResponseWriter, r *http.Request
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 404 {object} map[string]interface{} "Cluster not registered (code cluster_not_found)"
 // @Failure 409 {object} map[string]interface{} "The repo is in a layout this endpoint does not write (code repo_layout)"
-// @Failure 422 {object} map[string]interface{} "The addons cannot be added or enabled as asked — see the code field"
+// @Failure 422 {object} map[string]interface{} "The addons cannot be added or enabled as asked — see the code field (code chart_repo_address_blocked when a typed chart repository address is not allowed)"
 // @Failure 502 {object} map[string]interface{} "Gateway error"
 // @Router /catalog/addons [post]
 func (s *Server) handleAddToCatalog(w http.ResponseWriter, r *http.Request) {
@@ -229,7 +228,7 @@ func (s *Server) handleAddToCatalog(w http.ResponseWriter, r *http.Request) {
 
 	var req orchestrator.AddToCatalogRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 	if len(req.Addons) == 0 {
@@ -268,6 +267,17 @@ func (s *Server) handleAddToCatalog(w http.ResponseWriter, r *http.Request) {
 				req.EnableOnCluster), nil)
 		return
 	}
+	// A typed chart repository address goes through the same address check
+	// as the viewer's check routes, before Sharko fetches anything from it
+	// (leftover LO-20, chart_repo_guard.go).
+	typedRepos := make([]string, 0, len(req.Addons))
+	for _, a := range req.Addons {
+		typedRepos = append(typedRepos, a.RepoURL)
+	}
+	if refuseBlockedChartRepos(w, r, typedRepos...) {
+		return
+	}
+	allowPrivate := chartRepoPrivateAllowedFor(r)
 
 	ac, err := s.connSvc.GetActiveArgocdClient()
 	if err != nil {
@@ -275,9 +285,13 @@ func (s *Server) handleAddToCatalog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
 	// Tier 2: configuration change — prefer the per-user PAT, fall back to
 	// the service token. Same tiering as every other catalog write.
-	ctx, git, tokRes, err := s.GitProviderForTier(r.Context(), r, audit.Tier2)
+	ctx, git, tokRes, err := s.GitProviderForTier(opCtx, r, audit.Tier2)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
@@ -290,7 +304,7 @@ func (s *Server) handleAddToCatalog(w http.ResponseWriter, r *http.Request) {
 	orch.SetLatestVersionResolver(s.resolveLatestChartVersion)
 	// A version that is not in the chart repository is refused before the
 	// pull request, on the preview too (chart_version_check.go).
-	s.wireChartChecks(orch)
+	s.wireTypedChartChecks(orch, allowPrivate)
 	// Smart-values generation (v4 smartvalues wave): AddToCatalog fetches
 	// each entry's official chart values.yaml itself, once chart+version
 	// are final (which for a from_marketplace entry only happens after
@@ -307,11 +321,11 @@ func (s *Server) handleAddToCatalog(w http.ResponseWriter, r *http.Request) {
 	// what the pull request writes" anyway. When AI comments are switched
 	// on, the preview says so in its warnings.
 	orch.SetChartValuesFetcher(func(fctx context.Context, addonName, repoURL, chart, version string) (orchestrator.ChartValuesFetchResult, error) {
-		return s.fetchChartValuesForV4CatalogOpts(fctx, addonName, repoURL, chart, version, req.DryRun)
+		return s.fetchChartValuesForV4CatalogOpts(fctx, addonName, repoURL, chart, version, req.DryRun, allowPrivate)
 	})
 	result, err := orch.AddToCatalog(ctx, req)
 	if err != nil {
-		writeAddToCatalogError(w, err)
+		writeAddToCatalogError(w, r, err)
 		return
 	}
 	if req.DryRun {
@@ -401,6 +415,9 @@ func writeCodedError(w http.ResponseWriter, status int, code, msg string, extra 
 	for k, v := range extra {
 		body[k] = v
 	}
+	if id := requestIDFor(w, status); id != "" {
+		body["request_id"] = id
+	}
 	writeJSON(w, status, body)
 }
 
@@ -414,7 +431,7 @@ func writeCodedError(w http.ResponseWriter, status int, code, msg string, extra 
 // version, no chart location, an addon the Marketplace does not carry —
 // fell through to the 502 default, and the wizard's Marketplace pick dead
 // ended on "gateway error" with nothing to act on (review finding B-1).
-func writeAddToCatalogError(w http.ResponseWriter, err error) {
+func writeAddToCatalogError(w http.ResponseWriter, r *http.Request, err error) {
 	var semantic *orchestrator.V4SemanticValidationError
 	var missing *catalog.MissingRequiredFieldError
 	var unsupportedRepo *credsafe.UnsupportedRepoURLError
@@ -459,14 +476,14 @@ func writeAddToCatalogError(w http.ResponseWriter, err error) {
 		writeCodedError(w, http.StatusUnprocessableEntity, CodeIncompleteEntry, err.Error(),
 			map[string]interface{}{"problems": []string{err.Error()}})
 	default:
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "add_to_catalog", orchestratorFailureSentence(err), err)
 	}
 }
 
 // handleEditOrgCatalogAddon godoc
 //
 // @Summary Edit an approved addon
-// @Description Changes one or more fields of an addon ALREADY in catalog.yaml and opens a pull request with exactly that edit — merge semantics: only the fields present in the request body change, everything else on the existing entry is left exactly as it was. This is an edit, not a rebuild — POST /api/v1/catalog/addons is the door for a brand-new entry. `settings` merges field-by-field onto whatever settings block is already there; `secrets`, `additional_sources` and `extra_helm_values` each replace the existing value whole when sent. Supports dry_run (returns a preview with the real diff, no side effects) and the same auto_merge override every other catalog write accepts. The real write is one pull request touching only catalog.yaml.
+// @Description Changes one or more fields of an addon ALREADY in catalog.yaml and opens a pull request with exactly that edit — merge semantics: only the fields present in the request body change, everything else on the existing entry is left exactly as it was. This is an edit, not a rebuild — POST /api/v1/catalog/addons is the door for a brand-new entry. `settings` merges field-by-field onto whatever settings block is already there; `secrets`, `additional_sources` and `extra_helm_values` each replace the existing value whole when sent. Supports dry_run (returns a preview with the real diff, no side effects) and the same auto_merge override every other catalog write accepts. The real write is one pull request touching only catalog.yaml. An edit that asks for what the entry already has opens no pull request and answers 400 with code nothing_to_change, for a dry run too.
 // @Tags catalog
 // @Accept json
 // @Produce json
@@ -474,11 +491,11 @@ func writeAddToCatalogError(w http.ResponseWriter, err error) {
 // @Param name path string true "Addon name"
 // @Param body body orchestrator.EditCatalogEntryRequest true "Fields to change"
 // @Success 200 {object} orchestrator.GitResult "Pull request opened (or dry-run preview)"
-// @Failure 400 {object} map[string]interface{} "Bad request, invalid addon name, or an empty edit (code invalid_request)"
+// @Failure 400 {object} map[string]interface{} "Bad request, invalid addon name, or an empty edit (code invalid_request); the entry already has what was asked, so no pull request was opened (code nothing_to_change)"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 404 {object} map[string]interface{} "Addon is not in your catalog yet (code not_in_catalog) — add it first"
 // @Failure 409 {object} map[string]interface{} "The repo is in a layout this endpoint does not write (code repo_layout)"
-// @Failure 422 {object} map[string]interface{} "catalog.yaml exists but is blank (code empty_catalog_file), or the edit leaves the entry incomplete (code incomplete_entry, with a problems array)"
+// @Failure 422 {object} map[string]interface{} "catalog.yaml exists but is blank (code empty_catalog_file), the edit leaves the entry incomplete (code incomplete_entry, with a problems array), or the new chart repository address is not allowed (code chart_repo_address_blocked)"
 // @Failure 502 {object} map[string]interface{} "Gateway error"
 // @Router /catalog/addons/{name} [patch]
 func (s *Server) handleEditOrgCatalogAddon(w http.ResponseWriter, r *http.Request) {
@@ -499,10 +516,15 @@ func (s *Server) handleEditOrgCatalogAddon(w http.ResponseWriter, r *http.Reques
 
 	var req orchestrator.EditCatalogEntryRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 	req.Name = name
+	// A new chart repository address is checked before anything is fetched
+	// from it (leftover LO-20, chart_repo_guard.go).
+	if req.RepoURL != nil && refuseBlockedChartRepos(w, r, *req.RepoURL) {
+		return
+	}
 
 	ac, err := s.connSvc.GetActiveArgocdClient()
 	if err != nil {
@@ -510,22 +532,33 @@ func (s *Server) handleEditOrgCatalogAddon(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
 	// Tier 2: configuration change — same tiering as every other catalog write.
-	ctx, git, tokRes, err := s.GitProviderForTier(r.Context(), r, audit.Tier2)
+	ctx, git, tokRes, err := s.GitProviderForTier(opCtx, r, audit.Tier2)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
 	}
 
 	orch := s.attachPRTracker(orchestrator.New(&s.gitMu, nil, ac, git, s.gitopsConfig(), s.repoPaths, nil))
-	s.wireChartChecks(orch)
+	if req.RepoURL != nil {
+		// The version is looked up in the address the caller just typed.
+		s.wireTypedChartChecks(orch, chartRepoPrivateAllowedFor(r))
+	} else {
+		// The address is the one already in the catalog in Git.
+		s.wireChartChecks(orch)
+	}
 	result, err := orch.EditCatalogEntry(ctx, req)
 	if err != nil {
-		writeEditCatalogEntryError(w, err)
+		writeEditCatalogEntryError(w, r, err)
 		return
 	}
 
 	if req.DryRun {
+		enrichDryRun(ctx, catalogEditCheckedEvent, "catalog:"+name, "checked changing this catalog entry without changing anything")
 		writeJSON(w, http.StatusOK, result)
 		return
 	}
@@ -542,7 +575,7 @@ func (s *Server) handleEditOrgCatalogAddon(w http.ResponseWriter, r *http.Reques
 // not in the catalog yet, 409 for a repo in a shape this does not write,
 // 422 for "the edit cannot work as asked", and 502 only for a genuine
 // upstream failure.
-func writeEditCatalogEntryError(w http.ResponseWriter, err error) {
+func writeEditCatalogEntryError(w http.ResponseWriter, r *http.Request, err error) {
 	var missing *catalog.MissingRequiredFieldError
 	var unsupportedRepo *credsafe.UnsupportedRepoURLError
 	switch {
@@ -554,6 +587,10 @@ func writeEditCatalogEntryError(w http.ResponseWriter, err error) {
 		writeCodedError(w, http.StatusBadGateway, CodeChartRepoUnreadable, err.Error(), nil)
 	case errors.Is(err, orchestrator.ErrCatalogRequestInvalid):
 		writeCodedError(w, http.StatusBadRequest, CodeInvalidRequest, err.Error(), nil)
+	case errors.Is(err, orchestrator.ErrCatalogEditNothingToChange):
+		// The entry already has what was asked: no pull request, like an
+		// upgrade to the version already in use.
+		writeCodedError(w, http.StatusBadRequest, CodeNothingToChange, err.Error(), nil)
 	case errors.Is(err, orchestrator.ErrV4AddonNotInCatalog):
 		writeCodedError(w, http.StatusNotFound, CodeNotInCatalog, err.Error(), nil)
 	case orchestrator.IsV4RepoUnsupported(err), errors.Is(err, orchestrator.ErrMixedRepoLayout), orchestrator.IsV3RepoUnsupported(err):
@@ -567,14 +604,14 @@ func writeEditCatalogEntryError(w http.ResponseWriter, err error) {
 		writeCodedError(w, http.StatusUnprocessableEntity, CodeIncompleteEntry, missing.Error(),
 			map[string]interface{}{"addon": missing.Addon, "problems": []string{missing.Error()}})
 	default:
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "edit_catalog_entry", orchestratorFailureSentence(err), err)
 	}
 }
 
 // handleDeleteOrgCatalogAddon godoc
 //
 // @Summary Remove an approved addon
-// @Description Removes one addon's entry from catalog.yaml — and its values/global/{name}.yaml (plus any stray values/clusters/*/{name}.yaml left over from an earlier enable/disable cycle) — as one pull request. Refuses with 409 (code addon_enabled_on_clusters) when the addon is still switched on in any cluster: a delete must never leave a cluster pointing an enabled addon at a catalog entry that no longer exists — switch it off on those clusters first (DELETE /api/v1/v4/clusters/{cluster}/addons/{addon}), then delete it here. Without confirmation (yes: true in the body, or ?confirm=true) and without dry_run, returns a 400 impact report naming every file the delete would touch — the same contract shape as DELETE /api/v1/addons/{name} (the v3 door), so a client written against that one confirms this one the same way. dry_run returns a 200 preview with real diffs.
+// @Description Removes one addon's entry from catalog.yaml — and its values/global/{name}.yaml (plus any stray values/clusters/*/{name}.yaml left over from an earlier enable/disable cycle) — as one pull request. Refuses with 409 (code addon_enabled_on_clusters) when the addon is still switched on in any cluster: a delete must never leave a cluster pointing an enabled addon at a catalog entry that no longer exists — switch it off on those clusters first (DELETE /api/v1/v4/clusters/{cluster}/addons/{addon}), then delete it here. Without confirmation (yes: true in the body, or ?confirm=true) and without dry_run, returns a 400 impact report naming every file the delete would touch — the same contract shape as DELETE /api/v1/addons/{name} (the v3 door), so a client written against that one confirms this one the same way. dry_run returns a 200 preview with real diffs. While another pull request Sharko opened that changes catalog.yaml is still open, the impact report, the preview and the answer carry a warnings list that names it: once one of the two is merged, Git may not be able to merge the other.
 // @Tags catalog
 // @Accept json
 // @Produce json
@@ -587,7 +624,7 @@ func writeEditCatalogEntryError(w http.ResponseWriter, err error) {
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 404 {object} map[string]interface{} "Addon is not in your catalog (code not_in_catalog)"
 // @Failure 409 {object} map[string]interface{} "The repo is in a layout this endpoint does not write (code repo_layout), or the addon is still enabled on one or more clusters (code addon_enabled_on_clusters, with a clusters array)"
-// @Failure 422 {object} map[string]interface{} "catalog.yaml exists but is blank (code empty_catalog_file)"
+// @Failure 422 {object} map[string]interface{} "catalog.yaml exists but is blank (code empty_catalog_file), or a cluster-addons file Sharko has to check for this add-on is not a valid cluster file (code cluster_file_invalid)"
 // @Failure 502 {object} map[string]interface{} "Gateway error"
 // @Router /catalog/addons/{name} [delete]
 func (s *Server) handleDeleteOrgCatalogAddon(w http.ResponseWriter, r *http.Request) {
@@ -613,7 +650,7 @@ func (s *Server) handleDeleteOrgCatalogAddon(w http.ResponseWriter, r *http.Requ
 	}
 	if r.Body != nil && r.ContentLength > 0 {
 		if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+			writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 			return
 		}
 	}
@@ -633,8 +670,12 @@ func (s *Server) handleDeleteOrgCatalogAddon(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
 	// Tier 2: configuration change.
-	ctx, git, tokRes, err := s.GitProviderForTier(r.Context(), r, audit.Tier2)
+	ctx, git, tokRes, err := s.GitProviderForTier(opCtx, r, audit.Tier2)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
@@ -648,11 +689,12 @@ func (s *Server) handleDeleteOrgCatalogAddon(w http.ResponseWriter, r *http.Requ
 		AutoMerge: reqBody.AutoMerge,
 	})
 	if err != nil {
-		writeDeleteFromCatalogError(w, err)
+		writeDeleteFromCatalogError(w, r, err)
 		return
 	}
 
 	if reqBody.DryRun {
+		enrichDryRun(ctx, catalogRemoveCheckedEvent, "catalog:"+name, "checked removing this catalog entry without changing anything")
 		writeJSON(w, http.StatusOK, result)
 		return
 	}
@@ -670,7 +712,7 @@ func (s *Server) handleDeleteOrgCatalogAddon(w http.ResponseWriter, r *http.Requ
 // `clusters` array) and *CatalogDeleteConfirmationError (400, plus an
 // `impact` object — deliberately the v3 RemoveAddon status code, not the
 // 422 every other catalog-write confirmation gate in this package uses).
-func writeDeleteFromCatalogError(w http.ResponseWriter, err error) {
+func writeDeleteFromCatalogError(w http.ResponseWriter, r *http.Request, err error) {
 	var blocked *orchestrator.CatalogDeleteBlockedError
 	var confirmErr *orchestrator.CatalogDeleteConfirmationError
 	switch {
@@ -682,19 +724,27 @@ func writeDeleteFromCatalogError(w http.ResponseWriter, err error) {
 		writeCodedError(w, http.StatusConflict, CodeRepoLayout, err.Error(), nil)
 	case errors.Is(err, orchestrator.ErrCatalogFileEmpty):
 		writeCodedError(w, http.StatusUnprocessableEntity, CodeEmptyCatalogFile, err.Error(), nil)
+	case errors.Is(err, orchestrator.ErrCatalogDeleteClusterFileInvalid):
+		writeCodedError(w, http.StatusUnprocessableEntity, CodeClusterFileInvalid, err.Error(), nil)
 	case errors.As(err, &blocked):
 		writeCodedError(w, http.StatusConflict, CodeAddonEnabledOnClusters, blocked.Error(),
 			map[string]interface{}{"addon": blocked.Addon, "clusters": blocked.Clusters})
 	case errors.As(err, &confirmErr):
-		writeJSON(w, http.StatusBadRequest, map[string]interface{}{
+		body := map[string]interface{}{
 			"error": confirmErr.Error(),
 			"impact": map[string]interface{}{
 				"addon":         confirmErr.Addon,
 				"files_removed": confirmErr.FilesRemoved,
 			},
-		})
+		}
+		// LO-09: the impact report also says when another pull request that
+		// changes catalog.yaml is still open.
+		if len(confirmErr.Warnings) > 0 {
+			body["warnings"] = confirmErr.Warnings
+		}
+		writeJSON(w, http.StatusBadRequest, body)
 	default:
-		writeError(w, http.StatusBadGateway, err.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "delete_from_catalog", orchestratorFailureSentence(err), err)
 	}
 }
 

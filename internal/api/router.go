@@ -649,6 +649,13 @@ func NewServer(
 		slog.Warn("could not apply operator-supplied bootstrap admin password", "error", err)
 	}
 	authStore.MaybeLogBootstrapCredential()
+	// A password changed outside the server (`sharko reset-admin` writes
+	// the auth Secret itself) ends that user's logins here, the same as a
+	// reset from the Users page does (PRE-AUTH-1).
+	authStore.SetOutsidePasswordChangeHook(func(username string) {
+		ended := endSessionsForUser(username, "")
+		slog.Info(OutsidePasswordChangeLog, "username", username, "logins_ended", ended)
+	})
 
 	if !authStore.HasUsers() {
 		// Auth is never open anymore: with zero users every request is
@@ -674,7 +681,7 @@ func NewServer(
 	// check, which holds one entry per cluster whose login it can't read.
 	notificationStore := notifications.NewStore(100, nil)
 
-	return &Server{
+	srv := &Server{
 		connSvc:           connSvc,
 		clusterSvc:        clusterSvc,
 		addonSvc:          addonSvc,
@@ -695,6 +702,13 @@ func NewServer(
 		startTime:         time.Now(),
 		readCache:         readCache,
 	}
+	// LO-62: the dashboard counts a cluster whose EKS token renewal is failing
+	// the same way the clusters list does: not connected. The reconciler is
+	// wired after this, so the answer is read live.
+	dashboardSvc.SetRenewalFailingFn(func(name string) bool {
+		return srv.clusterRecon.TokenRenewalFailing(name)
+	})
+	return srv
 }
 
 // InvalidateReadCache drops every entry in the shared read cache (perf
@@ -1170,9 +1184,38 @@ func (s *Server) AddDemoUser(username, password, role string) error {
 // either way: a start with zero users no longer runs open (see
 // basicAuthMiddleware), so a failure here should abort startup — a server
 // nobody can log in to helps no one.
+//
+// It then asks the admin for a new password when they still use the one in
+// sharko-initial-admin-secret (an install upgraded from 4.0.x saved no mark
+// for it, DOCS-2). That check only logs a failure: the admin can still log
+// in, and the next start looks again.
 func (s *Server) EnsureInitialAdmin(ctx context.Context) error {
-	_, err := s.authStore.EnsureInitialAdmin(ctx)
-	return err
+	if _, err := s.authStore.EnsureInitialAdmin(ctx); err != nil {
+		return err
+	}
+	if _, err := s.authStore.MarkFirstPasswordStillInUse(ctx); err != nil {
+		slog.Warn("could not save that the admin must pick a new password; Sharko asks anyway until the password changes", "error", err)
+	}
+	return nil
+}
+
+// OutsidePasswordChangeLog is the log line when a user's password was
+// changed outside Sharko and Sharko logged that user out everywhere.
+const OutsidePasswordChangeLog = "a password was changed outside Sharko (for example by sharko reset-admin), so Sharko logged that user out everywhere"
+
+// outsidePasswordCheckEvery is how often Sharko reads the auth Secret again
+// to see a password changed outside it. A variable so a test can make it
+// short.
+var outsidePasswordCheckEvery = 30 * time.Second
+
+// WatchOutsidePasswordChanges reads the auth Secret again every
+// outsidePasswordCheckEvery until ctx ends. When a user's password was
+// changed outside Sharko, for example by `sharko reset-admin`, Sharko then
+// logs that user out everywhere within that time, even if nobody logs in.
+// cmd/sharko/serve.go starts it on the non-demo path. It does nothing
+// outside Kubernetes.
+func (s *Server) WatchOutsidePasswordChanges(ctx context.Context) {
+	s.authStore.WatchOutsideChanges(ctx, outsidePasswordCheckEvery)
 }
 
 // LoadPersistedAPITokens loads API tokens persisted across restarts (the
@@ -1629,6 +1672,21 @@ func registerRoutes(srv *Server, mux *routeMux, staticFS fs.FS) {
 	// API path returns a structured 404 JSON. Real API routes are
 	// registered above with method+path patterns that win by specificity.
 	mux.HandleFunc("/api/v1/", func(w http.ResponseWriter, r *http.Request) {
+		// Nothing was done here, so the audit middleware writes no row for
+		// this request, neither the 404 nor the 405 (PRE-SV-9).
+		audit.Enrich(r.Context(), audit.Fields{Skip: true})
+		// A path that exists, asked with a method it does not take, is a 405
+		// that says which methods it does take, not a 404 (LO-86).
+		if allowed := methodsAllowedFor(mux.ServeMux, r); len(allowed) > 0 {
+			w.Header().Set("Allow", strings.Join(allowed, ", "))
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{
+				"error":  "this endpoint does not accept " + r.Method + "; it accepts " + strings.Join(allowed, ", "),
+				"code":   "method_not_allowed",
+				"path":   r.URL.Path,
+				"method": r.Method,
+			})
+			return
+		}
 		writeJSON(w, http.StatusNotFound, map[string]string{
 			"error":  "API endpoint not found",
 			"code":   "endpoint_not_found",
@@ -1691,6 +1749,29 @@ func registerRoutes(srv *Server, mux *routeMux, staticFS fs.FS) {
 			fileServer.ServeHTTP(w, r)
 		})
 	}
+}
+
+// methodsAllowedFor lists the methods that have a real route for the request's
+// path, or nothing when the path has none (a truly unknown path).
+func methodsAllowedFor(mux *http.ServeMux, r *http.Request) []string {
+	var out []string
+	for _, m := range []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
+		probe := r.Clone(r.Context())
+		probe.Method = m
+		if _, pattern := mux.Handler(probe); pattern != "" && pattern != "/api/v1/" {
+			out = append(out, m)
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	// The server answers HEAD wherever it answers GET (the router matches a
+	// GET route for HEAD), and answers OPTIONS on every path (the CORS layer
+	// does), so the Allow header says so too (PRE-SV-5).
+	if out[0] == http.MethodGet {
+		out = append([]string{http.MethodGet, http.MethodHead}, out[1:]...)
+	}
+	return append(out, http.MethodOptions)
 }
 
 // wrapWithMiddleware puts the middleware chain around the registered routes.
@@ -1766,10 +1847,47 @@ func (rl *rateLimiter) Allow(key string) bool {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
 
+	_, ok := rl.reserveLocked(key)
+	return ok
+}
+
+// Reserve takes one place in the key's allowance before the work is done, and
+// says whether there was one. The check and the taking happen under one lock,
+// so requests that arrive at the same moment can never all see "one place
+// left" and all go through. The login limiter uses it with Release, so that
+// only failed logins keep their place.
+func (rl *rateLimiter) Reserve(key string) (time.Time, bool) {
+	rl.mu.Lock()
+	defer rl.mu.Unlock()
+	return rl.reserveLocked(key)
+}
+
+// Release gives back a place Reserve took, for work that turned out not to
+// count (a login that worked).
+func (rl *rateLimiter) Release(key string, slot time.Time) {
+	rl.mu.Lock()
+	defer rl.mu.Unlock()
+	times := rl.attempts[key]
+	for i, t := range times {
+		if t.Equal(slot) {
+			times = append(times[:i], times[i+1:]...)
+			break
+		}
+	}
+	if len(times) == 0 {
+		delete(rl.attempts, key)
+	} else {
+		rl.attempts[key] = times
+	}
+}
+
+// reserveLocked is Allow and Reserve with rl.mu held. It first forgets every
+// entry older than the window, for every key, and drops a key with nothing
+// left, so an address that stopped sending is forgotten.
+func (rl *rateLimiter) reserveLocked(key string) (time.Time, bool) {
 	now := time.Now()
 	cutoff := now.Add(-rl.window)
 
-	// Evict stale entries across all keys
 	for k, times := range rl.attempts {
 		filtered := times[:0]
 		for _, t := range times {
@@ -1785,10 +1903,17 @@ func (rl *rateLimiter) Allow(key string) bool {
 	}
 
 	if len(rl.attempts[key]) >= rl.limit {
-		return false
+		return time.Time{}, false
 	}
 	rl.attempts[key] = append(rl.attempts[key], now)
-	return true
+	return now, true
+}
+
+// keyCount is how many addresses the limiter remembers right now.
+func (rl *rateLimiter) keyCount() int {
+	rl.mu.Lock()
+	defer rl.mu.Unlock()
+	return len(rl.attempts)
 }
 
 // loginRateLimiter is an alias kept for readability at the call site.
@@ -1796,6 +1921,44 @@ type loginRateLimiter = rateLimiter
 
 func newLoginRateLimiter(limit int, window time.Duration) *loginRateLimiter {
 	return newRateLimiter(limit, window)
+}
+
+// readOnlyCheckLimit is how many read-only checks one address may run in a
+// window. It is separate from the write limit (LO-124).
+const readOnlyCheckLimit = 60
+
+// readOnlyCheckPaths are the POST endpoints that only check something and
+// change nothing Sharko keeps: the connection tests, the secrets-provider and
+// AI tests, the secret check and the upgrade check. The Diagnostics page runs
+// several of them each time it opens. The per-cluster diagnose and doctor
+// checks (see isReadOnlyCheckPath) are not purely looks: on the remote cluster
+// they make a short-lived test namespace or Secret and remove it again.
+var readOnlyCheckPaths = map[string]bool{
+	"/api/v1/connections/test":             true,
+	"/api/v1/connections/test-credentials": true,
+	"/api/v1/providers/test":               true,
+	"/api/v1/providers/test-config":        true,
+	"/api/v1/ai/test":                      true,
+	"/api/v1/ai/test-config":               true,
+	"/api/v1/secrets/check":                true,
+	"/api/v1/upgrade/check":                true,
+}
+
+// isReadOnlyCheckPath says whether a POST path is one of the read-only checks,
+// including the per-cluster diagnose and doctor checks. path is the path as it
+// was sent (r.URL.EscapedPath()), never the decoded one: a cluster named
+// "x/diagnose" is sent as /api/v1/clusters/x%2Fdiagnose, and decoded it would
+// look like a diagnose check.
+func isReadOnlyCheckPath(path string) bool {
+	if readOnlyCheckPaths[path] {
+		return true
+	}
+	const prefix = "/api/v1/clusters/"
+	if rest, ok := strings.CutPrefix(path, prefix); ok {
+		name, action, found := strings.Cut(rest, "/")
+		return found && name != "" && (action == "diagnose" || action == "doctor")
+	}
+	return false
 }
 
 // writeRateLimiter returns a middleware that rate-limits POST/PUT/PATCH/DELETE requests
@@ -1806,6 +1969,7 @@ func newLoginRateLimiter(limit int, window time.Duration) *loginRateLimiter {
 // header-believing way to identify a caller.
 func writeRateLimiter(limit int, window time.Duration, resolveIP func(*http.Request) string) func(http.Handler) http.Handler {
 	rl := newRateLimiter(limit, window)
+	checkRL := newRateLimiter(readOnlyCheckLimit, window)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.Method {
@@ -1815,7 +1979,17 @@ func writeRateLimiter(limit int, window time.Duration, resolveIP func(*http.Requ
 					next.ServeHTTP(w, r)
 					return
 				}
-				if !rl.Allow(resolveIP(r)) {
+				// LO-124: a check that only reads has its own, separate
+				// allowance, so opening the Diagnostics page never uses up
+				// the allowance for real changes. Every check is a POST, so
+				// only a POST gets it: a DELETE or a PUT on a connection or
+				// a cluster that happens to be named "test" or
+				// "x/diagnose" is a real change.
+				limiter := rl
+				if r.Method == http.MethodPost && isReadOnlyCheckPath(r.URL.EscapedPath()) {
+					limiter = checkRL
+				}
+				if !limiter.Allow(resolveIP(r)) {
 					w.Header().Set("Retry-After", "60")
 					writeJSON(w, http.StatusTooManyRequests, errorResponse{
 						Error: SharkoRateLimitMessage,
@@ -2021,7 +2195,7 @@ func getSessionUser(token string) string {
 // @Accept json
 // @Produce json
 // @Param body body map[string]interface{} true "Login credentials with username and password"
-// @Success 200 {object} map[string]interface{} "Session token, username, and role"
+// @Success 200 {object} map[string]interface{} "Session token, username, role, and must_change_password (true when the user must pick a new password before anything else)"
 // @Failure 400 {object} map[string]interface{} "Bad request"
 // @Failure 401 {object} map[string]interface{} "Invalid credentials"
 // @Failure 429 {object} map[string]interface{} "Too many login attempts"
@@ -2033,7 +2207,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		Password string `json:"password"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request")
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 
@@ -2076,8 +2250,15 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		Source:   "api",
 		Result:   "success",
 	})
-	slog.Info("user logged in", "username", req.Username, "role", role)
-	writeJSON(w, http.StatusOK, map[string]string{"token": token, "username": req.Username, "role": role})
+	logging.LoggerFromContext(r.Context()).Info("user logged in", "username", req.Username, "role", role)
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"token":    token,
+		"username": req.Username,
+		"role":     role,
+		// True when the user must pick a new password before Sharko does
+		// anything else for this login (leftover LO-24).
+		"must_change_password": s.authStore.MustChangePassword(req.Username),
+	})
 }
 
 // handleStaleLoginRoute serves the dead `/api/v1/login` path with an
@@ -2091,7 +2272,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 // is added to the basicAuthMiddleware skip list so this handler — not
 // the 401 response — is what the client sees.
 func (s *Server) handleStaleLoginRoute(w http.ResponseWriter, r *http.Request) {
-	slog.Warn("client hit dead /api/v1/login route — real endpoint is /api/v1/auth/login",
+	logging.LoggerFromContext(r.Context()).Warn("client hit dead /api/v1/login route — real endpoint is /api/v1/auth/login",
 		"path", r.URL.Path,
 		"client_ip", s.clientIP(r),
 	)
@@ -2137,7 +2318,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 		Result:   "success",
 	})
 
-	slog.Info("user logged out", "username", username)
+	logging.LoggerFromContext(r.Context()).Info("user logged out", "username", username)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "logged out"})
 }
 
@@ -2173,6 +2354,11 @@ func (s *Server) basicAuthMiddleware(next http.Handler) http.Handler {
 		r.Header.Del("X-Sharko-Role")
 		// Same for the header that says "this caller is an API key".
 		r.Header.Del(authKindHeader)
+		// And for the user name. It is stripped here, before the paths
+		// that skip the login check, so a name the client sent never
+		// reaches the audit log on those paths either. Only a good login
+		// below sets it again.
+		r.Header.Del("X-Sharko-User")
 
 		path := r.URL.Path
 
@@ -2214,7 +2400,10 @@ func (s *Server) basicAuthMiddleware(next http.Handler) http.Handler {
 			token := strings.TrimPrefix(authHeader, "Bearer ")
 			ok, reason := s.tryAuthenticateToken(r, token)
 			if ok {
-				next.ServeHTTP(w, r)
+				if s.refuseUntilNewPassword(w, r) {
+					return
+				}
+				next.ServeHTTP(w, withLoggedInActor(r))
 				return
 			}
 			refusal = reason
@@ -2230,7 +2419,10 @@ func (s *Server) basicAuthMiddleware(next http.Handler) http.Handler {
 			if token := r.URL.Query().Get("token"); token != "" {
 				ok, reason := s.tryAuthenticateToken(r, token)
 				if ok {
-					next.ServeHTTP(w, r)
+					if s.refuseUntilNewPassword(w, r) {
+						return
+					}
+					next.ServeHTTP(w, withLoggedInActor(r))
 					return
 				}
 				refusal = reason
@@ -2243,6 +2435,46 @@ func (s *Server) basicAuthMiddleware(next http.Handler) http.Handler {
 		}
 		writeError(w, http.StatusUnauthorized, "unauthorized")
 	})
+}
+
+// withLoggedInActor puts the logged-in user's name on the request's context,
+// where the orchestrator reads it for the "who did this" of a pull request
+// (audit.ActorFromContext). Without it, every change made through a path that
+// does not build its Git client with GitProviderForTier recorded the user as
+// "system".
+func withLoggedInActor(r *http.Request) *http.Request {
+	return r.WithContext(audit.WithActor(r.Context(), r.Header.Get("X-Sharko-User")))
+}
+
+// MustChangePasswordSentence is the refusal every call gets from a login
+// whose user must pick a new password first (leftover LO-24).
+const MustChangePasswordSentence = "You must pick a new password before Sharko does anything else for you. Log in to the Sharko web page to change it, or run: sharko user passwd"
+
+// mustChangePasswordCode is the code that goes with
+// MustChangePasswordSentence, so the UI and the CLI can tell this refusal
+// from any other 403.
+const mustChangePasswordCode = "must_change_password"
+
+// refuseUntilNewPassword answers 403 and reports true when the caller logged
+// in as a user who must pick a new password, and asked for anything but the
+// few calls that lead there: change the password, log out, and read who they
+// are. An API key is not refused: it has no password, and the user could
+// not make one while marked.
+func (s *Server) refuseUntilNewPassword(w http.ResponseWriter, r *http.Request) bool {
+	if r.Header.Get(authKindHeader) != authKindLogin {
+		return false
+	}
+	if !s.authStore.MustChangePassword(r.Header.Get("X-Sharko-User")) {
+		return false
+	}
+	switch {
+	case r.Method == http.MethodPost && r.URL.Path == "/api/v1/auth/update-password",
+		r.Method == http.MethodPost && r.URL.Path == "/api/v1/auth/logout",
+		r.Method == http.MethodGet && r.URL.Path == "/api/v1/users/me":
+		return false
+	}
+	writeCodedError(w, http.StatusForbidden, mustChangePasswordCode, MustChangePasswordSentence, nil)
+	return true
 }
 
 // isAuditStreamRequest reports whether r targets the audit Live Tail SSE
@@ -2323,7 +2555,7 @@ func (s *Server) handleUpdatePassword(w http.ResponseWriter, r *http.Request) {
 		NewPassword     string `json:"new_password"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request")
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 	if req.NewPassword == "" || len(req.NewPassword) < 12 {
@@ -2354,7 +2586,8 @@ func (s *Server) handleUpdatePassword(w http.ResponseWriter, r *http.Request) {
 		case auth.IsInputError(err):
 			writeError(w, http.StatusBadRequest, err.Error())
 		default:
-			writeError(w, http.StatusInternalServerError, err.Error())
+			writeStepFailure(w, r, http.StatusInternalServerError, "update_password",
+				kubernetesFailedSentence("save the new password", err), err)
 		}
 		return
 	}
@@ -2368,7 +2601,60 @@ func (s *Server) handleUpdatePassword(w http.ResponseWriter, r *http.Request) {
 		Resource: "user:" + username,
 		Detail:   fmt.Sprintf("other logins ended: %d", ended),
 	})
+
+	// The first password Sharko made is no longer the password, so the
+	// Secret that holds it goes (leftover LO-24). Only Sharko's own Secret,
+	// and only for this user. A failure is logged and recorded, and the
+	// change still answers 200: the new password is saved.
+	s.removeOldFirstPasswordSecret(r, username)
+
 	writeJSON(w, http.StatusOK, map[string]string{"status": "password updated"})
+}
+
+// Audit events for the first-password Secret Sharko deletes after a
+// password change (leftover LO-24).
+const (
+	eventInitialAdminSecretDeleted      = "initial_admin_secret_deleted"
+	eventInitialAdminSecretDeleteFailed = "initial_admin_secret_delete_failed"
+)
+
+// removeOldFirstPasswordSecret deletes sharko-initial-admin-secret after
+// username picked their own password, when it is the Secret Sharko made for
+// that user, and writes an audit row saying what happened. It never fails
+// the request: the caller has already saved the new password.
+func (s *Server) removeOldFirstPasswordSecret(r *http.Request, username string) {
+	deleted, err := s.authStore.DeleteGeneratedInitialAdminSecretFor(r.Context(), username)
+	if err == nil && !deleted {
+		return
+	}
+	entry := audit.Entry{
+		User:      "sharko",
+		Action:    "delete",
+		Resource:  "secret:" + auth.InitialAdminSecretName,
+		Source:    detectSource(r),
+		Detail:    "after " + username + " picked a new password",
+		RequestID: logging.RequestID(r.Context()),
+	}
+	if err != nil {
+		logging.LoggerFromContext(r.Context()).Warn("could not delete the first-password Secret after the password change; the new password is saved",
+			"name", auth.InitialAdminSecretName,
+			"username", username,
+			"error", err)
+		entry.Level = "warn"
+		entry.Event = eventInitialAdminSecretDeleteFailed
+		entry.Result = "failure"
+		entry.Reason = audit.Classify(err)
+	} else {
+		logging.LoggerFromContext(r.Context()).Info("deleted the first-password Secret, because its password no longer works",
+			"name", auth.InitialAdminSecretName,
+			"username", username)
+		entry.Level = "info"
+		entry.Event = eventInitialAdminSecretDeleted
+		entry.Result = "success"
+	}
+	if s.auditLog != nil {
+		s.auditLog.Add(entry)
+	}
 }
 
 // APIKeyHasNoPasswordSentence is the refusal an API key gets when it asks to
@@ -2403,7 +2689,7 @@ func (s *Server) handleHashPassword(w http.ResponseWriter, r *http.Request) {
 		Password string `json:"password"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body")
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 	if req.Password == "" {
@@ -2632,13 +2918,38 @@ type errorResponse struct {
 	Cause string `json:"cause,omitempty"`
 	Hint  string `json:"hint,omitempty"`
 	Code  string `json:"code,omitempty"`
+	// RequestID is the id the server log carries for this call. Several
+	// sentences tell the person the server log "for this request id" has the
+	// detail, so a failed call (5xx) hands the id over (LO-73).
+	RequestID string `json:"request_id,omitempty"`
+}
+
+// requestIDFor is the id of the call being answered, read from the header
+// requestIDMiddleware set. It is only handed out for server-side failures,
+// where the log has what the person needs.
+func requestIDFor(w http.ResponseWriter, status int) string {
+	if status < 500 {
+		return ""
+	}
+	return w.Header().Get("X-Request-ID")
+}
+
+// writeUnavailable writes a 503 whose body is a small set of text fields, and
+// adds the request id the server log carries for this call (SERVER-1, LO-73).
+// Every 503 that is not built by writeError goes through here, so the id is
+// never left out of a 5xx answer.
+func writeUnavailable(w http.ResponseWriter, body map[string]string) {
+	if id := requestIDFor(w, http.StatusServiceUnavailable); id != "" {
+		body["request_id"] = id
+	}
+	writeJSON(w, http.StatusServiceUnavailable, body)
 }
 
 // writeError writes a JSON error response with just a headline — the ~271
 // existing call sites that only have a message string (no error value to
 // classify) keep this exact call and keep getting exactly {"error": "..."}.
 func writeError(w http.ResponseWriter, status int, message string) {
-	writeJSON(w, status, errorResponse{Error: message})
+	writeJSON(w, status, errorResponse{Error: message, RequestID: requestIDFor(w, status)})
 }
 
 // writeErrorWithCause writes the full shaped envelope for a call site that
@@ -2650,7 +2961,7 @@ func writeError(w http.ResponseWriter, status int, message string) {
 // writeError(w, status, msg) sites having to change.
 func writeErrorWithCause(w http.ResponseWriter, status int, headline string, err error) {
 	h, cause, hint, code := shapeError(err, headline)
-	writeJSON(w, status, errorResponse{Error: h, Cause: cause, Hint: hint, Code: code})
+	writeJSON(w, status, errorResponse{Error: h, Cause: cause, Hint: hint, Code: code, RequestID: requestIDFor(w, status)})
 }
 
 // shapeError builds the additive fields of the error envelope from err: a
@@ -2676,17 +2987,11 @@ func writeErrorWithCause(w http.ResponseWriter, status int, headline string, err
 //     Connections directly.
 //   - Git-provider sentinels (gitprovider.ErrFileNotFound /
 //     ErrPullRequestNotFound) — fixed sentence.
-//   - Kubernetes API errors (apierrors.StatusError) — Status().Message is a
-//     controlled, structured surface (e.g. `namespaces "x" not found`), not
-//     free-form file/user content, but ONLY for a bounded allowlist of
-//     Reason kinds (NotFound, Forbidden, Unauthorized, AlreadyExists,
-//     Conflict, Timeout). Review findings r1, M3: Invalid (NewInvalid,
-//     admission-webhook denials) and any message that mentions "admission
-//     webhook" can embed arbitrary third-party text — a denying webhook or a
-//     rejected field value gets echoed into Message verbatim by client-go.
-//     Those get a safe summary naming only the (bounded) Reason instead of
-//     the message text; so does every Reason not on the allowlist, since the
-//     allowlist is opt-in, not opt-out.
+//   - Kubernetes API errors (apierrors.StatusError) — a summary naming only
+//     the Reason kind, never Status().Message (see safeStatusErrorCause).
+//     The message is Kubernetes' own words: a Forbidden names the Secret, the
+//     namespace and the service account; an Invalid or a webhook denial can
+//     hold any text at all (review findings r1, M3; LO raw API answers).
 //   - Sharko input-validation errors (service.ErrValidation) — already a
 //     clean, Sharko-authored sentence (see internal/service/connection.go's
 //     validationError), so it's used as-is.
@@ -2716,11 +3021,11 @@ func classifyBoundaryError(err error) (cause, hint, code string) {
 	switch {
 	case errors.Is(err, argocd.ErrTokenInvalid):
 		return argocd.ErrTokenInvalid.Error(),
-			"check the ArgoCD token in Settings → Connections and replace it if it's expired.",
+			"check the ArgoCD token in Settings → Connection and replace it if it's expired.",
 			string(verify.ERR_AUTH)
 	case errors.Is(err, argocd.ErrPermissionDenied):
 		return argocd.ErrPermissionDenied.Error(),
-			"grant the token the required permission in ArgoCD, or replace it in Settings → Connections.",
+			"grant the token the required permission in ArgoCD, or replace it in Settings → Connection.",
 			string(verify.ERR_RBAC)
 	case errors.Is(err, argocd.ErrArgocdNeedsHTTPS), errors.Is(err, argocd.ErrArgocdRedirectToHTTP):
 		// VF-1: ArgoCD redirected between http and https and Sharko refused
@@ -2748,36 +3053,44 @@ func classifyBoundaryError(err error) (cause, hint, code string) {
 	return cause, hint, code
 }
 
-// statusErrorBoundedReasons is the allowlist of apierrors.StatusError Reason
-// kinds whose Message is safe to echo verbatim into the error envelope's
-// `cause` field. These are controlled, structured surfaces (e.g. `namespaces
-// "x" not found`) — never free-form file/user content (review findings r1,
-// M3).
-var statusErrorBoundedReasons = map[metav1.StatusReason]bool{
-	metav1.StatusReasonNotFound:      true,
-	metav1.StatusReasonForbidden:     true,
-	metav1.StatusReasonUnauthorized:  true,
-	metav1.StatusReasonAlreadyExists: true,
-	metav1.StatusReasonConflict:      true,
-	metav1.StatusReasonTimeout:       true,
+// statusErrorKnownReasons is every Reason kind Kubernetes itself defines
+// (metav1.StatusReason*). safeStatusErrorCause names one of these in the
+// cause; a Reason outside this list (a webhook can set its own) is not named.
+var statusErrorKnownReasons = map[metav1.StatusReason]bool{
+	metav1.StatusReasonUnauthorized:          true,
+	metav1.StatusReasonForbidden:             true,
+	metav1.StatusReasonNotFound:              true,
+	metav1.StatusReasonAlreadyExists:         true,
+	metav1.StatusReasonConflict:              true,
+	metav1.StatusReasonGone:                  true,
+	metav1.StatusReasonInvalid:               true,
+	metav1.StatusReasonServerTimeout:         true,
+	metav1.StatusReasonStoreReadError:        true,
+	metav1.StatusReasonTimeout:               true,
+	metav1.StatusReasonTooManyRequests:       true,
+	metav1.StatusReasonBadRequest:            true,
+	metav1.StatusReasonMethodNotAllowed:      true,
+	metav1.StatusReasonNotAcceptable:         true,
+	metav1.StatusReasonRequestEntityTooLarge: true,
+	metav1.StatusReasonUnsupportedMediaType:  true,
+	metav1.StatusReasonInternalError:         true,
+	metav1.StatusReasonExpired:               true,
+	metav1.StatusReasonServiceUnavailable:    true,
 }
 
-// safeStatusErrorCause returns a cause string for a Kubernetes StatusError
-// that is safe to expose to the caller. Review findings r1, M3: the naive
-// "always copy Status().Message" approach leaked arbitrary third-party text
-// on every 5xx — an admission-webhook denial or a NewInvalid error can embed
-// the rejected field value, or an operator-authored denial message,
-// verbatim into Message. Only the bounded Reason kinds in
-// statusErrorBoundedReasons get their Message echoed; everything else
-// (Invalid, any message mentioning "admission webhook" regardless of
-// Reason, and any Reason not on the allowlist) gets a safe summary naming
-// only the Reason.
+// safeStatusErrorCause returns the cause for a Kubernetes StatusError: the
+// kind of refusal in Sharko's words, never the message. Review findings r1,
+// M3 first stopped Invalid and admission-webhook messages, which can hold any
+// text at all. The other messages were still echoed, and they are Kubernetes'
+// own words too: a Forbidden names the Secret, the namespace and the service
+// account Sharko runs as (LO raw API answers). The message goes to the server
+// log with the request id; the handler logs it.
 func safeStatusErrorCause(statusErr *apierrors.StatusError) string {
-	status := statusErr.Status()
-	if statusErrorBoundedReasons[status.Reason] && !strings.Contains(status.Message, "admission webhook") {
-		return status.Message
+	reason := statusErr.Status().Reason
+	if statusErrorKnownReasons[reason] {
+		return fmt.Sprintf("kubernetes rejected the request (reason: %s)", reason)
 	}
-	return fmt.Sprintf("kubernetes rejected the request (reason: %s)", status.Reason)
+	return "kubernetes rejected the request"
 }
 
 // writeServerError writes a sanitized 5xx response while logging the full
@@ -2796,7 +3109,11 @@ func safeStatusErrorCause(statusErr *apierrors.StatusError) string {
 // (e.g. "list_clusters") so logs are grep-friendly. Use writeError for any
 // 4xx response — those messages are user-actionable and safe to surface.
 func writeServerError(w http.ResponseWriter, status int, op string, err error) {
-	slog.Error("server error", "op", op, "status", status, "error", err)
+	// The log line carries the same request_id the answer carries (SERVER-1):
+	// the sentences that send a person to "the server log for this request id"
+	// are only true when the line holding the detail has the id on it.
+	slog.Error("server error", "op", op, "status", status, "error", err,
+		"request_id", w.Header().Get("X-Request-ID"))
 	_, cause, hint, code := shapeError(err, http.StatusText(status))
 	headline := http.StatusText(status)
 	if status == http.StatusTooManyRequests {
@@ -2819,6 +3136,9 @@ func writeServerError(w http.ResponseWriter, status int, op string, err error) {
 	}
 	if code != "" {
 		body["code"] = code
+	}
+	if id := requestIDFor(w, status); id != "" {
+		body["request_id"] = id
 	}
 	writeJSON(w, status, body)
 }
@@ -2945,10 +3265,10 @@ func writeUpstreamError(w http.ResponseWriter, op string, err error) {
 //
 // Used by every handler that calls `s.credProvider() == nil` early-return.
 func writeMissingProviderError(w http.ResponseWriter) {
-	writeJSON(w, http.StatusServiceUnavailable, map[string]string{
+	writeUnavailable(w, map[string]string{
 		"error": "credentials provider is not configured",
 		"code":  "provider_not_configured",
-		"hint":  "configure a secrets provider via Settings → Connections (UI), or POST /api/v1/connections/ with provider config (API)",
+		"hint":  "choose a secrets backend in Settings → Secrets Provider (UI), or POST /api/v1/connections/ with provider config (API)",
 	})
 }
 

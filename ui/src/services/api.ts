@@ -53,7 +53,7 @@ import type {
   VerifyResult,
   VersionMatrixResponse,
 } from './models'
-import { getToken, clearSession } from '@/lib/authStorage'
+import { getToken, clearSession, announceMustChangePassword, MUST_CHANGE_PASSWORD_CODE } from '@/lib/authStorage'
 import { NOT_ALLOWED_SENTENCE } from '@/lib/apiFailure'
 
 const BASE_URL = '/api/v1'
@@ -99,6 +99,12 @@ export interface RemoveClusterResult {
   message?: string
   error?: string
   git?: PRWriteResult
+  /**
+   * Set when the cluster's login is kept in AWS Secrets Manager or in a
+   * Kubernetes Secret: Sharko never deletes it, and this says where it
+   * stays (LO-103).
+   */
+  login_kept?: string
 }
 
 /**
@@ -177,6 +183,8 @@ export interface ApiErrorBody {
   cause?: string
   hint?: string
   code?: string
+  /** The id the server log carries for this call. Sent on server-side failures. */
+  request_id?: string
   problems?: unknown
   [key: string]: unknown
 }
@@ -199,6 +207,7 @@ export class ApiError extends Error {
   code?: string
   cause?: string
   hint?: string
+  requestId?: string
   problems?: unknown
   body: ApiErrorBody
 
@@ -216,6 +225,7 @@ export class ApiError extends Error {
     this.code = typeof body.code === 'string' ? body.code : undefined
     this.cause = typeof body.cause === 'string' ? body.cause : undefined
     this.hint = typeof body.hint === 'string' ? body.hint : undefined
+    this.requestId = typeof body.request_id === 'string' && body.request_id ? body.request_id : undefined
     this.problems = body.problems
     this.body = body
   }
@@ -233,6 +243,11 @@ export const CURRENT_PASSWORD_INCORRECT_ERROR = 'current password is incorrect'
 
 async function throwApiError(res: Response): Promise<never> {
   const body = (await res.json().catch(() => ({ error: res.statusText }))) as ApiErrorBody
+  // LO-24: the user must pick a new password before anything else works.
+  // Tell AuthProvider, which then shows the screen for it.
+  if (res.status === 403 && body.code === MUST_CHANGE_PASSWORD_CODE) {
+    announceMustChangePassword()
+  }
   throw new ApiError(res.status, body, res.statusText)
 }
 
@@ -438,8 +453,8 @@ export async function registerCluster(data: {
  *
  * Codes:
  *  - `no_secrets_backend`: the active connection has no secrets backend
- *    configured (Vault / AWS Secrets Manager / file-store / ArgoCDProvider).
- *    Configure one in Settings → Connections.
+ *    configured (ArgoCD, AWS Secrets Manager or Kubernetes Secrets).
+ *    Choose one in Settings → Secrets Provider.
  *
  *  - `argocd_provider_iam_required`: the active backend is the built-in
  *    ArgoCDProvider, the cluster's ArgoCD Secret has the AWS-IAM
@@ -695,7 +710,7 @@ export async function getAddonValuesSecretResource(cluster: string, addon: strin
 
 /**
  * doctorCluster — POST /api/v1/clusters/{name}/doctor (V2-cleanup-88.4).
- * Runs the connection doctor's four real-attempt checks against the named
+ * Runs the connection doctor's six real-attempt checks against the named
  * cluster and returns a structured pass/fail/not-applicable verdict per
  * check, each with a plain-English fix on failure.
  */
@@ -747,9 +762,12 @@ export async function dropLegacyLabels(name: string, body: DropLegacyLabelsReque
  * (story 6.5). Reads out what unregistering this cluster will actually do.
  * Deletes nothing; it is the read that comes before the removal.
  */
-export async function unregisterConsequences(name: string) {
+export async function unregisterConsequences(name: string, keepConnection = false) {
+  // keepConnection: the removal keeps the ArgoCD connection (cleanup git),
+  // so the answer must not say the connection gets deleted (UI-3).
+  const query = keepConnection ? '?cleanup=git' : ''
   return fetchJSON<UnregisterConsequencesResponse>(
-    `/clusters/${encodeURIComponent(name)}/unregister/consequences`,
+    `/clusters/${encodeURIComponent(name)}/unregister/consequences${query}`,
   )
 }
 
@@ -1006,15 +1024,18 @@ export function createAuditStream(): EventSource {
 // confirmation-required operations with HTTP 400 "confirmation required:
 // set yes: true in request body" when the body doesn't include
 // `{"yes": true}`. Include the confirmation flag in the DELETE body.
-export async function deregisterCluster(name: string, autoMerge: boolean | undefined, dryRun: true): Promise<DryRunResult>
-export async function deregisterCluster(name: string, autoMerge?: boolean, dryRun?: false): Promise<RemoveClusterResult>
-export async function deregisterCluster(name: string, autoMerge?: boolean, dryRun = false): Promise<RemoveClusterResult | DryRunResult> {
+export async function deregisterCluster(name: string, autoMerge: boolean | undefined, dryRun: true, cleanup?: 'git'): Promise<DryRunResult>
+export async function deregisterCluster(name: string, autoMerge?: boolean, dryRun?: false, cleanup?: 'git'): Promise<RemoveClusterResult>
+// cleanup 'git' keeps the cluster's ArgoCD connection: only Sharko's own
+// label comes off. Omitted = the default (remove everything).
+export async function deregisterCluster(name: string, autoMerge?: boolean, dryRun = false, cleanup?: 'git'): Promise<RemoveClusterResult | DryRunResult> {
   // auto_merge mirrors init/register: when set it overrides the connection's
   // PRAutoMerge default for this removal PR only; when omitted the backend
   // falls back to the connection default. Omitting the key (rather than
   // sending null) keeps the wire shape identical to the legacy call.
-  const body: { yes: boolean; auto_merge?: boolean; dry_run?: boolean } = { yes: true }
+  const body: { yes: boolean; auto_merge?: boolean; dry_run?: boolean; cleanup?: string } = { yes: true }
   if (autoMerge !== undefined) body.auto_merge = autoMerge
+  if (cleanup) body.cleanup = cleanup
   if (dryRun) body.dry_run = true
   const res = await fetch(`${BASE_URL}/clusters/${encodeURIComponent(name)}`, {
     method: 'DELETE',
@@ -1183,7 +1204,11 @@ export async function removeAddonFromCatalogV4(name: string, dryRun = false): Pr
     await throwApiError(res)
   }
   const body = unwrapAttribution<PRWriteResult & { dry_run?: DryRunResult }>(await res.json())
-  if (dryRun) return body.dry_run ?? (body as unknown as DryRunResult)
+  if (dryRun) {
+    const preview = body.dry_run ?? (body as unknown as DryRunResult)
+    // The warnings sit next to the preview in the answer, not inside it.
+    return body.warnings && body.warnings.length > 0 ? { ...preview, warnings: body.warnings } : preview
+  }
   return body
 }
 
@@ -1390,7 +1415,7 @@ export async function initRepo(data?: { bootstrap_argocd?: boolean; auto_merge?:
  *   - "unreachable"  — repo files exist but ArgoCD simply CAN'T reach/compare
  *                      the repo right now (a connection/network problem, e.g. a
  *                      corporate Zscaler proxy). Re-initializing won't fix it;
- *                      the fix lives in Settings → Connections. `detail` carries
+ *                      the fix lives in Settings → Connection. `detail` carries
  *                      the ArgoCD diagnostic (e.g. "sync=Unknown health=Error").
  *   - "forbidden"    — repo files exist but ArgoCD rejected the read with a
  *                      403: the token lacks RBAC permission. `detail` carries
@@ -1444,9 +1469,9 @@ export interface InitStatus {
  *   - "error"               — the HTTP probe itself failed client-side.
  *   - "bootstrap_unreachable" — ArgoCD can't reach/evaluate the Git repo.
  *   - "bootstrap_degraded"  — the engine app is missing or genuinely degraded.
- *   - "argocd_auth_failed"  — ArgoCD rejected Sharko's token (401).
+ *   - "argocd_auth_failed"  — ArgoCD refused Sharko's token (401).
  *   - "argocd_unreachable"  — Sharko never got a usable answer from ArgoCD.
- *   - "argocd_forbidden"    — ArgoCD rejected Sharko's token with a 403 (the
+ *   - "argocd_forbidden"    — ArgoCD refused Sharko's token with a 403 (the
  *     token is valid but lacks permission to read applications).
  */
 export type RepoStatusReason =
@@ -1588,6 +1613,11 @@ export interface MergedPRItem {
   operation?: string
   created_at?: string
   merged_at?: string
+  // LO-67: Sharko still tracks this pull request and the work after the
+  // merge kept failing, so Sharko stopped trying.
+  finish_gave_up?: boolean
+  // LO-36: Sharko still tracks this pull request and it is a take over.
+  takeover?: boolean
 }
 
 export interface MergedPRsResponse {
@@ -1972,7 +2002,13 @@ export const api = {
   updateUser: (username: string, data: { enabled?: boolean; role?: string }) =>
     fetchJSONMethod<{ username: string; enabled: boolean; role: string }>(`/users/${encodeURIComponent(username)}`, 'PUT', data),
   deleteUser: (username: string) => deleteJSON<void>(`/users/${encodeURIComponent(username)}`),
-  resetPassword: (username: string) => postJSON<{ username: string; temp_password: string }>(`/users/${encodeURIComponent(username)}/reset-password`),
+  // revokeApiKeys: whether the API keys the user created are revoked with the
+  // reset. The server revokes them when this is left out.
+  resetPassword: (username: string, revokeApiKeys = true) =>
+    postJSON<{ username: string; temp_password: string; revoked_api_keys?: string[] }>(
+      `/users/${encodeURIComponent(username)}/reset-password`,
+      { revoke_api_keys: revokeApiKeys },
+    ),
 
   // Embedded dashboards (persisted in K8s ConfigMap)
   getEmbeddedDashboards: () => fetchJSON<{ id: string; name: string; url: string; provider: string }[]>('/embedded-dashboards'),

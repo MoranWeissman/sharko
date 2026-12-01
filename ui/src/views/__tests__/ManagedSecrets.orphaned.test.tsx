@@ -124,7 +124,7 @@ const response: ManagedSecretsResponse = {
       secret_namespace: 'datadog',
       state: 'in_sync',
       source: 'AWS Secrets Manager',
-      self_heals: true,
+      puts_back_on_its_own: true,
     },
   ],
   orphaned_secrets: [

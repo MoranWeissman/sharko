@@ -21,6 +21,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -353,7 +354,7 @@ func TestFetchValues_VersionSpelling(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			repo := startFakeRepo(t, tt.index)
-			f := NewFetcher()
+			f := newPlainFetcherForTest()
 
 			got, err := f.FetchValues(context.Background(), repo.url, spellingChartName, tt.requested)
 
@@ -427,7 +428,7 @@ func cacheKeys(m map[string]string) []string {
 // two keys.
 func TestFetchValues_BothSpellingsShareOneCacheEntry(t *testing.T) {
 	repo := startFakeRepo(t, []indexEntry{{"v1.2.3", "vprefixed"}})
-	f := NewFetcher()
+	f := newPlainFetcherForTest()
 	ctx := context.Background()
 
 	first, err := f.FetchValues(ctx, repo.url, spellingChartName, "v1.2.3")
@@ -465,7 +466,7 @@ func TestFetchValues_BothSpellingsShareOneCacheEntry(t *testing.T) {
 // returns its "not available" sentence without contacting api.github.com.
 func TestFetchChartYAML_ThroughFetchReleaseNotes_UsesTheSameResolver(t *testing.T) {
 	repo := startFakeRepo(t, []indexEntry{{"v1.2.3", "vprefixed"}})
-	f := NewFetcher()
+	f := newPlainFetcherForTest()
 
 	notes, err := f.FetchReleaseNotes(context.Background(), repo.url, spellingChartName, "1.2.3")
 	if err != nil {
@@ -501,7 +502,7 @@ func TestFetchChartYAML_ThroughFetchReleaseNotes_UsesTheSameResolver(t *testing.
 // second call site's refusal, which FetchReleaseNotes swallows on purpose.
 func TestFetchChartYAML_UnresolvableVersionKeepsTheErrorShape(t *testing.T) {
 	repo := startFakeRepo(t, []indexEntry{{"9.9.9", "other"}})
-	f := NewFetcher()
+	f := newPlainFetcherForTest()
 
 	_, err := f.fetchChartYAML(context.Background(), repo.url, spellingChartName, "1.2.3")
 	if err == nil {
@@ -544,5 +545,26 @@ func TestAltVersionSpelling_TriesExactlyOneV(t *testing.T) {
 			t.Errorf("altVersionSpelling(%q) = (%q, %v), want (%q, %v)",
 				tt.requested, gotAlt, gotOK, tt.wantAlt, tt.wantOK)
 		}
+	}
+}
+
+// PRE-UP-4: a version the index does not list is told apart from a
+// repository that could not be read, and the text stays the same.
+func TestFetchValues_VersionNotListed_IsErrVersionNotFound(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("apiVersion: v1\nentries:\n  podinfo:\n  - version: \"6.7.1\"\n    urls:\n    - \"podinfo-6.7.1.tgz\"\n"))
+	}))
+	defer srv.Close()
+	f := newPlainFetcherForTest()
+	_, err := f.FetchValues(context.Background(), srv.URL, "podinfo", "9.9.9")
+	if !errors.Is(err, ErrVersionNotFound) {
+		t.Fatalf("want ErrVersionNotFound, got %v", err)
+	}
+	if err.Error() != "version 9.9.9 not found for chart podinfo" {
+		t.Errorf("text = %q", err.Error())
+	}
+	_, err = f.fetchChartYAML(context.Background(), srv.URL, "podinfo", "9.9.9")
+	if !errors.Is(err, ErrVersionNotFound) {
+		t.Fatalf("fetchChartYAML: want ErrVersionNotFound, got %v", err)
 	}
 }

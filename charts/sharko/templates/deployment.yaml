@@ -187,6 +187,19 @@ spec:
               interval is a duration string, only rendered when the operator
               overrides the code default (24h).
             */}}
+            {{- /*
+              LO-119: third-party catalog addresses come from a Secret the
+              operator makes, never from a plain chart value. An address can
+              carry a token in its path (SHARKO_CATALOG_URLS exists so that
+              such an address need not sit in Git or in the Deployment).
+            */}}
+            {{- if and .Values.catalog .Values.catalog.urlsSecret .Values.catalog.urlsSecret.name }}
+            - name: SHARKO_CATALOG_URLS
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.catalog.urlsSecret.name | quote }}
+                  key: {{ .Values.catalog.urlsSecret.key | default "urls" | quote }}
+            {{- end }}
             {{- if and .Values.catalog .Values.catalog.freshness (not .Values.catalog.freshness.enabled) }}
             - name: SHARKO_CATALOG_FRESHNESS_ENABLED
               value: "false"
@@ -194,6 +207,15 @@ spec:
             {{- if and .Values.catalog .Values.catalog.freshness .Values.catalog.freshness.interval }}
             - name: SHARKO_CATALOG_FRESHNESS_INTERVAL
               value: {{ .Values.catalog.freshness.interval | quote }}
+            {{- end }}
+            {{- /*
+              Chart repositories inside a private network (chartRepos in
+              values.yaml). Rendered only for a real true, so a quoted
+              "false" never turns it on.
+            */}}
+            {{- if and .Values.chartRepos (eq (toString .Values.chartRepos.allowPrivateNetworks) "true") }}
+            - name: SHARKO_CHART_REPOS_ALLOW_PRIVATE
+              value: "true"
             {{- end }}
             {{- /*
               V3 C1: git-native server settings (probe_mode, allow_inline_credentials).
@@ -268,6 +290,10 @@ spec:
             {{- if .serverURL }}
             - name: SHARKO_CONN_ARGOCD_SERVER_URL
               value: {{ .serverURL | quote }}
+            {{- end }}
+            {{- if .publicURL }}
+            - name: SHARKO_CONN_ARGOCD_PUBLIC_URL
+              value: {{ .publicURL | quote }}
             {{- end }}
             {{- if .namespace }}
             - name: SHARKO_CONN_ARGOCD_NAMESPACE

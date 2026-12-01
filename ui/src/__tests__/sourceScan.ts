@@ -38,7 +38,12 @@ export function stripComments(source: string): string {
         i += 2
         continue
       }
-      if (c === "'" || c === '"' || c === '`') quote = c
+      // A quote opens a string only when it is NOT glued to the end of a word.
+      // An apostrophe inside JSX text ("can't", "users' keys") has a letter
+      // right before it; reading it as the start of a string made everything
+      // after it, comments included, look like string content (LO-120).
+      // LITERAL below uses the same rule for the same reason.
+      if ((c === "'" || c === '"' || c === '`') && !/[\w$]/.test(source[i - 1] ?? '')) quote = c
       out.push(c)
       i++
       continue

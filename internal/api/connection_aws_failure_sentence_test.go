@@ -33,15 +33,15 @@ const (
 		"The login may be wrong or switched off, or it may not be allowed to read these secrets. " +
 		"Check the AWS login Sharko runs with. " +
 		"If it is an access key, the key is in the Kubernetes Secret given to Sharko: update that Secret, then restart Sharko. " +
-		"The docs page \"Give Sharko an AWS login\" shows how."
+		"The \"Give Sharko an AWS login\" section of the Configuration docs page shows how."
 	wantAWSUnreachableSentence = "Sharko could not get an answer from AWS, so it could not read your secrets store. " +
 		"Check that this server can reach AWS over the network, and check the region in Settings → Secrets Provider. " +
-		"The docs page \"Give Sharko an AWS login\" shows how to set up Sharko's AWS login."
+		"The \"Give Sharko an AWS login\" section of the Configuration docs page shows how to set up Sharko's AWS login."
 	wantAWSNoLoginSentence = "Sharko has no AWS login, so it could not read your secrets store. " +
 		"On EKS, give Sharko's service account an AWS role (the IRSA annotation), or use EKS Pod Identity. " +
 		"Anywhere else, give Sharko an AWS access key. " +
 		"Then restart Sharko. " +
-		"The docs page \"Give Sharko an AWS login\" shows how."
+		"The \"Give Sharko an AWS login\" section of the Configuration docs page shows how."
 
 	// The old refused-login words (ep4 round R, R1). Settings → Secrets
 	// Provider cannot change Sharko's AWS login, so no AWS login sentence may
@@ -185,6 +185,12 @@ func TestAWSFailureSentence_Wording(t *testing.T) {
 			}
 			if strings.Contains(s, oldAWSLoginDocsTitle) {
 				t.Errorf("%s %s sentence still names the old docs title: %q", kind, name, s)
+			}
+			if strings.Contains(s, `The docs page "Give Sharko an AWS login"`) {
+				t.Errorf("%s %s sentence calls the AWS login section a docs page (LO-113): %q", kind, name, s)
+			}
+			if !strings.Contains(s, `section of the Configuration docs page`) {
+				t.Errorf("%s %s sentence does not say it is a section of the Configuration docs page (LO-113): %q", kind, name, s)
 			}
 			if !strings.Contains(s, `"Give Sharko an AWS login"`) {
 				t.Errorf("%s %s sentence does not name the docs page: %q", kind, name, s)

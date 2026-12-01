@@ -14,6 +14,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/argocd"
 	"github.com/MoranWeissman/sharko/internal/audit"
 	"github.com/MoranWeissman/sharko/internal/authz"
+	"github.com/MoranWeissman/sharko/internal/credsafe"
 	"github.com/MoranWeissman/sharko/internal/gitops"
 	"github.com/MoranWeissman/sharko/internal/logging"
 	"github.com/MoranWeissman/sharko/internal/metrics"
@@ -106,7 +107,7 @@ func (s *Server) handleRegisterCluster(w http.ResponseWriter, r *http.Request) {
 	// confusing upstream-error message.
 	var req orchestrator.RegisterClusterRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 	if req.Name == "" {
@@ -189,7 +190,11 @@ func (s *Server) handleRegisterCluster(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Tier 1: operational action — service token + co-author trailer.
-	ctx, git, _, err := s.GitProviderForTier(r.Context(), r, audit.Tier1)
+	// The steps belong together; closing the tab must not cut them in two
+	// (LO-87, same as adopt and take over).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	ctx, git, _, err := s.GitProviderForTier(opCtx, r, audit.Tier1)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
@@ -261,7 +266,10 @@ func (s *Server) handleRegisterCluster(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusConflict, err.Error())
 			return
 		}
-		writeError(w, http.StatusBadGateway, err.Error())
+		// credsafe.Sentence, never err.Error(): a Git or ArgoCD error that
+		// wraps an error from a credentials backend would carry the backend's
+		// words out in this answer (PRE-SV-2).
+		writeStepFailure(w, r, http.StatusBadGateway, "register_cluster", orchestratorFailureSentence(err), err)
 		return
 	}
 
@@ -273,6 +281,7 @@ func (s *Server) handleRegisterCluster(w http.ResponseWriter, r *http.Request) {
 		if result.Status == "partial" {
 			dryStatus = http.StatusMultiStatus
 		}
+		enrichClusterDryRun(ctx, clusterRegisterCheckedEvent, req.Name, "checked registering this cluster without changing anything")
 		writeJSON(w, dryStatus, result)
 		return
 	}
@@ -319,6 +328,7 @@ func (s *Server) handleRegisterCluster(w http.ResponseWriter, r *http.Request) {
 // @Description Pass cleanup=all (default) to remove Git config and clean up ArgoCD + remote secrets.
 // @Description Pass cleanup=git to remove Git config only. Pass cleanup=none for managed-clusters entry only.
 // @Description Requires yes=true for confirmation. Pass dry_run=true to preview.
+// @Description Sharko never deletes a cluster's login from the secrets backend. When the login is kept in AWS Secrets Manager, login_kept says so and gives the secret name and region; when it is kept in a Kubernetes Secret, the Secret's name and namespace.
 // @Description On a v4 repo, the Git side removes the cluster from the root managed-clusters.yaml and deletes cluster-addons/{name}.yaml plus every Helm values file under values/clusters/{name}/ (cleanup=all/git); cleanup=none only removes the managed-clusters.yaml entry. ArgoCD-side behavior (remote secret cleanup, the ArgoCD cluster Secret delete/skip decision) is the same on every repo layout.
 // @Tags clusters
 // @Accept json
@@ -356,7 +366,11 @@ func (s *Server) handleDeregisterCluster(w http.ResponseWriter, r *http.Request)
 	}
 
 	// Tier 1: operational action — service token + co-author trailer.
-	ctx, git, _, err := s.GitProviderForTier(r.Context(), r, audit.Tier1)
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	ctx, git, _, err := s.GitProviderForTier(opCtx, r, audit.Tier1)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
@@ -366,7 +380,7 @@ func (s *Server) handleDeregisterCluster(w http.ResponseWriter, r *http.Request)
 	var req orchestrator.RemoveClusterRequest
 	if r.Body != nil && r.ContentLength > 0 {
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+			writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 			return
 		}
 	}
@@ -382,6 +396,10 @@ func (s *Server) handleDeregisterCluster(w http.ResponseWriter, r *http.Request)
 		}
 		orch.SetArgoSecretManager(&argoManagerAdapter{mgr: s.argoSecretManager}, roleARN)
 	}
+
+	// Read where the login is kept BEFORE the removal: the pull request
+	// below takes the cluster's record out of Git (LO-103).
+	loginPlace, loginInBackend := s.loginKept(ctx, name)
 
 	result, orchErr := orch.RemoveCluster(ctx, req)
 	if orchErr != nil {
@@ -401,12 +419,19 @@ func (s *Server) handleDeregisterCluster(w http.ResponseWriter, r *http.Request)
 			writeError(w, http.StatusBadRequest, orchErr.Error())
 			return
 		}
-		writeError(w, http.StatusBadGateway, orchErr.Error())
+		writeStepFailure(w, r, http.StatusBadGateway, "remove_cluster", orchestratorFailureSentence(orchErr), orchErr)
 		return
+	}
+
+	// Sharko does not delete a login it did not put in AWS. Say so, and
+	// where it stays, unless nothing happened at all.
+	if loginInBackend && result != nil && result.Status != "failed" {
+		result.LoginKept = loginPlace.result()
 	}
 
 	// Dry-run: return preview without side effects.
 	if req.DryRun {
+		enrichClusterDryRun(ctx, clusterRemoveCheckedEvent, name, "checked removing this cluster without changing anything")
 		writeJSON(w, http.StatusOK, result)
 		return
 	}
@@ -470,7 +495,11 @@ func (s *Server) handleUpdateClusterAddons(w http.ResponseWriter, r *http.Reques
 	}
 
 	// Tier 1: operational action — service token + co-author trailer.
-	ctx, git, _, err := s.GitProviderForTier(r.Context(), r, audit.Tier1)
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	ctx, git, _, err := s.GitProviderForTier(opCtx, r, audit.Tier1)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
@@ -480,7 +509,7 @@ func (s *Server) handleUpdateClusterAddons(w http.ResponseWriter, r *http.Reques
 	// override flows through with stable field tags.
 	var req orchestrator.UpdateClusterAddonsRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request body: "+err.Error())
+		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
 		return
 	}
 
@@ -520,8 +549,9 @@ func (s *Server) handleUpdateClusterAddons(w http.ResponseWriter, r *http.Reques
 		// ArgoCD connection Secret. Costing a retry beats that.
 		v4Repo, v4ProbeErr := orch.IsV4Repo(ctx)
 		if v4ProbeErr != nil {
+			orchestrator.LogAnswerFailure(ctx, "update_secret_path_layout", name, v4ProbeErr)
 			writeCodedError(w, http.StatusBadGateway, CodeRepoLayout,
-				"Sharko stopped before updating secret_path: "+v4ProbeErr.Error(), nil)
+				"Sharko stopped before updating secret_path: "+orchestrator.GitErrorSentence(v4ProbeErr), nil)
 			return
 		}
 		managedPath := orchestrator.V4ManagedClustersPath
@@ -533,12 +563,16 @@ func (s *Server) handleUpdateClusterAddons(w http.ResponseWriter, r *http.Reques
 		}
 		mcData, err := git.GetFileContent(ctx, managedPath, s.gitopsConfig().BaseBranch)
 		if err != nil {
-			writeError(w, http.StatusBadGateway, "reading "+managedPath+": "+err.Error())
+			writeStepFailure(w, r, http.StatusBadGateway, "update_secret_path_read", gitReadFailedSentence(managedPath, err), err)
 			return
 		}
 		updated, err := gitops.UpdateClusterSecretPath(mcData, name, *req.SecretPath)
 		if err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
+			// Still 400. A cluster that is not in the file keeps its own
+			// sentence; a file that does not parse says so, and the
+			// parser's words, which quote lines of the file, go to the log.
+			writeStepFailure(w, r, http.StatusBadRequest, "update_secret_path_edit",
+				orchestrator.ClusterListEditError(err, orchestrator.ClusterListNotValidForSecretPathError), err)
 			return
 		}
 
@@ -547,15 +581,19 @@ func (s *Server) handleUpdateClusterAddons(w http.ResponseWriter, r *http.Reques
 			user = "system"
 		}
 
-		// Dry-run: return preview without side effects.
+		operation := secretNameOperation(name, *req.SecretPath)
+
+		// Dry-run: return preview without side effects. The preview shows the
+		// lines that change and the same title the pull request gets (LO-106).
 		if req.DryRun {
+			enrichClusterDryRun(ctx, clusterUpdateCheckedEvent, name, "checked changing this cluster's secret path without changing anything")
 			filePreviews := []orchestrator.FilePreview{
-				{Path: managedPath, Action: "update"},
+				{Path: managedPath, Action: "update", Diff: orch.BuildFileDiff(managedPath, mcData, updated, "update")},
 			}
 			dryRunResult := &orchestrator.DryRunResult{
 				EffectiveAddons: []string{},
 				FilesToWrite:    filePreviews,
-				PRTitle:         fmt.Sprintf("Update secret_path for cluster %s", name),
+				PRTitle:         fmt.Sprintf("%s %s", s.gitopsConfig().CommitPrefix, operation),
 				SecretsToCreate: []string{},
 			}
 			writeJSON(w, http.StatusOK, map[string]interface{}{
@@ -566,18 +604,17 @@ func (s *Server) handleUpdateClusterAddons(w http.ResponseWriter, r *http.Reques
 		}
 
 		files := map[string][]byte{managedPath: updated}
-		gitResult, prErr := orch.CommitFilesAsPRWithMeta(ctx, files,
-			fmt.Sprintf("update secret_path for cluster %s", name),
+		gitResult, prErr := orch.CommitFilesAsPRWithMeta(ctx, files, operation,
 			orchestrator.PRMetadata{
 				OperationCode:     "update-cluster",
 				Cluster:           name,
-				Title:             fmt.Sprintf("Update secret_path for cluster %s", name),
+				Title:             operation,
 				User:              user,
 				Source:            "api",
 				AutoMergeOverride: req.AutoMerge,
 			})
 		if prErr != nil {
-			writeError(w, http.StatusBadGateway, "creating PR: "+prErr.Error())
+			writeStepFailure(w, r, http.StatusBadGateway, "update_secret_path_pr", orchestrator.GitErrorSentence(prErr), prErr)
 			return
 		}
 
@@ -589,7 +626,7 @@ func (s *Server) handleUpdateClusterAddons(w http.ResponseWriter, r *http.Reques
 			}
 			writeJSON(w, http.StatusOK, map[string]interface{}{
 				"status":  "success",
-				"message": fmt.Sprintf("secret_path updated for cluster %s", name),
+				"message": fmt.Sprintf("Secret name changed for cluster %s.", name),
 				"pr_url":  prURL,
 			})
 			return
@@ -612,12 +649,13 @@ func (s *Server) handleUpdateClusterAddons(w http.ResponseWriter, r *http.Reques
 		// (404), ErrV4AddonNotInCatalog (422, code not_in_catalog),
 		// ErrMixedRepoLayout / IsV4RepoUnsupported (409, code repo_layout)
 		// — shares the same coded mapping addon_ops_v4.go's handlers use.
-		writeV4OrchestratorError(w, err)
+		writeV4OrchestratorError(w, r, err)
 		return
 	}
 
 	// Dry-run: return preview without side effects.
 	if req.DryRun {
+		enrichClusterDryRun(ctx, clusterUpdateCheckedEvent, name, "checked changing this cluster's add-ons without changing anything")
 		writeJSON(w, http.StatusOK, result)
 		return
 	}
@@ -642,6 +680,18 @@ func (s *Server) handleUpdateClusterAddons(w http.ResponseWriter, r *http.Reques
 		status = http.StatusMultiStatus
 	}
 	writeJSON(w, status, result)
+}
+
+// secretNameOperation is what a change to a cluster's secret name (the UI's
+// "Secret name" field, secret_path in the API) is called in its commit and
+// pull request title. The new name stays out of it: the same words make the
+// branch name, and a secret name can hold characters a branch name cannot.
+// The preview's change lines show the new name.
+func secretNameOperation(cluster, secretPath string) string {
+	if secretPath == "" {
+		return fmt.Sprintf("set the secret name for cluster %s back to the cluster name", cluster)
+	}
+	return fmt.Sprintf("change the secret name for cluster %s", cluster)
 }
 
 // handleRefreshClusterCredentials godoc
@@ -694,7 +744,10 @@ func (s *Server) handleRefreshClusterCredentials(w http.ResponseWriter, r *http.
 	orch := orchestrator.New(&s.gitMu, s.credProvider(), ac, nil, s.gitopsConfig(), s.repoPaths, nil)
 	s.attachPRTracker(orch)
 	if err := orch.RefreshClusterCredentials(r.Context(), name, serverURL); err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
+		// credsafe.Sentence, never err.Error(): a Git or ArgoCD error that
+		// wraps an error from a credentials backend would carry the backend's
+		// words out in this answer (PRE-SV-2).
+		writeStepFailure(w, r, http.StatusBadGateway, "refresh_credentials", credsafeOr(err, credsafe.Message), err)
 		return
 	}
 
@@ -721,4 +774,27 @@ func resolveClusterServer(ctx context.Context, name string, ac *argocd.Client) (
 		}
 	}
 	return "", nil
+}
+
+// Audit events for a preview (dry run) of a cluster change. A preview changes
+// nothing, so it must not be written as the real thing (LO-34): without an
+// event of its own the audit middleware names the line after the route, which
+// reads "clusters_created success" for a register preview. The names are not
+// lifecycle events, so they stay out of the cluster activity feed.
+const (
+	clusterRegisterCheckedEvent = batchDryRunAuditEvent
+	clusterRemoveCheckedEvent   = "cluster_remove_checked"
+	clusterUpdateCheckedEvent   = "cluster_update_checked"
+	clusterUnadoptCheckedEvent  = "cluster_unadopt_checked"
+)
+
+// enrichClusterDryRun stamps the audit line of a dry run: its own event name,
+// the cluster, and "no change".
+func enrichClusterDryRun(ctx context.Context, event, cluster, detail string) {
+	audit.Enrich(ctx, audit.Fields{
+		Event:    event,
+		Resource: fmt.Sprintf("cluster:%s", cluster),
+		Detail:   detail,
+		Changes:  audit.ChangesNone,
+	})
 }

@@ -111,7 +111,7 @@ W1). This amendment closes that gap: v4 now gets the same generation.
   holds every addon on that cluster in one file. v4's per-cluster file
   (`values/clusters/<cluster>/<addon>.yaml`) is already scoped to one
   addon, so the wrapper would just be a redundant level nothing reads.
-  The v4 block is the same flat, commented `key: <set per cluster>` lines
+  The v4 block is the same nested, commented YAML with `<set per cluster>` where a value goes
   with no addon-name stanza, and it names the real v4 path
   (`values/clusters/<cluster>/<addon>.yaml`) instead of v3's.
 - **Enabling an addon seeds the per-cluster file from that template.**

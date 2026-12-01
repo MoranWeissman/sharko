@@ -17,8 +17,10 @@ import (
 	"github.com/MoranWeissman/sharko/internal/audit"
 	"github.com/MoranWeissman/sharko/internal/auth"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/kubernetes/fake"
 	k8stesting "k8s.io/client-go/testing"
 )
@@ -72,10 +74,30 @@ func errorField(t *testing.T, w *httptest.ResponseRecorder) string {
 	return msg
 }
 
+// failUpdates makes every update of resource fail the way a real cluster
+// does when Sharko's service account lost its rights: a Forbidden that
+// names the object, the namespace and the service account.
 func failUpdates(cs *fake.Clientset, resource string) {
-	cs.PrependReactor("update", resource, func(k8stesting.Action) (bool, runtime.Object, error) {
-		return true, nil, errors.New("storage is down")
+	cs.PrependReactor("update", resource, func(a k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, apierrors.NewForbidden(schema.GroupResource{Resource: resource}, "sharko-users-zz7",
+			errors.New(`User "system:serviceaccount:sharko-ns-zz7:sharko" cannot update resource "`+resource+`" in API group "" in the namespace "sharko-ns-zz7"`))
 	})
+}
+
+// userStoreNotAllowed is the reason sentence the three storage failures
+// below end with: Kubernetes said no, in Sharko's words.
+const userStoreNotAllowed = "Kubernetes did not let Sharko do this. Check what Sharko's service account is allowed to do in its namespace."
+
+// assertNoUserStoreWords fails when an answer carries the store's own text
+// or Kubernetes' words (LO raw API answers).
+func assertNoUserStoreWords(t *testing.T, body string) {
+	t.Helper()
+	for _, banned := range []string{"updating Secret", "updating ConfigMap", "storage is down",
+		"zz7", "system:serviceaccount", "forbidden", "cannot update resource"} {
+		if strings.Contains(body, banned) {
+			t.Errorf("the answer carries %q, the store's or Kubernetes' own words: %s", banned, body)
+		}
+	}
 }
 
 func TestHandleCreateUser_StorageFailureIs500(t *testing.T) {
@@ -87,10 +109,11 @@ func TestHandleCreateUser_StorageFailureIs500(t *testing.T) {
 	if code != http.StatusInternalServerError {
 		t.Errorf("a storage failure must be 500, got %d (%q)", code, msg)
 	}
-	const want = "updating Secret: storage is down"
+	const want = "Sharko could not save the new user. " + userStoreNotAllowed
 	if msg != want {
 		t.Errorf("error = %q, want %q", msg, want)
 	}
+	assertNoUserStoreWords(t, msg)
 }
 
 func TestHandleCreateUser_AlreadyExistsIs400(t *testing.T) {
@@ -120,18 +143,22 @@ func TestHandleDeleteUser_StorageFailureIs500(t *testing.T) {
 	if code != http.StatusInternalServerError {
 		t.Errorf("a storage failure must be 500, got %d (%q)", code, msg)
 	}
-	const want = `removing user "dana" from the user list: updating ConfigMap: storage is down`
+	// AUTH-11: a plain sentence, not the store's text.
+	const want = `User "dana" was not deleted. Nothing was changed. Try again.`
 	if msg != want {
 		t.Errorf("error = %q, want %q", msg, want)
 	}
+	if strings.Contains(msg, "updating ConfigMap") || strings.Contains(msg, "removing user") {
+		t.Errorf("the answer still carries the store's text: %q", msg)
+	}
 }
 
-func TestHandleDeleteUser_NotFoundIs400(t *testing.T) {
+func TestHandleDeleteUser_NotFoundIs404(t *testing.T) {
 	st, _ := newTestAuthStoreWithClient(t)
 	s := &Server{authStore: st, auditLog: audit.NewLog(100)}
 	code, msg := doDeleteUser(t, s, "nobody")
-	if code != http.StatusBadRequest {
-		t.Errorf("an unknown user must be 400, got %d", code)
+	if code != http.StatusNotFound {
+		t.Errorf("an unknown user must be 404, got %d", code)
 	}
 	if msg != `user "nobody" not found` {
 		t.Errorf("error = %q", msg)
@@ -163,7 +190,8 @@ func doResetPassword(t *testing.T, s *Server, name string) (int, string, string)
 	return w.Code, errorField(t, w), w.Body.String()
 }
 
-// Updating a user: a storage failure is 500, an unknown user or role is 400.
+// Updating a user: a storage failure is 500, an unknown user is 404 and an
+// unknown role is 400.
 func TestHandleUpdateUser_StorageFailureIs500(t *testing.T) {
 	st, cs := newTestAuthStoreWithClient(t)
 	s := &Server{authStore: st, auditLog: audit.NewLog(100)}
@@ -176,18 +204,19 @@ func TestHandleUpdateUser_StorageFailureIs500(t *testing.T) {
 	if code != http.StatusInternalServerError {
 		t.Errorf("a storage failure must be 500, got %d (%q)", code, msg)
 	}
-	const want = "updating ConfigMap: storage is down"
+	const want = "Sharko could not save the changes to this user. " + userStoreNotAllowed
 	if msg != want {
 		t.Errorf("error = %q, want %q", msg, want)
 	}
+	assertNoUserStoreWords(t, msg)
 }
 
-func TestHandleUpdateUser_NotFoundIs400(t *testing.T) {
+func TestHandleUpdateUser_NotFoundIs404(t *testing.T) {
 	st, _ := newTestAuthStoreWithClient(t)
 	s := &Server{authStore: st, auditLog: audit.NewLog(100)}
 	code, msg := doUpdateUser(t, s, "nobody", `{"role":"viewer"}`)
-	if code != http.StatusBadRequest {
-		t.Errorf("an unknown user must be 400, got %d", code)
+	if code != http.StatusNotFound {
+		t.Errorf("an unknown user must be 404, got %d", code)
 	}
 	if msg != `user "nobody" not found` {
 		t.Errorf("error = %q", msg)
@@ -209,7 +238,7 @@ func TestHandleUpdateUser_BadRoleIs400(t *testing.T) {
 	}
 }
 
-// Resetting a password: a storage failure is 500, an unknown user is 400,
+// Resetting a password: a storage failure is 500, an unknown user is 404,
 // and the answer to a failure carries no password or hash.
 func TestHandleResetPassword_StorageFailureIs500(t *testing.T) {
 	st, cs := newTestAuthStoreWithClient(t)
@@ -223,21 +252,25 @@ func TestHandleResetPassword_StorageFailureIs500(t *testing.T) {
 	if code != http.StatusInternalServerError {
 		t.Errorf("a storage failure must be 500, got %d (%q)", code, msg)
 	}
-	const want = "updating Secret: storage is down"
+	// AUTH-11: a plain sentence, not the store's text.
+	const want = `The password of "dana" was not reset. Nothing was changed. Try again.`
 	if msg != want {
 		t.Errorf("error = %q, want %q", msg, want)
+	}
+	if strings.Contains(msg, "updating Secret") {
+		t.Errorf("the answer still carries the store's text: %q", msg)
 	}
 	if strings.Contains(body, "temp_password") || strings.Contains(body, "$2a$") {
 		t.Errorf("a failed reset answer holds a password or hash: %s", body)
 	}
 }
 
-func TestHandleResetPassword_NotFoundIs400(t *testing.T) {
+func TestHandleResetPassword_NotFoundIs404(t *testing.T) {
 	st, _ := newTestAuthStoreWithClient(t)
 	s := &Server{authStore: st, auditLog: audit.NewLog(100)}
 	code, msg, _ := doResetPassword(t, s, "nobody")
-	if code != http.StatusBadRequest {
-		t.Errorf("an unknown user must be 400, got %d", code)
+	if code != http.StatusNotFound {
+		t.Errorf("an unknown user must be 404, got %d", code)
 	}
 	if msg != `user "nobody" not found` {
 		t.Errorf("error = %q", msg)
@@ -272,10 +305,11 @@ func TestHandleUpdatePassword_StorageFailureIs500(t *testing.T) {
 	if code != http.StatusInternalServerError {
 		t.Errorf("a storage failure must be 500, got %d (%q)", code, msg)
 	}
-	const want = "updating Secret: storage is down"
+	const want = "Sharko could not save the new password. " + userStoreNotAllowed
 	if msg != want {
 		t.Errorf("error = %q, want %q", msg, want)
 	}
+	assertNoUserStoreWords(t, body)
 	if strings.Contains(body, next) || strings.Contains(body, pass) || strings.Contains(body, "$2a$") {
 		t.Errorf("a failed password change answer holds a password or hash: %s", body)
 	}

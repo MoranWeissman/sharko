@@ -750,6 +750,7 @@ the job; both are declared at the top of `e2e.yml`.
 | `E2E_AI_API_KEY` | unset | When set, `TestAIInvocation` actually invokes the AI provider; otherwise it skips. |
 | `E2E_GIT_BACKEND` | `mock` | `github` switches the Git provider to live GitHub (foundation hook present, full wiring deferred — see Known limitations). |
 | `GOTMPDIR` | `/tmp` (set by Make) | Forces go-test temp dirs out of `/var/folders` on macOS to avoid disk-pressure flakes. |
+| `E2E_DIAG_DIR` | unset (CI sets `$GITHUB_WORKSPACE/_dist/kind-diagnostics`) | When set, a failed kind-backed test saves its own clusters (nodes, pods, events, ArgoCD logs, kind node logs, host load) under `<dir>/<TestName>/<cluster>/` before they are deleted. Use an absolute path. |
 
 ## Troubleshooting
 
@@ -769,6 +770,14 @@ that may be holding RAM.
 Apple Silicon saturates around 4 simultaneous kind clusters. Run kind-using
 tests serially (`go test -p 1 ...`) or split the topology into two
 sequential `ProvisionTopology` calls.
+
+**A kind test failed in CI: "node not Ready" or "argocd-server not
+Available".** Download the `*-kind-diagnostics-*` artifact of the failed
+run. Each failed test has its own folder there, with the node status,
+pod events and ArgoCD logs of its clusters, saved just before they were
+deleted. The `make` targets that run both kind-backed packages pass
+`-p 1` on purpose: run together, their clusters came up at the same time
+on one CI runner and the nodes were too slow to become Ready.
 
 **`make test-e2e-fast` is slow (~60 s).** First run pays the `go build`
 cost for the e2e build tag. Subsequent runs (no code changes) hit the

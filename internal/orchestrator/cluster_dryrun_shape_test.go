@@ -71,8 +71,13 @@ func TestRegisterCluster_DryRun_Kubeconfig_NonNilArrays(t *testing.T) {
 	if result.DryRun.PRTitle == "" {
 		t.Error("expected PRTitle to be non-empty")
 	}
-	if !strings.Contains(result.DryRun.PRTitle, "kubeconfig") {
-		t.Errorf("expected PRTitle to advertise kubeconfig provider, got %q", result.DryRun.PRTitle)
+	// LO-49: the title says "pasted kubeconfig", the same words the dialog
+	// and the docs use. The old "(kubeconfig provider)" wording is banned.
+	if want := "sharko: register cluster kind-sharko (pasted kubeconfig)"; result.DryRun.PRTitle != want {
+		t.Errorf("PRTitle = %q, want %q", result.DryRun.PRTitle, want)
+	}
+	if strings.Contains(result.DryRun.PRTitle, "kubeconfig provider") {
+		t.Errorf("PRTitle still uses the old wording: %q", result.DryRun.PRTitle)
 	}
 	if result.DryRun.EffectiveAddons == nil {
 		t.Error("EffectiveAddons must be non-nil ([]) — JSON-marshaled null crashes the FE preview panel")

@@ -2,7 +2,6 @@ package orchestrator
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/MoranWeissman/sharko/internal/config"
 	"github.com/MoranWeissman/sharko/internal/providers"
@@ -51,7 +50,7 @@ func (o *Orchestrator) fetchClusterCredentials(ctx context.Context, name string)
 		// Legacy-constructed orchestrator (tests building the struct
 		// directly): behave exactly as before the router existed.
 		if o.credProvider == nil {
-			return nil, fmt.Errorf("no credentials provider configured")
+			return nil, &ownWordsError{msg: "no credentials provider configured"}
 		}
 		return providers.GetCredentialsWithOptionalRole(o.credProvider, lookupKey, roleARN)
 	}

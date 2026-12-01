@@ -582,3 +582,32 @@ func TestAuditSwagger_TheWordingCheckSeesALineBreak(t *testing.T) {
 			tc.name, retiredActivityTerm, "audit log", tc.body)
 	}
 }
+
+// LO-86: the API description must not pin a host (it is served by the same
+// Sharko it describes, so "Try it out" has to use the address the page was
+// opened on) and must carry the 4.x API version, not the old 1.0.0.
+func TestSwaggerInfo_NoFixedHostAndCurrentVersion(t *testing.T) {
+	raw, err := os.ReadFile(swaggerJSONPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Host     string `json:"host"`
+		BasePath string `json:"basePath"`
+		Info     struct {
+			Version string `json:"version"`
+		} `json:"info"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc.Host != "" {
+		t.Errorf("swagger host is %q; it must be empty so the page's own address is used", doc.Host)
+	}
+	if doc.BasePath != "/api/v1" {
+		t.Errorf("basePath = %q, want /api/v1", doc.BasePath)
+	}
+	if doc.Info.Version != "4.0" {
+		t.Errorf("info.version = %q, want 4.0 (old value was 1.0.0)", doc.Info.Version)
+	}
+}

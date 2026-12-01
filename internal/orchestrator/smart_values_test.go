@@ -207,8 +207,11 @@ image:
 		t.Errorf("missing addon header inside template block, got:\n%s", body)
 	}
 	// Template includes the cluster-specific leaves we found.
-	if !strings.Contains(body, `"ingress.host": <set per cluster>`) {
-		t.Errorf("missing ingress.host template line, got:\n%s", body)
+	if !strings.Contains(body, "#   ingress:\n#     enabled: <set per cluster>\n#     host: <set per cluster>\n") {
+		t.Errorf("missing nested ingress.host template line, got:\n%s", body)
+	}
+	if strings.Contains(body, `"ingress.host"`) {
+		t.Errorf("a quoted dotted key is one key with a dot to Helm; the template must be nested, got:\n%s", body)
 	}
 	if !strings.Contains(body, "replicaCount: <set per cluster>") {
 		t.Errorf("missing replicaCount template line, got:\n%s", body)
@@ -407,7 +410,7 @@ external-secrets:
 		"enabled: true",        // EnableAddon added enabled flag
 		// override hints appear, but COMMENTED:
 		"# --- per-cluster overrides for cert-manager ---",
-		`#   "ingress.host": <set per cluster>`,
+		"#   ingress:\n#     host: <set per cluster>",
 		"#   replicaCount: <set per cluster>",
 	} {
 		if !strings.Contains(body, want) {
@@ -957,8 +960,8 @@ image:
 		if !strings.Contains(string(out), "# host: <cluster-specific>") {
 			t.Errorf("expected the cluster-specific leaf commented out in the body, got:\n%s", out)
 		}
-		if !strings.Contains(string(out), `"ingress.host": <set per cluster>`) {
-			t.Errorf("expected the flat template line for ingress.host, got:\n%s", out)
+		if !strings.Contains(string(out), "#   ingress:\n#     host: <set per cluster>\n") && !strings.Contains(string(out), "#   ingress:\n#     enabled: <set per cluster>\n#     host: <set per cluster>\n") {
+			t.Errorf("expected the nested template line for ingress.host, got:\n%s", out)
 		}
 	}
 

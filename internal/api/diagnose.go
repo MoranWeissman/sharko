@@ -2,13 +2,14 @@ package api
 
 import (
 	"fmt"
-	"log/slog"
 	"net/http"
 
 	"github.com/MoranWeissman/sharko/internal/audit"
 	"github.com/MoranWeissman/sharko/internal/authz"
 	"github.com/MoranWeissman/sharko/internal/credsafe"
 	"github.com/MoranWeissman/sharko/internal/diagnose"
+	"github.com/MoranWeissman/sharko/internal/logging"
+	"github.com/MoranWeissman/sharko/internal/orchestrator"
 	"github.com/MoranWeissman/sharko/internal/remoteclient"
 	"github.com/MoranWeissman/sharko/internal/verify"
 )
@@ -33,7 +34,10 @@ func (s *Server) handleDiagnoseCluster(w http.ResponseWriter, r *http.Request) {
 	}
 
 	name := r.PathValue("name")
-	slog.Info("[cluster-diagnose] starting diagnostics", "name", name)
+	// Every line here carries the request_id the 5xx answers hand out
+	// (SERVER-1), so "the server log for this request id" can be followed.
+	log := logging.LoggerFromContext(r.Context())
+	log.Info("[cluster-diagnose] starting diagnostics", "name", name)
 
 	if s.credProvider() == nil {
 		writeError(w, http.StatusServiceUnavailable, "no credentials provider configured")
@@ -48,8 +52,9 @@ func (s *Server) handleDiagnoseCluster(w http.ResponseWriter, r *http.Request) {
 	// credentials-backend error's own text any more.
 	creds, err := s.fetchClusterCredentials(r.Context(), name)
 	if err != nil {
-		safeMsg := credsafe.Sentence(err)
-		slog.Error("[cluster-diagnose] failed to fetch credentials", "name", name, "step", "fetch-credentials", "error", safeMsg)
+		orchestrator.LogAnswerFailure(r.Context(), "diagnose_credentials", name, err)
+		safeMsg := credsafeOr(err, credsafe.Message)
+		log.Error("[cluster-diagnose] failed to fetch credentials", "name", name, "step", "fetch-credentials", "error", safeMsg)
 		// The secret is simply not there: say so, with the secret names
 		// Sharko tried, picked by the error's TYPE (ep4 round S, S3).
 		if sentence, ok := secretNotFoundSentence(err); ok {
@@ -68,8 +73,9 @@ func (s *Server) handleDiagnoseCluster(w http.ResponseWriter, r *http.Request) {
 		// away from leaking. Made explicit, and note the log line was
 		// asymmetric too: nine lines up it logs the safe sentence, here it
 		// logged the raw error value.
-		safeMsg := credsafe.Sentence(err)
-		slog.Error("[cluster-diagnose] failed to build client", "name", name, "step", "build-client", "error", safeMsg)
+		orchestrator.LogAnswerFailure(r.Context(), "diagnose_client", name, err)
+		safeMsg := credsafeOr(err, orchestrator.ServerLogHasMoreReason)
+		log.Error("[cluster-diagnose] failed to build client", "name", name, "step", "build-client", "error", safeMsg)
 		writeError(w, http.StatusBadGateway, "failed to build k8s client: "+safeMsg)
 		return
 	}
@@ -82,7 +88,7 @@ func (s *Server) handleDiagnoseCluster(w http.ResponseWriter, r *http.Request) {
 	namespace := verify.TestNamespace()
 	report := diagnose.DiagnoseCluster(r.Context(), client, namespace, callerARN, roleARN)
 
-	slog.Info("[cluster-diagnose] completed", "name", name, "checks", len(report.NamespaceAccess), "fixes", len(report.SuggestedFixes))
+	log.Info("[cluster-diagnose] completed", "name", name, "checks", len(report.NamespaceAccess), "fixes", len(report.SuggestedFixes))
 	audit.Enrich(r.Context(), audit.Fields{
 		Event:    "cluster_diagnosed",
 		Resource: fmt.Sprintf("cluster:%s", name),

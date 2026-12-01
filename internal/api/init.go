@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -23,7 +24,7 @@ import (
 // permissionDeniedDetail is the actionable message surfaced when ArgoCD answers
 // the bootstrap-app probe with a 403. Phrased so a user with a scoped token
 // understands the cause is RBAC on their token — NOT a broken bootstrap app.
-const permissionDeniedDetail = "ArgoCD rejected Sharko's token (permission denied) — the token needs permission to read applications. Check your ArgoCD RBAC: the account needs role:admin (or at least applications:get)."
+const permissionDeniedDetail = "ArgoCD refused Sharko's token (permission denied) — the token needs permission to read applications. Check your ArgoCD RBAC: the account needs role:admin (or at least applications:get)."
 
 // The sentences below are the whole of what the init handlers and the
 // bootstrap probe are allowed to say when something upstream of Sharko fails
@@ -73,13 +74,13 @@ const (
 	// tokenInvalidDetail is said when ArgoCD answers the bootstrap probe with
 	// a 401. The token Sharko holds is not accepted at all, so nothing was
 	// learned about the bootstrap application.
-	tokenInvalidDetail = "ArgoCD rejected Sharko's token (the token is not valid, or it has expired). Create a new ArgoCD token and save it in Settings."
+	tokenInvalidDetail = "ArgoCD refused Sharko's token (the token is not valid, or it has expired). Create a new ArgoCD token and save it in Settings → Connection."
 
 	// bootstrapProbeFailedDetail is said when the ArgoCD read failed for a
 	// reason that is neither a permission problem nor a bad token. Sharko
 	// genuinely does not know the bootstrap application's state, and the
 	// sentence says exactly that and nothing more.
-	bootstrapProbeFailedDetail = "Sharko could not reach ArgoCD to check the bootstrap application, so it does not know whether the bootstrap is healthy. Check that the ArgoCD server address in Settings is right and that Sharko can reach it."
+	bootstrapProbeFailedDetail = "Sharko did not get a usable answer from ArgoCD when it checked the bootstrap application, so it does not know whether the bootstrap is healthy. Check that the ArgoCD server address in Settings is right, that Sharko can reach it, and that ArgoCD is healthy."
 
 	// noArgocdClientDetail is said when there is no ArgoCD connection to ask
 	// in the first place. Kept apart from bootstrapProbeFailedDetail because
@@ -135,6 +136,7 @@ func knownArgocdStatus(known map[string]bool, value string) string {
 // @Param body body orchestrator.InitRepoRequest false "Init request (defaults to bootstrap mode)"
 // @Success 202 {object} map[string]interface{} "Operation accepted — poll operation_id for progress"
 // @Success 200 {object} map[string]interface{} "Existing waiting session returned (already in progress)"
+// @Failure 400 {object} map[string]interface{} "The request body is not valid JSON"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 502 {object} map[string]interface{} "Gateway error"
 // @Router /init [post]
@@ -167,7 +169,14 @@ func (s *Server) handleInit(w http.ResponseWriter, r *http.Request) {
 
 	var req orchestrator.InitRepoRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		// Default to bootstrap if no body provided.
+		// No body at all means "use the defaults": bootstrap ArgoCD. A body
+		// that is there but cannot be read is a bad request. Before, it was
+		// quietly treated as no body, so a typo started a bootstrap the
+		// caller never asked for (PRE-SV-3).
+		if !errors.Is(err, io.EOF) {
+			writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
+			return
+		}
 		req = orchestrator.InitRepoRequest{BootstrapArgoCD: true}
 	}
 
@@ -290,8 +299,7 @@ func (s *Server) runInitOperation(
 	// present) as initialized too, so the async runner takes the same
 	// "already set up, do not re-bootstrap" branch a v4 repo does — rather
 	// than falling through and seeding the v4 folder tree over a live v3
-	// repo. InitRepo refuses that case as well; this is the earlier, nicer
-	// stop.
+	// repo.
 	//
 	// w2-q2: RepoStatePartial used to be a blanket Fail — the wizard's
 	// banner said "Re-run initialize to repair it" but the backend refused
@@ -364,7 +372,7 @@ func (s *Server) runInitOperation(
 			"repo initialized but ArgoCD cannot reach or evaluate the repository: %s", detail))
 		return
 	case RepoStateAuthFailed:
-		// ArgoCD rejected Sharko's token outright (401) when probing the
+		// ArgoCD refused Sharko's token outright (401) when probing the
 		// bootstrap app. This is a credential problem, not a broken
 		// bootstrap — refuse with the actionable token message rather than
 		// asserting anything about the app's health, which Sharko never
@@ -385,6 +393,10 @@ func (s *Server) runInitOperation(
 	// Step 1: Creating bootstrap files
 	files, filesErr := orch.CollectBootstrapFiles(ctx)
 	if filesErr != nil {
+		// The operation text below is Sharko's own sentence (the chart
+		// probe never passes on the parser's or the registry's words); the
+		// log line names the step and the error's type for the request id.
+		orchestrator.LogAnswerFailure(ctx, "init_collect_files", "", filesErr)
 		s.opsStore.UpdateStep(sessionID, operations.StatusFailed, filesErr.Error())
 		s.opsStore.Fail(sessionID, "failed to collect bootstrap files: "+filesErr.Error())
 		return
@@ -394,8 +406,13 @@ func (s *Server) runInitOperation(
 	// Step 2: Pushing to branch — handled inside CommitBootstrapFiles (creates branch + commits).
 	branch, pushErr := orch.CommitBootstrapFiles(ctx, files)
 	if pushErr != nil {
-		s.opsStore.UpdateStep(sessionID, operations.StatusFailed, pushErr.Error())
-		s.opsStore.Fail(sessionID, "failed to push bootstrap files: "+pushErr.Error())
+		// The operation's step detail and error are read back by the wizard
+		// (GET /operations/{id}), so they are Sharko's sentences; the Git
+		// host's own words go to the log (LO raw API answers).
+		orchestrator.LogAnswerFailure(ctx, "init_push_files", "", pushErr)
+		sentence := orchestrator.GitErrorSentence(pushErr)
+		s.opsStore.UpdateStep(sessionID, operations.StatusFailed, sentence)
+		s.opsStore.Fail(sessionID, "failed to push bootstrap files: "+sentence)
 		return
 	}
 	s.opsStore.UpdateStep(sessionID, operations.StatusCompleted, "branch: "+branch)
@@ -403,8 +420,10 @@ func (s *Server) runInitOperation(
 	// Step 3: Creating pull request.
 	gitResult, prErr := orch.CreateInitPR(ctx, branch)
 	if prErr != nil {
-		s.opsStore.UpdateStep(sessionID, operations.StatusFailed, prErr.Error())
-		s.opsStore.Fail(sessionID, "failed to create pull request: "+prErr.Error())
+		orchestrator.LogAnswerFailure(ctx, "init_open_pr", "", prErr)
+		sentence := orchestrator.GitErrorSentence(prErr)
+		s.opsStore.UpdateStep(sessionID, operations.StatusFailed, sentence)
+		s.opsStore.Fail(sessionID, "failed to create pull request: "+sentence)
 		return
 	}
 	s.opsStore.UpdateStep(sessionID, operations.StatusCompleted, gitResult.PRUrl)
@@ -414,15 +433,17 @@ func (s *Server) runInitOperation(
 	shouldAutoMerge := orchestrator.ResolveAutoMerge(req.AutoMerge, gitopsCfg.PRAutoMerge)
 	if shouldAutoMerge {
 		if mergeErr := gp.MergePullRequest(ctx, gitResult.PRID); mergeErr != nil {
-			s.opsStore.UpdateStep(sessionID, operations.StatusFailed, mergeErr.Error())
-			s.opsStore.Fail(sessionID, "PR auto-merge failed: "+mergeErr.Error())
+			orchestrator.LogAnswerFailure(ctx, "init_merge_pr", "", mergeErr)
+			sentence := orchestrator.GitErrorSentence(fmt.Errorf("%w: %w", orchestrator.ErrAutoMergeFailed, mergeErr))
+			s.opsStore.UpdateStep(sessionID, operations.StatusFailed, sentence)
+			s.opsStore.Fail(sessionID, "PR auto-merge failed: "+sentence)
 			return
 		}
 		s.opsStore.UpdateStep(sessionID, operations.StatusCompleted, "PR merged (auto)")
 		// Clean up branch after merge (best-effort). DeleteBranch
 		// failures (e.g. AzureDevOps "not yet implemented", branch
 		// already deleted) are logged but never fail the operation.
-		if delErr := gp.DeleteBranch(ctx, branch); delErr != nil {
+		if delErr := gp.DeleteBranch(ctx, branch); delErr != nil && !gitprovider.BranchAlreadyGone(delErr) {
 			slog.Warn("failed to delete branch after merge", "branch", branch, "error", delErr)
 		}
 	} else {
@@ -497,14 +518,18 @@ func (s *Server) runBootstrapSteps(
 
 	rootAppContent, readErr := orch.ReadRootAppTemplate(ctx)
 	if readErr != nil {
-		s.opsStore.UpdateStep(sessionID, operations.StatusFailed, readErr.Error())
-		s.opsStore.Fail(sessionID, "failed to read root-app template: "+readErr.Error())
+		orchestrator.LogAnswerFailure(ctx, "init_read_engine_pin", "", readErr)
+		sentence := gitReadFailedSentence(orchestrator.BootstrapRootAppPath, readErr)
+		s.opsStore.UpdateStep(sessionID, operations.StatusFailed, sentence)
+		s.opsStore.Fail(sessionID, "failed to read root-app template: "+sentence)
 		return false
 	}
 
 	if bootstrapErr := orch.BootstrapArgoCD(ctx, rootAppContent); bootstrapErr != nil {
-		s.opsStore.UpdateStep(sessionID, operations.StatusFailed, bootstrapErr.Error())
-		s.opsStore.Fail(sessionID, "ArgoCD bootstrap failed: "+bootstrapErr.Error())
+		orchestrator.LogAnswerFailure(ctx, "init_bootstrap_argocd", "", bootstrapErr)
+		sentence := orchestrator.BootstrapArgoCDErrorSentence(bootstrapErr)
+		s.opsStore.UpdateStep(sessionID, operations.StatusFailed, sentence)
+		s.opsStore.Fail(sessionID, "ArgoCD bootstrap failed: "+sentence)
 		return false
 	}
 	s.opsStore.UpdateStep(sessionID, operations.StatusCompleted, "ArgoCD bootstrapped")

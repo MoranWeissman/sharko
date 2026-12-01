@@ -128,8 +128,8 @@ function renderPage(initialEntries: string[] = ['/secret-sync']) {
 // rule.
 const response: ManagedSecretsResponse = {
   cluster_connection_secrets: [
-    { cluster: 'prod-eu', secret_namespace: 'argocd', secret_name: 'prod-eu', state: 'in_sync', source: 'git', self_heals: true },
-    { cluster: 'staging-us', secret_namespace: 'argocd', secret_name: 'staging-us', state: 'out_of_sync', source: 'git', self_heals: true },
+    { cluster: 'prod-eu', secret_namespace: 'argocd', secret_name: 'prod-eu', state: 'in_sync', source: 'git', puts_back_on_its_own: true },
+    { cluster: 'staging-us', secret_namespace: 'argocd', secret_name: 'staging-us', state: 'out_of_sync', source: 'git', puts_back_on_its_own: true },
   ],
   addon_values_secrets: [
     {
@@ -139,7 +139,7 @@ const response: ManagedSecretsResponse = {
       secret_namespace: 'datadog',
       state: 'in_sync',
       source: 'AWS Secrets Manager',
-      self_heals: true,
+      puts_back_on_its_own: true,
     },
     {
       cluster: 'staging-us',
@@ -148,7 +148,7 @@ const response: ManagedSecretsResponse = {
       secret_namespace: 'datadog',
       state: 'out_of_sync',
       source: 'AWS Secrets Manager',
-      self_heals: true,
+      puts_back_on_its_own: true,
     },
     {
       cluster: 'prod-eu',
@@ -157,7 +157,7 @@ const response: ManagedSecretsResponse = {
       secret_namespace: 'vault',
       state: 'unknown',
       source: 'Kubernetes Secrets',
-      self_heals: true,
+      puts_back_on_its_own: true,
     },
     {
       cluster: 'prod-eu',
@@ -166,7 +166,7 @@ const response: ManagedSecretsResponse = {
       secret_namespace: 'monitoring',
       state: 'in_sync',
       source: 'AWS Secrets Manager',
-      self_heals: true,
+      puts_back_on_its_own: true,
     },
   ],
   engines: {

@@ -89,6 +89,25 @@ func readFile(t *testing.T, path string) string {
 	return string(b)
 }
 
+// sourcedLibPattern matches the lines where the script sources a shared lib,
+// for example `. "${SCRIPT_DIR}/lib/sharko-login.sh"`.
+var sourcedLibPattern = regexp.MustCompile(`(?m)^[ \t]*(?:\.|source)[ \t]+"\$\{SCRIPT_DIR\}/(lib/[A-Za-z0-9_.-]+\.sh)"`)
+
+// scriptAndLibsSource returns the script's text plus the text of every shared
+// lib it sources. A command that a sourced lib runs, runs inside the script,
+// so it needs a stub as much as a command written in the script itself
+// (LO-24 moved the hub admin login, and its curl calls, into
+// scripts/lib/sharko-login.sh).
+func scriptAndLibsSource(t *testing.T) string {
+	t.Helper()
+	src := readFile(t, scriptPath(t))
+	all := src
+	for _, m := range sourcedLibPattern.FindAllStringSubmatch(src, -1) {
+		all += "\n" + readFile(t, filepath.Join(repoRoot(t), "scripts", m[1]))
+	}
+	return all
+}
+
 // commandMentioned reports whether name appears in src as a whole word (not as
 // part of a longer identifier). Conservative on purpose: a false positive costs
 // one harmless stub, a false negative is a command that runs for real.
@@ -157,7 +176,7 @@ func (r runResult) output() string { return r.stdout + r.stderr }
 func runScript(t *testing.T, imageTagEnv *string, args ...string) runResult {
 	t.Helper()
 
-	src := readFile(t, scriptPath(t))
+	src := scriptAndLibsSource(t)
 	work := t.TempDir()
 	logPath := filepath.Join(work, "shim.log")
 	shims := shimDir(t, shimsRequiredBy(src))
@@ -280,7 +299,7 @@ func TestMissingImageTagStopsBeforeAnyDangerousCommand(t *testing.T) {
 // supplied here as a distinctive marker, and none of them may appear in the
 // refusal.
 func TestRefusalEchoesNothingTheCallerSupplied(t *testing.T) {
-	src := readFile(t, scriptPath(t))
+	src := scriptAndLibsSource(t)
 	work := t.TempDir()
 	logPath := filepath.Join(work, "shim.log")
 	shims := shimDir(t, shimsRequiredBy(src))
@@ -331,7 +350,7 @@ func TestRefusalEchoesNothingTheCallerSupplied(t *testing.T) {
 // runs the script's dispatcher on its default "help" path, which touches no
 // stubbed command; SHIM_LOG is pointed at the real log only afterwards.
 func TestSyntheticTagReachesHelmSetImageTag(t *testing.T) {
-	src := readFile(t, scriptPath(t))
+	src := scriptAndLibsSource(t)
 	work := t.TempDir()
 	logPath := filepath.Join(work, "shim.log")
 	sinkPath := filepath.Join(work, "sink.log")
@@ -473,11 +492,16 @@ func TestRunbookDocumentsTheImageTag(t *testing.T) {
 // fails if the script grows a dangerous command no stub covers, and it fails if
 // an entry in expectedShims goes stale because the script stopped using it.
 func TestExternalCommandInventoryIsFullyAccountedFor(t *testing.T) {
-	src := readFile(t, scriptPath(t))
+	src := scriptAndLibsSource(t)
 
 	// Positive control: the walk must actually find things.
 	if !commandMentioned(src, "aws") {
 		t.Fatalf("POSITIVE CONTROL FAILED: the walk cannot even find `aws` in the script")
+	}
+	// And it must read the shared lib the script sources for the hub login,
+	// or a command that lib runs would escape the stubs unseen.
+	if !strings.Contains(src, "sharko_admin_login() {") {
+		t.Fatalf("POSITIVE CONTROL FAILED: the walk did not read scripts/lib/sharko-login.sh, which the script sources")
 	}
 	// And it must not match a name embedded in a longer identifier.
 	if commandMentioned("kubectl_wrapper_helmish", "helm") {

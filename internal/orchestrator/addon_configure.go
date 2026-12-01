@@ -15,7 +15,7 @@ var configureCatalogParser = config.NewParser()
 
 func (o *Orchestrator) ConfigureAddon(ctx context.Context, req ConfigureAddonRequest) (*GitResult, error) {
 	if req.Name == "" {
-		return nil, fmt.Errorf("addon name is required")
+		return nil, &ownWordsError{msg: "addon name is required"}
 	}
 	// Every repository address this request could put into the catalog file,
 	// checked before Sharko touches Git.
@@ -32,7 +32,10 @@ func (o *Orchestrator) ConfigureAddon(ctx context.Context, req ConfigureAddonReq
 	catalogPath := o.paths.Catalog
 	data, err := o.git.GetFileContent(ctx, catalogPath, o.gitops.BaseBranch)
 	if err != nil {
-		return nil, fmt.Errorf("addon %q not found in catalog: %w", req.Name, err)
+		// A failed read is a Git failure, not a missing addon: the API answers
+		// 502 with CatalogReadFailedError. The text is the one it always had.
+		return nil, &catalogReadError{path: catalogPath, branch: o.gitops.BaseBranch, err: err,
+			text: fmt.Sprintf("addon %q not found in catalog: %v", req.Name, err)}
 	}
 
 	// If complex fields are provided, walk the typed catalog entries
@@ -50,7 +53,8 @@ func (o *Orchestrator) ConfigureAddon(ctx context.Context, req ConfigureAddonReq
 	if hasComplexFields {
 		entries, err := configureCatalogParser.ParseAddonsCatalog(data)
 		if err != nil {
-			return nil, fmt.Errorf("parsing catalog: %w", err)
+			return nil, &catalogReadError{path: catalogPath, branch: o.gitops.BaseBranch, parse: true, err: err,
+				text: fmt.Sprintf("parsing catalog: %v", err)}
 		}
 
 		found := false
@@ -81,7 +85,8 @@ func (o *Orchestrator) ConfigureAddon(ctx context.Context, req ConfigureAddonReq
 			break
 		}
 		if !found {
-			return nil, fmt.Errorf("addon %q not found in catalog", req.Name)
+			msg := fmt.Sprintf("addon %q not found in catalog", req.Name)
+			return nil, &stepError{sentence: msg, text: msg, err: gitops.ErrAddonNotInCatalog}
 		}
 
 		updatedData, err := config.MarshalAddonCatalog("", entries)
@@ -119,12 +124,13 @@ func (o *Orchestrator) ConfigureAddon(ctx context.Context, req ConfigureAddonReq
 	}
 
 	if len(updates) == 0 {
-		return nil, fmt.Errorf("no updatable fields provided for addon %q", req.Name)
+		return nil, &ownWordsError{msg: fmt.Sprintf("no updatable fields provided for addon %q", req.Name)}
 	}
 
 	updatedData, err := gitops.UpdateCatalogEntry(data, req.Name, updates)
 	if err != nil {
-		return nil, fmt.Errorf("updating addon %q in catalog: %w", req.Name, err)
+		return nil, catalogEditError(catalogPath, o.gitops.BaseBranch,
+			fmt.Sprintf("updating addon %q in catalog: %v", req.Name, err), err)
 	}
 
 	// Dry-run exit point: return a preview of what would happen.

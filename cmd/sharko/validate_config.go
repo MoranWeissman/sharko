@@ -35,7 +35,7 @@ var validateConfigQuiet bool
 
 func init() {
 	validateConfigCmd.Flags().BoolVarP(&validateConfigQuiet, "quiet", "q", false,
-		"suppress per-file pass lines (only show failures + summary)")
+		"suppress per-file pass and skip lines (only show failures + summary)")
 	rootCmd.AddCommand(validateConfigCmd)
 }
 
@@ -52,8 +52,8 @@ func init() {
 // errValidationFailed sentinel from RunE so cobra's Execute exits 1.
 var validateConfigCmd = &cobra.Command{
 	Use:   "validate-config <file-or-directory>",
-	Short: "Validate Sharko configuration YAML against committed JSON Schema",
-	Long: `Validate Sharko configuration YAML against committed JSON Schema.
+	Short: "Validate Sharko configuration YAML against the schemas built into Sharko",
+	Long: `Validate Sharko configuration YAML against the schemas built into Sharko.
 
 Usage:
   sharko validate-config <file>
@@ -62,7 +62,7 @@ Usage:
 
 Validates files whose top-level apiVersion is sharko.dev/v1 (or the
 legacy sharko.io/v1, still accepted for compatibility) against the
-committed schemas at internal/schema/*.v1.json. Files without either
+schemas built into Sharko. Files without either
 apiVersion are skipped (not Sharko-managed). Exits 0 if all files
 validate or are skipped; exits 1 if any file fails validation.
 
@@ -166,7 +166,7 @@ func runValidateConfig(out interface{ Write([]byte) (int, error) }, target strin
 		// `out` for test capture parity). Using `fmt.Fprintf` keeps the
 		// output stream consistent so test fixtures can scan one
 		// writer for both pass lines and the summary footer.
-		fmt.Fprintf(out, "\n%d file(s) failed validation\n", failCount)
+		fmt.Fprintf(out, "\n%s failed validation\n", plural(failCount, "file", "files"))
 		return errValidationFailed
 	}
 	return nil
@@ -549,7 +549,7 @@ func schemaURLForSchemaKey(key string) string {
 // Format:
 //
 //	✓ path/to/valid.yaml                       (pass; suppressed when quiet)
-//	skip: path/to/non-sharko.yaml (reason)     (always shown; cheap signal)
+//	skip: path/to/non-sharko.yaml (reason)     (suppressed when quiet)
 //	✘ path/to/invalid.yaml: <reason>           (always shown)
 //	   ✘ /spec/cluster-addons/0: missing "name"      (per-violation indent)
 //	   → for details: https://raw.githubusercontent.com/...    (schema URL pointer)
@@ -565,12 +565,11 @@ func printVerdicts(out interface{ Write([]byte) (int, error) }, verdicts []fileV
 				fmt.Fprintf(out, "✓ %s\n", v.path)
 			}
 		case "skip":
-			// Always show skip lines — they're the operator's signal
-			// that "yes, the tool saw the file and decided it's not
-			// Sharko-managed", which is different from "the tool
-			// never looked at it". Quiet mode suppresses passes
-			// (noise) but not skips (information).
-			fmt.Fprintf(out, "skip: %s (%s)\n", v.path, v.reason)
+			// -q means only failures and the summary (LO-86): a skipped
+			// file is neither, so quiet mode hides it like a pass.
+			if !quiet {
+				fmt.Fprintf(out, "skip: %s (%s)\n", v.path, v.reason)
+			}
 		case "fail":
 			fmt.Fprintf(out, "✘ %s: %s\n", v.path, v.reason)
 			for _, d := range v.details {

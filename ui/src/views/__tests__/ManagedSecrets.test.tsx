@@ -193,13 +193,13 @@ const baseResponse: ManagedSecretsResponse = {
       last_checked: '2026-08-05T00:00:00Z',
       last_repaired: '2026-08-04T23:00:00Z',
       last_repaired_detail: 'secret created',
-      self_heals: true,
+      puts_back_on_its_own: true,
     },
     {
       cluster: 'staging-us',
       state: 'out_of_sync',
       source: 'git',
-      self_heals: false,
+      puts_back_on_its_own: false,
       compared_revision: 'abcdef1234567890abcdef1234567890abcdef12',
       compared_path: 'configuration/managed-clusters.yaml',
       applied_revision: '00000000000000000000000000000000000000',
@@ -217,7 +217,7 @@ const baseResponse: ManagedSecretsResponse = {
       last_checked: '2026-08-05T00:00:00Z',
       last_repaired: '2026-08-04T22:00:00Z',
       last_repaired_detail: 'secret created',
-      self_heals: true,
+      puts_back_on_its_own: true,
     },
     {
       cluster: 'staging-us',
@@ -227,7 +227,7 @@ const baseResponse: ManagedSecretsResponse = {
       state: 'out_of_sync',
       source: 'AWS Secrets Manager',
       last_check_error: "Sharko couldn't fetch this secret's value from the vault.",
-      self_heals: true,
+      puts_back_on_its_own: true,
     },
   ],
   engines: {
@@ -1122,7 +1122,7 @@ describe('ManagedSecrets', () => {
           secret_namespace: 'datadog',
           state: 'missing',
           source: 'AWS Secrets Manager',
-          self_heals: true,
+          puts_back_on_its_own: true,
         },
       ],
       engines: {
@@ -1158,6 +1158,37 @@ describe('ManagedSecrets', () => {
     // remaining half of that line stays off too.
     expect(within(panel).queryByTestId('detail-awaiting-sync')).not.toBeInTheDocument()
     expect(within(panel).queryByTestId('detail-drift-source')).not.toBeInTheDocument()
+  })
+
+  // LO-127: the row field is puts_back_on_its_own (it was self_heals, which
+  // read like the self-heal setting). The page reads the new name both ways.
+  it('a row the server says is NOT put back on its own waits for the reader (LO-127)', async () => {
+    mockGetManagedSecrets.mockResolvedValue({
+      cluster_connection_secrets: [],
+      addon_values_secrets: [
+        {
+          cluster: 'spoke-asia',
+          addon: 'datadog',
+          secret_name: 'datadog-secrets',
+          secret_namespace: 'datadog',
+          state: 'missing',
+          source: 'AWS Secrets Manager',
+          puts_back_on_its_own: false,
+        },
+      ],
+      engines: {
+        cluster_connection: { wired: true, enabled: true, interval_seconds: 30 },
+        addon_values: { wired: true, enabled: false, interval_seconds: 300 },
+      },
+      addon_values_secret_source: 'AWS Secrets Manager',
+    })
+    renderPage()
+
+    await waitFor(() => expect(screen.getByTestId('secret-row-values-spoke-asia-datadog')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('secret-row-values-spoke-asia-datadog'))
+
+    const panel = await screen.findByTestId('secret-detail-panel')
+    expect(within(panel).getByTestId('detail-awaiting-sync').textContent).toBe('Waiting for Sync.')
   })
 
   it('a values-secret row never fires the label-drift comparison — its verdict comes from the row state alone', async () => {
@@ -1678,13 +1709,16 @@ describe('ManagedSecrets', () => {
     await waitFor(() => expect(screen.getByTestId('refresh-all')).toBeInTheDocument())
     fireEvent.click(screen.getByLabelText('What does Check all now do?'))
 
+    // LO-54: the old text said it checks "every secret against its source",
+    // but the cluster logins are read by their own schedule, not by this button.
     await waitFor(() =>
       expect(
         screen.getByText(
-          "Asks Sharko to check every secret against its source — connection secrets against Git, addon values against your secrets store. Checking only: nothing is written. The engines' own loops do the repairs.",
+          "Asks Sharko to check every connection secret's labels against Git and every addon value against your secrets store. Checking only: nothing is written. Sharko reads the cluster logins on its own schedule, about every 15 minutes. Each connection page shows when it last did.",
         ),
       ).toBeInTheDocument(),
     )
+    expect(screen.queryByText(/check every secret against its source/)).not.toBeInTheDocument()
   })
 
   // G4: dark-mode "selected" stopped borrowing StatusMark's teal (which
@@ -1746,6 +1780,37 @@ describe('ManagedSecrets', () => {
     // the cluster detail page's own confirm box. Banned on this surface.
     expect(screen.queryByText(/copies git's addon labels onto the cluster's ArgoCD secret/)).not.toBeInTheDocument()
   })
+
+  // LO L1: the server answers 200 for a sync that worked, was skipped or
+  // failed. This page showed every one as a green success toast, so a sync
+  // that wrote nothing looked like it worked. Green only when it worked.
+  for (const c of [
+    { outcome: 'skipped', want: 'info' },
+    { outcome: 'failed', want: 'error' },
+    { outcome: 'succeeded', want: 'success' },
+  ] as const) {
+    it(`a ${c.outcome} Sync addon labels shows the server's message as ${c.want}`, async () => {
+      const user = userEvent.setup()
+      const message = `cluster "staging-us" sync answer for ${c.outcome}`
+      mockResyncClusterLabels.mockResolvedValue({
+        status: 'resynced', cluster: 'staging-us', outcome: c.outcome, message,
+        label_diff: { added: [], removed: [], changed: [], unchanged: [] },
+      })
+      mockGetManagedSecrets.mockResolvedValue(baseResponse)
+      renderPage()
+
+      await waitFor(() => expect(screen.getByTestId('secret-row-connection-staging-us')).toBeInTheDocument())
+      await user.click(screen.getByRole('button', { name: 'Actions for staging-us' }))
+      await user.click(await screen.findByRole('menuitem', { name: /Sync addon labels/ }))
+      const dialog = await screen.findByRole('dialog')
+      await user.click(within(dialog).getByRole('button', { name: /^Sync addon labels$/ }))
+
+      await waitFor(() => expect(mockShowToast).toHaveBeenCalledWith(message, c.want))
+      if (c.outcome !== 'succeeded') {
+        expect(mockShowToast).not.toHaveBeenCalledWith(message, 'success')
+      }
+    })
+  }
 
   // SSF-14 item 6 + S4-5: For connection rows, "Recent activity" is back
   // (the newest 5 audit entries, fetched on mount) with a "View full audit

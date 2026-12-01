@@ -15,7 +15,10 @@
 #
 # USAGE
 #   source scripts/dev-rebuild.sh    # exports $ADMIN_PW and $TOKEN into your shell
-#   ./scripts/dev-rebuild.sh         # prints the export commands for you to copy
+#                                    # (bash or zsh)
+#   ./scripts/dev-rebuild.sh         # prints the export commands for you to copy;
+#                                    # the password is read from the cache file,
+#                                    # never printed
 #   ./scripts/dev-rebuild.sh -h      # show this help
 #
 # ENV VARS (override defaults)
@@ -23,7 +26,7 @@
 #   SHARKO_NAMESPACE     (default: sharko)            — k8s namespace running Sharko
 #   SHARKO_LOCAL_PORT    (default: 8080)              — host port for the kubectl port-forward
 #   IMAGE_TAG            (default: e2e)               — docker image tag to build/load
-#   SHARKO_DEV_PW_CACHE  (default: ~/.sharko-dev-pw)  — file caching the bootstrap password
+#   SHARKO_DEV_PW_CACHE  (default: ~/.sharko-dev-pw)  — file holding the admin password that works now
 #
 # WHAT IT DOES
 #   1. Pre-flight: docker daemon up, kind cluster exists, helm release exists
@@ -31,16 +34,21 @@
 #   3. kind load docker-image sharko:$IMAGE_TAG --name $KIND_CLUSTER_NAME
 #   4. kubectl rollout restart -n $SHARKO_NAMESPACE deployment/sharko
 #   5. kubectl rollout status (wait until new pod ready)
-#   6. Obtain bootstrap admin password — IMPORTANT (V124-3.8):
-#         The password is logged ONCE on FIRST install only. Subsequent pod
-#         restarts do NOT re-emit it. The script tries, in order:
-#           (a) the new pod's logs (first install case)
-#           (b) the previous pod's logs (kubectl logs --previous)
-#           (c) the cache file ($SHARKO_DEV_PW_CACHE, default ~/.sharko-dev-pw)
-#         On first successful extraction the password is written to the cache so
-#         later rebuilds can reuse it. To start fresh: helm uninstall + reinstall.
+#   6. Obtain the admin password. The script tries, in order:
+#           (a) the cache file ($SHARKO_DEV_PW_CACHE, default ~/.sharko-dev-pw):
+#               the password the dev scripts picked when Sharko asked for a
+#               new one at the first login (LO-24)
+#           (b) the sharko-initial-admin-secret Secret (the first password;
+#               Sharko deletes it once that password is changed)
+#           (c) the new pod's logs (first install case; V124-3.8: the first
+#               password is printed ONCE, on first install only)
+#           (d) the previous pod's logs (kubectl logs --previous)
+#         To start fresh: helm uninstall + reinstall.
 #   7. Restart the localhost:$SHARKO_LOCAL_PORT port-forward (kill any old one)
-#   8. POST /api/v1/auth/login → extract bearer token (also verifies the password)
+#   8. POST /api/v1/auth/login → extract bearer token (also verifies the password).
+#      When Sharko asks for a new password (first login, or after
+#      `sharko reset-admin`), pick a new random one, change it, and save it in
+#      the cache file (lib/sharko-login.sh). ADMIN_PW is that new password.
 #   9. Either export ADMIN_PW + TOKEN (sourced) or print the export commands
 #
 # CLUSTER TARGETING
@@ -67,9 +75,25 @@
 # Error handling is done explicitly per-command via `_exit_or_return $?` (see
 # below) so we don't need errexit at all.
 
-# ---- detect sourced vs direct invocation ----
-# When sourced, BASH_SOURCE[0] != $0. When run as ./script, they're equal.
-if [[ "${BASH_SOURCE[0]}" != "${0}" ]]; then
+# ---- this file's own path, and sourced vs direct invocation ----
+# bash keeps the path of a sourced file in BASH_SOURCE; zsh has no
+# BASH_SOURCE and gives it as ${(%):-%x}, which bash cannot even parse, so
+# it is behind eval (leftover PRE-AUTH-7).
+if [ -n "${BASH_SOURCE[0]:-}" ]; then
+    _DEV_REBUILD_SELF="${BASH_SOURCE[0]}"
+elif [ -n "${ZSH_VERSION:-}" ]; then
+    eval '_DEV_REBUILD_SELF="${(%):-%x}"'
+else
+    _DEV_REBUILD_SELF="$0"
+fi
+# bash: when sourced, BASH_SOURCE[0] != $0. zsh: ZSH_EVAL_CONTEXT ends in
+# ":file" while a sourced file runs.
+if [ -n "${ZSH_VERSION:-}" ]; then
+    case "${ZSH_EVAL_CONTEXT:-}" in
+        *:file*) SOURCED=1 ;;
+        *) SOURCED=0 ;;
+    esac
+elif [[ "${BASH_SOURCE[0]}" != "${0}" ]]; then
     SOURCED=1
 else
     SOURCED=0
@@ -100,7 +124,9 @@ AUTO_INSTALL=0
 for arg in "$@"; do
     case "$arg" in
         -h|--help)
-            sed -n '2,52p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+            # The whole header: line 2 up to the first line that is not a
+            # comment.
+            awk 'NR == 1 { next } !/^#/ { exit } { sub(/^# ?/, ""); print }' "$_DEV_REBUILD_SELF"
             _exit_or_return 0
             return 0 2>/dev/null || true
             ;;
@@ -121,9 +147,13 @@ SHARKO_REMOTE_PORT="${SHARKO_REMOTE_PORT:-80}"
 # Source relative to this script's own dir so cwd doesn't matter. This is the
 # ONE source of truth that makes every dev-loop script talk to kind via its own
 # kubeconfig instead of the user's current kubectl context.
-_DEV_REBUILD_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+_DEV_REBUILD_SCRIPT_DIR="$(cd "$(dirname "$_DEV_REBUILD_SELF")" && pwd)"
 # shellcheck source=scripts/lib/sharko-kube.sh disable=SC1091
 . "${_DEV_REBUILD_SCRIPT_DIR}/lib/sharko-kube.sh"
+# The admin login, including the new password Sharko asks for at the first
+# login (LO-24). Functions only, so it is safe when this script is sourced.
+# shellcheck source=scripts/lib/sharko-login.sh disable=SC1091
+. "${_DEV_REBUILD_SCRIPT_DIR}/lib/sharko-login.sh"
 
 echo "Sharko dev-rebuild"
 echo "  cluster:    ${KIND_CLUSTER_NAME}"
@@ -175,7 +205,7 @@ if ! kctl get deployment -n "${SHARKO_NAMESPACE}" sharko >/dev/null 2>&1; then
         # the port-forward. This makes `dev-rebuild.sh --auto-install` a
         # one-shot "get me back to a running env" recovery command.
         echo "[INFO] deployment/sharko missing — --auto-install requested" >&2
-        script_dir_local="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+        script_dir_local="$_DEV_REBUILD_SCRIPT_DIR"
         if [ ! -x "${script_dir_local}/sharko-dev.sh" ]; then
             echo "[FAIL] --auto-install needs ${script_dir_local}/sharko-dev.sh (not found/executable)" >&2
             _exit_or_return 1
@@ -245,79 +275,66 @@ if ! kctl rollout status -n "${SHARKO_NAMESPACE}" deployment/sharko --timeout=12
 fi
 echo "      ok"
 
-# ---- 5. extract the bootstrap admin password ----
-# IMPORTANT (V124-3.8 semantics): the bootstrap admin password is logged ONCE
-# on FIRST install only. On subsequent pod restarts (which is what `kubectl
-# rollout restart` triggers) the new pod does NOT re-emit the credential —
-# admin.initialPassword has already been wiped from the K8s Secret.
-#
-# Strategy:
-#   a) If the new pod has just-emitted the line (first install), read it.
-#   b) Otherwise, try the previous pod's logs (`kubectl logs --previous`) —
-#      sometimes the kubelet still has them from the immediately-prior pod.
-#   c) Otherwise, fall back to the maintainer's cache file (~/.sharko-dev-pw).
-#   d) If all three fail, tell the user how to recover (helm uninstall + reinstall).
-#
-# The slog handler in cmd/sharko/serve.go is JSONHandler so the log line looks like:
-#   {"...","msg":"bootstrap admin generated","username":"admin","password":"<16char>"}
-# We also grep the text-handler form (password=abc) for forward-compat.
+# ---- 5. find the admin password ----
+# Order (LO-24): the cache file first, because it holds the password the dev
+# scripts picked when Sharko asked for a new one at the first login. Then the
+# sharko-initial-admin-secret Secret, which holds the first password until it
+# is changed (Sharko deletes it then). Then the pod logs: Sharko prints the
+# first password ONCE, in a start-up block, on first install only (V124-3.8);
+# a `kubectl rollout restart` pod does not print it again. The structured
+# "bootstrap admin generated" line carries only the user name;
+# sharko_password_from_log reads the start-up block.
 
 PW_CACHE="${SHARKO_DEV_PW_CACHE:-${HOME}/.sharko-dev-pw}"
 
-extract_pw_from_log() {
-    local raw="$1"
-    local pw
-    # JSON handler form
-    pw=$(printf '%s' "$raw" | sed -nE 's/.*"password":"([^"]+)".*/\1/p')
-    # Text handler fallback
-    if [ -z "$pw" ]; then
-        pw=$(printf '%s' "$raw" | sed -nE 's/.*password=([^ ]+).*/\1/p')
-    fi
-    printf '%s' "$pw"
-}
-
-echo "[5/6] extracting bootstrap admin password"
+echo "[5/6] finding the admin password"
 admin_pw=""
+admin_pw_source=""
 
-# (a) Poll the current pod's logs (first-install case)
-for i in $(seq 1 8); do
-    raw=$(kctl logs -n "${SHARKO_NAMESPACE}" deployment/sharko 2>/dev/null \
-        | grep "bootstrap admin generated" | head -1 || true)
-    if [ -n "$raw" ]; then
-        admin_pw=$(extract_pw_from_log "$raw")
-        if [ -n "$admin_pw" ]; then
-            echo "      ok (from current pod logs, length ${#admin_pw})"
-            printf '%s' "$admin_pw" > "$PW_CACHE" 2>/dev/null || true
-            chmod 600 "$PW_CACHE" 2>/dev/null || true
-            break
-        fi
-    fi
-    sleep 2
-done
-
-# (b) Try the previous pod's logs
-if [ -z "$admin_pw" ]; then
-    raw=$(kctl logs -n "${SHARKO_NAMESPACE}" deployment/sharko --previous 2>/dev/null \
-        | grep "bootstrap admin generated" | head -1 || true)
-    if [ -n "$raw" ]; then
-        admin_pw=$(extract_pw_from_log "$raw")
-        if [ -n "$admin_pw" ]; then
-            echo "      ok (from previous pod logs, length ${#admin_pw})"
-            printf '%s' "$admin_pw" > "$PW_CACHE" 2>/dev/null || true
-            chmod 600 "$PW_CACHE" 2>/dev/null || true
-        fi
-    fi
-fi
-
-# (c) Fall back to cache (V124-3.8: password is logged ONCE only)
-if [ -z "$admin_pw" ] && [ -r "$PW_CACHE" ]; then
-    admin_pw=$(cat "$PW_CACHE")
+# (a) The cache file
+if [ -r "$PW_CACHE" ]; then
+    admin_pw=$(cat "$PW_CACHE" 2>/dev/null || true)
     if [ -n "$admin_pw" ]; then
+        admin_pw_source="cache"
         echo "      ok (from cache ${PW_CACHE}, length ${#admin_pw} — will verify with login below)"
     fi
 fi
 
-# (d) Give up
+# (b) The first-password Secret
+if [ -z "$admin_pw" ]; then
+    admin_pw=$(kctl get secret -n "${SHARKO_NAMESPACE}" sharko-initial-admin-secret \
+        -o jsonpath='{.data.password}' 2>/dev/null | base64 -d 2>/dev/null || true)
+    if [ -n "$admin_pw" ]; then
+        admin_pw_source="secret"
+        echo "      ok (from sharko-initial-admin-secret, length ${#admin_pw})"
+    fi
+fi
+
+# (c) Poll the current pod's logs (first-install case)
+if [ -z "$admin_pw" ]; then
+    for _ in $(seq 1 8); do
+        admin_pw=$(kctl logs -n "${SHARKO_NAMESPACE}" deployment/sharko 2>/dev/null \
+            | sharko_password_from_log || true)
+        if [ -n "$admin_pw" ]; then
+            admin_pw_source="logs"
+            echo "      ok (from current pod logs, length ${#admin_pw})"
+            break
+        fi
+        sleep 2
+    done
+fi
+
+# (d) Try the previous pod's logs
+if [ -z "$admin_pw" ]; then
+    admin_pw=$(kctl logs -n "${SHARKO_NAMESPACE}" deployment/sharko --previous 2>/dev/null \
+        | sharko_password_from_log || true)
+    if [ -n "$admin_pw" ]; then
+        admin_pw_source="previous-logs"
+        echo "      ok (from previous pod logs, length ${#admin_pw})"
+    fi
+fi
+
+# (e) Give up
 if [ -z "$admin_pw" ]; then
     echo "[FAIL] could not obtain bootstrap admin password." >&2
     echo "       V124-3.8 logs the credential ONCE on first install only;" >&2
@@ -362,23 +379,34 @@ if [ "$ready" = "0" ]; then
     return 1 2>/dev/null || exit 1
 fi
 
-# Login
-login_body=$(printf '{"username":"admin","password":"%s"}' "$admin_pw")
-token=$(curl -sS -X POST \
-    -H "Content-Type: application/json" \
-    -d "$login_body" \
-    "http://localhost:${SHARKO_LOCAL_PORT}/api/v1/auth/login" 2>/dev/null \
-    | python3 -c "import sys,json
-try:
-    d = json.load(sys.stdin)
-    print(d.get('token',''))
-except Exception:
-    pass" 2>/dev/null || true)
+# Login. When Sharko asks for a new password (first login, LO-24), the lib
+# picks one, changes it and saves it in the cache file.
+token=""
+if sharko_admin_login "http://localhost:${SHARKO_LOCAL_PORT}" "$admin_pw" "$PW_CACHE"; then
+    token="$SHARKO_LOGIN_TOKEN"
+elif [ "$SHARKO_LOGIN_STATUS" = "401" ] && [ "$admin_pw_source" = "cache" ]; then
+    # A cache file left from an older install: try the first-password
+    # Secret once.
+    secret_pw=$(kctl get secret -n "${SHARKO_NAMESPACE}" sharko-initial-admin-secret \
+        -o jsonpath='{.data.password}' 2>/dev/null | base64 -d 2>/dev/null || true)
+    if [ -n "$secret_pw" ] && [ "$secret_pw" != "$admin_pw" ]; then
+        echo "      the cached password was refused; trying sharko-initial-admin-secret"
+        if sharko_admin_login "http://localhost:${SHARKO_LOCAL_PORT}" "$secret_pw" "$PW_CACHE"; then
+            token="$SHARKO_LOGIN_TOKEN"
+        fi
+    fi
+    unset secret_pw
+fi
 
 if [ -z "$token" ]; then
     echo "[FAIL] login failed — admin password may be wrong, or /api/v1/auth/login is unreachable" >&2
     _exit_or_return 1
     return 1 2>/dev/null || exit 1
+fi
+# The password that works now: the new one when Sharko asked for a change.
+admin_pw="$SHARKO_LOGIN_PASSWORD"
+if [ "$SHARKO_LOGIN_CHANGED" != "1" ]; then
+    sharko_save_password "$PW_CACHE" "$admin_pw" || true
 fi
 echo "      login ok (token prefix: ${token:0:24}...)"
 
@@ -390,10 +418,19 @@ if [ "$SOURCED" = "1" ]; then
     echo "[done] \$ADMIN_PW and \$TOKEN exported into your shell."
     echo "       Next: ./scripts/smoke.sh"
 else
+    # The password is never printed: the export line reads it from the cache
+    # file (leftover PRE-AUTH-6). %q quotes every value so the lines are safe
+    # to paste (leftover PRE-BL-1).
     echo "[done] Run these in your shell to export the credentials:"
     echo
-    echo "  export ADMIN_PW=$admin_pw"
-    echo "  export TOKEN=$token"
+    if [ "$(cat "$PW_CACHE" 2>/dev/null)" = "$admin_pw" ]; then
+        # shellcheck disable=SC2016 # $(cat ...) is for the shell the line is pasted into
+        printf '  export ADMIN_PW="$(cat %q)"\n' "$PW_CACHE"
+    else
+        echo "  The admin password could not be saved in ${PW_CACHE}, so there is no line for it."
+        echo "  Run 'source scripts/dev-rebuild.sh' to get \$ADMIN_PW in your shell."
+    fi
+    printf '  export TOKEN=%q\n' "$token"
     echo
     echo "Then: ./scripts/smoke.sh"
 fi

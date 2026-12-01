@@ -220,7 +220,9 @@ func TestWalkC_RoleChangeNeverTurnsADisabledUserBackOn(t *testing.T) {
 }
 
 func TestWalkC_CreateUserMessageSaysWhatReallyHappens(t *testing.T) {
-	const want = "User created. Share the temporary password with them. They should change it after they log in, on the Account page."
+	// Since leftover LO-24 Sharko makes the new user pick a new password at
+	// the first login, and the sentence says so.
+	const want = "User created. Share the temporary password with them. They must pick a new password when they log in."
 	if CreateUserMessage != want {
 		t.Fatalf("CreateUserMessage = %q, want %q", CreateUserMessage, want)
 	}
@@ -235,8 +237,9 @@ func TestWalkC_CreateUserMessageSaysWhatReallyHappens(t *testing.T) {
 	if got["message"] != want {
 		t.Errorf("message = %q, want %q", got["message"], want)
 	}
-	// Sharko does not force the change, so it must not say it does.
-	for _, banned := range []string{"must change", "first login"} {
+	// The old words said the change was up to the user, and the words
+	// before those named a "first login" step that did not exist.
+	for _, banned := range []string{"should change it after they log in", "on the Account page", "must change", "first login"} {
 		if strings.Contains(rw.Body.String(), banned) {
 			t.Errorf("the answer still says %q", banned)
 		}
