@@ -393,6 +393,10 @@ func (s *Server) runInitOperation(
 	// Step 1: Creating bootstrap files
 	files, filesErr := orch.CollectBootstrapFiles(ctx)
 	if filesErr != nil {
+		// The operation text below is Sharko's own sentence (the chart
+		// probe never passes on the parser's or the registry's words); the
+		// log line names the step and the error's type for the request id.
+		orchestrator.LogAnswerFailure(ctx, "init_collect_files", "", filesErr)
 		s.opsStore.UpdateStep(sessionID, operations.StatusFailed, filesErr.Error())
 		s.opsStore.Fail(sessionID, "failed to collect bootstrap files: "+filesErr.Error())
 		return

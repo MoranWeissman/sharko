@@ -19,6 +19,7 @@ package orchestrator
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -183,6 +184,14 @@ func doManifestRequest(ctx context.Context, client *http.Client, manifestURL, be
 	return resp, nil
 }
 
+// Why the registry's anonymous token could not be used. They go inside the
+// "registry unreachable or timed out (...)" sentence the init operation
+// shows, so they are Sharko's words, never the parser's.
+const (
+	RegistryTokenAddressNotValidReason = "the registry's token address is not a valid address"
+	RegistryTokenAnswerNotJSONReason   = "the registry's token answer was not valid JSON"
+)
+
 // fetchAnonymousToken implements the OCI/Docker Registry v2 anonymous
 // bearer-token challenge-response: a 401 response carries a
 // WWW-Authenticate header naming a realm, service, and scope; the client
@@ -196,9 +205,13 @@ func fetchAnonymousToken(ctx context.Context, client *http.Client, challenge str
 		return "", fmt.Errorf("registry did not present a recognizable bearer-token challenge")
 	}
 
+	// The realm is the registry's own text. When it does not parse, the
+	// parser's words quote it back (and may name an address), and they reach
+	// the init operation a person reads. Say what went wrong in Sharko's
+	// words instead (MF review 2, finding 4).
 	tokenURL, err := url.Parse(realm)
 	if err != nil {
-		return "", fmt.Errorf("parsing token realm %q: %w", realm, err)
+		return "", errors.New(RegistryTokenAddressNotValidReason)
 	}
 	q := tokenURL.Query()
 	for k, v := range params {
@@ -234,7 +247,8 @@ func fetchAnonymousToken(ctx context.Context, client *http.Client, challenge str
 		AccessToken string `json:"access_token"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
-		return "", fmt.Errorf("decoding token response: %w", err)
+		// The JSON reader's words quote what the registry sent back.
+		return "", errors.New(RegistryTokenAnswerNotJSONReason)
 	}
 	if body.Token != "" {
 		return body.Token, nil

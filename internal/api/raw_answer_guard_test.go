@@ -17,13 +17,20 @@ package api
 // This test walks every shipping file of internal/api with types, and fails
 // when an answer that can be a 5xx flattens an error into its text:
 //
-//   - a zero-argument .Error() on a value whose type is an error, or
-//   - an error value handed to fmt.Sprint, Sprintf, Sprintln or Errorf,
+//   - a zero-argument .Error() on a value whose type is an error,
+//   - an error value handed to fmt.Sprint, Sprintf, Sprintln or Errorf, or
+//   - credsafe.Sentence(err), which hands back the error's own text for any
+//     error that did not come out of a credentials backend (MF review 2,
+//     finding 5; credsafeOr is the safe form),
 //
 // anywhere inside the text arguments of writeError, writeCodedError,
 // writeErrorWithCause (the headline only: its error argument is shaped by
-// shapeError's safe rules), writeJSON, writeUnavailable or http.Error. A
-// status that is not a constant counts as one that can be a 5xx.
+// shapeError's safe rules), writeJSON, writeUnavailable, writeStepFailure,
+// writeStructuredError, writeUserHalfFailure or http.Error, and of the two
+// operation-store writes a person reads back (operations.Store's UpdateStep
+// detail and Fail message: the init wizard shows them). A status that is not
+// a constant counts as one that can be a 5xx; an operation-store write
+// counts as one always.
 //
 // # The allow-list
 //
@@ -34,11 +41,24 @@ package api
 //
 // # What it cannot see, said plainly
 //
-// An error flattened into a string variable first (msg := err.Error(), then
-// writeError(w, 500, msg)) is a plain string by the time it reaches the
-// writer. So is a result struct whose field was filled with err.Error() in
-// another function. Those were sorted by hand when this guard was written;
-// this guard keeps the straight-from-a-call shape from coming back.
+// It looks only at the expression written inside the writer call. So it
+// does not see:
+//
+//   - an error flattened into a string variable first (msg := err.Error(),
+//     then writeError(w, 500, msg)): a plain string by the time it reaches
+//     the writer;
+//   - a result struct or map whose field was filled with err.Error() in
+//     another function, then sent with writeJSON;
+//   - a helper of this package that takes an error and returns a string
+//     (credsafeOr, kubernetesFailedSentence, ...): the guard trusts that the
+//     helper builds Sharko's own sentence, and each helper has its own test;
+//   - an error whose Error() text is already the other side's words, handed
+//     on as a value to a writer that reads it (writeErrorWithCause's error
+//     argument is shaped by shapeError, which has its own tests);
+//   - answers written by packages other than internal/api.
+//
+// Those were sorted by hand when this guard was written; this guard keeps
+// the straight-from-a-call shapes from coming back.
 //
 // # It refuses to pass vacuously
 //
@@ -74,7 +94,12 @@ type rawAnswerWriter struct {
 	// mayBeUnused: no shipping file calls it today, so the walk does not
 	// insist on seeing one.
 	mayBeUnused bool
+	// recv, when set, makes this a method on that named type (package path
+	// and type name), as with the operation store. Unset: a plain function.
+	recv string
 }
+
+const operationsStoreType = "github.com/MoranWeissman/sharko/internal/operations.Store"
 
 var rawAnswerWriters = map[string]rawAnswerWriter{
 	"writeError":          {pkg: "github.com/MoranWeissman/sharko/internal/api", status: 1, texts: []int{2}},
@@ -85,7 +110,17 @@ var rawAnswerWriters = map[string]rawAnswerWriter{
 	// writeStepFailure(w, r, status, step, sentence, err): the sentence is
 	// what a person reads; err goes to the log only.
 	"writeStepFailure": {pkg: "github.com/MoranWeissman/sharko/internal/api", status: 2, texts: []int{4}},
-	"Error":            {pkg: "net/http", status: 2, texts: []int{1}, mayBeUnused: true},
+	// writeStructuredError(w, status, code, message) and
+	// writeUserHalfFailure(w, status, sentence, revoked): MF review 2,
+	// finding 5. The guard did not know them, so a raw text sent through
+	// them was not seen.
+	"writeStructuredError": {pkg: "github.com/MoranWeissman/sharko/internal/api", status: 1, texts: []int{3}},
+	"writeUserHalfFailure": {pkg: "github.com/MoranWeissman/sharko/internal/api", status: 1, texts: []int{2}},
+	"Error":                {pkg: "net/http", status: 2, texts: []int{1}, mayBeUnused: true},
+	// The operation store: the init wizard polls the operation and shows
+	// the step detail and the failure message as they are.
+	"UpdateStep": {pkg: "github.com/MoranWeissman/sharko/internal/operations", status: -1, fixed: 500, texts: []int{2}, recv: operationsStoreType},
+	"Fail":       {pkg: "github.com/MoranWeissman/sharko/internal/operations", status: -1, fixed: 500, texts: []int{1}, recv: operationsStoreType},
 }
 
 // rawAnswerSite is one place an answer flattens an error.
@@ -126,6 +161,12 @@ var rawAnswerAllowed = map[string]string{
 	"clusters_takeover.go handleClusterDropLegacyLabels writeError(w, http.StatusBadGateway, refused.Error())": "" +
 		"argosecrets.DropRefusedError is Sharko's own refusal, which says what to do; any other DropLabels " +
 		"failure takes the writeStepFailure line below it.",
+	"init.go runInitOperation s.opsStore.UpdateStep(sessionID, operations.StatusFailed, filesErr.Error())": "" +
+		"CollectBootstrapFiles returns only Sharko's sentences: the fixed no-repository sentence, or the chart " +
+		"probe's refusal, whose reason in brackets is one of the probe's own (MF review 2 finding 4 took out the " +
+		"URL parser's and the JSON reader's words; doManifestRequest uses credsafe.PlainFailureReason).",
+	"init.go runInitOperation s.opsStore.Fail(sessionID, \"failed to collect bootstrap files: \" + filesErr.Error())": "" +
+		"the same CollectBootstrapFiles error as the step detail above: Sharko's sentences only.",
 	"users.go writeUserStoreError writeError(w, status, err.Error())": "" +
 		"the line above returns unless status is below 500, so this is always a 4xx: the user store's own " +
 		"sentence about what the caller asked for (no such user, a password that is too short).",
@@ -221,7 +262,25 @@ func rawAnswerWriterOf(p *packages.Package, call *ast.CallExpr) (string, rawAnsw
 	if !ok || obj.Pkg() == nil || obj.Pkg().Path() != wr.pkg {
 		return "", rawAnswerWriter{}, false
 	}
-	if sig, ok := obj.Type().(*types.Signature); ok && sig.Recv() != nil {
+	sig, _ := obj.Type().(*types.Signature)
+	if sig == nil {
+		return "", rawAnswerWriter{}, false
+	}
+	if wr.recv == "" {
+		if sig.Recv() != nil {
+			return "", rawAnswerWriter{}, false
+		}
+		return id.Name, wr, true
+	}
+	if sig.Recv() == nil {
+		return "", rawAnswerWriter{}, false
+	}
+	rt := sig.Recv().Type()
+	if ptr, ok := rt.(*types.Pointer); ok {
+		rt = ptr.Elem()
+	}
+	named, ok := rt.(*types.Named)
+	if !ok || named.Obj().Pkg() == nil || named.Obj().Pkg().Path()+"."+named.Obj().Name() != wr.recv {
 		return "", rawAnswerWriter{}, false
 	}
 	return id.Name, wr, true
@@ -265,6 +324,16 @@ func rawFlattenings(p *packages.Package, e ast.Expr, isErr func(ast.Expr) bool) 
 				return true
 			}
 			if pkgID, ok := sel.X.(*ast.Ident); ok {
+				if pn, ok := p.TypesInfo.Uses[pkgID].(*types.PkgName); ok &&
+					pn.Imported().Path() == "github.com/MoranWeissman/sharko/internal/credsafe" && sel.Sel.Name == "Sentence" {
+					// credsafe.Sentence(err) is err.Error() for every error
+					// that did not come out of a credentials backend.
+					for _, a := range call.Args {
+						if isErr(a) {
+							out = append(out, "credsafe.Sentence("+types.ExprString(a)+")")
+						}
+					}
+				}
 				if pn, ok := p.TypesInfo.Uses[pkgID].(*types.PkgName); ok && pn.Imported().Path() == "fmt" {
 					switch sel.Sel.Name {
 					case "Sprint", "Sprintf", "Sprintln", "Errorf":
