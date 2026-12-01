@@ -170,8 +170,12 @@ func (o *Orchestrator) catalogAddonForV4(ctx context.Context, addonName string) 
 	spec, err := o.readCatalog(ctx)
 	if err != nil {
 		// A blank catalog.yaml already says what is wrong and names the
-		// file. A "reading catalog.yaml: " prefix would only repeat it.
-		if errors.Is(err, ErrCatalogFileEmpty) {
+		// file. A "reading catalog.yaml: " prefix would only repeat it. A
+		// file that came back but is not valid is already a
+		// catalogReadError marked parse; wrapping it again would turn it
+		// into "could not read".
+		var cat *catalogReadError
+		if errors.Is(err, ErrCatalogFileEmpty) || errors.As(err, &cat) {
 			return catalog.CatalogAddon{}, err
 		}
 		return catalog.CatalogAddon{}, &catalogReadError{path: config.AddonCatalogPath, branch: o.gitops.BaseBranch, err: err,

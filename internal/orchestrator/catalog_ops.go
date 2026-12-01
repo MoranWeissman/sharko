@@ -822,7 +822,15 @@ func (o *Orchestrator) readCatalog(ctx context.Context) (config.AddonCatalogSpec
 	if len(bytes.TrimSpace(data)) == 0 {
 		return config.AddonCatalogSpec{}, CatalogFileEmptyError()
 	}
-	return config.LoadAddonCatalog(data)
+	spec, err := config.LoadAddonCatalog(data)
+	if err != nil {
+		// Git gave the file back; it is the file that is wrong (a YAML
+		// error or a break of the catalog schema). The answer says the
+		// file is not valid, not that Sharko could not read it.
+		return config.AddonCatalogSpec{}, &catalogReadError{path: config.AddonCatalogPath, branch: o.gitops.BaseBranch, parse: true, err: err,
+			text: fmt.Sprintf("reading %s: %v", config.AddonCatalogPath, err)}
+	}
+	return spec, nil
 }
 
 // keepUnsetCatalogFields is what makes a second add of an addon safe. old is
