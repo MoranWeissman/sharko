@@ -275,6 +275,13 @@ type connectionComparisonView struct {
 	// CheckedAt is when this check ran, RFC3339.
 	CheckedAt string `json:"checked_at"`
 
+	// startedAt is the exact moment this check began, to the nanosecond.
+	// CheckedAt above is only whole seconds, too coarse to tell two checks
+	// that overlap apart. The store uses this to keep the newest check, not
+	// the one that happened to finish last. Never sent out. Zero means
+	// unknown, and an unknown start is always saved.
+	startedAt time.Time
+
 	// Branch is the configured git branch. Sharko does not discover a default
 	// branch.
 	Branch string `json:"branch"`
@@ -534,9 +541,11 @@ func (s *Server) compareClusterConnection(parent context.Context, cluster string
 		readRef = revision
 	}
 
+	startedAt := time.Now().UTC()
 	view := connectionComparisonView{
 		Cluster:             cluster,
-		CheckedAt:           time.Now().UTC().Format(time.RFC3339),
+		CheckedAt:           startedAt.Format(time.RFC3339),
+		startedAt:           startedAt,
 		Branch:              branch,
 		ComparedCommit:      revision,
 		Differences:         []connectionComparisonDifference{},

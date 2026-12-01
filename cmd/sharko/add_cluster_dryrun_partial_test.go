@@ -78,3 +78,29 @@ func TestAddCluster_ReadRegistryFailedSaysWhyAndExitsNonZero(t *testing.T) {
 		}
 	}
 }
+
+// CT-09: the dry run answer carries a warning when the named secret is not in
+// the secrets store. The CLI prints it, and still exits zero.
+func TestAddClusterDryRun_PrintsMissingSecretWarning_CT09(t *testing.T) {
+	const warn = `The secret "prod-eu" is not in your secrets store. Registering this cluster would still work, but the connection test will say the login is missing until that secret exists.`
+	startCLITestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"status":          "success",
+			"cluster":         map[string]any{"name": "prod-eu"},
+			"completed_steps": []string{"skip_credentials"},
+			"warnings":        []string{warn},
+			"dry_run":         map[string]any{"effective_addons": []string{}, "files_to_write": []any{}, "secrets_to_create": []string{}},
+		})
+	})
+	resetFlags(addClusterCmd)
+	setFlags(t, addClusterCmd, map[string]string{"dry-run": "true"})
+	out, err := captureStdoutT(t, func() error {
+		return addClusterCmd.RunE(addClusterCmd, []string{"prod-eu"})
+	})
+	if err != nil {
+		t.Fatalf("a dry run with a warning should still exit zero: %v", err)
+	}
+	if !strings.Contains(out, "WARNING: "+warn+"\n") {
+		t.Errorf("output does not print the warning:\n%s", out)
+	}
+}

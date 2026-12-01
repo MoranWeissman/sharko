@@ -336,6 +336,9 @@ type connectionCredentialCheckRecord struct {
 	// produced it, so the store and the connection page can never disagree
 	// about when Sharko looked.
 	CheckedAt string
+	// startedAt is when the saved check began (nanoseconds). A check that
+	// began before this is older and is not saved over it.
+	startedAt time.Time
 	// Canonical (B5) is the FULL canonical reconciliation answer for this
 	// connection — the same struct the connection page's own response is a
 	// projection of, computed by the same pure function from the same
@@ -450,10 +453,19 @@ func (st *connectionCredentialCheckStore) recordBy(cluster string, view connecti
 	canonical := connectionCanonicalStateFor(view)
 
 	st.mu.Lock()
+	// The newest check wins, not the one that finishes last. Two checks for
+	// one cluster can overlap; if an older one finishes after a newer one
+	// was saved, it is dropped here: nothing saved, no bell change, no
+	// audit line. The compare and the save happen together under this lock.
+	if prev, ok := st.records[cluster]; ok && !view.startedAt.IsZero() && !prev.startedAt.IsZero() && view.startedAt.Before(prev.startedAt) {
+		st.mu.Unlock()
+		return
+	}
 	st.records[cluster] = connectionCredentialCheckRecord{
 		Status:    status,
 		Detail:    detail,
 		CheckedAt: view.CheckedAt,
+		startedAt: view.startedAt,
 		Canonical: canonical,
 	}
 	announced := st.driftAnnounced[cluster]
@@ -490,9 +502,10 @@ func (st *connectionCredentialCheckStore) recordBy(cluster string, view connecti
 		delete(st.checkFailing, cluster)
 		recovered = true
 	}
-	st.mu.Unlock()
-
+	// The bell follows what was just saved, decided while the lock is still
+	// held so two saves cannot ring in the wrong order.
 	st.ringBell(cluster, status, view.failure, time.Now().UTC())
+	st.mu.Unlock()
 
 	if st.auditFn == nil {
 		return

@@ -386,6 +386,13 @@ func (s *Server) handleDeregisterCluster(w http.ResponseWriter, r *http.Request)
 	}
 	req.Name = name
 
+	// An unknown cleanup value is the caller's mistake: answer 400 before
+	// anything else is read or run.
+	if _, scopeErr := orchestrator.NormalizeCleanupScope(req.Cleanup); scopeErr != nil {
+		writeError(w, http.StatusBadRequest, scopeErr.Error())
+		return
+	}
+
 	orch := orchestrator.New(&s.gitMu, s.credProvider(), ac, git, s.gitopsConfig(), s.repoPaths, nil)
 	s.attachPRTracker(orch)
 	orch.SetSecretManagement(s.addonSecretDefs, s.secretFetcher, remoteclient.NewClientFromKubeconfig)
@@ -412,6 +419,10 @@ func (s *Server) handleDeregisterCluster(w http.ResponseWriter, r *http.Request)
 		// caller can branch on `code` for instead of English text.
 		if orchestrator.IsV4RepoUnsupported(orchErr) {
 			writeCodedError(w, http.StatusConflict, CodeRepoLayout, orchErr.Error(), nil)
+			return
+		}
+		if orchestrator.IsInvalidCleanupScope(orchErr) {
+			writeError(w, http.StatusBadRequest, orchErr.Error())
 			return
 		}
 		// Check for confirmation error.
