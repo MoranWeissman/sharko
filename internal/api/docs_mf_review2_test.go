@@ -29,6 +29,10 @@ var mfReview2ReleaseLines = []struct{ heading, line string }{
 	{"### Answers that changed", "- When the chart registry gives a token address that is not a valid address, the first-run setup now says so in plain words. It used to quote the address and the error of the address reader."},
 	// item B: the add-on catalog answers are picked by the error's type.
 	{"### Answers that changed", "- When Sharko could not read the add-on catalog from Git, `PATCH /api/v1/addons/{name}` now answers `502`. It used to answer `404`, as if the add-on were not in the catalog. An add-on that is not in the catalog still gets `404`, and `POST /api/v1/addons` for an add-on that is already in it still gets `409`. The words of a Git error no longer pick these answers."},
+	// finding 12: the un-adopt that opened no pull request does not say one merged.
+	{"### Answers that changed", "- When a cluster is already gone from Git, an un-adopt opens no pull request. If Sharko then cannot take its marks off the cluster's ArgoCD connection, the `message` field now says that no pull request was needed. It used to say that the pull request was merged."},
+	// finding 23: the startup sentence for a refused catalog source names every kind.
+	{"### Answers that changed", "- When Sharko refuses an extra catalog source at startup, the message now names every kind of address that Sharko does not read from: the machine itself, a private network, a link-local address, a cloud machine address, an empty address or multicast. It used to call every refused address private, loopback or link-local, which was wrong for a cloud machine address or a multicast address."},
 	// finding 7: a new user that may or may not be saved.
 	{"### Signing in and users", "- When Sharko saves a new user but then cannot tell whether the save landed, the `500` answer says so, and says to reset that user's password if they are in the user list. It used to say that Sharko could not save the user, and a second try then said the user already exists."},
 }
