@@ -118,3 +118,58 @@ describe('ClusterDetail — Addons number in the side menu', () => {
     expect(nav.textContent).not.toBe('Addons1');
   });
 });
+
+// CT-04: an add-on still rolling out was left out of the All Addons card and
+// the menu number, while the table listed it.
+describe('ClusterDetail — an add-on that is still deploying is counted', () => {
+  const deployingResponse = {
+    ...comparisonResponse,
+    addon_comparisons: [
+      {
+        addon_name: 'podinfo',
+        git_configured: true,
+        git_enabled: true,
+        has_version_override: false,
+        argocd_deployed: true,
+        argocd_health_status: 'Progressing',
+        status: 'deploying',
+        issues: [],
+      },
+      {
+        addon_name: 'reloader',
+        git_configured: true,
+        git_enabled: true,
+        has_version_override: false,
+        argocd_deployed: true,
+        argocd_health_status: 'Healthy',
+        status: 'healthy',
+        issues: [],
+      },
+    ],
+    total_healthy: 1,
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetClusterComparison.mockResolvedValue(deployingResponse);
+    mockFetchTrackedPRs.mockResolvedValue({ prs: [] });
+    mockGetAddonCatalog.mockResolvedValue({ addons: [] });
+  });
+
+  it('counts it in the menu number, the All Addons card and a Deploying card', async () => {
+    renderView();
+    await waitFor(() => expect(screen.getByText('prod-eu')).toBeInTheDocument());
+    expect(screen.getByRole('button', { name: /^Addons/ }).textContent).toBe('Addons2');
+    expect(screen.getByRole('button', { name: /All Addons/ }).textContent).toContain('2');
+    const card = screen.getByRole('button', { name: /Deploying/ });
+    expect(card.textContent).toContain('1');
+  });
+
+  it('clicking the Deploying card shows only the deploying row', async () => {
+    renderView();
+    await waitFor(() => expect(screen.getByText('prod-eu')).toBeInTheDocument());
+    screen.getByRole('button', { name: /Deploying/ }).click();
+    await waitFor(() => expect(screen.queryByText('reloader')).not.toBeInTheDocument());
+    expect(screen.getByText('podinfo')).toBeInTheDocument();
+  });
+});

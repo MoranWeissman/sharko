@@ -103,6 +103,7 @@ type StatusFilter =
   | 'with_issues'
   | 'missing_in_argocd'
   | 'untracked'
+  | 'deploying'
   | 'disabled_in_git';
 
 // ClusterChangesSection — the unified "Changes" tab content (V2-cleanup-84.2).
@@ -1371,6 +1372,8 @@ export function ClusterDetail() {
           return addon.status === 'missing_in_argocd';
         case 'untracked':
           return addon.status === 'untracked_in_argocd';
+        case 'deploying':
+          return addon.status === 'deploying';
         case 'disabled_in_git':
           return addon.status === 'disabled_in_git';
         default:
@@ -1511,7 +1514,12 @@ CLUSTER_NOT_FOUND_DESCRIPTION
 
   if (!data) return null;
 
+  // An add-on still rolling out has its own count. The server's five totals
+  // leave it out, so count the rows here: the tile, the menu number and the
+  // table all agree.
+  const deployingCount = (data.addon_comparisons ?? []).filter((a) => a.status === 'deploying').length;
   const allCount =
+    deployingCount +
     data.total_healthy +
     data.total_with_issues +
     data.total_missing_in_argocd +
@@ -1561,6 +1569,13 @@ CLUSTER_NOT_FOUND_DESCRIPTION
       value: data.total_untracked_in_argocd,
       color: 'warning',
       icon: <Eye className="h-5 w-5" />,
+    },
+    {
+      key: 'deploying',
+      title: 'Deploying',
+      value: deployingCount,
+      color: 'default',
+      icon: <Loader2 className="h-5 w-5" />,
     },
     {
       key: 'disabled_in_git',

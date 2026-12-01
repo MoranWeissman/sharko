@@ -22,7 +22,7 @@ interface DetailNavPanelProps {
 
 export function DetailNavPanel({ sections, activeKey, onSelect }: DetailNavPanelProps) {
   return (
-    <div className="w-48 shrink-0 rounded-lg ring-2 ring-[#6aade0] bg-[#e0f0ff] p-1">
+    <div className="w-48 shrink-0 rounded-lg ring-2 ring-[#6aade0] bg-[#e0f0ff] p-1 dark:ring-gray-700 dark:bg-gray-800">
       <nav className="p-3 space-y-4">
         {sections.map((group, gi) => (
           <div key={gi}>
@@ -41,7 +41,7 @@ export function DetailNavPanel({ sections, activeKey, onSelect }: DetailNavPanel
                       ? 'border-l-4 border-[#0a2a4a] bg-[#bee0ff] font-semibold text-[#0a2a4a] shadow-sm dark:border-blue-400 dark:bg-gray-700 dark:text-white'
                       : item.destructive
                         ? 'border-l-[3px] border-transparent text-red-600 hover:bg-[#d6eeff] dark:text-red-400 dark:hover:bg-red-900/20'
-                        : 'border-l-[3px] border-transparent text-[#1a4a6a] hover:bg-[#d6eeff] dark:text-gray-400 dark:hover:bg-gray-700'
+                        : 'border-l-[3px] border-transparent text-[#1a4a6a] hover:bg-[#d6eeff] dark:text-gray-200 dark:hover:bg-gray-700'
                   }`}
                 >
                   <span className="flex items-center gap-2">
@@ -49,7 +49,7 @@ export function DetailNavPanel({ sections, activeKey, onSelect }: DetailNavPanel
                     <span>{item.label}</span>
                   </span>
                   {item.badge !== undefined && (
-                    <span className="rounded-full bg-[#d6eeff] px-1.5 py-0.5 text-xs font-medium text-[#2a5a7a] dark:bg-gray-700 dark:text-gray-400">
+                    <span className="rounded-full bg-[#d6eeff] px-1.5 py-0.5 text-xs font-medium text-[#2a5a7a] dark:bg-gray-700 dark:text-gray-200">
                       {item.badge}
                     </span>
                   )}

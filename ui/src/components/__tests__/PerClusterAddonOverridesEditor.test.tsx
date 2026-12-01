@@ -283,3 +283,27 @@ describe('PerClusterAddonOverridesEditor on a v4 repo (read-only)', () => {
     )
   })
 })
+
+describe('PerClusterAddonOverridesEditor — Sharko system rows', () => {
+  it('does not offer Sharko\'s own connection-check app to set values for', async () => {
+    const addons = [
+      ...buildAddons(),
+      {
+        addon_name: 'connectivity-check-test-cluster',
+        git_configured: false,
+        git_enabled: false,
+        has_version_override: false,
+        argocd_deployed: true,
+        status: 'sharko_system',
+        issues: [],
+      } as AddonComparisonStatus,
+    ]
+    const { container } = render(
+      <PerClusterAddonOverridesEditor clusterName="test-cluster" addons={addons} />,
+    )
+    await waitFor(() => expect(getClusterAddonValuesMock).toHaveBeenCalled())
+    const names = Array.from(container.querySelectorAll('option')).map((o) => o.textContent)
+    expect(names.some((n) => n?.includes('cert-manager'))).toBe(true)
+    expect(names.some((n) => n?.includes('connectivity-check'))).toBe(false)
+  })
+})
