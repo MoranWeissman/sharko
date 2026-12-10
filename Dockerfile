@@ -53,12 +53,24 @@ FROM alpine:3.21
 # cached RUN layer whose text is unchanged. Having the floor in the command
 # text is what makes every older cached layer unusable. `min` is the one
 # place to change the floor.
-RUN min=3.3.7-r2 && \
-    apk add --no-cache ca-certificates "libcrypto3>=$min" "libssl3>=$min" && \
+# BusyBox floor: busybox, busybox-binsh and ssl_client must be 1.37.0-r15 or
+# later, which fixes CVE-2026-140044 (High). Sharko never runs the BusyBox
+# HTTP server, but the scan gate rightly blocks a High that has a fix. The
+# alpine:3.21 base layer carries r14, so the three are asked for in the
+# same command and checked by the same kind of loop. `bbmin` is the one
+# place to change this floor.
+RUN min=3.3.7-r2 && bbmin=1.37.0-r15 && \
+    apk add --no-cache ca-certificates "libcrypto3>=$min" "libssl3>=$min" \
+      "busybox>=$bbmin" "busybox-binsh>=$bbmin" "ssl_client>=$bbmin" && \
     for p in libcrypto3 libssl3; do \
       v=$(awk -v p="$p" '/^P:/{n=substr($0,3)} /^V:/{if (n==p) print substr($0,3)}' /lib/apk/db/installed); \
       echo "$p installed: ${v:-none} (floor $min)"; \
       [ -n "$v" ] && [ "$(apk version -t "$v" "$min")" != "<" ] || { echo "$p is below $min" >&2; exit 1; }; \
+    done && \
+    for p in busybox busybox-binsh ssl_client; do \
+      v=$(awk -v p="$p" '/^P:/{n=substr($0,3)} /^V:/{if (n==p) print substr($0,3)}' /lib/apk/db/installed); \
+      echo "$p installed: ${v:-none} (floor $bbmin)"; \
+      [ -n "$v" ] && [ "$(apk version -t "$v" "$bbmin")" != "<" ] || { echo "$p is below $bbmin" >&2; exit 1; }; \
     done && \
     mkdir -p /home/sharko/.sharko && \
     chown -R 1001:1001 /home/sharko && \
