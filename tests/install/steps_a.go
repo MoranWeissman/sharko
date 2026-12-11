@@ -74,11 +74,14 @@ func (s *suite) stepPreflight() {
 	}
 }
 
-// norm removes the chart's own version label lines, which are the only part
-// of a render that may differ for the same templates.
+// norm drops what helm prints besides the render itself (the "Pulled:" and
+// "Digest:" lines of an OCI pull, warnings), so two renders can be compared.
 func norm(s string) string {
 	var out []string
 	for _, l := range strings.Split(s, "\n") {
+		if strings.HasPrefix(l, "Pulled:") || strings.HasPrefix(l, "Digest:") || strings.HasPrefix(l, "WARNING:") {
+			continue
+		}
 		out = append(out, strings.TrimRight(l, " \t\r"))
 	}
 	return strings.Join(out, "\n")
@@ -240,15 +243,37 @@ func (s *suite) stepInstallSharko() {
 	}
 	s.kubectlOK(s.hub, "rollout", "status", "deploy/sharko", "-n", sharkoNS, "--timeout=60s")
 
-	// The pod must run the image built from this commit.
+	// The pod must run the image built from this commit. Docker's image ID is
+	// the digest of the image's config. The kind node knows the same image
+	// under the same ID, and under a manifest digest, which is what the pod
+	// reports. Both must match what was built.
 	pods, _ := s.sharkoPods()
-	id := strings.TrimPrefix(s.imageID, "sha256:")
-	if len(pods) == 0 || !strings.Contains(pods[0].ImageID, id) {
-		got := ""
-		if len(pods) > 0 {
-			got = pods[0].ImageID
+	ins := s.run(30*time.Second, "", nil, "", "docker", "exec", s.hub.Name+"-control-plane",
+		"crictl", "inspecti", "-o", "json", "docker.io/library/"+s.imageRef)
+	var node struct {
+		Status struct {
+			ID          string   `json:"id"`
+			RepoDigests []string `json:"repoDigests"`
+		} `json:"status"`
+	}
+	if ins.Err != nil || json.Unmarshal([]byte(ins.Out), &node) != nil {
+		t.Fatalf("could not read the image from the hub node: %v\n%s", ins.Err, tail(ins.Out, 500))
+	}
+	if strings.TrimPrefix(node.Status.ID, "sha256:") != strings.TrimPrefix(s.imageID, "sha256:") {
+		t.Fatalf("the image on the hub node is not the one built for this commit.\nnode image id: %s\nbuilt image id: %s", node.Status.ID, s.imageID)
+	}
+	podImage := ""
+	if len(pods) > 0 {
+		podImage = pods[0].ImageID
+	}
+	okDigest := false
+	for _, d := range node.Status.RepoDigests {
+		if i := strings.Index(d, "@"); i >= 0 && strings.Contains(podImage, d[i+1:]) {
+			okDigest = true
 		}
-		t.Fatalf("the running Sharko pod does not run the image built for this commit.\npod imageID: %s\nbuilt image: %s", got, s.imageID)
+	}
+	if !okDigest {
+		t.Fatalf("the running Sharko pod does not run the image built for this commit.\npod imageID: %s\nnode digests: %v\nbuilt image id: %s", podImage, node.Status.RepoDigests, s.imageID)
 	}
 
 	s.sharkoPF = s.forward(s.hub, sharkoNS, "svc/sharko", 80)
@@ -349,11 +374,6 @@ func (s *suite) stepFirstRun() {
 	s.requireNoGiteaFile("managed-clusters.yaml")
 	s.waitAppsGood(5*time.Minute, "sharko-engine")
 }
-
-func (s *suite) stepRegister() {}
-func (s *suite) stepCatalog()  {}
-func (s *suite) stepEnable()   {}
-func (s *suite) stepRemove()   {}
 
 func lookPath(name string) (string, error) {
 	for _, d := range filepath.SplitList(os.Getenv("PATH")) {
