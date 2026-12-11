@@ -637,6 +637,31 @@ env-gated escape hatch to point at a non-`github.com` host — was already
 closed by the `SHARKO_E2E_GIT_HOSTS_ALLOWLIST` work described above; this
 suite didn't need to touch it.
 
+## Install and use suite
+
+`tests/install` has one test, `TestInstallAndUse`. It does what a new user does, with nothing faked:
+it installs ArgoCD with the Helm path from the docs, installs the Sharko chart with an image built from
+this commit, sets Sharko up with the CLI, registers two clusters, adds two add-ons, turns them on, checks
+they run on the spokes, then turns them off and checks that nothing is left.
+
+```
+make test-install          # about 25 minutes, needs docker, kind, kubectl, helm 3, go
+make test-install-clean    # deletes only sharko-inst-* kind clusters that carry the install label
+```
+
+- It needs about 6 GB of free Docker memory (three kind nodes). Run it alone.
+- The target points `KUBECONFIG` at a file that does not exist, so a call that forgets its own
+  kubeconfig fails instead of reaching your default cluster. Helm and the CLI use temp folders.
+- `INSTALL_KEEP=1` keeps the clusters after a failure. Delete them with `make test-install-clean`.
+- `SHARKO_INSTALL_IMAGE=<ref>` uses an image that is already built (CI does this to use a build cache).
+- On failure, diagnostics go to `$E2E_DIAG_DIR/TestInstallAndUse/`. Tokens and passwords are replaced
+  with `[hidden]` before anything is written.
+- The engine chart that the commit pins (`internal/engineversion`) must already be published on ghcr.io.
+  If you change `charts/sharko-engine/`, bump its version and publish it with the Engine Chart Publish
+  workflow. Step 0 checks both.
+- CI: job `install-e2e` in `e2e.yml` (the `e2e` label, dispatch, nightly) and `release-gate-install` in
+  `release.yml` (part of the release evidence gate).
+
 ## CI integration
 
 `.github/workflows/e2e.yml` runs the full lane on three triggers:
