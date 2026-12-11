@@ -14,7 +14,7 @@ import (
 const (
 	defaultArgoCDNamespace  = "argocd"
 	defaultArgoCDInstallURL = "https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml"
-	defaultArgoCDWait       = 3 * time.Minute
+	defaultArgoCDWait       = 6 * time.Minute
 )
 
 // argoCDInstallURL returns the upstream install-manifest URL. When
@@ -38,7 +38,7 @@ func argoCDInstallURL() string {
 // The implementation mirrors tests/e2e/setup.sh:
 //   - kubectl create namespace argocd      (ignore "already exists")
 //   - kubectl apply --server-side --force-conflicts -n argocd -f <install.yaml>
-//   - kubectl wait --for=condition=available --timeout=120s deployment/argocd-server -n argocd
+//   - kubectl wait --for=condition=available --timeout=300s deployment/argocd-server -n argocd
 //
 // Server-side apply is mandatory because the ApplicationSet CRD metadata
 // exceeds the 256 KiB limit of client-side apply's last-applied-configuration
@@ -95,7 +95,7 @@ func InstallArgoCD(t *testing.T, cluster KindCluster) {
 			"--kubeconfig", cluster.Kubeconfig,
 			"wait",
 			"--for=condition=available",
-			"--timeout=120s",
+			"--timeout=300s",
 			"-n", ns,
 			"deployment/argocd-server",
 		).CombinedOutput()
