@@ -9,6 +9,7 @@ import (
 
 	"github.com/MoranWeissman/sharko/internal/catalog"
 	"github.com/MoranWeissman/sharko/internal/config"
+	"github.com/MoranWeissman/sharko/internal/credsafe"
 	"github.com/MoranWeissman/sharko/internal/models"
 	"github.com/MoranWeissman/sharko/internal/providers"
 )
@@ -20,10 +21,30 @@ import (
 
 const pushGateSecretValue = "s3cr3t-VALUE-never-shown"
 
+// pushGateStore is a fake secrets store. A path it does not hold answers
+// the way the real stores do for a value that is not there: marked
+// credsafe.IsNotFound. readErr, when set, is what every read answers
+// instead (a store that is down or refuses Sharko).
+type pushGateStore struct {
+	values  map[string][]byte
+	readErr error
+}
+
+func (s *pushGateStore) GetSecretValue(_ context.Context, path string) ([]byte, error) {
+	if s.readErr != nil {
+		return nil, s.readErr
+	}
+	v, ok := s.values[path]
+	if !ok {
+		return nil, credsafe.MarkNotFound(errors.New("not there: " + path))
+	}
+	return v, nil
+}
+
 // storeWith returns a PushSecretSourceFn over a fake store holding values.
 func storeWith(values map[string][]byte) PushSecretSourceFn {
 	return func() (SecretValueFetcher, error) {
-		return &mockSecretFetcher{secrets: values}, nil
+		return &pushGateStore{values: values}, nil
 	}
 }
 
@@ -97,6 +118,10 @@ func TestPushSecretGate_Sentences(t *testing.T) {
 		"missing": {
 			PushSecretSourceMissingMessage("datadog", "datadog-keys", "app-key", "secrets/datadog/app-key"),
 			`datadog needs the Kubernetes Secret "datadog-keys" to install, but Sharko cannot read its "app-key" value from "secrets/datadog/app-key" in your secrets store. No pull request was opened. Add the value to your secrets store, or set required_for: runtime on this secret in catalog.yaml if datadog can start without it.`,
+		},
+		"unreadable": {
+			PushSecretSourceUnreadableMessage("datadog", "datadog-keys", "api-key", "secrets/datadog/api-key"),
+			`datadog needs the Kubernetes Secret "datadog-keys" to install, but Sharko could not read its "api-key" value from "secrets/datadog/api-key" in your secrets store. No pull request was opened. Check that the secrets store is up and that Sharko is allowed to read that path, then try again.`,
 		},
 		"no store": {
 			PushSecretNoStoreMessage("datadog", "datadog-keys"),
@@ -183,6 +208,24 @@ func TestEnableAddonV4_RefusesWhenTheStoreCannotBeOpened(t *testing.T) {
 	wantRefusal(t, err, git, PushSecretStoreUnreachableMessage("datadog", "datadog-keys"))
 	if strings.Contains(err.Error(), "backend said") {
 		t.Errorf("the store's own error text reached the answer: %v", err)
+	}
+}
+
+// A read that fails for any other reason than "not there" (the store is
+// down, or refuses Sharko) must not tell the user to add a value that may
+// well be there, and the store's words stay out of the answer.
+func TestEnableAddonV4_StoreReadFailureIsNotCalledMissing(t *testing.T) {
+	git := newMockGitProvider()
+	git.files[config.AddonCatalogPath] = pushGateCatalog(t, "install")
+	orch := pushGateOrch(t, git)
+	orch.SetPushSecretSource(func() (SecretValueFetcher, error) {
+		return &pushGateStore{readErr: errors.New("AccessDeniedException: role sharko-reader may not read")}, nil
+	})
+
+	_, err := orch.EnableAddonV4(context.Background(), EnableAddonV4Request{Cluster: "prod-eu", Addon: "datadog", Yes: true})
+	wantRefusal(t, err, git, PushSecretSourceUnreadableMessage("datadog", "datadog-keys", "api-key", "secrets/datadog/api-key"))
+	if strings.Contains(err.Error(), "AccessDenied") || strings.Contains(err.Error(), "Add the value") {
+		t.Errorf("wrong advice or store words in the answer: %v", err)
 	}
 }
 

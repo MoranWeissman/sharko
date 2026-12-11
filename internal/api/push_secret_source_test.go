@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/MoranWeissman/sharko/internal/config"
+	"github.com/MoranWeissman/sharko/internal/credsafe"
 	"github.com/MoranWeissman/sharko/internal/models"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
 	"github.com/MoranWeissman/sharko/internal/providers"
@@ -71,7 +72,8 @@ type mapAddonSecretStore map[string]string
 func (m mapAddonSecretStore) GetSecretValue(_ context.Context, path string) ([]byte, error) {
 	v, ok := m[path]
 	if !ok {
-		return nil, errors.New("not found: " + path)
+		// Same as the real stores: a value that is not there is marked.
+		return nil, credsafe.MarkNotFound(errors.New("not found: " + path))
 	}
 	return []byte(v), nil
 }

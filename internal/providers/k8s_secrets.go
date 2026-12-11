@@ -141,11 +141,19 @@ func (p *KubernetesSecretProvider) GetSecretValue(ctx context.Context, path stri
 		// name the ServiceAccount out of a 403, the API server host, or
 		// whatever an admission webhook decided to say. The path checks
 		// above return Sharko-authored refusals and stay unmarked.
-		return nil, credsafe.MarkSecretValue(fmt.Errorf("getting secret %q in namespace %q: %w", secretName, namespace, err))
+		wrapped := fmt.Errorf("getting secret %q in namespace %q: %w", secretName, namespace, err)
+		// Only the API server's typed NotFound means "the value is not
+		// there" (credsafe.IsNotFound). A 403 or a network failure stays
+		// unmarked, so the addon-enable gate does not tell the user to add
+		// a value that may well exist.
+		if apierrors.IsNotFound(err) {
+			wrapped = credsafe.MarkNotFound(wrapped)
+		}
+		return nil, credsafe.MarkSecretValue(wrapped)
 	}
 	val, ok := secret.Data[key]
 	if !ok {
-		return nil, fmt.Errorf("secret %q/%q has no key %q", namespace, secretName, key)
+		return nil, credsafe.MarkNotFound(fmt.Errorf("secret %q/%q has no key %q", namespace, secretName, key))
 	}
 	slog.Debug("[provider] GetSecretValue success (k8s)", "path", path)
 	return val, nil

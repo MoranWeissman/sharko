@@ -28,6 +28,7 @@ import (
 	"sort"
 
 	"github.com/MoranWeissman/sharko/internal/catalog"
+	"github.com/MoranWeissman/sharko/internal/credsafe"
 	"github.com/MoranWeissman/sharko/internal/logging"
 )
 
@@ -53,6 +54,15 @@ func PushSecretSourceMissingMessage(addon, secretName, key, path string) string 
 	return fmt.Sprintf(
 		"%s needs the Kubernetes Secret %q to install, but Sharko cannot read its %q value from %q in your secrets store. No pull request was opened. Add the value to your secrets store, or set required_for: runtime on this secret in catalog.yaml if %s can start without it.",
 		addon, secretName, key, path, addon)
+}
+
+// PushSecretSourceUnreadableMessage is said when the secrets store did not
+// say the value is missing but the read still failed: the store is down,
+// or it refused Sharko. Names only; the store's own words never.
+func PushSecretSourceUnreadableMessage(addon, secretName, key, path string) string {
+	return fmt.Sprintf(
+		"%s needs the Kubernetes Secret %q to install, but Sharko could not read its %q value from %q in your secrets store. No pull request was opened. Check that the secrets store is up and that Sharko is allowed to read that path, then try again.",
+		addon, secretName, key, path)
 }
 
 // PushSecretNoStoreMessage is said when a `required_for: install` secret
@@ -145,7 +155,16 @@ func (o *Orchestrator) v4PushSourceProblems(ctx context.Context, addon catalog.C
 				log.Warn("[secrets] enable refused: cannot read a secret the addon needs to install",
 					"step", "check-secret-source",
 					"addon", addon.Name, "secret", ref.SecretName, "key", key, "path", path)
-				problems = append(problems, PushSecretSourceMissingMessage(addon.Name, ref.SecretName, key, path))
+				// Only a value the store says is not there gets "add the
+				// value". A store that is down or refuses Sharko gets
+				// "check the store and Sharko's access" — the value may
+				// well be there. Decided by marker (credsafe.IsNotFound),
+				// never by the error's words.
+				if credsafe.IsNotFound(err) {
+					problems = append(problems, PushSecretSourceMissingMessage(addon.Name, ref.SecretName, key, path))
+				} else {
+					problems = append(problems, PushSecretSourceUnreadableMessage(addon.Name, ref.SecretName, key, path))
+				}
 				break
 			}
 		}
