@@ -268,8 +268,7 @@ func (s *Server) runInitOperation(
 	ac orchestrator.ArgocdClient,
 	templateFS fs.FS,
 ) {
-	orch := orchestrator.New(&s.gitMu, s.credProvider(), ac, gp, gitopsCfg, s.repoPaths, templateFS)
-	s.attachPRTracker(orch)
+	orch := s.newInitOrchestrator(ac, gp, gitopsCfg, templateFS)
 
 	s.opsStore.Start(sessionID)
 
@@ -925,4 +924,21 @@ func extractGitCredentials(conn *models.Connection) (string, string) {
 		}
 	}
 	return "", ""
+}
+
+// newInitOrchestrator builds the per-request orchestrator for an init run.
+// When a chart probe was set on the Server it is passed on; otherwise the
+// orchestrator keeps its default, the real registry check.
+func (s *Server) newInitOrchestrator(
+	ac orchestrator.ArgocdClient,
+	gp gitprovider.GitProvider,
+	gitopsCfg orchestrator.GitOpsConfig,
+	templateFS fs.FS,
+) *orchestrator.Orchestrator {
+	orch := orchestrator.New(&s.gitMu, s.credProvider(), ac, gp, gitopsCfg, s.repoPaths, templateFS)
+	s.attachPRTracker(orch)
+	if s.chartProbe != nil {
+		orch.SetChartProbe(s.chartProbe)
+	}
+	return orch
 }

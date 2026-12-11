@@ -3,8 +3,10 @@
 package harness
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -18,6 +20,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/ai"
 	"github.com/MoranWeissman/sharko/internal/api"
 	"github.com/MoranWeissman/sharko/internal/config"
+	"github.com/MoranWeissman/sharko/internal/engineversion"
 	"github.com/MoranWeissman/sharko/internal/gitprovider"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
 	"github.com/MoranWeissman/sharko/internal/service"
@@ -265,6 +268,16 @@ func startSharkoInProcess(t *testing.T, cfg SharkoConfig, user, pass string) *Sh
 
 	srv := api.NewServer(connSvc, clusterSvc, addonSvc, dashboardSvc, observabilitySvc, upgradeSvc, aiClient)
 	srv.SetVersion("e2e")
+	// The release gate runs this suite before the release publishes the
+	// engine chart it is gating, so the real registry check would always
+	// fail for a new engine version. Accept only the bundled engine chart
+	// at the bundled version; anything else still fails.
+	srv.SetChartProbe(func(_ context.Context, registryURL, chart, version string) error {
+		if chart == engineversion.BundledChartName && version == engineversion.BundledVersion {
+			return nil
+		}
+		return fmt.Errorf("e2e chart probe: unexpected chart %s:%s at %s", chart, version, registryURL)
+	})
 
 	// Align the in-process boot path with production defaults for the
 	// orchestrator's repo-paths + GitOps config. Mirror
