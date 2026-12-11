@@ -13,6 +13,7 @@ import {
   ADDON_SECRET_PROVIDER_OPTIONS,
   REGION_PROVIDERS,
   PREFIX_PROVIDERS,
+  NAMESPACE_PROVIDERS,
   SECRETS_PROVIDER_DOC_URL,
   backendLabel,
   canonicalizeProviderType,
@@ -123,9 +124,21 @@ interface ProviderFormData {
   provider_region: string
   provider_prefix: string
   provider_role_arn: string
+  provider_namespace: string
   addon_secret_provider_type: FormProviderType
   addon_secret_provider_region: string
   addon_secret_provider_prefix: string
+}
+
+export const K8S_NAMESPACE_HELP =
+  'The namespace where the cluster login Secrets are kept. If you leave it empty, Sharko uses the namespace it runs in.'
+
+// Only Kubernetes Secrets has a namespace. An empty box sends nothing, so the
+// saved one is kept, or the server uses the namespace Sharko runs in.
+function namespaceToSend(type: FormProviderType, value: string): { namespace?: string } {
+  const trimmed = value.trim()
+  if (type === UNKNOWN_PROVIDER || !NAMESPACE_PROVIDERS.has(type as ProviderType) || !trimmed) return {}
+  return { namespace: trimmed }
 }
 
 function isSupported(t: ProviderType): boolean {
@@ -189,6 +202,7 @@ export function SecretsProviderSection() {
     provider_region: '',
     provider_prefix: '',
     provider_role_arn: '',
+    provider_namespace: '',
     addon_secret_provider_type: '',
     addon_secret_provider_region: '',
     addon_secret_provider_prefix: '',
@@ -264,6 +278,7 @@ export function SecretsProviderSection() {
   const connRegion = connProvider?.region ?? ''
   const connPrefix = connProvider?.prefix ?? ''
   const connRoleARN = connProvider?.role_arn ?? ''
+  const connNamespace = connProvider?.namespace ?? ''
   const connAddonSecretType = connAddonSecretProvider?.type ?? ''
   const connAddonSecretRegion = connAddonSecretProvider?.region ?? ''
   const connAddonSecretPrefix = connAddonSecretProvider?.prefix ?? ''
@@ -296,6 +311,7 @@ export function SecretsProviderSection() {
       provider_region: connRegion,
       provider_prefix: connPrefix,
       provider_role_arn: connRoleARN,
+      provider_namespace: connNamespace,
       addon_secret_provider_type: addonSecretTypeValue,
       addon_secret_provider_region: connAddonSecretRegion,
       addon_secret_provider_prefix: connAddonSecretPrefix,
@@ -303,7 +319,7 @@ export function SecretsProviderSection() {
     // Auto-expand Advanced if there's a stored prefix (F5)
     setShowAdvanced(!!connPrefix)
     setShowAddonSecretAdvanced(!!connAddonSecretPrefix)
-  }, [hasConnProvider, connType, connRegion, connPrefix, connRoleARN, connAddonSecretType, connAddonSecretRegion, connAddonSecretPrefix])
+  }, [hasConnProvider, connType, connRegion, connPrefix, connRoleARN, connNamespace, connAddonSecretType, connAddonSecretRegion, connAddonSecretPrefix])
 
   // Fallback for installs where the provider is configured via env vars
   // only (no provider block on the connection): hydrate type/region from
@@ -328,6 +344,7 @@ export function SecretsProviderSection() {
       provider_region: providerInfo.region || '',
       provider_prefix: fallbackPrefix,
       provider_role_arn: '',
+      provider_namespace: '',
       addon_secret_provider_type: '',
       addon_secret_provider_region: '',
       addon_secret_provider_prefix: '',
@@ -605,6 +622,21 @@ export function SecretsProviderSection() {
                   />
                 </div>
               )}
+              {form.provider_type !== '' && form.provider_type !== UNKNOWN_PROVIDER && NAMESPACE_PROVIDERS.has(form.provider_type as ProviderType) && (
+                <div className="sm:col-span-2">
+                  <label className={labelCls} htmlFor="secrets-provider-namespace">Namespace (optional)</label>
+                  <input
+                    id="secrets-provider-namespace"
+                    className={inputCls}
+                    value={form.provider_namespace}
+                    onChange={(e) => setForm(prev => ({ ...prev, provider_namespace: e.target.value }))}
+                    placeholder="The namespace Sharko runs in"
+                    spellCheck={false}
+                    autoComplete="off"
+                  />
+                  <p className="mt-1 text-sm text-[#3a6a8a] dark:text-gray-400">{K8S_NAMESPACE_HELP}</p>
+                </div>
+              )}
               {form.provider_type !== '' && form.provider_type !== UNKNOWN_PROVIDER && ROLE_PROVIDERS.has(form.provider_type) && (
                 <div className="sm:col-span-2">
                   <label className={labelCls} htmlFor="secrets-provider-default-role">{DEFAULT_ROLE_LABEL}</label>
@@ -836,6 +868,7 @@ function buildSecretsProviderPayload(
           prefix: prefixToSend(providerForm.provider_type, providerForm.provider_prefix),
           ...keptHiddenFields(resolvedProviderType, storedProvider),
           ...roleToSend(providerForm.provider_type, providerForm.provider_role_arn, storedProvider),
+          ...namespaceToSend(providerForm.provider_type, providerForm.provider_namespace),
         }
       : hadProvider
         ? NO_BACKEND

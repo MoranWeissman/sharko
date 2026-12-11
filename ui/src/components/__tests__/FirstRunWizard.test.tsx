@@ -2391,7 +2391,7 @@ describe('FirstRunWizard — secrets backend list (ep3 fix 10)', () => {
     fireEvent.change(select, { target: { value: 'k8s-secrets' } })
     expect(screen.getByText('Namespace (optional)')).toBeInTheDocument()
     expect(WIZARD_K8S_NAMESPACE_HELP).toBe(
-      'The namespace in the Sharko cluster where the cluster login Secrets are kept. If you leave it empty, Sharko uses sharko.',
+      'The namespace in the Sharko cluster where the cluster login Secrets are kept. If you leave it empty, Sharko uses the namespace it runs in.',
     )
     expect(screen.getByText(WIZARD_K8S_NAMESPACE_HELP)).toBeInTheDocument()
     fireEvent.change(screen.getByPlaceholderText('sharko'), { target: { value: 'team-secrets' } })
