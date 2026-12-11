@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"os"
 	"strings"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -25,12 +26,24 @@ type KubernetesSecretProvider struct {
 // newKubernetesSecretProviderForNamespace is the shared builder behind both
 // public constructors. Uses in-cluster config when running inside Kubernetes,
 // falls back to default kubeconfig for local dev. Empty namespace defaults to
-// "sharko" (the provider convention: cluster kubeconfig Secrets live in the
+// the namespace Sharko runs in (else "sharko") (the provider convention: cluster kubeconfig Secrets live in the
 // Sharko namespace, secret name = cluster name, data key "kubeconfig").
-func newKubernetesSecretProviderForNamespace(namespace string) (*KubernetesSecretProvider, error) {
-	if namespace == "" {
-		namespace = "sharko"
+// resolveSecretsNamespace picks the namespace to read Secrets from. A namespace
+// that was set wins. An empty one means "the namespace Sharko itself runs in"
+// (SHARKO_NAMESPACE, which the chart fills from the pod), and only when that is
+// not set either does it fall back to "sharko".
+func resolveSecretsNamespace(namespace string) string {
+	if namespace != "" {
+		return namespace
 	}
+	if ns := os.Getenv("SHARKO_NAMESPACE"); ns != "" {
+		return ns
+	}
+	return "sharko"
+}
+
+func newKubernetesSecretProviderForNamespace(namespace string) (*KubernetesSecretProvider, error) {
+	namespace = resolveSecretsNamespace(namespace)
 
 	restCfg, err := rest.InClusterConfig()
 	if err != nil {

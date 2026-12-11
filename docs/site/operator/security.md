@@ -488,13 +488,12 @@ keep unrelated Secrets out of every namespace you add to
 `rbac.k8sSecretsProviderNamespaces`.
 
 If you use the **k8s-secrets** backend for `connection.provider` or
-`connection.addonSecretProvider` and leave its `namespace` field empty, the
-provider's own default is the literal string `"sharko"` — **not** your
-release namespace. If your release namespace isn't literally `sharko`, add
-`"sharko"` to `rbac.k8sSecretsProviderNamespaces` (only if that namespace
-already exists — Helm cannot create a Role in a namespace that isn't
-there), or, better, set the namespace field explicitly to your release
-namespace so there's nothing to keep in sync. Getting this wrong shows up
+`connection.addonSecretProvider` and leave its `namespace` field empty, it
+means the namespace Sharko runs in, and the release namespace is always
+allowed. Put the cluster login Secrets there, or set the namespace field to
+the namespace that holds them. If that is not the release namespace, add it
+to `rbac.k8sSecretsProviderNamespaces` (only if that namespace already
+exists — Helm cannot create a Role in a namespace that isn't there). Getting this wrong shows up
 as a 403 rather than the old silent cluster-wide read — see
 [K8s Secrets Provider — Secret Not Found in Namespace](k8s-secrets-not-found-in-namespace.md).
 

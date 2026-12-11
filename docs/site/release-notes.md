@@ -14,6 +14,12 @@ the PR. Append new releases at the TOP of the v2.x stream so the most
 recent release is the first thing readers see.
 -->
 
+## Unreleased
+
+### Changes you must act on
+
+- **If Sharko runs outside the namespace `sharko`, you keep cluster login Secrets in `sharko`, and you left the Kubernetes Secrets namespace empty, set it to `sharko` now.** An empty namespace used to mean `sharko`. It now means the namespace Sharko runs in.
+
 ## v4.1.0 — Fixes from the test walks
 
 **Sharko v4 is a technical preview. Do not use Sharko in production.**

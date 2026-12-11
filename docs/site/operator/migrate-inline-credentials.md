@@ -53,7 +53,7 @@ these two first. You can do that in your Helm values or under
 
 For `k8s-secrets`, Sharko reads Secrets in the namespace set by the Helm
 value `connection.provider.namespace`. If that is empty, it reads the
-namespace `sharko`. Sharko also needs permission to read Secrets there:
+namespace Sharko runs in. Sharko also needs permission to read Secrets there:
 the release namespace is always allowed, and any other namespace must be
 listed in `rbac.k8sSecretsProviderNamespaces`.
 
