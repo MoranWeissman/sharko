@@ -8,6 +8,10 @@ package main
 
 import (
 	"context"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -117,5 +121,45 @@ func TestResetDefaultSecretName(t *testing.T) {
 		if got := resetDefaultSecretName(); got != c.want {
 			t.Errorf("auth=%q chart=%q: got %q, want %q", c.auth, c.chart, got, c.want)
 		}
+	}
+}
+
+// Since 4.1.1 passwords live in "<release>-auth". Two security runbooks
+// still sent people to the chart's Secret ("--secret sharko"): reset-admin
+// then wrote a hash nobody reads and printed a password that did not work,
+// in the middle of an incident. No page may say that again.
+func TestResetAdminDocs_NeverPointAtTheChartSecret(t *testing.T) {
+	bad := regexp.MustCompile(`reset-admin[^\n]*--secret[ =]sharko(\s|$|"|')`)
+	err := filepath.WalkDir("../../docs/site", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".md") {
+			return err
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if m := bad.FindString(string(raw)); m != "" {
+			t.Errorf("%s sends reset-admin to the chart's Secret: %q", path, m)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := os.ReadFile("../../docs/site/cli/commands.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"| `--secret <name>` | The Secret Sharko keeps passwords in: your release name plus `-auth`. Default: inside the Sharko pod, the right name for your release; elsewhere `sharko-auth` (the name for a release called `sharko`) |",
+		"kubectl get secret -n <namespace> -l app.kubernetes.io/managed-by=sharko,app.kubernetes.io/component=auth",
+		"If the `admin` user was deleted, switched off or is no longer an admin, the command puts it back as an admin that can log in, and keeps every other user.",
+	} {
+		if !strings.Contains(string(doc), want) {
+			t.Errorf("commands.md is missing %q", want)
+		}
+	}
+	if strings.Contains(string(doc), "| `--secret <name>` | Name of the Sharko credentials Secret |") {
+		t.Error("commands.md has the old --secret line with no default")
 	}
 }
