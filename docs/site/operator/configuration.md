@@ -438,6 +438,24 @@ typed, so keep the two the same.
 If you have two ArgoCDs in one cluster, set this to the one Sharko should
 use. Sharko then writes nothing into the other one.
 
+There is one more thing to do then, in ArgoCD itself. ArgoCD finds the
+things an app owns by the app's name. If both ArgoCDs have an app with the
+same name (for example two Sharkos, each with an app called
+`sharko-engine`), each ArgoCD thinks the other one's things are its own and
+changes or deletes them. To stop that, give each ArgoCD its own
+`installationID` in its `argocd-cm` ConfigMap, then restart its application
+controller:
+
+```yaml
+# argocd-cm, in that ArgoCD's namespace
+data:
+  installationID: "my-second-argocd"
+```
+
+Use a different value in each ArgoCD. See ArgoCD's
+[resource tracking](https://argo-cd.readthedocs.io/en/stable/user-guide/resource_tracking/#installation-id)
+page.
+
 Old ways that still work: `rbac.argocdNamespace` (the old name for the same
 value) and the `SHARKO_ARGOCD_NAMESPACE` environment variable (Sharko warns
 once at startup). `clusterTest.argocdNamespace` and `clusterRegSource` were
