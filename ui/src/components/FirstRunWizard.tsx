@@ -72,7 +72,7 @@ export const WIZARD_TOKEN_EMPTY_HINT =
   'You can leave this empty now and add the token later in Settings.'
 export const WIZARD_K8S_NAMESPACE_PLACEHOLDER = 'sharko'
 export const WIZARD_K8S_NAMESPACE_HELP =
-  'The namespace in the Sharko cluster where the cluster login Secrets are kept. If you leave it empty, Sharko uses sharko.'
+  'The namespace in the Sharko cluster where the cluster login Secrets are kept. If you leave it empty, Sharko uses the namespace it runs in.'
 
 const labelCls = 'block text-sm font-medium text-[#0a3a5a] dark:text-gray-300'
 const inputCls =
