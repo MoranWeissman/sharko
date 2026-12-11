@@ -1,6 +1,7 @@
 package serverrender
 
 import (
+	"bytes"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -116,5 +117,75 @@ func TestV411UpgradeDocSaysWhatARollbackDoes(t *testing.T) {
 		if strings.Contains(doc, banned) {
 			t.Errorf("the upgrade doc still makes the old promise:\n%s", banned)
 		}
+	}
+}
+
+// The rollback to 4.1.0. The old "<fullname>-users" ConfigMap has
+// helm.sh/resource-policy: keep, so a 4.1.1 revision that leaves it out makes
+// Helm stop tracking it, and `helm rollback` to 4.1.0 then fails with
+// `no ConfigMap with the name "sharko-users" found` (seen live on the
+// throwaway install). So while it is live, every revision lists it again,
+// copied exactly; when it is not live, nothing renders. The lookup is
+// replaced by a values stand-in in a scratch copy of the chart.
+func TestV411OldUsersConfigMapStaysListedSoRollbackWorks(t *testing.T) {
+	chart := copyChartWithLookupStandIn(t, false)
+	cmPath := filepath.Join(chart, "templates", "configmap-users.yaml")
+	body, err := os.ReadFile(cmPath)
+	if err != nil {
+		t.Fatalf("the chart has no configmap-users.yaml, so a 4.1.1 revision does not list the old "+
+			"users ConfigMap and helm rollback to 4.1.0 fails: %v", err)
+	}
+	const oldLookup = `(lookup "v1" "ConfigMap" .Release.Namespace (printf "%s-users" (include "sharko.fullname" .)))`
+	if strings.Count(string(body), oldLookup) != 1 {
+		t.Fatalf("configmap-users.yaml no longer looks up the old users ConfigMap exactly once:\n%s", oldLookup)
+	}
+	text := strings.Replace(string(body), oldLookup, `.Values.simOldUsers`, 1)
+	if err := os.WriteFile(cmPath, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const liveAccounts = "admin:\n  enabled: true\n  role: admin\nlater-user:\n  enabled: true\n  role: viewer\n"
+	render := func(live bool) []map[string]any {
+		args := []string{"template", "sharko", chart, "--set", "simExisting=null"}
+		if live {
+			args = append(args, "--set-string", "simOldUsers.data.accounts="+liveAccounts)
+		} else {
+			args = append(args, "--set", "simOldUsers=null")
+		}
+		// stdout only: helm may print kubeconfig warnings on stderr.
+		var stderr bytes.Buffer
+		cmd := exec.Command("helm", args...)
+		cmd.Stderr = &stderr
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("render: %v\n%s", err, stderr.String())
+		}
+		var found []map[string]any
+		for _, doc := range parseRendered(t, string(out)).Docs {
+			meta, _ := doc["metadata"].(map[string]any)
+			if doc["kind"] == "ConfigMap" && meta["name"] == "sharko-users" {
+				found = append(found, doc)
+			}
+		}
+		return found
+	}
+
+	live := render(true)
+	if len(live) != 1 {
+		t.Fatalf("with the old users ConfigMap live, the render lists it %d times, want 1; "+
+			"helm rollback to 4.1.0 fails when a 4.1.1 revision leaves it out", len(live))
+	}
+	meta, _ := live[0]["metadata"].(map[string]any)
+	ann, _ := meta["annotations"].(map[string]any)
+	if ann["helm.sh/resource-policy"] != "keep" {
+		t.Error("the old users ConfigMap lost helm.sh/resource-policy: keep; an upgrade could delete it")
+	}
+	data, _ := live[0]["data"].(map[string]any)
+	if data["accounts"] != liveAccounts {
+		t.Errorf("the old users ConfigMap is not copied exactly as it is live, so the upgrade would "+
+			"change it before Sharko copies it.\ngot:  %q\nwant: %q", data["accounts"], liveAccounts)
+	}
+
+	if none := render(false); len(none) != 0 {
+		t.Error("with no old users ConfigMap live, the chart makes one; it must never make it new")
 	}
 }
