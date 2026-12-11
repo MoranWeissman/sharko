@@ -738,7 +738,9 @@ Exits 0 on valid, 1 on validation errors (printed to stderr).
 
 ### `sharko connect`
 
-Configure the active Git connection. Replaces the current connection.
+Adds a connection and makes it the active one. A connection with the same name is replaced.
+
+Before it saves anything, the command checks the Git details with the server. If Git turns them down, the command shows the server's reason and saves nothing.
 
 ```bash
 sharko connect \
@@ -751,7 +753,7 @@ sharko connect \
 | Flag | Description |
 |------|-------------|
 | `--name <name>` | Connection name (required) |
-| `--git-provider <provider>` | `github` or `azuredevops` (required) |
+| `--git-provider <provider>` | `github`, `azuredevops` or `gitea` (required) |
 | `--git-repo <url>` | Addons repository URL (required) |
 | `--git-token <token>` | PAT or access token. The command does not require this flag. |
 | `--argocd-url <url>` | ArgoCD server URL |
@@ -768,10 +770,17 @@ sharko connect list
 
 ### `sharko connect test`
 
-Test the current active connection (validates credentials and repo access).
+Test the active connection. It prints one line for Git and one for ArgoCD: `ok`, `failed` with the server's reason, or `not tested`. The command exits with code 1 when Git or ArgoCD failed.
 
 ```bash
 sharko connect test
+```
+
+```text
+Testing active connection...
+  Git:    ok
+  ArgoCD: failed. <the server's reason>
+Error: the connection test found a problem with ArgoCD. Fix it, then run sharko connect again with the same name.
 ```
 
 ### `sharko repair-connection`
