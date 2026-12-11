@@ -101,6 +101,41 @@ is not the author, there is also a `Co-authored-by:` line.
   can take a few seconds longer than on GitHub. That is normal. The pull
   request is not stuck.
 
+## A webhook from Gitea to ArgoCD
+
+When Sharko merges its own pull request, it asks ArgoCD to look at the
+repository right away, so the change shows up in about half a minute. When
+someone merges a pull request by hand in Gitea, ArgoCD only sees it the next
+time it checks the repository on its own, which is about every 3 minutes by
+default. A webhook from Gitea to ArgoCD's `/api/webhook` makes that a few
+seconds. Sharko does not need it and does not set it up. If you add one
+yourself, two things on the Gitea side catch people out:
+
+- **Gitea will not call an address inside the cluster until you allow it.**
+  By default a Gitea webhook may only call addresses on the internet. An
+  in-cluster address like `argocd-server.argocd.svc.cluster.local` is
+  refused, and the Gitea log says
+  `webhook can only call allowed HTTP servers (check your webhook.ALLOWED_HOST_LIST setting)`.
+  Set `ALLOWED_HOST_LIST` in the `[webhook]` part of Gitea's `app.ini`:
+  `private` allows every private address, or put the ArgoCD host name
+  there. The same setting as an environment variable on the Gitea
+  container is `GITEA__webhook__ALLOWED_HOST_LIST`. Gitea reads it when it
+  starts, so restart Gitea after the change. If your Gitea keeps its data
+  without a volume, a restart loses its repositories, so check that first.
+  Newer Gitea versions also read this setting from the `[security]` part;
+  the `[webhook]` name keeps working there.
+- **ArgoCD reads the call as a Gogs call.** Point the webhook at
+  `https://<your ArgoCD address>/api/webhook`, with content type
+  `application/json` and push events. Gitea sends the event name in three
+  headers at once: `X-Gitea-Event`, `X-Gogs-Event` and `X-GitHub-Event`.
+  ArgoCD does not know `X-Gitea-Event`. It picks up `X-Gogs-Event` and reads
+  the body as a Gogs push, which Gitea's body matches. So a real Gitea
+  webhook works, but a call you make by hand with only `X-Gitea-Event` gets
+  `400 Unknown webhook event`. When you test with `curl`, send
+  `X-Gogs-Event: push`. If you give the Gitea webhook a secret, put the same
+  value in ArgoCD's `argocd-secret` under `webhook.gogs.secret`, not under
+  `webhook.github.secret`.
+
 ## Related pages
 
 - [Git Attribution](../user-guide/attribution.md) — who is shown as the
