@@ -60,6 +60,7 @@ package api
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"sort"
 
 	"github.com/MoranWeissman/sharko/internal/argocd"
@@ -641,6 +642,13 @@ func connectionFailureCodeFor(kind connectionKind, err error) verify.ErrorCode {
 	case connectionKindGit:
 		if gitprovider.IsRateLimited(err) {
 			return connectionFailureCodeRateLimited
+		}
+		// Gitea has no typed error; its HTTP status says what happened.
+		switch gitprovider.HTTPStatusOf(err) {
+		case http.StatusUnauthorized:
+			return verify.ERR_AUTH
+		case http.StatusForbidden:
+			return verify.ERR_RBAC
 		}
 	case connectionKindArgoCD:
 		switch {

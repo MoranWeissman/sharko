@@ -20,6 +20,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/MoranWeissman/sharko/internal/gitprovider"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -973,5 +974,18 @@ func TestConnectionFailure_ArgoCDCertificateSentence(t *testing.T) {
 	// The other kinds keep the generic wording — only the ArgoCD pair moved.
 	if got := renderConnectionFailure(connectionKindGit, verify.ERR_TLS); !strings.HasSuffix(got, oldGeneric) {
 		t.Errorf("the Git certificate sentence changed: %q", got)
+	}
+}
+
+// A Gitea 401 or 403 carries its HTTP status; the Git host answer must be
+// sorted by it, so a wrong token is not told as "can't reach".
+func TestConnectionFailureCodeFor_GiteaStatus(t *testing.T) {
+	err401 := errors.Join(errors.New("get repo"), &gitprovider.HTTPStatusError{Status: 401, Err: errors.New("x")})
+	err403 := errors.Join(errors.New("get repo"), &gitprovider.HTTPStatusError{Status: 403, Err: errors.New("x")})
+	if got := connectionFailureCodeFor(connectionKindGit, err401); got != verify.ERR_AUTH {
+		t.Fatalf("401: got %v", got)
+	}
+	if got := connectionFailureCodeFor(connectionKindGit, err403); got != verify.ERR_RBAC {
+		t.Fatalf("403: got %v", got)
 	}
 }

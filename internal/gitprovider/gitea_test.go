@@ -1577,3 +1577,48 @@ func TestGiteaGetFileContent_Raw500AndRepoReadFailsStaysBroken(t *testing.T) {
 		t.Fatalf("when the repo cannot be read either, keep the error, got %v", err)
 	}
 }
+
+// A wrong token answers 401 on every call, /version included. Building the
+// provider must not make that call, so the caller can tell "no connection"
+// from "the Git host said no".
+func TestGiteaProvider_BuildingItDoesNotCallTheHost(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.WriteHeader(401)
+		w.Write([]byte(`{"message":"user does not exist [uid: 0, name: ]"}`))
+	}))
+	defer srv.Close()
+	p, err := NewGiteaProvider(srv.URL, "o", "r", "bad")
+	if err != nil {
+		t.Fatalf("building must not fail on a bad token: %v", err)
+	}
+	if calls != 0 {
+		t.Fatalf("building made %d calls to the host", calls)
+	}
+	// The first real call keeps the HTTP status.
+	err = p.TestConnection(context.Background())
+	if got := HTTPStatusOf(err); got != 401 {
+		t.Fatalf("want status 401 on the error, got %d (%v)", got, err)
+	}
+}
+
+func TestGiteaProvider_EveryWriteKeepsTheHTTPStatus(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(403)
+		w.Write([]byte(`{"message":"nope"}`))
+	}))
+	defer srv.Close()
+	p, _ := NewGiteaProvider(srv.URL, "o", "r", "tok")
+	ctx := context.Background()
+	for name, err := range map[string]error{
+		"CreateBranch":     p.CreateBranch(ctx, "b", "main"),
+		"CreateFile":       p.CreateOrUpdateFile(ctx, "f", []byte("x"), "b", "m"),
+		"DeleteBranch":     p.DeleteBranch(ctx, "b"),
+		"GetBranchHeadSHA": func() error { _, e := p.GetBranchHeadSHA(ctx, "b"); return e }(),
+	} {
+		if got := HTTPStatusOf(err); got != 403 {
+			t.Errorf("%s: want status 403, got %d (%v)", name, got, err)
+		}
+	}
+}
