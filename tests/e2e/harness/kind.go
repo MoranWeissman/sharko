@@ -82,6 +82,18 @@ type ProvisionRequest struct {
 	KindBinary string
 	// KubectlBinary is the path to the kubectl binary. Defaults to "kubectl".
 	KubectlBinary string
+	// NamePrefix is the start of every cluster name. Defaults to "sharko-e2e".
+	// The install suite uses "sharko-inst", so the e2e sweeps (which look for
+	// "sharko-e2e" clusters with the e2e sentinel label) never touch its
+	// clusters and it never touches theirs.
+	NamePrefix string
+	// SentinelLabel is the node label key that marks a cluster as owned by the
+	// caller. Defaults to LabelTest ("e2e.sharko.dev/test").
+	SentinelLabel string
+	// KubeconfigDir is where the per-cluster kubeconfig files go. Defaults to
+	// t.TempDir(). Set it when the files must outlive the test (a kept
+	// cluster someone wants to look at by hand).
+	KubeconfigDir string
 }
 
 // resolved returns a ProvisionRequest with environment-variable and default
@@ -109,6 +121,12 @@ func (r ProvisionRequest) resolved() ProvisionRequest {
 			out.KubectlBinary = defaultKubectlBin
 		}
 	}
+	if out.NamePrefix == "" {
+		out.NamePrefix = clusterName
+	}
+	if out.SentinelLabel == "" {
+		out.SentinelLabel = LabelTest
+	}
 	return out
 }
 
@@ -132,8 +150,8 @@ func roleFor(i int) string {
 }
 
 // nameFor returns the kind cluster name for a given role and runID.
-func nameFor(role, runID string) string {
-	return fmt.Sprintf("%s-%s-%s", clusterName, role, runID)
+func nameFor(prefix, role, runID string) string {
+	return fmt.Sprintf("%s-%s-%s", prefix, role, runID)
 }
 
 // ProvisionTopology spins up 1 mgmt + req.NumTargets target kind clusters with
@@ -159,13 +177,16 @@ func ProvisionTopology(t *testing.T, req ProvisionRequest) []KindCluster {
 	}
 	req = req.resolved()
 	runID := generateRunID()
-	tempDir := t.TempDir()
+	tempDir := req.KubeconfigDir
+	if tempDir == "" {
+		tempDir = t.TempDir()
+	}
 
 	total := 1 + req.NumTargets
 	clusters := make([]KindCluster, total)
 	for i := 0; i < total; i++ {
 		role := roleFor(i)
-		name := nameFor(role, runID)
+		name := nameFor(req.NamePrefix, role, runID)
 		clusters[i] = KindCluster{
 			Name:       name,
 			Context:    "kind-" + name,
@@ -311,7 +332,7 @@ func provisionOne(ctx context.Context, t *testing.T, c KindCluster, req Provisio
 	// keeps us robust to multi-node configs even though our defaults are
 	// single-node. Label values are stable for the cluster's lifetime.
 	for _, label := range []string{
-		fmt.Sprintf("%s=%s", LabelTest, SentinelOn),
+		fmt.Sprintf("%s=%s", req.SentinelLabel, SentinelOn),
 		fmt.Sprintf("%s=%s", LabelRunID, c.RunID),
 		fmt.Sprintf("%s=%s", LabelRole, c.Role),
 	} {
@@ -369,7 +390,13 @@ func DestroyTopology(t *testing.T, clusters []KindCluster) {
 		}
 		t.Logf("harness: destroying kind cluster %s", c.Name)
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-		cmd := exec.CommandContext(ctx, req.KindBinary, "delete", "cluster", "--name", c.Name)
+		delArgs := []string{"delete", "cluster", "--name", c.Name}
+		if c.Kubeconfig != "" {
+			// kind also removes the cluster's entry from this file, so it can
+			// never touch the user's own default kubeconfig.
+			delArgs = append(delArgs, "--kubeconfig", c.Kubeconfig)
+		}
+		cmd := exec.CommandContext(ctx, req.KindBinary, delArgs...)
 		out, err := cmd.CombinedOutput()
 		cancel()
 		if err != nil {
