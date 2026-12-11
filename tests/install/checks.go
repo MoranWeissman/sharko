@@ -188,15 +188,29 @@ func (s *suite) waitSpokePods(c harness.KindCluster, ns, addon string, timeout t
 // by its label, and by its name. Namespaces are not counted (the docs say the
 // namespace may stay).
 func (s *suite) spokeLeftovers(c harness.KindCluster, addon string) []string {
+	return leftoversFrom(func(args ...string) runResult { return s.kubectl(c, args...) }, c.Name, addon)
+}
+
+// leftoversFrom does the work of spokeLeftovers with the kubectl call passed
+// in. It fails closed: if kubectl cannot answer (the spoke is down or
+// unreachable), that is reported as a leftover, so "nothing left" can never be
+// concluded from a cluster we could not read.
+func leftoversFrom(kubectl func(args ...string) runResult, cluster, addon string) []string {
 	kinds := "deployments,statefulsets,daemonsets,replicasets,pods,services,serviceaccounts,configmaps,secrets,clusterroles,clusterrolebindings,roles,rolebindings,apiservices,customresourcedefinitions,validatingwebhookconfigurations,mutatingwebhookconfigurations"
 	var found []string
-	byLabel := s.kubectl(c, "get", kinds, "-A", "-l", "app.kubernetes.io/name="+addon, "-o", "name")
+	byLabel := kubectl("get", kinds, "-A", "-l", "app.kubernetes.io/name="+addon, "-o", "name")
+	if byLabel.Err != nil {
+		return []string{fmt.Sprintf("(cannot read %s: kubectl failed: %v)", cluster, byLabel.Err)}
+	}
 	for _, l := range strings.Fields(byLabel.Out) {
 		if strings.Contains(l, "/") {
 			found = append(found, l)
 		}
 	}
-	all := s.kubectl(c, "get", kinds, "-A", "-o", "name")
+	all := kubectl("get", kinds, "-A", "-o", "name")
+	if all.Err != nil {
+		return []string{fmt.Sprintf("(cannot read %s: kubectl failed: %v)", cluster, all.Err)}
+	}
 	for _, l := range strings.Fields(all.Out) {
 		if strings.Contains(l, addon) {
 			found = append(found, l)
