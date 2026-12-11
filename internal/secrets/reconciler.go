@@ -1029,6 +1029,14 @@ type pushPlan struct {
 	// clusters — and the leftover secrets sitting on them — still need to
 	// be looked at.
 	clusters []clusterRef
+	// disabled[cluster][addon] is true only when the repo EXPLICITLY says the
+	// addon is switched off on that cluster (v4: an entry with enabled:false
+	// in cluster-addons/<cluster>.yaml; v3: the addon's label on the cluster
+	// is present but not "enabled"). An addon that is merely absent is NOT
+	// listed: absent could be a hand-edited repo, and the orphan scan only
+	// deletes a leftover automatically when somebody said "off" out loud.
+	// A cluster whose file could not be read has no entry at all.
+	disabled map[string]map[string]bool
 	// catalogNamespaces is every namespace a push definition in the catalog
 	// names, whether or not the addon is enabled anywhere — sorted, no
 	// duplicates, never "". Populated UNCONDITIONALLY, like clusters. The
@@ -1141,6 +1149,11 @@ func (r *Reconciler) planV3(ctx context.Context, gr GitReader, catalogData []byt
 	}
 	for _, cluster := range clusters {
 		plan.clusters = append(plan.clusters, clusterRef{name: cluster.Name, credLookup: cluster.CredentialLookupKey()})
+		for label, value := range cluster.Labels {
+			if !models.AddonLabelEnabled(value) {
+				plan.markDisabled(cluster.Name, label)
+			}
+		}
 	}
 
 	if len(pushesByAddon) == 0 {
@@ -1209,10 +1222,6 @@ func (r *Reconciler) planV4(ctx context.Context, gr GitReader, catalogData []byt
 		plan.clusters = append(plan.clusters, clusterRef{name: cluster.Name, credLookup: cluster.CredentialLookupKey()})
 	}
 
-	if len(pushesByAddon) == 0 {
-		return plan, nil
-	}
-
 	for _, cluster := range clusters {
 		assignPath, pathErr := config.V4ClusterAddonsPath(cluster.Name)
 		if pathErr != nil {
@@ -1245,6 +1254,12 @@ func (r *Reconciler) planV4(ctx context.Context, gr GitReader, catalogData []byt
 			continue
 		}
 
+		for addonName, entry := range assignment.Addons {
+			if !entry.Enabled {
+				plan.markDisabled(cluster.Name, addonName)
+			}
+		}
+
 		for _, addonName := range enabledAddonNames(assignment) {
 			for _, ref := range pushesByAddon[addonName] {
 				plan.work = append(plan.work, secretWork{
@@ -1256,7 +1271,23 @@ func (r *Reconciler) planV4(ctx context.Context, gr GitReader, catalogData []byt
 			}
 		}
 	}
+	if len(pushesByAddon) == 0 {
+		// Nothing to push, so a file that could not be read cost nobody a
+		// secret: the files were read only to learn which addons are off.
+		plan.problems = nil
+	}
 	return plan, nil
+}
+
+// markDisabled records that the repo explicitly switches addon off on cluster.
+func (p *pushPlan) markDisabled(cluster, addon string) {
+	if p.disabled == nil {
+		p.disabled = make(map[string]map[string]bool)
+	}
+	if p.disabled[cluster] == nil {
+		p.disabled[cluster] = make(map[string]bool)
+	}
+	p.disabled[cluster][addon] = true
 }
 
 // pushNamespaces is every non-empty namespace the push definitions name,

@@ -43,7 +43,7 @@ Concretely, Sharko will **never, on its own or automatically**:
 - Browse the secrets store — Sharko reads exactly the keys a catalog entry names, nothing more, nothing exploratory.
 - Rotate a secret, or track when one is due to expire.
 
-There is exactly one exception: an operator's explicit, confirmed **Delete** of an **orphaned** leftover — see below. Even that only ever touches a secret carrying Sharko's own ownership markers, and it never happens without a person reading a confirm dialog that names the exact secret and clicking through it.
+There are two exceptions: the clean-up of a switched-off addon's Secret (see below), and an operator's explicit, confirmed **Delete** of an **orphaned** leftover — see below. Even that only ever touches a secret carrying Sharko's own ownership markers, and it never happens without a person reading a confirm dialog that names the exact secret and clicking through it.
 
 What Sharko *does* show — a secret's name, namespace, the commit or store key it's checked against, when it was last checked, whether it matches, and a plain-English record of when Sharko itself last wrote to it — is the delivery record. That's the whole boundary: the delivery is Sharko's story to tell; the secret itself never is.
 
@@ -65,12 +65,18 @@ Delete carries its own safety gates, checked again at the moment you confirm, no
 
 If a delete is refused, the UI shows the server's plain-English reason — never a raw error — so you know exactly why nothing happened.
 
+### When you switch an addon off on a cluster
+
+If you switch an addon off on a cluster (its entry says `enabled: false`, or in the older layout its label is not `enabled`), Sharko deletes the Secret it delivered for that addon on that cluster, on its next check. A missed run does not matter: every later check does it again until the Secret is gone. Sharko deletes a Secret only when all of these are true: it carries Sharko's `managed-by=sharko` label, its `sharko.dev/addon` note names that same addon, and Git says the addon is off on that cluster. A Secret without the label, with the same name, is left alone, and so is another addon's Secret. If part of the repo could not be read in that check, nothing is deleted.
+
+The namespace is **not** deleted. Sharko cannot prove it created the namespace, or that nothing else lives in it, so it stays on the cluster; remove it yourself if you want it gone. An addon that is simply missing from a cluster's file (nobody switched it off) is not cleaned up this way. Its Secret is shown as an orphaned leftover instead, as described above.
+
 ## Why there's no separate delete-lock
 
 Nothing in this area will ever delete a live secret out from under you *automatically*, but that protection isn't a special lock these pages add — it's the two protections Sharko already has everywhere, plus the one explicit, human-confirmed exception described above:
 
 1. **The pull request gate.** Every change to what Sharko manages goes through Git as a PR — nothing is removed from a cluster because someone clicked something in the UI without that change first landing in a reviewed commit. (Deleting an orphaned leftover is the one action on this page that doesn't go through this gate, precisely because there's no Git file left to open a PR against — that's the whole reason it needs its own confirm dialog and its own re-check at delete time.)
-2. **ArgoCD's `preserveResourcesOnDeletion`.** Sharko's ArgoCD Applications are configured so that removing an addon from Git does not delete the Kubernetes Secrets that addon's values live in — the Secret is orphaned from Sharko's bookkeeping, not deleted from the cluster. This is exactly how an orphaned row comes to exist in the first place.
+2. **ArgoCD's `preserveResourcesOnDeletion`.** Sharko's ArgoCD Applications are configured so that removing an addon from Git does not make ArgoCD delete the Kubernetes Secrets that addon's values live in. The one place Sharko itself deletes is the Secret it delivered for an addon you switched off on a cluster (see above); in the other cases the Secret is orphaned from Sharko's bookkeeping, not deleted from the cluster. This is how an orphaned row comes to exist in the first place.
 
 Both of those are deliberate, existing GitOps behavior — not something bolted onto the Secrets area specifically. These pages just show you the result: a secret that's no longer in Git's plan shows up honestly (as **orphaned**, or **not on the cluster** once Sharko itself stops tracking it), never as a surprise deletion Sharko performed on its own.
 

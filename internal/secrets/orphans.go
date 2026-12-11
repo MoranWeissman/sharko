@@ -13,6 +13,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/remoteclient"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes"
 )
 
 // orphans.go — leftover-secrets Story 1.1. Sharko once wrote a values
@@ -173,6 +174,10 @@ func (r *Reconciler) scanOrphans(ctx context.Context, plan pushPlan) {
 				}
 				addonSecrets++
 				if claimed[c.name][info.Namespace+"/"+info.Name] {
+					continue
+				}
+				if r.deleteDisabledAddonSecret(ctx, client, plan, c.name, info) {
+					addonSecrets--
 					continue
 				}
 				found = append(found, models.OrphanedSecret{
@@ -368,4 +373,51 @@ func (r *Reconciler) DeleteOrphanedSecret(ctx context.Context, clusterName, name
 	log.Info("[secrets] deleted leftover secret",
 		"cluster", clusterName, "namespace", namespace, "name", name, "addon", addon, "deleted", deleted)
 	return nil
+}
+
+// deleteDisabledAddonSecret removes one leftover values secret on its own,
+// but ONLY when the repo explicitly says its addon is switched off on this
+// cluster (plan.disabled) — the case where the person turned the addon off
+// and Sharko, which wrote the secret, is the one who must take it away.
+// Anything less certain stays a reported leftover for a human to decide on
+// (a hand-deleted catalog entry, an addon simply absent from the cluster's
+// file, an unreadable cluster file).
+//
+// Safety, all checked here and never taken from the scan alone:
+//   - the addon is in plan.disabled for this cluster (explicit "off");
+//   - the plan has no problems (a half-read repo must never delete);
+//   - the live secret still carries the sharko.dev/addon annotation that
+//     names this same addon, and the managed-by=sharko label (the label gate
+//     is enforced again by remoteclient.DeleteSecretIfManaged). A same-name
+//     Secret without the label, or another addon's Secret, is never touched.
+//
+// Returns true when the secret is gone (deleted, or already not there).
+// The namespace is deliberately left alone: Sharko cannot prove it made it
+// or that nothing else lives in it.
+func (r *Reconciler) deleteDisabledAddonSecret(ctx context.Context, client kubernetes.Interface, plan pushPlan, cluster string, info remoteclient.ManagedSecretInfo) bool {
+	if len(plan.problems) > 0 || !plan.disabled[cluster][info.Addon] {
+		return false
+	}
+	log := logging.LoggerFromContext(ctx)
+
+	live, err := client.CoreV1().Secrets(info.Namespace).Get(ctx, info.Name, metav1.GetOptions{})
+	if err != nil {
+		if apierrors.IsNotFound(err) {
+			return true
+		}
+		log.Warn("[secrets] could not check a leftover secret of a disabled addon — leaving it",
+			"cluster", cluster, "namespace", info.Namespace, "name", info.Name, "error", err)
+		return false
+	}
+	if live.Annotations[remoteclient.AnnotationAddon] != info.Addon {
+		return false
+	}
+	if _, err := remoteclient.DeleteSecretIfManaged(ctx, client, info.Namespace, info.Name); err != nil {
+		log.Warn("[secrets] could not delete a leftover secret of a disabled addon — leaving it",
+			"cluster", cluster, "namespace", info.Namespace, "name", info.Name, "error", err)
+		return false
+	}
+	log.Info("[secrets] deleted the secret of an addon that is switched off on this cluster",
+		"cluster", cluster, "namespace", info.Namespace, "name", info.Name, "addon", info.Addon)
+	return true
 }
