@@ -190,6 +190,9 @@ func (s *suite) stepCatalog() {
 				missing = append(missing, n)
 			}
 		}
+		if len(missing) == 0 {
+			return ""
+		}
 		return strings.Join(missing, ", ") + " missing"
 	})
 	// Nothing is on yet, so there is no add-on Application.

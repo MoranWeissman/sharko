@@ -69,6 +69,14 @@ func (s *suite) saveDiagnostics() {
 		url := fmt.Sprintf("%s/%s/%s.git", s.giteaPF.URL(), giteaUser, giteaRepo)
 		r := s.run(2*time.Minute, "", nil, "", "git", "-c", "http.extraHeader=Authorization: token "+s.giteaToken, "clone", "--quiet", url, clone)
 		if r.Err != nil {
+			// The forward may have dropped on the way down: open a fresh one, once.
+			if fresh := s.giteaFreshForward(); fresh != nil {
+				defer fresh.Stop()
+				url = fmt.Sprintf("%s/%s/%s.git", fresh.URL(), giteaUser, giteaRepo)
+				r = s.run(2*time.Minute, "", nil, "", "git", "-c", "http.extraHeader=Authorization: token "+s.giteaToken, "clone", "--quiet", url, clone)
+			}
+		}
+		if r.Err != nil {
 			w("gitea-clone-failed.txt", r.Out)
 		}
 	}
@@ -101,4 +109,18 @@ func (s *suite) cleanFolder(dir string) {
 		}
 		return nil
 	})
+}
+
+// giteaFreshForward opens a new port-forward to Gitea, for the diagnostics
+// copy of the repo. It returns nil when it cannot (never fails the test).
+func (s *suite) giteaFreshForward() *portForward {
+	p, err := freePort()
+	if err != nil {
+		return nil
+	}
+	pf := &portForward{s: s, kc: s.hub.Kubeconfig, ns: giteaNS, target: "svc/gitea", remote: 3000, local: p}
+	if pf.start() != nil {
+		return nil
+	}
+	return pf
 }
