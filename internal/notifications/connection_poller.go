@@ -206,6 +206,11 @@ type ConnectionPoller struct {
 	// no per-cluster notes. See SetClusterProbe.
 	clusterFn func(ctx context.Context) ClusterConnectionResult
 
+	// clusterCheckFn is the slow, read-only check of each cluster's stored
+	// login. Optional. See SetClusterCheck.
+	clusterCheckFn       func(ctx context.Context)
+	clusterCheckInterval time.Duration
+
 	stopCh   chan struct{}
 	stopOnce sync.Once
 }
@@ -232,6 +237,30 @@ type ClusterConnectionResult struct {
 // moment that cluster's check works again.
 func (p *ConnectionPoller) SetClusterProbe(fn func(ctx context.Context) ClusterConnectionResult) {
 	p.clusterFn = fn
+}
+
+// DefaultClusterCheckInterval is how often the slow cluster check runs. It
+// reads each cluster's stored login from the secrets store and makes two
+// read-only calls to the cluster, so it is far slower than the 60 s poll.
+const DefaultClusterCheckInterval = 10 * time.Minute
+
+// SetClusterCheck adds the slow, read-only check of each cluster that Sharko
+// makes with its own stored login. fn does the work and saves what it finds;
+// the poller only runs it, first soon after start (at most a minute), then
+// every interval. Call before Start.
+func (p *ConnectionPoller) SetClusterCheck(interval time.Duration, fn func(ctx context.Context)) {
+	if interval <= 0 {
+		interval = DefaultClusterCheckInterval
+	}
+	p.clusterCheckInterval = interval
+	p.clusterCheckFn = fn
+}
+
+func (p *ConnectionPoller) runClusterCheck() {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	ctx = logging.WithRequestID(ctx, fmt.Sprintf("clustercheck-%d", time.Now().Unix()))
+	p.clusterCheckFn(ctx)
 }
 
 // NewConnectionPoller builds a poller. The two health closures are injected so
@@ -261,6 +290,25 @@ func NewConnectionPoller(
 // problem present at startup surfaces without waiting a full interval, then
 // repeats on the configured interval until Stop is called.
 func (p *ConnectionPoller) Start() {
+	if p.clusterCheckFn != nil {
+		go func() {
+			first := time.Minute
+			if p.clusterCheckInterval < first {
+				first = p.clusterCheckInterval
+			}
+			timer := time.NewTimer(first)
+			defer timer.Stop()
+			for {
+				select {
+				case <-timer.C:
+					p.runClusterCheck()
+					timer.Reset(p.clusterCheckInterval)
+				case <-p.stopCh:
+					return
+				}
+			}
+		}()
+	}
 	go func() {
 		p.check()
 

@@ -110,6 +110,7 @@ var notAddresses = []string{
 	"ai.provider",
 	"bootstrapAdmin.writeInitialSecret",
 	"catalog.freshness.interval",
+	"clusterCheck.interval",
 	"config.connectionSecretName",
 	"config.environments",
 	"connection.addonSecretProvider.namespace",

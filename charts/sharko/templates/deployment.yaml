@@ -195,6 +195,10 @@ spec:
                   name: {{ .Values.catalog.urlsSecret.name | quote }}
                   key: {{ .Values.catalog.urlsSecret.key | default "urls" | quote }}
             {{- end }}
+            {{- if and .Values.clusterCheck .Values.clusterCheck.interval }}
+            - name: SHARKO_CLUSTER_CHECK_INTERVAL
+              value: {{ .Values.clusterCheck.interval | quote }}
+            {{- end }}
             {{- if and .Values.catalog .Values.catalog.freshness (not .Values.catalog.freshness.enabled) }}
             - name: SHARKO_CATALOG_FRESHNESS_ENABLED
               value: "false"

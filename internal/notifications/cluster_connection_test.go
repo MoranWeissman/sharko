@@ -92,3 +92,16 @@ func TestClusterConnection_BadNameIsSkipped(t *testing.T) {
 		t.Fatalf("a bad name produced %d notes", got)
 	}
 }
+
+func TestPoller_RunsTheSlowClusterCheck(t *testing.T) {
+	p, _, _, _ := newTestPoller()
+	ran := make(chan struct{}, 4)
+	p.SetClusterCheck(5*time.Millisecond, func(context.Context) { ran <- struct{}{} })
+	p.Start()
+	defer p.Stop()
+	select {
+	case <-ran:
+	case <-time.After(3 * time.Second):
+		t.Fatal("the slow cluster check never ran")
+	}
+}

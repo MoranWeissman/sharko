@@ -757,6 +757,15 @@ var serveCmd = &cobra.Command{
 
 		connPoller := notifications.NewConnectionPoller(srv.NotificationStore(), connDur, gitHealthFn, argoHealthFn)
 		connPoller.SetClusterProbe(srv.ClusterConnectionProbe)
+		// The slow, read-only check of each cluster with the login Sharko
+		// stores for it. Without it a swapped or expired token in that login
+		// shows nowhere until somebody presses Test.
+		clusterCheckDur, clusterCheckErr := time.ParseDuration(getEnvDefault("SHARKO_CLUSTER_CHECK_INTERVAL", "10m"))
+		if clusterCheckErr != nil || clusterCheckDur <= 0 {
+			clusterCheckDur = notifications.DefaultClusterCheckInterval
+			warnUnreadableSetting("SHARKO_CLUSTER_CHECK_INTERVAL", clusterCheckDur)
+		}
+		connPoller.SetClusterCheck(clusterCheckDur, srv.CheckClusterConnections)
 		connPoller.Start()
 		defer connPoller.Stop()
 

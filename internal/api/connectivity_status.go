@@ -374,6 +374,9 @@ func applyObsFields(cluster *models.Cluster, obs *observations.Observation, hasH
 	if !result.LastTestAt.IsZero() {
 		cluster.LastTestAt = result.LastTestAt.UTC().Format(time.RFC3339)
 	}
-	cluster.TestFailing = result.TestFailing
+	// A failed test with no healthy addon comes back as Status Unreachable
+	// with TestFailing false; it must still count as failing, or the page
+	// says "Reachable" next to a red badge.
+	cluster.TestFailing = result.TestFailing || result.Status == observations.StatusUnreachable
 	cluster.TestErrorCode = result.ErrorCode
 }
