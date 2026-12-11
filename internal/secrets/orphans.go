@@ -448,6 +448,13 @@ func (r *Reconciler) CleanUpSwitchedOffAddon(ctx context.Context, addon string) 
 		return fmt.Errorf("part of the repo could not be read, so nothing was cleaned up for %q", addon)
 	}
 	r.loadNamespaceRecord(ctx)
+	claimed := make(map[string]map[string]bool, len(plan.clusters))
+	for _, w := range plan.work {
+		if claimed[w.clusterName] == nil {
+			claimed[w.clusterName] = make(map[string]bool)
+		}
+		claimed[w.clusterName][w.push.Namespace+"/"+w.push.SecretName] = true
+	}
 	var firstErr error
 	for _, c := range plan.clusters {
 		if !plan.disabled[c.name][addon] {
@@ -487,6 +494,11 @@ func (r *Reconciler) CleanUpSwitchedOffAddon(ctx context.Context, addon string) 
 			}
 			for _, info := range infos {
 				if info.Addon == addon {
+					// Same rule as the scan: a Secret another add-on still
+					// asks for on this cluster is not ours to delete.
+					if claimed[c.name][info.Namespace+"/"+info.Name] {
+						continue
+					}
 					r.deleteDisabledAddonSecret(ctx, client, plan, c.name, info)
 				}
 			}

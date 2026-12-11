@@ -278,3 +278,17 @@ clusters:
 		t.Error("clean-up must remove only the named add-on's Secret")
 	}
 }
+
+// Add-ons "reloader" (off) and "datadog" (on) share the Secret datadog-secret
+// in monitoring, whose note still names reloader. Removing reloader must keep
+// it: datadog still asks for it.
+func TestCleanUpSwitchedOffAddon_KeepsSecretAnotherAddonStillClaims(t *testing.T) {
+	r, c := cleanupReconciler(clusterReloaderOff,
+		&fakeSecretObj{labeledSecret("monitoring", "datadog-secret", "reloader")})
+	if err := r.CleanUpSwitchedOffAddon(context.Background(), "reloader"); err != nil {
+		t.Fatal(err)
+	}
+	if !exists(t, c, "monitoring", "datadog-secret") {
+		t.Error("deleted a Secret an enabled add-on still claims")
+	}
+}
