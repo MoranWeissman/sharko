@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/MoranWeissman/sharko/internal/providers"
 	"net/http"
-	"os"
 	"strings"
 
 	"github.com/MoranWeissman/sharko/internal/authz"
@@ -72,10 +72,7 @@ func checkArgoCDResourceExclusions(ctx context.Context) (bool, string) {
 		return false, ResourceExclusionsClientFailedDetail
 	}
 
-	namespace := os.Getenv("ARGOCD_NAMESPACE")
-	if namespace == "" {
-		namespace = "argocd"
-	}
+	namespace := providers.ResolveArgoCDNamespace()
 
 	cm, err := client.CoreV1().ConfigMaps(namespace).Get(ctx, "argocd-cm", metav1.GetOptions{})
 	if err != nil {

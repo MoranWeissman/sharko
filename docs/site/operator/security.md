@@ -464,9 +464,9 @@ Sharko creates one `ClusterRole` (cluster-wide, but **not** for Secrets)
 plus a small set of namespaced `Role`s:
 
 ```yaml
+argocdNamespace: argocd
 rbac:
   create: true
-  argocdNamespace: argocd
   k8sSecretsProviderNamespaces: []
 ```
 

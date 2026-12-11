@@ -756,7 +756,7 @@ sharko connect \
 | `--git-token <token>` | PAT or access token. The command does not require this flag. |
 | `--argocd-url <url>` | ArgoCD server URL |
 | `--argocd-token <token>` | ArgoCD API token |
-| `--argocd-namespace <ns>` | ArgoCD namespace (default: `argocd`) |
+| `--argocd-namespace <ns>` | The namespace ArgoCD runs in. Leave it out to use the server's `argocdNamespace` Helm value (`argocd` by default) |
 
 ### `sharko connect list`
 

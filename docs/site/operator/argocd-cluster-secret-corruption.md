@@ -81,7 +81,7 @@ value, or a migration tool left a field empty.
 These commands show you what is in the Secret without printing the token,
 the password or the private key. Run them from your own machine.
 
-Set the ArgoCD namespace (the Helm value `clusterTest.argocdNamespace`,
+Set the ArgoCD namespace (the Helm value `argocdNamespace`,
 `argocd` by default) and the cluster name:
 
 ```sh

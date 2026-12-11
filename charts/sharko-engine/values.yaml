@@ -33,6 +33,13 @@ repo:
 hostCluster:
   name: ""
 
+# argocd.namespace is the namespace of the ArgoCD that runs this engine. The
+# engine's AppProject and ApplicationSets are created there. Default "argocd".
+# In production Sharko sets it for you (a helm parameter on the engine pin,
+# taken from the `argocdNamespace` value of the Sharko chart).
+argocd:
+  namespace: argocd
+
 # project.name is the single shared AppProject every addon Application
 # belongs to (design decision D17). v3 created one AppProject per addon with
 # every permission set to '*', which bought no real isolation — just one

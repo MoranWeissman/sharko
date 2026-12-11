@@ -20,11 +20,22 @@ serviceAccount:
   name: ""
   annotations: {}
 
+# The namespace ArgoCD runs in. This is the ONE setting for it. Leave it
+# empty for the usual "argocd". Sharko reads it for: setup (the engine pin and
+# the engine chart's AppProject and ApplicationSets), the cluster Secret
+# writer, the cluster reconciler and orphan sweep, the cluster test, the
+# ApplicationSet reader, ArgoCD resource exclusions, and the Role below. It
+# reaches the pod as ARGOCD_NAMESPACE. rbac.argocdNamespace is the old name for
+# the same thing and still works; connection.argocd.namespace (the wizard
+# field) is pre-filled from it.
+argocdNamespace: ""
+
 # Grant read access to ArgoCD resources (required for in-cluster mode)
 rbac:
   create: true
-  # The namespace where ArgoCD is installed
-  argocdNamespace: argocd
+  # OLD NAME for `argocdNamespace` above. Leave empty; set the top-level
+  # value instead.
+  argocdNamespace: ""
   # Extra namespaces (beyond the release namespace, which is always
   # included) where Sharko needs read (get/list) access to Secrets for the
   # k8s-secrets cluster-credential provider (connection.provider) and/or
@@ -42,31 +53,6 @@ rbac:
   # the RBAC layer — a Secret readable by one Role is not readable by the
   # other. See docs/site/operator/security.md#rbac.
   k8sSecretsProviderNamespaces: []
-
-# ---------------------------------------------------------------------------
-# Cluster-Test Provider
-# ---------------------------------------------------------------------------
-# Configures the backend Sharko uses to fetch CONNECTIVITY credentials for a
-# target cluster — i.e. the kubeconfig used to verify a cluster is reachable
-# and auth works (POST /api/v1/clusters/{name}/test, the dashboard "Verified"
-# state). Today only the "argocd" backend is supported: it reads ArgoCD's
-# cluster Secret from the namespace where ArgoCD is installed.
-#
-# See: docs/site/operator/configuration.md and cluster-connectivity-model.md
-#
-# Precedence for the ArgoCD namespace:
-#   1. clusterTest.argocdNamespace (this value, when non-empty)
-#   2. SHARKO_ARGOCD_NAMESPACE env var — DEPRECATED, emits slog.Warn at startup
-#   3. hardcoded "argocd" default (matches the standard ArgoCD install location)
-#
-# NOTE: rbac.argocdNamespace below is a SEPARATE knob — it controls the
-# Role/RoleBinding the chart creates in the ArgoCD namespace so Sharko's
-# in-cluster service account can read ArgoCD Secrets. The two namespaces are
-# almost always the same value on standard installs.
-clusterTest:
-  # K8s namespace where ArgoCD stores its cluster Secrets. Leave empty to fall
-  # back to SHARKO_ARGOCD_NAMESPACE env var (deprecated) or the "argocd" default.
-  argocdNamespace: ""
 
 # ---------------------------------------------------------------------------
 # Server Settings (V3 C1 — git-native configuration)
@@ -145,7 +131,7 @@ connection:
     repository: ""    # Azure DevOps repository
   argocd:
     serverURL: ""     # ArgoCD API server URL
-    namespace: ""     # namespace where ArgoCD is installed
+    namespace: ""     # namespace where ArgoCD is installed (empty = the argocdNamespace value above)
     publicURL: ""     # the address you open in a browser to reach ArgoCD. It must start
                       # with https:// (or http://), for example
                       # https://argocd.example.com. Used ONLY for the "View in ArgoCD"
@@ -372,24 +358,6 @@ chartRepos:
 gitops:
   actions:
     enabled: false  # Set to true to enable write operations (PR creation)
-
-# ---------------------------------------------------------------------------
-# Cluster Registration Source
-# ---------------------------------------------------------------------------
-# Pre-wire for the cluster reconciler. No consumer today; safe defaults.
-# When enabled, setting `type: argocd` causes Sharko to write ArgoCD cluster
-# Secrets into `argocdNamespace` based on the contents of
-# managed-clusters.yaml. Leaving both empty preserves today's behavior
-# (operators register clusters via ArgoCD UI or `kubectl apply` directly).
-#
-# Conceptually distinct from clusterTest.argocdNamespace above: clusterTest
-# READS from the ArgoCD namespace (where ArgoCD's own cluster Secrets live);
-# clusterRegSource WRITES to it (where Sharko's reconciler will create
-# registration Secrets). On standard installs both values point at "argocd".
-# See docs/site/operator/configuration.md for details.
-clusterRegSource:
-  type: ""              # "" → no reconciler; "argocd" → write to ArgoCD cluster Secrets
-  argocdNamespace: ""   # "" → defaults to "argocd"
 
 # ---------------------------------------------------------------------------
 # AI Provider (optional)

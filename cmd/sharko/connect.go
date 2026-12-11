@@ -16,7 +16,7 @@ func init() {
 	connectCmd.Flags().String("git-token", "", "Git personal access token")
 	connectCmd.Flags().String("argocd-url", "", "ArgoCD server URL")
 	connectCmd.Flags().String("argocd-token", "", "ArgoCD API token")
-	connectCmd.Flags().String("argocd-namespace", "argocd", "ArgoCD namespace")
+	connectCmd.Flags().String("argocd-namespace", "", "Namespace ArgoCD runs in. Leave empty to use the server's setting (argocd unless it was changed)")
 	connectCmd.MarkFlagRequired("name")
 	connectCmd.MarkFlagRequired("git-provider")
 	connectCmd.MarkFlagRequired("git-repo")

@@ -460,6 +460,9 @@ function StepArgoCD({
             onChange={(e) => onChange({ argocd_namespace: e.target.value })}
             placeholder="argocd"
           />
+          <p className="mt-1 text-xs text-[#3a6a8a] dark:text-gray-500">
+            The namespace ArgoCD runs in. Leave empty to use the server&apos;s setting (argocd unless it was changed).
+          </p>
         </div>
 
         <div className="flex items-start gap-2">
