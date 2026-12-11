@@ -302,6 +302,9 @@ func (s *suite) stepRemove() {
 				left = append(left, n)
 			}
 		}
+		if len(left) == 0 {
+			return ""
+		}
 		return strings.Join(left, ", ") + " still there"
 	})
 
