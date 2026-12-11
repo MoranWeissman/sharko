@@ -38,6 +38,15 @@ export function deriveSharkoRepoArrow(repo: RepoStatus | null): ArrowVerdict {
   if (repo.reason === 'git_rate_limited') {
     return { status: 'unknown', detail: GIT_LIMIT_ARROW_DETAIL }
   }
+  if (repo.reason === 'git_auth_failed') {
+    return { status: 'degraded', detail: "Your Git host did not accept Sharko's Git token." }
+  }
+  if (repo.reason === 'git_unreachable') {
+    return { status: 'degraded', detail: "Sharko can't reach your Git host right now." }
+  }
+  if (repo.reason === 'git_error') {
+    return { status: 'degraded', detail: "Sharko couldn't read your Git repository." }
+  }
   if (repo.reason === 'connection_error' || repo.reason === 'error') {
     return {
       status: 'degraded',
