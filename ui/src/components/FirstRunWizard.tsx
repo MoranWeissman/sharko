@@ -70,7 +70,7 @@ export const WIZARD_SETUP_MERGE_NOTE =
 // exact text in FirstRunWizard.lo.test.tsx.
 export const WIZARD_TOKEN_PLACEHOLDER = 'ArgoCD API token'
 export const WIZARD_TOKEN_EMPTY_HINT =
-  'You can leave this empty now and add the token later in Settings.'
+  'Sharko needs this token to talk to ArgoCD.'
 export const WIZARD_K8S_NAMESPACE_PLACEHOLDER = 'sharko'
 export const WIZARD_K8S_NAMESPACE_HELP =
   'The namespace in the Sharko cluster where the cluster login Secrets are kept. If you leave it empty, Sharko uses sharko.'

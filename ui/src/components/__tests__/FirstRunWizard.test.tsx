@@ -2421,7 +2421,11 @@ describe('FirstRunWizard — secrets backend list (ep3 fix 10)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Next/i }))
     await screen.findByPlaceholderText('Auto-discovered from cluster')
     expect(WIZARD_TOKEN_PLACEHOLDER).toBe('ArgoCD API token')
-    expect(WIZARD_TOKEN_EMPTY_HINT).toBe('You can leave this empty now and add the token later in Settings.')
+    expect(WIZARD_TOKEN_EMPTY_HINT).toBe('Sharko needs this token to talk to ArgoCD.')
+    // The old sentence promised something false: Save & Continue stays off
+    // until the ArgoCD test passes, and a blank token fails that test.
+    expect(document.body.innerHTML).not.toContain('leave this empty')
+    expect(document.body.innerHTML).not.toContain('add the token later')
     expect(screen.getByPlaceholderText('ArgoCD API token')).toBeInTheDocument()
     expect(screen.getByText(WIZARD_TOKEN_EMPTY_HINT)).toBeInTheDocument()
     expect(document.body.innerHTML).not.toContain('in-cluster RBAC')
