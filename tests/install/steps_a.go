@@ -279,13 +279,13 @@ func (s *suite) stepInstallSharko() {
 	s.sharkoPF = s.forward(s.hub, sharkoNS, "svc/sharko", 80)
 	s.api = &apiClient{s: s, base: s.sharkoPF.URL(), auth: "Bearer"}
 	var h struct{ Status, Version string }
-	s.waitFor(time.Minute, "GET /api/v1/health is ok", func() string {
+	s.waitFor(time.Minute, "GET /api/v1/health says healthy", func() string {
 		st, b, err := s.api.do("GET", "/api/v1/health", nil)
 		if err != nil || st != 200 {
 			return fmt.Sprintf("status %d err %v", st, err)
 		}
 		_ = json.Unmarshal(b, &h)
-		if h.Status != "ok" {
+		if h.Status != "healthy" {
 			return "status is " + h.Status
 		}
 		return ""
