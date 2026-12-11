@@ -382,7 +382,7 @@ each cluster you register. You choose where those credentials live in
 |----------------------------|---------------------------|
 | `argocd` | In the ArgoCD cluster Secret for that cluster. This is what Sharko uses when it runs in a cluster and you set nothing |
 | `aws-sm` | In AWS Secrets Manager. See [the secret formats](#aws-secrets-manager-secret-formats) below |
-| `k8s-secrets` | In Kubernetes Secrets. The Secret is named after the cluster, and the kubeconfig is under the key `kubeconfig`. The namespace is `connection.provider.namespace` (default `sharko`) |
+| `k8s-secrets` | In Kubernetes Secrets. The Secret is named after the cluster, and the kubeconfig is under the key `kubeconfig`. The namespace is `connection.provider.namespace` (default: the namespace Sharko runs in) |
 
 One exception: a cluster you add by pasting a kubeconfig keeps its
 credentials only in its ArgoCD cluster Secret, whatever you chose above.
