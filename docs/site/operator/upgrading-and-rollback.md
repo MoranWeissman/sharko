@@ -144,18 +144,39 @@ Things to know before you roll back:
   does not delete anything. If you see this, upgrade again. See
   [Unrecognized Sharko apiVersion](#unrecognized-sharko-apiversion) below.
 - As with an upgrade, everyone has to sign in again.
+- Users and passwords. From 4.1.1 Sharko keeps them in the
+  `sharko-auth-users` ConfigMap and the `sharko-auth` Secret, which
+  Sharko makes itself. Helm does not hold a copy of them, so a rollback
+  between 4.1.1 and a newer version, or an ArgoCD sync, leaves them as they
+  are.
+- Rolling back to 4.1.0 or older is different. Those versions keep users
+  and the admin password in the chart, in the `sharko-users` ConfigMap and
+  the `sharko` Secret. The rollback writes back the copy Helm saved with
+  that old revision. So the old version comes up with the users and the
+  admin password it had back then: users added later are missing, and an
+  admin password you have since changed works again. Change the admin
+  password again after such a rollback. Upgrading to 4.1.1 or newer again
+  brings back the users and passwords you had on 4.1.1, because the rollback
+  did not touch the `sharko-auth` objects.
+- The first time 4.1.1 starts on an existing install, it copies your users,
+  their roles and their password hashes from the old `sharko-users`
+  ConfigMap and `sharko` Secret into the new objects, once. Nobody has to
+  sign up again or pick a new password. The old objects are left in place.
 
 ## What survives a restart
 
 An upgrade, a rollback and a plain pod restart all start a new Sharko
-pod. This is what the new pod keeps and what it loses.
+pod. This is what the new pod keeps and what it loses. Names below are for
+a release called `sharko`; with another release name they start with that
+name instead. A rollback to 4.1.0 or older is the one exception for users
+and passwords, see [Roll back](#roll-back).
 
 Kept (stored in Kubernetes, in the `sharko` namespace):
 
 | What | Where it is kept |
 |---|---|
-| Users and their roles | the `sharko-users` ConfigMap |
-| Passwords (stored as hashes) | the `sharko` Secret |
+| Users and their roles | the `sharko-auth-users` ConfigMap (made by Sharko, not by the chart) |
+| Passwords (stored as hashes) | the `sharko-auth` Secret (made by Sharko, not by the chart) |
 | API tokens (stored as hashes) | the `sharko-api-tokens` Secret |
 | Git and ArgoCD connections, including your Git token (encrypted) | the `sharko-connections` Secret |
 | Notifications you have cleared | the `sharko-notifications` ConfigMap |

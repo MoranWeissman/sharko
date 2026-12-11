@@ -151,6 +151,8 @@ var unresolvedValueExpressions = []string{
 	`{{ $allowInlineValue | quote }}`,
 	`{{ include "sharko.argocdNamespace" . | quote }}`,
 	`{{ include "sharko.fullname" . | quote }}`,
+	// V411 Story U: SHARKO_AUTH_SECRET_NAME, a Secret name, never an address.
+	`{{ printf "%s-auth" (include "sharko.fullname" .) | quote }}`,
 }
 
 // splattedEnvironmentBlocks are the whole blocks of environment entries the

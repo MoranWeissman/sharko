@@ -127,7 +127,7 @@ metadata:
 rules:
   - apiGroups: [""]
     resources: ["secrets"]
-    resourceNames: [{{ include "sharko.fullname" . | quote }}]
+    resourceNames: [{{ include "sharko.fullname" . | quote }}, {{ printf "%s-auth" (include "sharko.fullname" .) | quote }}]
     verbs: ["get", "update"]
   - apiGroups: [""]
     resources: ["secrets"]
@@ -167,7 +167,7 @@ rules:
     verbs: ["get", "list", "create", "update", "delete"]  # migration state stored in ConfigMaps
   - apiGroups: [""]
     resources: ["configmaps"]
-    resourceNames: [{{ printf "%s-users" (include "sharko.fullname" .) | quote }}]
+    resourceNames: [{{ printf "%s-users" (include "sharko.fullname" .) | quote }}, {{ printf "%s-auth-users" (include "sharko.fullname" .) | quote }}]
     verbs: ["get"]
   # V3 E1: Kubernetes events for Sharko operational failures/successes.
   # "patch" is needed as well as "create": when the same event happens again,

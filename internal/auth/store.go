@@ -313,8 +313,16 @@ func NewStore() *Store {
 			s.mode = ModeK8s
 			s.clientset = clientset
 			s.namespace = detectNamespace()
-			s.secretName = getEnvDefault("SHARKO_SECRET_NAME", "sharko")
+			// V411 Story U: users and hashes live in objects Sharko owns
+			// (SHARKO_AUTH_SECRET_NAME, default "<chart Secret>-auth"), not
+			// in the chart's Secret. The chart's Secret is only read once,
+			// to copy an existing install's users over.
+			legacySecretName := getEnvDefault("SHARKO_SECRET_NAME", "sharko")
+			s.secretName = getEnvDefault("SHARKO_AUTH_SECRET_NAME", legacySecretName+"-auth")
 			slog.Info("auth store initialized in K8s mode", "namespace", s.namespace, "secret", s.secretName)
+			if err := s.ensureOwnedStoreWithRetry(legacySecretName, 5, 2*time.Second); err != nil {
+				slog.Error("auth store: the users store could not be made or copied; logins will fail until Sharko restarts", "error", err)
+			}
 			// Load initial data
 			if err := s.reload(); err != nil {
 				slog.Warn("failed to load auth data from K8s, will retry on requests", "error", err)

@@ -368,7 +368,7 @@ func resetDetectNamespace() string {
 func init() {
 	resetAdminCmd.Flags().String("kubeconfig", "", "Path to kubeconfig file (defaults to KUBECONFIG env or ~/.kube/config)")
 	resetAdminCmd.Flags().String("namespace", resetDetectNamespace(), "Kubernetes namespace where Sharko is installed")
-	resetAdminCmd.Flags().String("secret", "sharko", "Name of the Sharko Secret")
+	resetAdminCmd.Flags().String("secret", "sharko-auth", "Name of the Secret Sharko keeps passwords in (<release>-auth)")
 
 	rootCmd.AddCommand(resetAdminCmd)
 }
