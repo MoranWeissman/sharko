@@ -128,19 +128,57 @@ jobs:
       # chart version, e.g. `0.1.0`, not a release tag).
       # Same identity policy as release.yml's chart signing steps.
       - name: Install cosign
-        if: steps.check.outputs.exists != 'true'
         uses: sigstore/cosign-installer@v3
         with:
           cosign-release: 'v2.6.5'
 
-      - name: Sign published engine Helm chart (keyless)
-        if: steps.check.outputs.exists != 'true'
+      # Runs on EVERY run, also when the version is already published. A
+      # push can succeed and the signing step then fail (Sigstore down);
+      # a re-run must be able to finish the job. So: when the version
+      # already exists, look up its digest and check for a valid signature
+      # from this repo's workflow identity (same identity the docs tell
+      # users to verify with). Signed: nothing to do. Not signed: sign the
+      # existing digest. Never re-push an existing version.
+      - name: Sign published engine Helm chart (keyless, if not signed yet)
         env:
           COSIGN_YES: "true"
-          DIGEST: ${{ steps.helm_push.outputs.DIGEST }}
+          EXISTS: ${{ steps.check.outputs.exists }}
+          PUSH_DIGEST: ${{ steps.helm_push.outputs.DIGEST }}
           VERSION: ${{ steps.check.outputs.CHART_VERSION }}
         run: |
           REF="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}/sharko-engine:${VERSION}"
-          # Sign by digest, same rationale as release.yml's chart signing steps.
+          # Sigstore (Fulcio / Rekor) has short outages. Try up to 6 times,
+          # waiting 15,30,60,120,120 s (about 5.5 minutes in total).
+          retry() {
+            local n=1 wait=15
+            until "$@"; do
+              if [ "$n" -ge 6 ]; then
+                echo "::error::still failing after $n tries: $1 $2"
+                return 1
+              fi
+              echo "::warning::try $n failed; waiting ${wait}s before the next one"
+              sleep "$wait"
+              n=$((n+1)); wait=$((wait*2)); [ "$wait" -gt 120 ] && wait=120
+            done
+          }
+
+          if [ "$EXISTS" = "true" ]; then
+            # `helm pull` prints "Digest: sha256:..." for OCI charts.
+            DIGEST=$(helm pull "oci://${REF%:*}" --version "$VERSION" --destination "$RUNNER_TEMP" 2>&1 | awk '/^Digest:/ {print $2}')
+            if [ -z "$DIGEST" ]; then
+              echo "::error::could not read the digest of the published chart ${REF}"
+              exit 1
+            fi
+            if cosign verify "${REF}@${DIGEST}" \
+                 --certificate-identity-regexp '^https://github\.com/MoranWeissman/sharko/\.github/workflows/(release|engine-chart-publish)\.yml@refs/heads/main$' \
+                 --certificate-oidc-issuer https://token.actions.githubusercontent.com >/dev/null 2>&1; then
+              echo "::notice::${REF}@${DIGEST} already has a valid signature — nothing to sign."
+              exit 0
+            fi
+            echo "::warning::${REF}@${DIGEST} is published but has no valid signature (or it could not be checked) — signing it now, without re-pushing."
+          else
+            DIGEST="$PUSH_DIGEST"
+          fi
+          # Sign by digest, same rationale as the sharko chart's signing step.
           echo "Signing chart ${REF}@${DIGEST}"
-          cosign sign --yes "${REF}@${DIGEST}"
+          retry cosign sign --yes "${REF}@${DIGEST}"
