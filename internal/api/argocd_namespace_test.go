@@ -1,17 +1,16 @@
 package api
 
-import (
-	"testing"
+import "testing"
 
-	"github.com/MoranWeissman/sharko/internal/providers"
-)
-
-// Every API-side reader that used to default to a literal "argocd" goes
-// through the one setting.
-func TestArgoCDNamespaceReachesAPIReaders(t *testing.T) {
-	t.Setenv("ARGOCD_NAMESPACE", "gitops-x")
+// discover-argocd searches the namespace from the one setting when the
+// request names none; a named one wins.
+func TestDiscoverArgocdNamespaceUsesTheOneSetting(t *testing.T) {
 	t.Setenv("SHARKO_ARGOCD_NAMESPACE", "")
-	if got := providers.ResolveArgoCDNamespace(); got != "gitops-x" {
-		t.Fatalf("resolver = %q", got)
+	t.Setenv("ARGOCD_NAMESPACE", "gitops-x")
+	if got := discoverArgocdNamespace(""); got != "gitops-x" {
+		t.Fatalf("got %q, want gitops-x", got)
+	}
+	if got := discoverArgocdNamespace("named"); got != "named" {
+		t.Fatalf("got %q, want named", got)
 	}
 }

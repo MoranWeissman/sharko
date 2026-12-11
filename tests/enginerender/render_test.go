@@ -661,3 +661,20 @@ func TestEngineChartArgoCDNamespaceReachesEveryObject(t *testing.T) {
 		t.Fatalf("default render must stay in argocd")
 	}
 }
+
+// The connectivity-check ApplicationSet follows the namespace too.
+func TestEngineChartConnectivityCheckAppSetFollowsArgoCDNamespace(t *testing.T) {
+	custom := renderEngineChartWithExtra(t, "argocd:\n  namespace: gitops-x\n")
+	doc := ""
+	for _, d := range strings.Split(custom, "\n---\n") {
+		if strings.Contains(d, "kind: ApplicationSet") && strings.Contains(d, "name: sharko-connectivity-check\n") {
+			doc = d
+		}
+	}
+	if doc == "" {
+		t.Fatal("no connectivity-check ApplicationSet in the render")
+	}
+	if !strings.Contains(doc, "  namespace: gitops-x\n") || strings.Contains(doc, "  namespace: argocd\n") {
+		t.Fatalf("connectivity-check ApplicationSet not in gitops-x:\n%s", truncate(doc, 400))
+	}
+}
