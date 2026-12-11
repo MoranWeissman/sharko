@@ -779,8 +779,10 @@ jobs:
               fi
               echo "::warning::try $n failed; waiting ${wait}s before the next one"
               sleep "$wait"
-              n=$((n+1)); wait=$((wait*2)); [ "$wait" -gt 120 ] && wait=120
+              n=$((n+1)); wait=$((wait*2))
+              if [ "$wait" -gt 120 ]; then wait=120; fi
             done
+            return 0
           }
           for tag in $TAGS; do
             echo "Signing $tag@${DIGEST}"
@@ -1123,8 +1125,10 @@ jobs:
               fi
               echo "::warning::try $n failed; waiting ${wait}s before the next one"
               sleep "$wait"
-              n=$((n+1)); wait=$((wait*2)); [ "$wait" -gt 120 ] && wait=120
+              n=$((n+1)); wait=$((wait*2))
+              if [ "$wait" -gt 120 ]; then wait=120; fi
             done
+            return 0
           }
           # Sign by digest, same rationale as the image signing step.
           echo "Signing chart ${REF}@${DIGEST}"
@@ -1270,8 +1274,10 @@ jobs:
               fi
               echo "::warning::try $n failed; waiting ${wait}s before the next one"
               sleep "$wait"
-              n=$((n+1)); wait=$((wait*2)); [ "$wait" -gt 120 ] && wait=120
+              n=$((n+1)); wait=$((wait*2))
+              if [ "$wait" -gt 120 ]; then wait=120; fi
             done
+            return 0
           }
 
           if [ "$EXISTS" = "true" ]; then
