@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/MoranWeissman/sharko/internal/providers"
 	"net/http"
 	"os"
 	"strings"
@@ -585,7 +586,7 @@ func normalizeEndpoint(s string) string {
 func (s *Server) handleDiscoverArgocd(w http.ResponseWriter, r *http.Request) {
 	ns := r.URL.Query().Get("namespace")
 	if ns == "" {
-		ns = "argocd"
+		ns = providers.ResolveArgoCDNamespace()
 	}
 	url := s.connSvc.DiscoverArgocdURL(ns)
 	hasEnvToken := os.Getenv("ARGOCD_TOKEN") != ""

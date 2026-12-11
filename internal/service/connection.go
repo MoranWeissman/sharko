@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/MoranWeissman/sharko/internal/providers"
 	"log/slog"
 	"net/url"
 	"os"
@@ -738,7 +739,7 @@ func (s *ConnectionService) buildArgocdClient(conn *models.Connection) (*argocd.
 	if serverURL == "" {
 		ns := conn.Argocd.Namespace
 		if ns == "" {
-			ns = "argocd"
+			ns = providers.ResolveArgoCDNamespace()
 		}
 		serverURL = argocd.DiscoverServerURL(ns, conn.Argocd.Insecure)
 	}

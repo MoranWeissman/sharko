@@ -113,7 +113,7 @@ the Sharko log line above, not in the answer.
      kubectl -n argocd get role,rolebinding | grep argocd-secrets
      ```
 
-     If ArgoCD runs in another namespace, use that one, and make sure `rbac.argocdNamespace` in
+     If ArgoCD runs in another namespace, use that one, and make sure `argocdNamespace` in
      your Helm values names it.
 
 3. **Adopt again.** It is safe to repeat. If a pull request for this cluster is still open, Sharko

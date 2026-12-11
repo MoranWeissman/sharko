@@ -110,8 +110,6 @@ var notAddresses = []string{
 	"ai.provider",
 	"bootstrapAdmin.writeInitialSecret",
 	"catalog.freshness.interval",
-	"clusterRegSource.argocdNamespace",
-	"clusterRegSource.type",
 	"config.connectionSecretName",
 	"config.environments",
 	"connection.addonSecretProvider.namespace",
@@ -149,6 +147,7 @@ var notAddresses = []string{
 var unresolvedValueExpressions = []string{
 	`"http://{{ include "sharko.fullname" . }}-ollama:11434"`,
 	`{{ $allowInlineValue | quote }}`,
+	`{{ include "sharko.argocdNamespaceSet" $ | quote }}`,
 	`{{ include "sharko.argocdNamespace" . | quote }}`,
 	`{{ include "sharko.fullname" . | quote }}`,
 }

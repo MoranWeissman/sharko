@@ -125,8 +125,8 @@ If `outcome` is `failed`, the `message` says why.
 
     You want `yes`. If the answer is `no`, put the chart's Role back with
     `helm upgrade` and your usual values file. If ArgoCD is not in the
-    `argocd` namespace, set both `rbac.argocdNamespace` and
-    `clusterTest.argocdNamespace` to the right namespace. See
+    `argocd` namespace, set the `argocdNamespace` Helm value to
+    the right namespace. See
     [What Sharko needs from ArgoCD](security.md#what-sharko-needs-from-argocd).
 
 4. **Check the Git file.** Open `managed-clusters.yaml` on the base branch

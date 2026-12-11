@@ -172,6 +172,24 @@ Lost:
 If you turned on `persistence.enabled`, anything Sharko keeps on disk
 under `/app/data` is also kept. It is off by default.
 
+## Settings removed in 4.1.1 {#settings-removed-in-411}
+
+From 4.1.1 there is one setting for the ArgoCD namespace: the `argocdNamespace`
+Helm value (default `argocd`). See
+[Which namespace ArgoCD is in](configuration.md#which-namespace-argocd-is-in).
+These settings did nothing, or did only part of the job, and are gone:
+
+| Gone | What to do |
+|------|------------|
+| `clusterTest.argocdNamespace` | No template read it. Set `argocdNamespace` instead. |
+| `clusterRegSource.type` and `clusterRegSource.argocdNamespace` | Sharko read them and did nothing. Delete them. The chart no longer sets the two environment settings that went with them. |
+| `rbac.argocdNamespace` | Still works as the old name for `argocdNamespace`. Move to `argocdNamespace` when you can. |
+| `SHARKO_ARGOCD_NAMESPACE` | Still works, with one warning at startup. Use `argocdNamespace`. |
+
+If ArgoCD is not in `argocd`, also move the engine pin: the new engine chart
+(0.5.0) takes the namespace. Run the pin move described above after you
+upgrade.
+
 ## Error messages you may meet after an upgrade
 
 Two checks protect your clusters when a repo file and the Sharko version

@@ -61,8 +61,17 @@ Secret name
 {{/*
 ArgoCD namespace for RBAC
 */}}
+{{/*
+The namespace ArgoCD runs in, as the operator set it, or empty when they did
+not. The one value is `argocdNamespace`; `rbac.argocdNamespace` is the old name
+and still works. Used everywhere the chart needs the namespace (Role, env).
+*/}}
+{{- define "sharko.argocdNamespaceSet" -}}
+{{- .Values.argocdNamespace | default (.Values.rbac.argocdNamespace | default "") }}
+{{- end }}
+
 {{- define "sharko.argocdNamespace" -}}
-{{- .Values.rbac.argocdNamespace | default "argocd" }}
+{{- include "sharko.argocdNamespaceSet" . | default "argocd" }}
 {{- end }}
 
 {{/*

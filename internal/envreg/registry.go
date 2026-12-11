@@ -155,12 +155,10 @@ var settings = []Setting{
 	// ArgoCD and cluster registration
 	// ---------------------------------------------------------------
 	// Deprecated, but NOT a DeprecatedAlias: what replaced it is the
-	// clusterTest.argocdNamespace Helm value, which is typed
+	// argocdNamespace Helm value, which is typed
 	// configuration and not another environment variable. Registering it
 	// as an alias would name a canonical setting that does not exist.
-	{Name: "SHARKO_ARGOCD_NAMESPACE", Kind: Production, Summary: "Namespace ArgoCD runs in. Deprecated: set the clusterTest.argocdNamespace Helm value instead. Warns once at startup; removal slated for v1.26.", Default: "argocd", ReaderFile: "internal/providers/argocd_provider.go"},
-	{Name: "SHARKO_CLUSTER_REG_TYPE", Kind: Production, Summary: "Source Sharko reads the cluster list from.", ReaderFile: readerServe},
-	{Name: "SHARKO_CLUSTER_REG_ARGOCD_NAMESPACE", Kind: Production, Summary: "Namespace the cluster-registration source reads ArgoCD cluster Secrets from.", ReaderFile: readerServe},
+	{Name: "SHARKO_ARGOCD_NAMESPACE", Kind: Production, Summary: "Namespace ArgoCD runs in. Deprecated: set the argocdNamespace Helm value instead. Warns once at startup; removal slated for v1.26.", Default: "argocd", ReaderFile: "internal/providers/argocd_provider.go"},
 	{Name: "SHARKO_REPO_PATH_MANAGED_CLUSTERS", Kind: Production, Summary: "Path to managed-clusters.yaml inside the GitOps repository.", Default: "configuration/managed-clusters.yaml", ReaderFile: readerServe},
 	{Name: "SHARKO_CLUSTER_STATUS_CACHE_TTL", Kind: Production, Summary: "How long a computed cluster status is cached.", ReaderFile: "internal/observations/cache.go"},
 	{Name: "SHARKO_CONNECTIVITY_CHECK", Kind: Production, Summary: "Whether the startup connectivity check runs.", Default: "true", ReaderFile: readerServe},

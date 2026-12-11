@@ -524,7 +524,7 @@ func TestEngineChartConnectivityCheckAppSetRendersByDefault(t *testing.T) {
 		"sharko.dev/connectivity-check: enabled",
 		"repoURL: ghcr.io/example-org/sharko-engine", // chart default (values.yaml) — testdata/engine-values.yaml does not override engineChart.repoURL
 		"chart: sharko-engine",
-		"targetRevision: 0.4.0",
+		"targetRevision: 0.5.0",
 		"name: connectivityCheckOnly",
 		`value: "true"`,
 		"namespace: sharko-connectivity",
@@ -638,4 +638,26 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return s[:n] + "\n... (truncated)"
+}
+
+// A non-default ArgoCD namespace reaches every object the engine chart
+// creates (AppProject, every ApplicationSet, the connectivity-check one).
+// With the default, the objects stay in "argocd" exactly as before.
+func TestEngineChartArgoCDNamespaceReachesEveryObject(t *testing.T) {
+	custom := renderEngineChartWithExtra(t, "argocd:\n  namespace: gitops-x\n")
+	if strings.Contains(custom, "namespace: argocd\n") {
+		t.Fatalf("a non-default argocd.namespace left 'namespace: argocd' in the render:\n%s", custom)
+	}
+	for _, kind := range []string{"AppProject", "ApplicationSet"} {
+		if !strings.Contains(custom, "kind: "+kind) {
+			t.Fatalf("render has no %s to check", kind)
+		}
+	}
+	if n := strings.Count(custom, "  namespace: gitops-x\n"); n < 3 {
+		t.Fatalf("expected the AppProject and at least two ApplicationSets in gitops-x, found %d", n)
+	}
+	def := renderEngineChart(t)
+	if strings.Contains(def, "gitops-x") || !strings.Contains(def, "  namespace: argocd\n") {
+		t.Fatalf("default render must stay in argocd")
+	}
 }

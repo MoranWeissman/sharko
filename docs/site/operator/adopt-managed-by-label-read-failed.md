@@ -94,7 +94,7 @@ the `rbac.argocdNamespace` Helm value). The read can fail because:
    - If they are missing, set `rbac.create: true` in your Helm values and run your usual
      `helm upgrade`, with the same chart version. If ArgoCD or another GitOps tool installs
      Sharko, change the values file in Git instead.
-   - If ArgoCD runs in another namespace, set `rbac.argocdNamespace` to that namespace in the same
+   - If ArgoCD runs in another namespace, set `argocdNamespace` to that namespace in the same
      way. Then restart Sharko so it reads the new namespace:
 
      ```sh
