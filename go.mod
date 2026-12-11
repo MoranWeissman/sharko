@@ -1,6 +1,6 @@
 module github.com/MoranWeissman/sharko
 
-go 1.26.11
+go 1.26.12
 
 require (
 	code.gitea.io/sdk/gitea v0.23.2
