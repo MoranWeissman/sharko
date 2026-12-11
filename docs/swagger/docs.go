@@ -11081,7 +11081,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "derived_health_status": {
-                    "description": "DerivedHealthStatus is the auto-derived Sharko reachability verdict\n(V2-cleanup-85.4). Unlike SharkoStatus below — which stays empty\nforever until someone clicks \"Test connection\" — this field is\ncomputed fresh on every read from live ArgoCD state, with NO manual\nstep required. Priority order (first match wins):\n  1. any addon on this cluster is Synced+Healthy in ArgoCD -\u003e \"healthy\"\n  2. the connectivity-check application is Synced+Healthy  -\u003e \"reachable\"\n  3. ArgoCD's own connection to the cluster is \"Successful\" -\u003e \"reachable\"\n  4. none of the above                                      -\u003e \"unknown\"\nThe frontend should read this field (not SharkoStatus) to answer\n\"is this cluster healthy\" without requiring a manual test click.",
+                    "description": "DerivedHealthStatus is the auto-derived Sharko reachability verdict\n(V2-cleanup-85.4). Unlike SharkoStatus below — which stays empty\nforever until someone clicks \"Test connection\" — this field is\ncomputed fresh on every read from live ArgoCD state, with NO manual\nstep required. Priority order (first match wins):\n  0. the last connection check failed (ArgoCD's connection is\n     \"Failed\", or Sharko's own last test failed)             -\u003e \"failed\"\n  1. any addon on this cluster is Synced+Healthy in ArgoCD -\u003e \"healthy\"\n  2. the connectivity-check application is Synced+Healthy  -\u003e \"reachable\"\n  3. ArgoCD's own connection to the cluster is \"Successful\" -\u003e \"reachable\"\n  4. none of the above                                      -\u003e \"unknown\"\nThe frontend should read this field (not SharkoStatus) to answer\n\"is this cluster healthy\" without requiring a manual test click.",
                     "type": "string"
                 },
                 "labels": {
@@ -11642,7 +11642,8 @@ const docTemplate = `{
                 "addon_upgrade_available",
                 "addon_major_update",
                 "addon_version_drift",
-                "cluster_credential_check_failed"
+                "cluster_credential_check_failed",
+                "cluster_connection_failed"
             ],
             "x-enum-varnames": [
                 "CodeGitConnectionBroken",
@@ -11653,7 +11654,8 @@ const docTemplate = `{
                 "CodeAddonUpgradeAvailable",
                 "CodeAddonMajorUpdate",
                 "CodeAddonVersionDrift",
-                "CodeClusterCredentialCheckFailed"
+                "CodeClusterCredentialCheckFailed",
+                "CodeClusterConnectionFailed"
             ]
         },
         "github_com_MoranWeissman_sharko_internal_notifications.Notification": {

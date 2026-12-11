@@ -475,6 +475,8 @@ type Cluster struct {
 	// forever until someone clicks "Test connection" — this field is
 	// computed fresh on every read from live ArgoCD state, with NO manual
 	// step required. Priority order (first match wins):
+	//   0. the last connection check failed (ArgoCD's connection is
+	//      "Failed", or Sharko's own last test failed)             -> "failed"
 	//   1. any addon on this cluster is Synced+Healthy in ArgoCD -> "healthy"
 	//   2. the connectivity-check application is Synced+Healthy  -> "reachable"
 	//   3. ArgoCD's own connection to the cluster is "Successful" -> "reachable"

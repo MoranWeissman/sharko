@@ -202,8 +202,36 @@ type ConnectionPoller struct {
 	gitLastCode  Code
 	argoLastCode Code
 
+	// clusterFn probes the connection of every cluster. Optional: nil means
+	// no per-cluster notes. See SetClusterProbe.
+	clusterFn func(ctx context.Context) ClusterConnectionResult
+
 	stopCh   chan struct{}
 	stopOnce sync.Once
+}
+
+// ClusterProblem names one cluster whose last connection check failed, and
+// the KIND of failure. Both are checked values: the cluster's name (checked
+// again by the notification boundary) and a Reason enum. No text.
+type ClusterProblem struct {
+	Cluster string
+	Reason  Reason
+}
+
+// ClusterConnectionResult is what one probe of all clusters found.
+// Determined is false when the clusters could not be listed this time; the
+// poller then leaves the bell as it is (it never clears a note because a
+// check could not run).
+type ClusterConnectionResult struct {
+	Determined bool
+	Failing    []ClusterProblem
+}
+
+// SetClusterProbe adds per-cluster connection notes to the poller: one bell
+// entry for each cluster whose last connection check failed, cleared the
+// moment that cluster's check works again.
+func (p *ConnectionPoller) SetClusterProbe(fn func(ctx context.Context) ClusterConnectionResult) {
+	p.clusterFn = fn
 }
 
 // NewConnectionPoller builds a poller. The two health closures are injected so
@@ -276,6 +304,37 @@ func (p *ConnectionPoller) check() {
 		&p.argoLastCode,
 		CodeArgoRepoBroken,
 	)
+	p.evaluateClusters(ctx)
+}
+
+// evaluateClusters keeps one CodeClusterConnectionFailed note per failing
+// cluster. Every cluster in the answer gets its note added (the store keeps
+// one entry per id, so this adds nothing new on later checks and survives a
+// mark-as-read), and any note of this code that is not in the answer is
+// cleared, which also clears a note left from before a restart.
+func (p *ConnectionPoller) evaluateClusters(ctx context.Context) {
+	if p.clusterFn == nil {
+		return
+	}
+	res := p.clusterFn(ctx)
+	if !res.Determined {
+		return
+	}
+	now := time.Now()
+	live := map[string]bool{}
+	for _, f := range res.Failing {
+		// A name that is not the shape of a cluster name is skipped, never
+		// stored as a note about "something".
+		if !(Params{Cluster: f.Cluster}).valid([]paramField{fieldCluster}) {
+			continue
+		}
+		n := New(CodeClusterConnectionFailed, f.Reason, Params{Cluster: f.Cluster}, now)
+		live[n.ID] = true
+		p.store.Add(n)
+	}
+	p.store.ResolveExcept([]Code{CodeClusterConnectionFailed}, func(n Notification) bool {
+		return live[n.ID]
+	})
 }
 
 // evaluate probes one connection and reconciles the bell against the
