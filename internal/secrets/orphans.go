@@ -80,12 +80,15 @@ var ErrOrphanRefused = errors.New("this secret's ownership marker has changed si
 // permission for it. A cluster with no namespace to look in is not contacted
 // at all (no credentials fetched, no token minted).
 //
+// mayDelete is true only from reconcile() (a pass that is allowed to write).
+// CheckAll passes false: a check never deletes, it only reports.
+//
 // Called at the end of reconcile()'s per-item loop and at the end of
 // CheckAll() — never inline with a single item's check or push, and never
 // from a list read: GET /system/managed-secrets (OrphanedSecrets below)
 // only ever reads the LAST scan's results, in memory, no K8s call of its
 // own (locked decision #2).
-func (r *Reconciler) scanOrphans(ctx context.Context, plan pushPlan) {
+func (r *Reconciler) scanOrphans(ctx context.Context, plan pushPlan, mayDelete bool) {
 	log := logging.LoggerFromContext(ctx)
 
 	r.loadNamespaceRecord(ctx)
@@ -176,7 +179,7 @@ func (r *Reconciler) scanOrphans(ctx context.Context, plan pushPlan) {
 				if claimed[c.name][info.Namespace+"/"+info.Name] {
 					continue
 				}
-				if r.deleteDisabledAddonSecret(ctx, client, plan, c.name, info) {
+				if mayDelete && r.deleteDisabledAddonSecret(ctx, client, plan, c.name, info) {
 					addonSecrets--
 					continue
 				}
@@ -420,4 +423,74 @@ func (r *Reconciler) deleteDisabledAddonSecret(ctx context.Context, client kuber
 	log.Info("[secrets] deleted the secret of an addon that is switched off on this cluster",
 		"cluster", cluster, "namespace", info.Namespace, "name", info.Name, "addon", info.Addon)
 	return true
+}
+
+// CleanUpSwitchedOffAddon deletes the values Secrets Sharko delivered for one
+// addon on every cluster where Git explicitly says the addon is off. It is
+// called by the catalog-removal handler just before the removal is committed,
+// so "switch off, then remove from the catalog right away" still cleans up
+// instead of leaving the Secrets for the operator. The guards are the ones
+// the scan uses (clean Git read, managed-by label, sharko.dev/addon note
+// naming this addon, explicit off). It never blocks the removal: a cluster
+// that cannot be reached is logged and skipped, and its Secret then shows up
+// as an ordinary leftover. The returned error is only for the caller's log.
+func (r *Reconciler) CleanUpSwitchedOffAddon(ctx context.Context, addon string) error {
+	log := logging.LoggerFromContext(ctx)
+	gr := r.gitReader()
+	if gr == nil {
+		return ErrNoGitConnection
+	}
+	plan, err := r.planPushes(ctx, gr)
+	if err != nil {
+		return fmt.Errorf("could not read the repo before cleaning up %q: %w", addon, err)
+	}
+	if len(plan.problems) > 0 {
+		return fmt.Errorf("part of the repo could not be read, so nothing was cleaned up for %q", addon)
+	}
+	r.loadNamespaceRecord(ctx)
+	var firstErr error
+	for _, c := range plan.clusters {
+		if !plan.disabled[c.name][addon] {
+			continue
+		}
+		namespaces := r.namespacesToScan(c.name, plan.catalogNamespaces)
+		if len(namespaces) == 0 {
+			continue
+		}
+		creds, err := r.credProvider.GetCredentials(c.credLookup)
+		if err != nil {
+			log.Warn("[secrets] clean-up of a removed addon: could not get credentials — leaving this cluster's Secret as a leftover",
+				"cluster", c.name, "addon", addon, "error", credsafe.Sentence(err))
+			if firstErr == nil {
+				firstErr = fmt.Errorf("cluster %q could not be reached", c.name)
+			}
+			continue
+		}
+		client, err := r.remoteClientFn(creds.Raw)
+		if err != nil {
+			log.Warn("[secrets] clean-up of a removed addon: could not connect — leaving this cluster's Secret as a leftover",
+				"cluster", c.name, "addon", addon, "error", err)
+			if firstErr == nil {
+				firstErr = fmt.Errorf("cluster %q could not be reached", c.name)
+			}
+			continue
+		}
+		for _, ns := range namespaces {
+			infos, err := remoteclient.ListManagedSecrets(ctx, client, ns)
+			if err != nil {
+				log.Warn("[secrets] clean-up of a removed addon: could not list secrets — leaving them as leftovers",
+					"cluster", c.name, "namespace", ns, "addon", addon, "error", err)
+				if firstErr == nil {
+					firstErr = fmt.Errorf("cluster %q could not be read", c.name)
+				}
+				continue
+			}
+			for _, info := range infos {
+				if info.Addon == addon {
+					r.deleteDisabledAddonSecret(ctx, client, plan, c.name, info)
+				}
+			}
+		}
+	}
+	return firstErr
 }

@@ -814,7 +814,7 @@ func (r *Reconciler) reconcile() {
 	// including the zero-work one right below — "the catalog entry was
 	// hand-deleted" is exactly a zero-push plan, and that is precisely the
 	// case this scan exists to catch. Never gated behind len(plan.work).
-	r.scanOrphans(ctx, plan)
+	r.scanOrphans(ctx, plan, true)
 
 	if len(plan.work) == 0 && len(errs) == 0 {
 		log.Info("[secrets] no addons with secret definitions — nothing to reconcile", "layout", plan.layout)
@@ -1150,7 +1150,10 @@ func (r *Reconciler) planV3(ctx context.Context, gr GitReader, catalogData []byt
 	for _, cluster := range clusters {
 		plan.clusters = append(plan.clusters, clusterRef{name: cluster.Name, credLookup: cluster.CredentialLookupKey()})
 		for label, value := range cluster.Labels {
-			if !models.AddonLabelEnabled(value) {
+			// Same reading the cluster reconciler uses: legacy "true" means
+			// enabled, "false" means disabled. Anything that does not say
+			// "off" (a typo, an empty value, a <addon>-version key) is NOT off.
+			if n, _ := models.NormalizeAddonLabelValue(value); strings.EqualFold(strings.TrimSpace(n), models.LabelDisabled) {
 				plan.markDisabled(cluster.Name, label)
 			}
 		}
@@ -1646,10 +1649,10 @@ func (r *Reconciler) CheckAll(ctx context.Context) error {
 		checked++
 	}
 
-	// leftover-secrets S1: CheckAll is a read-only pass, and the orphan
-	// scan is itself read-only (a LIST call, never a write) — it belongs
-	// here on exactly the same terms it belongs at the end of reconcile().
-	r.scanOrphans(ctx, plan)
+	// leftover-secrets S1: CheckAll is a read-only pass. The orphan scan
+	// runs here to REPORT leftovers (LIST calls only); mayDelete=false so
+	// the check never removes anything — the delete belongs to reconcile().
+	r.scanOrphans(ctx, plan, false)
 
 	r.recordRun(start, stats, errs, errCluster)
 

@@ -5,6 +5,7 @@ import (
 	stderrors "errors"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/kubernetes"
 	k8stesting "k8s.io/client-go/testing"
 	"testing"
 
@@ -139,7 +140,7 @@ func TestDisabledAddon_PlanWithProblemsDeletesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	plan.problems = []string{"could not read a cluster file"}
-	r.scanOrphans(context.Background(), plan)
+	r.scanOrphans(context.Background(), plan, true)
 	if !exists(t, c, "reloader-ns", "reloader-token") {
 		t.Error("deleted although part of the repo could not be read")
 	}
@@ -157,5 +158,123 @@ func TestDisabledAddon_AnnotationNamesOtherAddonIsKept(t *testing.T) {
 		if a.GetVerb() == "delete" {
 			t.Error("deleted a Secret whose live annotation names another addon")
 		}
+	}
+}
+
+const clusterReloaderTrue = `
+clusters:
+  - name: prod-cluster
+    labels:
+      datadog: enabled
+      reloader: "true"
+`
+
+const clusterReloaderFalse = `
+clusters:
+  - name: prod-cluster
+    labels:
+      datadog: enabled
+      reloader: "false"
+`
+
+// Old "true" label = still running (the cluster reconciler turns it into
+// "enabled"), so its Secret must stay.
+func TestDisabledAddon_LegacyTrueLabelKeepsItsSecret(t *testing.T) {
+	r, c := cleanupReconciler(clusterReloaderTrue,
+		&fakeSecretObj{labeledSecret("reloader-ns", "reloader-token", "reloader")})
+	planAndScan(t, r)
+	if !exists(t, c, "reloader-ns", "reloader-token") {
+		t.Error("an add-on labelled \"true\" (enabled) lost its Secret")
+	}
+}
+
+func TestDisabledAddon_LegacyFalseLabelDeletes(t *testing.T) {
+	r, c := cleanupReconciler(clusterReloaderFalse,
+		&fakeSecretObj{labeledSecret("reloader-ns", "reloader-token", "reloader")})
+	planAndScan(t, r)
+	if exists(t, c, "reloader-ns", "reloader-token") {
+		t.Error("an add-on labelled \"false\" kept its Secret")
+	}
+}
+
+// CheckAll is read-only: it reports the leftover and deletes nothing.
+func TestDisabledAddon_CheckAllDeletesNothing(t *testing.T) {
+	r, c := cleanupReconciler(clusterReloaderOff,
+		&fakeSecretObj{labeledSecret("reloader-ns", "reloader-token", "reloader")})
+	if err := r.CheckAll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !exists(t, c, "reloader-ns", "reloader-token") {
+		t.Error("CheckAll deleted a Secret")
+	}
+	for _, a := range c.Actions() {
+		if a.GetVerb() == "delete" {
+			t.Errorf("CheckAll sent a delete: %v", a)
+		}
+	}
+	if got := r.OrphanedSecrets(); len(got) != 1 {
+		t.Errorf("want the Secret reported as a leftover, got %+v", got)
+	}
+}
+
+func TestCleanUpSwitchedOffAddon_DeletesItsSecretOnly(t *testing.T) {
+	r, c := cleanupReconciler(clusterReloaderOff,
+		&fakeSecretObj{labeledSecret("reloader-ns", "reloader-token", "reloader")},
+		&fakeSecretObj{labeledSecret("reloader-ns", "redis-secret", "redis")},
+	)
+	if err := r.CleanUpSwitchedOffAddon(context.Background(), "reloader"); err != nil {
+		t.Fatal(err)
+	}
+	if exists(t, c, "reloader-ns", "reloader-token") {
+		t.Error("the add-on's Secret is still there")
+	}
+	if !exists(t, c, "reloader-ns", "redis-secret") {
+		t.Error("another add-on's Secret was deleted")
+	}
+}
+
+func TestCleanUpSwitchedOffAddon_EnabledAddonKeepsSecret(t *testing.T) {
+	r, c := cleanupReconciler(clusterReloaderTrue,
+		&fakeSecretObj{labeledSecret("reloader-ns", "reloader-token", "reloader")})
+	if err := r.CleanUpSwitchedOffAddon(context.Background(), "reloader"); err != nil {
+		t.Fatal(err)
+	}
+	if !exists(t, c, "reloader-ns", "reloader-token") {
+		t.Error("deleted the Secret of a running add-on")
+	}
+}
+
+func TestCleanUpSwitchedOffAddon_UnreachableClusterDoesNotFail(t *testing.T) {
+	r, c := cleanupReconciler(clusterReloaderOff,
+		&fakeSecretObj{labeledSecret("reloader-ns", "reloader-token", "reloader")})
+	r.remoteClientFn = func([]byte) (kubernetes.Interface, error) { return nil, stderrors.New("no route") }
+	err := r.CleanUpSwitchedOffAddon(context.Background(), "reloader")
+	if err == nil {
+		t.Error("want an error to log")
+	}
+	if !exists(t, c, "reloader-ns", "reloader-token") {
+		t.Error("Secret vanished although the cluster was not reached")
+	}
+}
+
+// Two add-ons are off; cleaning up one must leave the other's Secret for the
+// normal pass (the clean-up is for the add-on being removed only).
+func TestCleanUpSwitchedOffAddon_LeavesOtherSwitchedOffAddonAlone(t *testing.T) {
+	r, c := cleanupReconciler(`
+clusters:
+  - name: prod-cluster
+    labels:
+      datadog: enabled
+      reloader: disabled
+      redis: disabled
+`,
+		&fakeSecretObj{labeledSecret("reloader-ns", "reloader-token", "reloader")},
+		&fakeSecretObj{labeledSecret("reloader-ns", "redis-secret", "redis")},
+	)
+	if err := r.CleanUpSwitchedOffAddon(context.Background(), "reloader"); err != nil {
+		t.Fatal(err)
+	}
+	if exists(t, c, "reloader-ns", "reloader-token") || !exists(t, c, "reloader-ns", "redis-secret") {
+		t.Error("clean-up must remove only the named add-on's Secret")
 	}
 }
