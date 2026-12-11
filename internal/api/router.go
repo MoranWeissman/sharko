@@ -330,6 +330,9 @@ type SecretReconciler interface {
 
 // Server holds the HTTP handlers and their dependencies.
 type Server struct {
+	// chartProbe, when set, replaces the real engine-chart registry check
+	// in the init handler. Nil = real check (production).
+	chartProbe       orchestrator.ChartProbeFunc
 	connSvc          *service.ConnectionService
 	clusterSvc       *service.ClusterService
 	addonSvc         *service.AddonService
@@ -725,6 +728,14 @@ func (s *Server) InvalidateReadCache() {
 // Falls back to "dev" if never called or called with an empty string.
 func (s *Server) SetVersion(v string) {
 	s.version = v
+}
+
+// SetChartProbe overrides how init checks that the bundled sharko-engine
+// chart is published. Production never calls this: unset means the real
+// registry check. The e2e harness sets it because a release gate runs
+// before the release publishes the chart it is gating.
+func (s *Server) SetChartProbe(fn orchestrator.ChartProbeFunc) {
+	s.chartProbe = fn
 }
 
 // SetSecretReconciler wires in the background secret reconciler.
