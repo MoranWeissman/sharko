@@ -364,3 +364,36 @@ func TestCreate_NoProviderNoAddress_NamesTheThreeProviders(t *testing.T) {
 		t.Errorf("must stay a validation error (400), got %v", err)
 	}
 }
+
+// Serious 2: a namespace declared in Git applies at save time, not 30 s later.
+func TestCreate_AppliesGitDeclaredNamespaceAtSave(t *testing.T) {
+	req := models.CreateConnectionRequest{
+		Name: "default",
+		Git:  models.GitRepoConfig{Provider: models.GitProviderGitHub, RepoURL: "https://github.com/acme/repo", Token: "t"},
+		// The wizard now sends an empty namespace when the box is blank.
+		Argocd: models.ArgocdConfig{ServerURL: "https://argocd.example", Token: "x", Namespace: ""},
+	}
+
+	t.Run("declared in Git", func(t *testing.T) {
+		t.Setenv("SHARKO_CONN_ARGOCD_NAMESPACE", "argocd-gap")
+		store := config.NewFileStore(t.TempDir() + "/c.yaml")
+		if err := NewConnectionService(store).Create(req); err != nil {
+			t.Fatal(err)
+		}
+		conns, _ := store.ListConnections()
+		if len(conns) != 1 || conns[0].Argocd.Namespace != "argocd-gap" {
+			t.Fatalf("stored namespace = %+v, want argocd-gap straight after Create", conns)
+		}
+	})
+	t.Run("nothing declared stays empty", func(t *testing.T) {
+		t.Setenv("SHARKO_CONN_ARGOCD_NAMESPACE", "")
+		store := config.NewFileStore(t.TempDir() + "/c.yaml")
+		if err := NewConnectionService(store).Create(req); err != nil {
+			t.Fatal(err)
+		}
+		conns, _ := store.ListConnections()
+		if len(conns) != 1 || conns[0].Argocd.Namespace != "" {
+			t.Fatalf("stored namespace = %q, want empty so the server's setting applies", conns[0].Argocd.Namespace)
+		}
+	})
+}

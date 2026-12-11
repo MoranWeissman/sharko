@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react'
+import { ARGOCD_NAMESPACE_HELP, ARGOCD_NAMESPACE_PLACEHOLDER, argocdNamespaceToSend } from '@/lib/argocdNamespace'
 import { useNavigate } from 'react-router-dom'
 import {
   GitBranch,
@@ -115,7 +116,7 @@ const emptyForm: WizardForm = {
   git_token: '',
   argocd_server_url: '',
   argocd_token: '',
-  argocd_namespace: 'argocd',
+  argocd_namespace: '',
   argocd_insecure: false,
   provider_type: '',
   provider_region: '',
@@ -458,10 +459,10 @@ function StepArgoCD({
             className={inputCls}
             value={form.argocd_namespace}
             onChange={(e) => onChange({ argocd_namespace: e.target.value })}
-            placeholder="argocd"
+            placeholder={ARGOCD_NAMESPACE_PLACEHOLDER}
           />
           <p className="mt-1 text-xs text-[#3a6a8a] dark:text-gray-500">
-            The namespace ArgoCD runs in. Leave empty to use the server&apos;s setting (argocd unless it was changed).
+            {ARGOCD_NAMESPACE_HELP}
           </p>
         </div>
 
@@ -1894,7 +1895,7 @@ export function FirstRunWizard({
         // worked out from the address alone.
         git_provider: savedGitProviderChoice(existingConnection.git_provider),
         argocd_server_url: existingConnection.argocd_server_url,
-        argocd_namespace: existingConnection.argocd_namespace || 'argocd',
+        argocd_namespace: existingConnection.argocd_namespace || '',
         argocd_insecure: existingConnection.argocd_insecure ?? false,
         provider_type: wizardProviderType(existingConnection.provider?.type),
         provider_region: existingConnection.provider?.region || '',
@@ -1939,7 +1940,7 @@ export function FirstRunWizard({
     argocd: {
       server_url: form.argocd_server_url || '',
       token: form.argocd_token || undefined,
-      namespace: form.argocd_namespace || 'argocd',
+      namespace: argocdNamespaceToSend(form.argocd_namespace),
       // Verification is on unless the operator explicitly ticked the
       // skip-verification checkbox. This used to be hardcoded `true`,
       // which silently turned verification off for every connection

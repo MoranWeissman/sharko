@@ -2428,6 +2428,33 @@ describe('FirstRunWizard — secrets backend list (ep3 fix 10)', () => {
     expect(document.body.innerHTML).not.toContain('Leave blank if you have no token yet')
   })
 
+  // Serious 2: a blank namespace box stays blank all the way to the server.
+  it('a fresh wizard shows an empty namespace box and sends it empty', async () => {
+    renderWizard()
+    fireEvent.click(screen.getByRole('button', { name: /Get Started/i }))
+    fireEvent.change(
+      await screen.findByPlaceholderText('https://github.com/your-org/your-repo'),
+      { target: { value: 'https://github.com/foo/bar' } },
+    )
+    fireEvent.click(screen.getByRole('button', { name: /Test Connection/i }))
+    await screen.findByText(/Connected/i)
+    fireEvent.click(screen.getByRole('button', { name: /Next/i }))
+    await screen.findByPlaceholderText('Auto-discovered from cluster')
+    const box = screen.getByPlaceholderText('argocd') as HTMLInputElement
+    expect(box.value).toBe('')
+    expect(
+      screen.getByText("The namespace ArgoCD runs in. Leave empty to use the server's setting (argocd unless it was changed)."),
+    ).toBeInTheDocument()
+    const testMock = (apiModule.api as unknown as { testCredentials: ReturnType<typeof vi.fn> }).testCredentials
+    testMock.mockClear()
+    fireEvent.click(screen.getByRole('button', { name: /Test Connection/i }))
+    await screen.findByText(/Connected/i)
+    expect(testMock.mock.calls.at(-1)![0].argocd.namespace).toBe('')
+    fireEvent.change(box, { target: { value: 'argocd-gap' } })
+    fireEvent.click(screen.getByRole('button', { name: /Test Connection/i }))
+    await vi.waitFor(() => expect(testMock.mock.calls.at(-1)![0].argocd.namespace).toBe('argocd-gap'))
+  })
+
   it('has no "SM lookup" or "register-cluster" words in the section', async () => {
     await openProviderSection({ type: 'aws-sm', region: 'eu-west-1', prefix: 'k8s-' })
     expect(document.body.innerHTML).not.toMatch(/SM lookup|register-cluster/)
