@@ -1066,6 +1066,13 @@ func (s *Server) ReinitializeFromConnection() {
 	// Reinit GitOps config from connection (GF2 race-safe: load, mutate local copy, publish once).
 	cfg := s.gitopsConfig()
 	cfg.ArgoCDNamespace = conn.Argocd.Namespace
+	// The active connection's settings always win. A setting it leaves out
+	// goes back to the default, so a connection never keeps the base
+	// branch or PR settings of the connection that was active before.
+	cfg.BaseBranch = orchestrator.DefaultBaseBranch
+	cfg.BranchPrefix = orchestrator.DefaultBranchPrefix
+	cfg.CommitPrefix = orchestrator.DefaultCommitPrefix
+	cfg.PRAutoMerge = false
 	if gitops := conn.GitOps; gitops != nil {
 		if gitops.BaseBranch != "" {
 			cfg.BaseBranch = gitops.BaseBranch
@@ -1086,8 +1093,11 @@ func (s *Server) ReinitializeFromConnection() {
 		)
 	}
 
-	// Populate RepoURL from Git connection if not already set.
-	if cfg.RepoURL == "" && conn.Git.RepoURL != "" {
+	// The repo is the active connection's, always. It used to be set only
+	// when empty, but serve.go sets it at start, so a second connection
+	// kept the first one's repo: init then pinned the engine and
+	// registered ArgoCD's repo to the wrong address.
+	if conn.Git.RepoURL != "" {
 		cfg.RepoURL = conn.Git.RepoURL
 	}
 	s.publishGitopsCfg(cfg)

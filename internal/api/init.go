@@ -194,8 +194,9 @@ func (s *Server) handleInit(w http.ResponseWriter, r *http.Request) {
 				req.GitToken = token
 			}
 		}
-		// Fall back to the connection's repo URL if env var was not set.
-		if gitopsCfg.RepoURL == "" && conn.Git.RepoURL != "" {
+		// The active connection's repo always wins (see
+		// ReinitializeFromConnection).
+		if conn.Git.RepoURL != "" {
 			gitopsCfg.RepoURL = conn.Git.RepoURL
 		}
 	}
