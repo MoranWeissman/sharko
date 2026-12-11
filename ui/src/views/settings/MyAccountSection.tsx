@@ -167,10 +167,10 @@ export function MyAccountSection() {
               {tokenName.charAt(0).toUpperCase() + tokenName.slice(1)}
             </h3>
             <p className="mt-1 text-sm text-[#3a6a8a] dark:text-gray-400">
-              Used for every change you make in Git — turning add-ons on or off, upgrades, cluster
-              changes, and catalog or values edits — so the pull request and the commit are yours
-              instead of the Sharko service account&apos;s. Stored encrypted at rest. Without it,
-              your changes go out as the service account, with you named as a co-author.
+              Used for Tier 2 (configuration) commits — editing addon catalog metadata or values —
+              so the resulting Git commit is authored by you instead of the Sharko service account.
+              Stored encrypted at rest. Operational actions (cluster ops, addon enable/disable,
+              version upgrades) keep using the service token with a Co-authored-by trailer.
             </p>
 
             <div className="mt-3 flex items-center gap-2">

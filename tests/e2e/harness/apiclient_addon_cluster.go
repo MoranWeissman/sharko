@@ -40,9 +40,8 @@ import (
 // result.Status == "partial".
 func (c *Client) EnableAddonOnCluster(t *testing.T, cluster, addon string, req orchestrator.EnableAddonRequest) *orchestrator.EnableAddonResult {
 	t.Helper()
-	// Since F8 enable goes through the same attribution path as a catalog
-	// edit, so with no personal token (every harness login) the answer is
-	// wrapped as {"result": ..., "attribution_warning": ...}.
+	// Enable goes through withAttributionWarning (F8); read either shape,
+	// plain or {"result": ..., "attribution_warning": ...}.
 	var out orchestrator.EnableAddonResult
 	raw := c.doJSONRaw(t, http.MethodPost, "/api/v1/clusters/"+cluster+"/addons/"+addon, req)
 	unwrapAttribution(t, raw, &out)
@@ -81,8 +80,7 @@ func (c *Client) DisableAddonOnCluster(t *testing.T, cluster, addon string, req 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		t.Fatalf("DisableAddonOnCluster %s/%s: status=%d", cluster, addon, resp.StatusCode)
 	}
-	// Wrapped with an attribution_warning when there is no personal token
-	// (F8), like EnableAddonOnCluster.
+	// Read either shape (F8), like EnableAddonOnCluster.
 	raw, err := io.ReadAll(resp.Body)
 	if err != nil {
 		t.Fatalf("DisableAddonOnCluster %s/%s: read body: %v", cluster, addon, err)
@@ -130,8 +128,7 @@ type UpgradeAddonRequest struct {
 // values file) with a parseable structure.
 func (c *Client) UpgradeAddon(t *testing.T, addon string, req UpgradeAddonRequest) *orchestrator.GitResult {
 	t.Helper()
-	// Wrapped with an attribution_warning when there is no personal token
-	// (F8): an upgrade is credited like a catalog edit.
+	// Read either shape (F8), like EnableAddonOnCluster.
 	var out orchestrator.GitResult
 	raw := c.doJSONRaw(t, http.MethodPost, "/api/v1/addons/"+addon+"/upgrade", req)
 	unwrapAttribution(t, raw, &out)

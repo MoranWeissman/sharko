@@ -143,8 +143,8 @@ var upgradeAddonsCmd = &cobra.Command{
 // printGitWriteResponse prints what an upgrade, enable or disable call
 // answered: the preview or the pull request, then any warnings (for an
 // upgrade: settings left on the old chart's values), then the
-// shared-credential note when there is one. With no personal token the
-// server wraps the answer as {"result": ..., "attribution_warning": ...};
+// shared-credential note when there is one. A wrapped answer
+// ({"result": ..., "attribution_warning": ...}) is read from the inside;
 // reading only the outside loses the pull request link (F8).
 func printGitWriteResponse(respBody []byte) error {
 	unwrapped, note := unwrapAttribution(respBody)

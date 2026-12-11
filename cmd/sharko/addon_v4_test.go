@@ -175,9 +175,9 @@ func TestUpgradeClusters_RequiresClusterFlag(t *testing.T) {
 	}
 }
 
-// F8: with no personal token the server now wraps the enable and disable
-// answers as {"result": ..., "attribution_warning": "no_per_user_pat"}.
-// The pull request link must still print, and the shared-credential note
+// F8: enable and disable answers go through withAttributionWarning, so a
+// wrapped {"result": ..., "attribution_warning": "no_per_user_pat"} answer
+// must still print the pull request link, and the shared-credential note
 // with it.
 func TestEnableDisableAddon_WrappedAnswer_PrintsPRAndNote(t *testing.T) {
 	for _, tc := range []struct {

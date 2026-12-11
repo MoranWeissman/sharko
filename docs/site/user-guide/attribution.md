@@ -4,16 +4,18 @@ Every change Sharko makes lands as a Git commit in your GitOps repo. Sharko surf
 
 ## How it works
 
-Every change you make that writes to Git is credited to you the same way. That covers turning an addon on or off on a cluster (with or without values), upgrading an addon, registering, adopting or removing a cluster, editing an addon's catalog entry, and editing Helm values.
+Sharko classifies every mutating action into one of two tiers:
 
-| You have a personal token? | Token used | Pull request opened by | Commit author | Co-authored-by trailer |
-|------|------------|------|---------------|------------------------|
-| Yes | Your personal token | You | You | (none — you're already the author) |
-| No | Service token (fallback) | The service account | `Sharko Bot` | You |
+- **Tier 1 — operational actions:** cluster register/remove, addon enable/disable on a cluster, addon upgrades, connection CRUD, AI config, dashboards, PR refresh/delete, reconcile triggers.
+- **Tier 2 — configuration changes:** editing an addon's catalog metadata (sync options, ignore differences, additional sources) or its Helm values.
 
-So with a personal token, Git shows your name on the pull request and the commit. Without one, the change goes out as the service account and names you in a `Co-authored-by:` line, and Sharko tells you so (see [When the UX nudge appears](#when-the-ux-nudge-appears)).
+| Tier | Token used | Commit author | Co-authored-by trailer |
+|------|------------|---------------|------------------------|
+| Tier 1 | Service token | `Sharko Bot` | The user |
+| Tier 2 with personal PAT | Your personal PAT | You | (suppressed — you're already the author) |
+| Tier 2 without personal PAT | Service token (fallback) | `Sharko Bot` | The user |
 
-Sharko still sorts actions into two tiers in Activity History (the `tier` field): **Tier 1** for operational actions (clusters, addon on/off, upgrades) and **Tier 2** for configuration changes (catalog entries, values). The tier no longer changes whose name goes on the commit.
+This means: operational actions always commit as the platform, with a trailer for your name. Configuration changes prefer to commit as you directly, falling back to a co-author trailer if you haven't set up a personal PAT.
 
 Two kinds of commit name no person: the first-time setup of a new repo, and the follow-up work Sharko does on its own after a pull request merges. Both commit as `Sharko Bot`.
 
@@ -26,7 +28,7 @@ Two kinds of commit name no person: the first-time setup of a new repo, and the 
 
 Your token is encrypted at rest using the same encryption key as Sharko's connection store. It is never returned to the UI after saving — only a `Token configured` indicator is shown.
 
-To remove your token, click **Remove** in the same section. After removal, your changes fall back to the service account with a co-author trailer.
+To remove your token, click **Remove** in the same section. After removal, your Tier 2 actions will fall back to the service account with a co-author trailer.
 
 ## Reading Activity History
 
@@ -42,11 +44,11 @@ Hover any icon for a tooltip explanation.
 
 ## When the UX nudge appears
 
-If you make a change that writes to Git without a personal token, the API answer is wrapped as `{"result": <the usual answer>, "attribution_warning": "no_per_user_pat"}`. The command line prints a note saying the pull request used Sharko's shared Git credential. Screens that edit the catalog or values show a yellow banner near the action, with a link to **Settings → My Account** to fix it for next time. The action still succeeds — the nudge is informational.
+If you perform a Tier 2 action without a personal PAT configured, the response is augmented with `attribution_warning: "no_per_user_pat"`. The UI surfaces a yellow banner near the action explaining that the change was attributed to the service account, with a one-click link to **Settings → My Account** to fix it for next time. The action still succeeds — the nudge is informational.
 
 ## Why bother?
 
-- **`git blame` works.** Changes that landed using your personal token show your name in `git blame`, so post-incident debugging ("who set replicaCount to 100?") works the natural way.
+- **`git blame` works.** Tier 2 changes that landed using your personal PAT show your name in `git blame`, so post-incident debugging ("who set replicaCount to 100?") works the natural way.
 - **PR review attribution.** With per-user PATs, the GitHub PR shows your avatar instead of `Sharko Bot`'s.
 - **Compliance.** Every Activity History entry carries an attribution mode — but Sharko's activity feed only holds entries **since Sharko started** (it lives in memory and empties on restart, see [Activity History Retention Model](../operator/audit-log.md)). For a question like "who changed this addon catalog last quarter", Git history is the durable record, and per-user attribution is what makes it answer with a real name.
 

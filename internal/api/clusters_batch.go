@@ -82,7 +82,7 @@ func (s *Server) handleBatchRegisterClusters(w http.ResponseWriter, r *http.Requ
 	// (SERVER-7, same as adopt, take over and register).
 	opCtx, cancelOp := detachedWriteContext(r.Context())
 	defer cancelOp()
-	// Credited to the person like every other Git change (F8).
+	// Tier 1 attribution through the shared resolver (F8).
 	opCtx, git, _, err := s.GitProviderForTier(opCtx, r, audit.Tier1)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)

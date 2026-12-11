@@ -2,10 +2,9 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { enableAddonV4, disableAddonV4 } from '../api'
 
 /**
- * F8: turning an add-on on or off now goes through the same Git attribution
- * path as a catalog edit. With no personal Git token the server wraps the
- * answer as {result, attribution_warning}. The pull request link must not
- * be lost, and the warning must reach the caller.
+ * F8: the enable and disable answers go through withAttributionWarning, so
+ * if one comes wrapped as {result, attribution_warning} the pull request
+ * link must not be lost, and the warning must reach the caller.
  */
 
 const TOKEN_KEY = 'sharko-auth-token'
@@ -48,7 +47,7 @@ describe('enableAddonV4 / disableAddonV4 read the attribution envelope', () => {
     expect(res.attribution_warning).toBe('no_per_user_pat')
   })
 
-  it('a plain answer (personal token) is unchanged', async () => {
+  it('a plain answer is unchanged', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       mockResponse(200, { pr_url: 'https://git.example/pr/29', merged: true }),
     )

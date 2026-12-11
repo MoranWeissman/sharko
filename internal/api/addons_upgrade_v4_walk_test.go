@@ -228,7 +228,7 @@ func TestUpgradeAddonRoute_V4_OneCluster_SetsThatClustersPin(t *testing.T) {
 		t.Errorf("a one-cluster upgrade must not move the catalog, got %q", got)
 	}
 	var body orchestrator.GitResult
-	if err := json.Unmarshal(attributionInner(w.Body.Bytes()), &body); err != nil {
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
 	if len(body.Warnings) != 1 || !strings.Contains(body.Warnings[0], "image.tag (6.7.1, new chart default 6.8.0)") {
@@ -244,7 +244,7 @@ func TestUpgradeAddonRoute_V4_DryRun_WritesNothing(t *testing.T) {
 		t.Fatalf("status = %d, want 200 (body=%s)", w.Code, w.Body.String())
 	}
 	var body orchestrator.GitResult
-	if err := json.Unmarshal(attributionInner(w.Body.Bytes()), &body); err != nil {
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
 	if body.DryRun == nil || len(body.DryRun.FilesToWrite) != 3 {

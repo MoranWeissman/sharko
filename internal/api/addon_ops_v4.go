@@ -220,9 +220,9 @@ func (s *Server) handleEnableAddonV4(w http.ResponseWriter, r *http.Request) {
 	// (LO-87, same as adopt and take over).
 	opCtx, cancelOp := detachedWriteContext(r.Context())
 	defer cancelOp()
-	// The same attribution path as a catalog edit (F8): the person's own
-	// token when they saved one, otherwise the service token with a
-	// Co-authored-by trailer for them, and the audit entry records which.
+	// Tier 1 attribution through the shared resolver (F8): the service
+	// token with a Co-authored-by trailer for the person, and the audit
+	// entry records co_author. Before, enable wrote no trailer at all.
 	ctx, git, tokRes, err := s.GitProviderForTier(opCtx, r, audit.Tier1)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
@@ -316,7 +316,7 @@ func (s *Server) handleDisableAddonV4(w http.ResponseWriter, r *http.Request) {
 	// (SERVER-7, same as adopt, take over and register).
 	opCtx, cancelOp := detachedWriteContext(r.Context())
 	defer cancelOp()
-	// Same attribution path as a catalog edit (F8) — see handleEnableAddonV4.
+	// Tier 1 attribution through the shared resolver (F8) — see handleEnableAddonV4.
 	ctx, git, tokRes, err := s.GitProviderForTier(opCtx, r, audit.Tier1)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)

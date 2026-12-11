@@ -75,14 +75,14 @@ ends with a `Signed-off-by:` line. When the person who asked for the change
 is not the author, there is also a `Co-authored-by:` line.
 
 - **When you have saved a personal Gitea token** in Settings → My Account,
-  Sharko uses it for every change you make, so the pull request and the
-  commit show you as the author and committer.
+  Sharko uses it for changes to settings and configuration. The commit
+  then shows you as the author and committer.
 - **When you have not**, the commit shows Sharko's own account as author and
   committer: `Sharko Bot <sharko-bot@users.noreply.github.com>`. Every Git
   provider uses that same address. The `.github.com` part does not mean the
-  commit went to GitHub. The API answer also carries
-  `attribution_warning: "no_per_user_pat"`, and you show up only in the
-  `Co-authored-by:` line.
+  commit went to GitHub. For changes to settings and configuration, the API
+  answer also carries `attribution_warning: "no_per_user_pat"`, and you show
+  up only in the `Co-authored-by:` line.
 
 ## Things that work differently on Gitea
 

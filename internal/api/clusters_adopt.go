@@ -71,9 +71,8 @@ func (s *Server) handleAdoptClusters(w http.ResponseWriter, r *http.Request) {
 	// in two (walk 9, finding 1).
 	opCtx, cancelOp := detachedWriteContext(r.Context())
 	defer cancelOp()
-	// Credited to the person like every other Git change (F8): their own
-	// token when they saved one, else the service token plus a
-	// Co-authored-by trailer.
+	// Tier 1 attribution through the shared resolver (F8): the service
+	// token plus a Co-authored-by trailer for the person.
 	opCtx, git, _, err := s.GitProviderForTier(opCtx, r, audit.Tier1)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
@@ -312,7 +311,7 @@ func (s *Server) handleUnadoptCluster(w http.ResponseWriter, r *http.Request) {
 
 	opCtx, cancelOp := detachedWriteContext(r.Context())
 	defer cancelOp()
-	// Credited to the person like every other Git change (F8).
+	// Tier 1 attribution through the shared resolver (F8).
 	opCtx, git, _, err := s.GitProviderForTier(opCtx, r, audit.Tier1)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)

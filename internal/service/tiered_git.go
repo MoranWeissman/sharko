@@ -1,24 +1,15 @@
 // Package service — tiered Git token resolution (v1.20).
 //
 // Implements the attribution tier model documented in
-// docs/design/2026-04-16-attribution-and-permissions-model.md, as amended by
-// F8 (2026-12): every Git write a signed-in person makes is credited to
-// that person the same way, whatever its tier.
+// docs/design/2026-04-16-attribution-and-permissions-model.md:
 //
-//   - Tier 1 (operational: enable, disable, upgrade, cluster changes) and
-//     Tier 2 (configuration: catalog and values edits) both prefer the
-//     calling user's personal Git token (encrypted, stored on the user
-//     profile), so the pull request and the commit are theirs. When there
-//     is none, they fall back to the service token with a Co-authored-by
-//     trailer for the user AND set AttributionFallback=true so the API layer
-//     can surface the "set up a personal token" nudge.
+//   - Tier 1 (operational): always use the service token from the active
+//     connection. Add a Co-authored-by trailer for the calling user.
 //
-//     Before F8, Tier 1 always used the service token. Enable and disable
-//     did not even add the trailer, while the audit log said they did
-//     (walk C3, finding 1).
-//
-//   - Auth, webhook and personal tiers never write Git as the caller: the
-//     service token, with a trailer when a user is known.
+//   - Tier 2 (configuration): prefer the calling user's personal GitHub PAT
+//     (encrypted, stored on the user profile). When unavailable, fall back to
+//     the service token AND set AttributionFallback=true so the API layer can
+//     surface a UX nudge ("set up a personal PAT for proper attribution").
 //
 // The returned TokenResolution captures both the token and the metadata the
 // caller needs to (a) build the right gitprovider.CommitAttribution and
@@ -75,13 +66,11 @@ type TokenResolution struct {
 // that supplies them.
 //
 // Behaviour by tier:
-//   - Tier 1 and Tier 2: try userLookup(user.Username); if it returns a
-//     non-empty token, use that as the commit author (per_user mode);
-//     otherwise fall back to service token + co-author trailer +
-//     AttributionFallback=true. One code path for both, so an enable and a
-//     catalog edit by the same person can never be credited differently.
-//   - Auth, Webhook, Personal: always service token; Co-authored-by
+//   - Tier 1, Auth, Webhook, Personal: always service token; Co-authored-by
 //     trailer when an identity is available.
+//   - Tier 2: try userLookup(user.Username); if it returns a non-empty token,
+//     use that as the commit author (per_user mode); otherwise fall back to
+//     service token + co-author trailer + AttributionFallback=true.
 func PickGitTokenForTier(
 	tier audit.Tier,
 	user UserIdentity,
@@ -91,7 +80,7 @@ func PickGitTokenForTier(
 	res := TokenResolution{Token: serviceToken}
 
 	switch tier {
-	case audit.Tier1, audit.Tier2:
+	case audit.Tier2:
 		// Try per-user PAT first.
 		if user.HasIdentity() && userLookup != nil {
 			tok, err := userLookup(user.Username)
@@ -117,7 +106,7 @@ func PickGitTokenForTier(
 		res.Attribution = coAuthorOnly(user)
 		return res, nil
 
-	case audit.TierPersonal, audit.TierAuth, audit.TierWebhook:
+	case audit.Tier1, audit.TierPersonal, audit.TierAuth, audit.TierWebhook:
 		fallthrough
 	default:
 		res.AttributionMode = attributionForServiceToken(user)

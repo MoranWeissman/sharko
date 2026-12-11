@@ -80,7 +80,7 @@ func TestTakeover_AutoMergeFails_207WaitingWithMergeError(t *testing.T) {
 		t.Fatalf("got %d, want 207 (body=%s)", w.Code, w.Body.String())
 	}
 	var resp TakeoverResponse
-	if err := json.Unmarshal(attributionInner(w.Body.Bytes()), &resp); err != nil {
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatal(err)
 	}
 	if !resp.WaitingForMerge || resp.Status != "success" || resp.PRNumber != 1 || resp.PRURL != "https://example.invalid/pr/1" {
@@ -120,7 +120,7 @@ func TestTakeover_Waiting_NamesThePullRequestAtTheTop(t *testing.T) {
 		t.Fatalf("got %d, want 200 (body=%s)", w.Code, w.Body.String())
 	}
 	var resp TakeoverResponse
-	_ = json.Unmarshal(attributionInner(w.Body.Bytes()), &resp)
+	_ = json.Unmarshal(w.Body.Bytes(), &resp)
 	if !resp.WaitingForMerge || resp.PRNumber != 1 || resp.PRURL != "https://example.invalid/pr/1" || resp.MergeError != "" {
 		t.Fatalf("waiting answer = %s", w.Body.String())
 	}

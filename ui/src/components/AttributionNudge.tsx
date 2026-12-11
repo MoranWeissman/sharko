@@ -50,7 +50,7 @@ export function AttributionNudge({
             <p className="font-medium">No {tokenName} set up</p>
             <p className="mt-1">
               This change will be committed to Git as the Sharko service account, with you listed
-              only as a co-author. Set up a {tokenName} so your future changes are
+              only as a co-author. Set up a {tokenName} so future configuration changes are
               authored by you directly.
             </p>
             <Link

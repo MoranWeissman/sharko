@@ -272,7 +272,7 @@ func roleReq(method, path, role string, body interface{}) *http.Request {
 func decodeMap(t *testing.T, w *httptest.ResponseRecorder) map[string]interface{} {
 	t.Helper()
 	var m map[string]interface{}
-	if err := json.Unmarshal(attributionInner(w.Body.Bytes()), &m); err != nil {
+	if err := json.Unmarshal(w.Body.Bytes(), &m); err != nil {
 		t.Fatalf("decode body %q: %v", w.Body.String(), err)
 	}
 	return m
@@ -453,7 +453,7 @@ func TestTakeover_200_AckedWarningGoesThroughAndSwapsTheOwner(t *testing.T) {
 		t.Fatalf("acked takeover: got %d, want 200 (body=%s)", w.Code, w.Body.String())
 	}
 	var resp TakeoverResponse
-	if err := json.Unmarshal(attributionInner(w.Body.Bytes()), &resp); err != nil {
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
 	if !resp.SecretSwapped {
@@ -540,7 +540,7 @@ func TestTakeover_DryRun_WritesNothingAnywhere(t *testing.T) {
 		t.Fatalf("dry run: got %d, want 200 (body=%s)", w.Code, w.Body.String())
 	}
 	var resp TakeoverResponse
-	if err := json.Unmarshal(attributionInner(w.Body.Bytes()), &resp); err != nil {
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
 	if resp.Status != "planned" {
@@ -579,7 +579,7 @@ func TestTakeoverPreflight_BlocksWhenTheClusterListCannotBeRead(t *testing.T) {
 	}
 
 	var report takeover.Report
-	if err := json.Unmarshal(attributionInner(w.Body.Bytes()), &report); err != nil {
+	if err := json.Unmarshal(w.Body.Bytes(), &report); err != nil {
 		t.Fatalf("decode report: %v", err)
 	}
 	if report.Ready {
@@ -721,7 +721,7 @@ func TestDropLegacyLabels_DryRun_RemovesNothingAndPublishesTheWarningIDs(t *test
 		t.Fatalf("drop dry run: got %d, want 200 (body=%s)", w.Code, w.Body.String())
 	}
 	var resp DropLegacyLabelsResponse
-	if err := json.Unmarshal(attributionInner(w.Body.Bytes()), &resp); err != nil {
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
 	if len(resp.WarningIDs) != 1 || resp.WarningIDs[0] != "appset:legacy-addons" {
@@ -794,7 +794,7 @@ func TestUnregisterConsequences_GivesRealInstructionsOnAV4Repo(t *testing.T) {
 		t.Fatalf("consequences: got %d, want 200 (body=%s)", w.Code, w.Body.String())
 	}
 	var resp UnregisterConsequencesResponse
-	if err := json.Unmarshal(attributionInner(w.Body.Bytes()), &resp); err != nil {
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
 	if !strings.Contains(resp.ConfirmationAPI, "DELETE /api/v1/clusters/prod-eu") {
@@ -834,7 +834,7 @@ func TestUnregisterConsequences_KeepsTheInstructionsOnAV3Repo(t *testing.T) {
 		t.Fatalf("consequences: got %d, want 200 (body=%s)", w.Code, w.Body.String())
 	}
 	var resp UnregisterConsequencesResponse
-	if err := json.Unmarshal(attributionInner(w.Body.Bytes()), &resp); err != nil {
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
 	if !strings.Contains(resp.ConfirmationAPI, "DELETE /api/v1/clusters/prod-eu") {
@@ -863,7 +863,7 @@ func TestTakeover_Twice_OpensOnePullRequestAndSaysItIsWaiting(t *testing.T) {
 		t.Fatalf("first take over: %d %s", first.Code, first.Body.String())
 	}
 	var r1 TakeoverResponse
-	_ = json.Unmarshal(attributionInner(first.Body.Bytes()), &r1)
+	_ = json.Unmarshal(first.Body.Bytes(), &r1)
 	if r1.Message != takeoverWaitingWant || !r1.WaitingForMerge || r1.SecretSwapped {
 		t.Fatalf("first take over: %s", first.Body.String())
 	}
@@ -874,7 +874,7 @@ func TestTakeover_Twice_OpensOnePullRequestAndSaysItIsWaiting(t *testing.T) {
 		t.Fatalf("second take over: %d %s", second.Code, second.Body.String())
 	}
 	var r2 TakeoverResponse
-	if err := json.Unmarshal(attributionInner(second.Body.Bytes()), &r2); err != nil {
+	if err := json.Unmarshal(second.Body.Bytes(), &r2); err != nil {
 		t.Fatal(err)
 	}
 	if gp.prs != 1 {
@@ -916,7 +916,7 @@ func TestTakeover_OpenPR_WaitsAndChangesNothingButTheMark(t *testing.T) {
 		t.Fatalf("got %d, want 200 (body=%s)", w.Code, w.Body.String())
 	}
 	var resp TakeoverResponse
-	if err := json.Unmarshal(attributionInner(w.Body.Bytes()), &resp); err != nil {
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatal(err)
 	}
 	if resp.Status != "success" || !resp.WaitingForMerge || resp.SecretSwapped {
@@ -993,7 +993,7 @@ func TestTestCluster_UnknownNameSaysSharkoHasNoSuchCluster(t *testing.T) {
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, roleReq(http.MethodPost, "/api/v1/clusters/"+name+"/test", "admin", nil))
 		var resp testClusterResponse
-		if err := json.Unmarshal(attributionInner(w.Body.Bytes()), &resp); err != nil {
+		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 			t.Fatalf("decode: %v (%s)", err, w.Body.String())
 		}
 		return resp
