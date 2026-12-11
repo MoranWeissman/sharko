@@ -425,16 +425,12 @@ func TestEveryBranchThatWritesTheKeyIsTheBranchItShouldBeIn(t *testing.T) {
 	chains := branchChainsOf(string(body), bootstrapKeyWrite)
 
 	// The Deployment renders the reference on exactly one condition: an
-	// inline password and no existing-Secret name. Two branches of
-	// secret.yaml can be entered while that is true — the upgrade branch
-	// that preserves an existing Secret, and the first-install inline branch
-	// — so the key has to be written in each of those two, and nowhere else.
+	// inline password and no existing-Secret name. Since V411 Story U the
+	// chart no longer has an install branch and an upgrade branch for the
+	// admin hash (Sharko owns the hashes), so the key is written once, under
+	// that same condition, on every install and every upgrade.
 	want := []string{
-		// the upgrade / preserve branch
-		"if and $existingSecret (index ($existingSecret.data | default dict) \"admin.password\") > " +
-			"if and (not $useExistingSecret) (ne $operatorInlinePassword \"\")",
-		// the first-install inline branch
-		"else if ne $operatorInlinePassword \"\"",
+		"if and (not $useExistingSecret) (ne $operatorInlinePassword \"\")",
 	}
 	sort.Strings(want)
 	got := append([]string{}, chains...)
@@ -621,8 +617,10 @@ func TestTheSimulationCanSeeADanglingReference(t *testing.T) {
 	}
 	sort.Strings(dangling)
 	want := []string{
+		"A fresh install with an inline password",
 		"B upgrade after A, the Secret already has admin.password, inline still set",
 		"C2 upgrade after C1, the operator adds an inline password",
+		"D2 that install switched to inline before Sharko wrote admin.password",
 		"E that install switched to inline after Sharko wrote admin.password",
 	}
 	if strings.Join(dangling, "\n") != strings.Join(want, "\n") {
@@ -666,17 +664,17 @@ func copyChartWithLookupStandIn(t *testing.T, deletePreserveWrite bool) string {
 
 	if deletePreserveWrite {
 		chains := branchChainsOf(text, bootstrapKeyWrite)
-		if len(chains) != 2 {
-			t.Fatalf("the scratch copy has %d writes of the bootstrap key, expected 2 — the control "+
+		if len(chains) != 1 {
+			t.Fatalf("the scratch copy has %d writes of the bootstrap key, expected 1 — the control "+
 				"below would then delete the wrong one", len(chains))
 		}
-		// Delete the FIRST one, which is the preserve branch.
+		// Delete the one write (V411 Story U: there is no second branch).
 		i := strings.Index(text, bootstrapKeyWrite)
 		lineStart := strings.LastIndex(text[:i], "\n") + 1
 		lineEnd := strings.Index(text[i:], "\n") + i + 1
 		text = text[:lineStart] + text[lineEnd:]
-		if strings.Count(text, bootstrapKeyWrite) != 1 {
-			t.Fatalf("deleting the preserve-branch write left %d writes, expected 1",
+		if strings.Count(text, bootstrapKeyWrite) != 0 {
+			t.Fatalf("deleting the write left %d writes, expected 0",
 				strings.Count(text, bootstrapKeyWrite))
 		}
 	}

@@ -66,6 +66,11 @@ spec:
                   fieldPath: metadata.namespace
             - name: SHARKO_SECRET_NAME
               value: {{ include "sharko.fullname" . | quote }}
+            # V411 Story U: the Secret Sharko makes and owns for users'
+            # password hashes ("<this>-users" is the users ConfigMap). The
+            # chart never renders it, so no Helm revision holds a copy.
+            - name: SHARKO_AUTH_SECRET_NAME
+              value: {{ printf "%s-auth" (include "sharko.fullname" .) | quote }}
             {{- /*
               Bootstrap admin password (V124-3.8 / BUG-013).
               Two operator-supplied paths surface here as SHARKO_BOOTSTRAP_ADMIN_PASSWORD;

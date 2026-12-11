@@ -134,7 +134,7 @@ real clusters.
 To see which users are set up:
 
 ```bash
-kubectl get configmap sharko-users -n sharko -o yaml
+kubectl get configmap sharko-auth-users -n sharko -o yaml
 ```
 
 ### Login Sessions
