@@ -103,7 +103,7 @@ apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
   name: 'sharko-{{ $name }}'
-  namespace: argocd
+  namespace: {{ (($.Values.argocd | default dict).namespace) | default "argocd" }}
   labels:
     {{- include "sharko-engine.commonLabels" $ | nindent 4 }}
     sharko.dev/addon: {{ $name }}

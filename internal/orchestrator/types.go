@@ -22,6 +22,13 @@ type GitOpsConfig struct {
 	// DefaultEngineChartRepoURL (BuildV4SeedFiles applies the default, so
 	// existing callers that never set this field still get a working pin).
 	EngineChartRepoURL string
+
+	// ArgoCDNamespace is the namespace the ArgoCD that runs the engine
+	// lives in. The engine pin (sharko-engine.yaml) is written there and
+	// the engine chart is told the same value. Empty means "the one
+	// setting": providers.ResolveArgoCDNamespace() (the argocdNamespace
+	// chart value, default "argocd").
+	ArgoCDNamespace string
 }
 
 // RepoPathsConfig holds the addons repo directory layout (from server Helm values).

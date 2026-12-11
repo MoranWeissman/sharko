@@ -144,18 +144,39 @@ Things to know before you roll back:
   does not delete anything. If you see this, upgrade again. See
   [Unrecognized Sharko apiVersion](#unrecognized-sharko-apiversion) below.
 - As with an upgrade, everyone has to sign in again.
+- Users and passwords. From 4.1.1 Sharko keeps them in the
+  `sharko-auth-users` ConfigMap and the `sharko-auth` Secret, which
+  Sharko makes itself. Helm does not hold a copy of them, so a rollback
+  between 4.1.1 and a newer version, or an ArgoCD sync, leaves them as they
+  are.
+- Rolling back to 4.1.0 or older is different. Those versions keep users
+  and the admin password in the chart, in the `sharko-users` ConfigMap and
+  the `sharko` Secret. The rollback writes back the copy Helm saved with
+  that old revision. So the old version comes up with the users and the
+  admin password it had back then: users added later are missing, and an
+  admin password you have since changed works again. Change the admin
+  password again after such a rollback. Upgrading to 4.1.1 or newer again
+  brings back the users and passwords you had on 4.1.1, because the rollback
+  did not touch the `sharko-auth` objects.
+- The first time 4.1.1 starts on an existing install, it copies your users,
+  their roles and their password hashes from the old `sharko-users`
+  ConfigMap and `sharko` Secret into the new objects, once. Nobody has to
+  sign up again or pick a new password. The old objects are left in place.
 
 ## What survives a restart
 
 An upgrade, a rollback and a plain pod restart all start a new Sharko
-pod. This is what the new pod keeps and what it loses.
+pod. This is what the new pod keeps and what it loses. Names below are for
+a release called `sharko`; with another release name they start with that
+name instead. A rollback to 4.1.0 or older is the one exception for users
+and passwords, see [Roll back](#roll-back).
 
 Kept (stored in Kubernetes, in the `sharko` namespace):
 
 | What | Where it is kept |
 |---|---|
-| Users and their roles | the `sharko-users` ConfigMap |
-| Passwords (stored as hashes) | the `sharko` Secret |
+| Users and their roles | the `sharko-auth-users` ConfigMap (made by Sharko, not by the chart) |
+| Passwords (stored as hashes) | the `sharko-auth` Secret (made by Sharko, not by the chart) |
 | API tokens (stored as hashes) | the `sharko-api-tokens` Secret |
 | Git and ArgoCD connections, including your Git token (encrypted) | the `sharko-connections` Secret |
 | Notifications you have cleared | the `sharko-notifications` ConfigMap |
@@ -171,6 +192,24 @@ Lost:
 
 If you turned on `persistence.enabled`, anything Sharko keeps on disk
 under `/app/data` is also kept. It is off by default.
+
+## Settings removed in 4.1.1 {#settings-removed-in-411}
+
+From 4.1.1 there is one setting for the ArgoCD namespace: the `argocdNamespace`
+Helm value (default `argocd`). See
+[Which namespace ArgoCD is in](configuration.md#which-namespace-argocd-is-in).
+These settings did nothing, or did only part of the job, and are gone:
+
+| Gone | What to do |
+|------|------------|
+| `clusterTest.argocdNamespace` | No template read it. Set `argocdNamespace` instead. |
+| `clusterRegSource.type` and `clusterRegSource.argocdNamespace` | Sharko read them and did nothing. Delete them. The chart no longer sets the two environment settings that went with them. |
+| `rbac.argocdNamespace` | Still works as the old name for `argocdNamespace`. Move to `argocdNamespace` when you can. |
+| `SHARKO_ARGOCD_NAMESPACE` | Still works, with one warning at startup. Use `argocdNamespace`. |
+
+If ArgoCD is not in `argocd`, also move the engine pin: the new engine chart
+(0.5.0) takes the namespace. Run the pin move described above after you
+upgrade.
 
 ## Error messages you may meet after an upgrade
 

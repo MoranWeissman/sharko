@@ -409,36 +409,57 @@ values. If you leave `connection.addonSecretProvider` empty, Sharko uses
 the cluster credentials settings from `connection.provider` for addon
 secrets too.
 
-### Which namespace ArgoCD is in
+### Which namespace ArgoCD is in {#which-namespace-argocd-is-in}
 
 ```yaml
 # charts/sharko/values.yaml
-clusterTest:
-  # The namespace where ArgoCD keeps its cluster Secrets.
-  # Leave empty to use "argocd".
-  argocdNamespace: ""
+# The namespace ArgoCD runs in. Leave empty to use "argocd".
+argocdNamespace: ""
 ```
 
-Sharko picks the namespace in this order:
+This is the one setting for the ArgoCD namespace. Set it once and every part
+of Sharko uses it:
 
-1. `clusterTest.argocdNamespace`, when it is not empty.
-2. `SHARKO_ARGOCD_NAMESPACE`. This is the old way. It still works, and
-   Sharko warns once at startup. Move to `clusterTest.argocdNamespace`.
-3. `argocd`, the namespace a standard ArgoCD install uses.
+- setup: the `sharko-engine.yaml` file is written for that namespace, and the
+  engine chart (0.5.0 and later) creates its AppProject and ApplicationSets
+  there
+- the cluster Secret writer, the cluster reconciler and the orphan sweep
+- the cluster test and the ApplicationSet reader
+- the ArgoCD resource exclusions check
+- the Role and RoleBinding the chart creates so Sharko can read and write
+  ArgoCD's Secrets
 
-`rbac.argocdNamespace` is a separate value. It sets where the chart creates
-the Role and RoleBinding that let Sharko read and write ArgoCD's Secrets. On
-a standard install both values are `argocd`.
+The chart passes it to the pod as `ARGOCD_NAMESPACE`, and fills the ArgoCD
+namespace field in the connection (the wizard field, and the CLI
+`--argocd-namespace` flag) with it when you leave that field empty. If you
+type a different namespace into the wizard or the flag, setup uses what you
+typed, so keep the two the same.
 
-### `clusterRegSource` — leave it empty
+If you have two ArgoCDs in one cluster, set this to the one Sharko should
+use. Sharko then writes nothing into the other one.
 
-The chart has a `clusterRegSource` block (`clusterRegSource.type` and
-`clusterRegSource.argocdNamespace`). Sharko reads it at startup, logs the
-values, and then does nothing with them. Leave both empty.
+There is one more thing to do then, in ArgoCD itself. ArgoCD finds the
+things an app owns by the app's name. If both ArgoCDs have an app with the
+same name (for example two Sharkos, each with an app called
+`sharko-engine`), each ArgoCD thinks the other one's things are its own and
+changes or deletes them. To stop that, give each ArgoCD its own
+`installationID` in its `argocd-cm` ConfigMap, then restart its application
+controller:
 
-This does not switch anything off. Sharko writes the ArgoCD cluster Secret
-for each cluster in `managed-clusters.yaml` either way. See
-[Cluster Reconciler](cluster-reconciler.md).
+```yaml
+# argocd-cm, in that ArgoCD's namespace
+data:
+  installationID: "my-second-argocd"
+```
+
+Use a different value in each ArgoCD. See ArgoCD's
+[resource tracking](https://argo-cd.readthedocs.io/en/stable/user-guide/resource_tracking/#installation-id)
+page.
+
+Old ways that still work: `rbac.argocdNamespace` (the old name for the same
+value) and the `SHARKO_ARGOCD_NAMESPACE` environment variable (Sharko warns
+once at startup). `clusterTest.argocdNamespace` and `clusterRegSource` were
+removed in 4.1.1. See [Upgrading and rolling back](upgrading-and-rollback.md#settings-removed-in-411).
 
 ## AWS Secrets Manager — Secret Formats {#aws-secrets-manager-secret-formats}
 

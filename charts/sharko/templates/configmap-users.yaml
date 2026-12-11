@@ -1,4 +1,20 @@
-{{- $existing := (lookup "v1" "ConfigMap" .Release.Namespace (printf "%s-users" (include "sharko.fullname" .))) -}}
+{{- /*
+The OLD users ConfigMap "<fullname>-users", from 4.1.0 and older. From 4.1.1
+Sharko keeps users in "<fullname>-auth-users", which it makes itself; it reads
+the old ConfigMap only once, to copy it.
+
+Why the chart still lists the old one: it has helm.sh/resource-policy: keep,
+so when a revision stops listing it Helm leaves it in the cluster but stops
+tracking it. `helm upgrade` takes such an object back, `helm rollback` does
+not: a rollback to 4.1.0 then fails with
+  no ConfigMap with the name "<fullname>-users" found
+So while the old ConfigMap is live, every revision lists it again, copied
+exactly as it is live, which means a render never changes it. It is never
+made new: when the lookup finds nothing (a new install, an ArgoCD sync,
+helm template) nothing renders here.
+*/ -}}
+{{- $oldUsers := (lookup "v1" "ConfigMap" .Release.Namespace (printf "%s-users" (include "sharko.fullname" .))) -}}
+{{- if $oldUsers }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -8,12 +24,10 @@ metadata:
     {{- include "sharko.labels" . | nindent 4 }}
   annotations:
     helm.sh/resource-policy: keep
+{{- if $oldUsers.data }}
 data:
-{{- if and $existing $existing.data (index $existing.data "accounts") }}
-  accounts: {{ index $existing.data "accounts" | quote }}
-{{- else }}
-  accounts: |
-    admin:
-      enabled: true
-      role: admin
+  {{- range $key, $value := $oldUsers.data }}
+  {{ $key | quote }}: {{ $value | quote }}
+  {{- end }}
+{{- end }}
 {{- end }}

@@ -145,7 +145,8 @@ var settings = []Setting{
 	{Name: "SHARKO_AUTH_USER", Kind: Production, Summary: "Username for the single local account used when no user store is configured.", ReaderFile: readerAuthStore},
 	{Name: "SHARKO_AUTH_PASSWORD", Kind: Production, Secret: true, Summary: "Password for that single local account.", ReaderFile: readerAuthStore},
 	{Name: "SHARKO_BOOTSTRAP_ADMIN_PASSWORD", Kind: Production, Secret: true, Summary: "Password given to the admin account created on first startup.", ReaderFile: readerAuthStore},
-	{Name: "SHARKO_SECRET_NAME", Kind: Production, Summary: "Name of the Kubernetes Secret holding Sharko's own state.", Default: "sharko", ReaderFile: readerAuthStore},
+	{Name: "SHARKO_AUTH_SECRET_NAME", Kind: Production, Summary: "Name of the Secret Sharko makes and owns for password hashes; the users ConfigMap is this name plus -users.", Default: "<SHARKO_SECRET_NAME>-auth", ReaderFile: readerAuthStore},
+	{Name: "SHARKO_SECRET_NAME", Kind: Production, Summary: "Name of the chart's Secret (encryption key, bootstrap password); users are copied from it once.", Default: "sharko", ReaderFile: readerAuthStore},
 	{Name: "SHARKO_INITIAL_ADMIN_FILE", Kind: Production, Summary: "File the first admin credentials are read from.", ReaderFile: "internal/auth/initial_admin.go"},
 	{Name: "SHARKO_API_TOKENS_FILE", Kind: Production, Summary: "File API tokens are persisted to when no Kubernetes Secret is available.", ReaderFile: "internal/auth/token_persistence.go"},
 	{Name: "SHARKO_WRITE_INITIAL_ADMIN_SECRET", Kind: Production, Summary: "Whether the initial admin credentials are written back to a Kubernetes Secret.", ReaderFile: readerAuthStore},
@@ -155,12 +156,10 @@ var settings = []Setting{
 	// ArgoCD and cluster registration
 	// ---------------------------------------------------------------
 	// Deprecated, but NOT a DeprecatedAlias: what replaced it is the
-	// clusterTest.argocdNamespace Helm value, which is typed
+	// argocdNamespace Helm value, which is typed
 	// configuration and not another environment variable. Registering it
 	// as an alias would name a canonical setting that does not exist.
-	{Name: "SHARKO_ARGOCD_NAMESPACE", Kind: Production, Summary: "Namespace ArgoCD runs in. Deprecated: set the clusterTest.argocdNamespace Helm value instead. Warns once at startup; removal slated for v1.26.", Default: "argocd", ReaderFile: "internal/providers/argocd_provider.go"},
-	{Name: "SHARKO_CLUSTER_REG_TYPE", Kind: Production, Summary: "Source Sharko reads the cluster list from.", ReaderFile: readerServe},
-	{Name: "SHARKO_CLUSTER_REG_ARGOCD_NAMESPACE", Kind: Production, Summary: "Namespace the cluster-registration source reads ArgoCD cluster Secrets from.", ReaderFile: readerServe},
+	{Name: "SHARKO_ARGOCD_NAMESPACE", Kind: Production, Summary: "Namespace ArgoCD runs in. Deprecated: set the argocdNamespace Helm value instead. Warns once at startup; removal slated for v1.26.", Default: "argocd", ReaderFile: "internal/providers/argocd_provider.go"},
 	{Name: "SHARKO_REPO_PATH_MANAGED_CLUSTERS", Kind: Production, Summary: "Path to managed-clusters.yaml inside the GitOps repository.", Default: "configuration/managed-clusters.yaml", ReaderFile: readerServe},
 	{Name: "SHARKO_CLUSTER_STATUS_CACHE_TTL", Kind: Production, Summary: "How long a computed cluster status is cached.", ReaderFile: "internal/observations/cache.go"},
 	{Name: "SHARKO_CONNECTIVITY_CHECK", Kind: Production, Summary: "Whether the startup connectivity check runs.", Default: "true", ReaderFile: readerServe},

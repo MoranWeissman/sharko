@@ -1054,6 +1054,7 @@ func (s *Server) ReinitializeFromConnection() {
 
 	// Reinit GitOps config from connection (GF2 race-safe: load, mutate local copy, publish once).
 	cfg := s.gitopsConfig()
+	cfg.ArgoCDNamespace = conn.Argocd.Namespace
 	if gitops := conn.GitOps; gitops != nil {
 		if gitops.BaseBranch != "" {
 			cfg.BaseBranch = gitops.BaseBranch

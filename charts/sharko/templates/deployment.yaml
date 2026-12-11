@@ -66,6 +66,11 @@ spec:
                   fieldPath: metadata.namespace
             - name: SHARKO_SECRET_NAME
               value: {{ include "sharko.fullname" . | quote }}
+            # V411 Story U: the Secret Sharko makes and owns for users'
+            # password hashes ("<this>-users" is the users ConfigMap). The
+            # chart never renders it, so no Helm revision holds a copy.
+            - name: SHARKO_AUTH_SECRET_NAME
+              value: {{ printf "%s-auth" (include "sharko.fullname" .) | quote }}
             {{- /*
               Bootstrap admin password (V124-3.8 / BUG-013).
               Two operator-supplied paths surface here as SHARKO_BOOTSTRAP_ADMIN_PASSWORD;
@@ -125,16 +130,6 @@ spec:
             - name: SHARKO_WRITE_INITIAL_ADMIN_SECRET
               value: {{ ternary "true" "false" $bootstrap.writeInitialSecret | quote }}
             {{- end }}
-            {{- /*
-              V125-1-11.5: Pre-wire ClusterRegistrationSourceConfig env vars for the
-              future V125-1-8 cluster reconciler. Always rendered with safe defaults
-              (empty strings) so existing deployments are unaffected. Consumed in
-              cmd/sharko/serve.go via providers.ClusterRegistrationSourceConfig.
-            */}}
-            - name: SHARKO_CLUSTER_REG_TYPE
-              value: {{ .Values.clusterRegSource.type | default "" | quote }}
-            - name: SHARKO_CLUSTER_REG_ARGOCD_NAMESPACE
-              value: {{ .Values.clusterRegSource.argocdNamespace | default "" | quote }}
             {{- if .Values.ai.enabled }}
             - name: AI_PROVIDER
               value: {{ .Values.ai.provider | quote }}
@@ -298,6 +293,9 @@ spec:
             {{- if .namespace }}
             - name: SHARKO_CONN_ARGOCD_NAMESPACE
               value: {{ .namespace | quote }}
+            {{- else if include "sharko.argocdNamespaceSet" $ }}
+            - name: SHARKO_CONN_ARGOCD_NAMESPACE
+              value: {{ include "sharko.argocdNamespaceSet" $ | quote }}
             {{- end }}
             {{- if kindIs "bool" .insecure }}
             - name: SHARKO_CONN_ARGOCD_INSECURE

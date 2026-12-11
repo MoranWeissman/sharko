@@ -830,6 +830,9 @@ var serveCmd = &cobra.Command{
 
 		// Build product config from active connection (connection store is sole authority).
 		if conn, err := connSvc.GetActiveConnection(); err == nil && conn != nil {
+			// The namespace the wizard / connection names wins; empty
+			// falls through to the one chart setting at write time.
+			gitopsCfg.ArgoCDNamespace = conn.Argocd.Namespace
 			if conn.GitOps != nil {
 				if conn.GitOps.BaseBranch != "" {
 					gitopsCfg.BaseBranch = conn.GitOps.BaseBranch
@@ -994,20 +997,6 @@ var serveCmd = &cobra.Command{
 			slog.Info("secrets provider enabled", "addon_type", resolvedAddonCfg.Type)
 		}
 
-		// Pre-wire ClusterRegistrationSourceConfig for the cluster reconciler.
-		// SHARKO_CLUSTER_REG_TYPE: "" → no reconciler; "argocd" → write ArgoCD
-		// cluster Secrets.
-		// SHARKO_CLUSTER_REG_ARGOCD_NAMESPACE: "" → defaults to "argocd".
-		clusterRegCfg := providers.ClusterRegistrationSourceConfig{
-			Type:            os.Getenv("SHARKO_CLUSTER_REG_TYPE"),
-			ArgoCDNamespace: os.Getenv("SHARKO_CLUSTER_REG_ARGOCD_NAMESPACE"),
-		}
-		slog.Info("cluster registration source config parsed",
-			"type", clusterRegCfg.Type,
-			"argocdNamespace", clusterRegCfg.ArgoCDNamespace,
-		)
-		_ = clusterRegCfg // intentionally unused — reserved for the cluster reconciler wiring
-
 		// Always wire write-API deps — credProvider may be nil if no provider is configured.
 		srv.SetWriteAPIDeps(credProvider, addonCfgPtr, clusterTestCfgPtr, repoPaths, gitopsCfg)
 
@@ -1139,15 +1128,10 @@ var serveCmd = &cobra.Command{
 			// deprecated — read through providers.ArgoCDNamespaceFromEnv
 			// so it WARNS here too. This read used to be silent while the
 			// chart told operators it warned at startup.
-			argocdNamespace := ""
+			// One setting for every reader: providers.ResolveArgoCDNamespace.
+			argocdNamespace := providers.ResolveArgoCDNamespace()
 			if clusterTestCfgPtr != nil && clusterTestCfgPtr.ArgoCDNamespace != "" {
 				argocdNamespace = clusterTestCfgPtr.ArgoCDNamespace
-			}
-			if argocdNamespace == "" {
-				argocdNamespace = providers.DefaultArgoCDNamespace
-				if fromEnv, set := providers.ArgoCDNamespaceFromEnv(); set {
-					argocdNamespace = fromEnv
-				}
 			}
 
 			// Manager: always wired in-cluster, regardless of credProvider.
@@ -1340,10 +1324,7 @@ var serveCmd = &cobra.Command{
 			if prCMStore != nil && inClusterK8sClient != nil {
 				// Same deprecated setting, same one warning — see
 				// providers.ArgoCDNamespaceFromEnv. This read was silent too.
-				clusterReconNamespace := providers.DefaultArgoCDNamespace
-				if fromEnv, set := providers.ArgoCDNamespaceFromEnv(); set {
-					clusterReconNamespace = fromEnv
-				}
+				clusterReconNamespace := providers.ResolveArgoCDNamespace()
 				if clusterTestCfgPtr != nil && clusterTestCfgPtr.ArgoCDNamespace != "" {
 					clusterReconNamespace = clusterTestCfgPtr.ArgoCDNamespace
 				}

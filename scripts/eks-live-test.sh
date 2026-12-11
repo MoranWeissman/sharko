@@ -1613,8 +1613,6 @@ hub_install_argocd() {
 # installs on real EKS" product claim under test. Values grounded against
 # charts/sharko/values.yaml:
 #   image.repository / image.tag       — published image, pinned tag
-#   clusterRegSource.type=argocd       — SHARKO_CLUSTER_REG_TYPE env; enables
-#   clusterRegSource.argocdNamespace   — the cluster-Secret reconciler
 #   imagePullSecrets[0].name           — only when GHCR is not anonymously
 #                                        pullable (see below)
 # The chart's service account defaults to "sharko" (release name "sharko" →
@@ -1663,8 +1661,6 @@ hub_install_sharko() {
         --namespace "$HUB_NAMESPACE" --create-namespace \
         --set image.repository="$SHARKO_IMAGE_REPO" \
         --set image.tag="$SHARKO_IMAGE_TAG" \
-        --set clusterRegSource.type=argocd \
-        --set clusterRegSource.argocdNamespace=argocd \
         "${pull_args[@]}" >/tmp/sharko-hub-helm.log 2>&1; then
         log_fail "helm install failed (last 20 lines):"
         tail -20 /tmp/sharko-hub-helm.log >&2

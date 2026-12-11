@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/MoranWeissman/sharko/internal/engineversion"
+	"github.com/MoranWeissman/sharko/internal/providers"
 )
 
 // DefaultEngineChartRepoURL is the OCI registry path BuildV4SeedFiles pins
@@ -26,6 +27,15 @@ import (
 // ("oci://ghcr.io/moranweissman/sharko/sharko-engine:vX.Y.Z" per that
 // workflow's signing step comment).
 const DefaultEngineChartRepoURL = "ghcr.io/moranweissman/sharko"
+
+// effectiveArgoCDNamespace resolves the namespace the engine pin and the
+// engine chart use: the explicit GitOpsConfig value, else the one setting.
+func effectiveArgoCDNamespace(gitops GitOpsConfig) string {
+	if gitops.ArgoCDNamespace != "" {
+		return gitops.ArgoCDNamespace
+	}
+	return providers.ResolveArgoCDNamespace()
+}
 
 // effectiveEngineChartRepoURL resolves the OCI registry path the engine
 // pin is actually written against — GitOpsConfig.EngineChartRepoURL when
@@ -95,6 +105,7 @@ func buildEnginePin(gitops GitOpsConfig, paths RepoPathsConfig) []byte {
 		branch = "main"
 	}
 	engineRepoURL := effectiveEngineChartRepoURL(gitops)
+	argoNS := effectiveArgoCDNamespace(gitops)
 
 	var b strings.Builder
 	b.WriteString(sharkoEngineYAMLHeader)
@@ -102,7 +113,7 @@ func buildEnginePin(gitops GitOpsConfig, paths RepoPathsConfig) []byte {
 	b.WriteString("kind: Application\n")
 	b.WriteString("metadata:\n")
 	fmt.Fprintf(&b, "  name: %s\n", BootstrapRootAppName)
-	b.WriteString("  namespace: argocd\n")
+	fmt.Fprintf(&b, "  namespace: %s\n", argoNS)
 	b.WriteString("  labels:\n")
 	b.WriteString("    app.kubernetes.io/managed-by: sharko\n")
 	b.WriteString("  finalizers:\n")
@@ -133,12 +144,20 @@ func buildEnginePin(gitops GitOpsConfig, paths RepoPathsConfig) []byte {
 	// registry location this Application source is already pulling from.
 	b.WriteString("          - name: engineChart.repoURL\n")
 	fmt.Fprintf(&b, "            value: %s\n", engineRepoURL)
+	// argocd.namespace (engine chart 0.5.0) tells the engine which
+	// namespace its AppProject and ApplicationSets go in. Written only
+	// when it is not the chart's own default, so a standard install's
+	// pin file stays exactly as it was.
+	if argoNS != providers.DefaultArgoCDNamespace {
+		b.WriteString("          - name: argocd.namespace\n")
+		fmt.Fprintf(&b, "            value: %s\n", argoNS)
+	}
 	fmt.Fprintf(&b, "    - repoURL: %s\n", repoURL)
 	fmt.Fprintf(&b, "      targetRevision: %s\n", branch)
 	b.WriteString("      ref: values\n")
 	b.WriteString("  destination:\n")
 	b.WriteString("    server: https://kubernetes.default.svc\n")
-	b.WriteString("    namespace: argocd\n")
+	fmt.Fprintf(&b, "    namespace: %s\n", argoNS)
 	b.WriteString("  syncPolicy:\n")
 	b.WriteString("    automated:\n")
 	b.WriteString("      prune: true\n")

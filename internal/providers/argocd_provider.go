@@ -119,10 +119,7 @@ func resolveArgoCDNamespaceTyped(cfg ClusterTestProviderConfig) string {
 	if cfg.ArgoCDNamespace != "" {
 		return cfg.ArgoCDNamespace
 	}
-	if env, set := ArgoCDNamespaceFromEnv(); set {
-		return env
-	}
-	return DefaultArgoCDNamespace
+	return ResolveArgoCDNamespace()
 }
 
 // DeprecatedArgoCDNamespaceEnv is the old, still-honoured way to say
@@ -168,10 +165,31 @@ func ArgoCDNamespaceFromEnv() (string, bool) {
 	argoCDNamespaceWarnOnce.Do(func() {
 		slog.Warn("deprecated configuration setting is set",
 			"setting", DeprecatedArgoCDNamespaceEnv,
-			"use_instead", "the clusterTest.argocdNamespace Helm value",
+			"use_instead", "the argocdNamespace Helm value",
 			"removed_in", "v1.26")
 	})
 	return value, true
+}
+
+// ChartArgoCDNamespaceEnv is the setting the Sharko chart writes from its one
+// `argocdNamespace` value. It is the one place every part of Sharko reads
+// the namespace ArgoCD runs in.
+const ChartArgoCDNamespaceEnv = "ARGOCD_NAMESPACE"
+
+// ResolveArgoCDNamespace is the one answer to "which namespace does ArgoCD
+// run in". Every reader (setup, cluster reconciler, orphan sweep, cluster
+// Secret writer, cluster test, ApplicationSet reader, resource exclusions,
+// discovery) goes through it. Order: the old SHARKO_ARGOCD_NAMESPACE
+// (still honoured, warns once), then ARGOCD_NAMESPACE (the chart sets it
+// from the `argocdNamespace` value), then "argocd".
+func ResolveArgoCDNamespace() string {
+	if v, set := ArgoCDNamespaceFromEnv(); set {
+		return v
+	}
+	if v := os.Getenv(ChartArgoCDNamespaceEnv); v != "" {
+		return v
+	}
+	return DefaultArgoCDNamespace
 }
 
 // resetArgoCDNamespaceWarnForTest lets a test watch the warning happen

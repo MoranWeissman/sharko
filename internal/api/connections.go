@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/MoranWeissman/sharko/internal/providers"
 	"net/http"
 	"os"
 	"strings"
@@ -583,10 +584,7 @@ func normalizeEndpoint(s string) string {
 // @Success 200 {object} map[string]interface{} "Discovered ArgoCD URL"
 // @Router /connections/discover-argocd [get]
 func (s *Server) handleDiscoverArgocd(w http.ResponseWriter, r *http.Request) {
-	ns := r.URL.Query().Get("namespace")
-	if ns == "" {
-		ns = "argocd"
-	}
+	ns := discoverArgocdNamespace(r.URL.Query().Get("namespace"))
 	url := s.connSvc.DiscoverArgocdURL(ns)
 	hasEnvToken := os.Getenv("ARGOCD_TOKEN") != ""
 
@@ -723,4 +721,13 @@ func canonicalBackend(t string) string {
 		return "azure"
 	}
 	return t
+}
+
+// discoverArgocdNamespace is the namespace the discover-argocd endpoint
+// searches: the query value, else the one setting.
+func discoverArgocdNamespace(fromQuery string) string {
+	if fromQuery != "" {
+		return fromQuery
+	}
+	return providers.ResolveArgoCDNamespace()
 }

@@ -260,7 +260,12 @@ import (
 // Kubernetes or ArgoCD failed (by type, never by its words). Its one log line
 // goes through LogAnswerFailure, with the error as a VALUE, and it does not
 // search for credential characters.
-const wantSweptGoFiles = 470
+//
+// 471 since V411 Story U added internal/auth/owned_store.go. It makes the
+// users store Sharko owns and copies an existing install's users into it
+// once. Its log lines carry Secret and ConfigMap names and a key count, never
+// a hash or a password, and it does not search for credential characters.
+const wantSweptGoFiles = 471
 
 // logGuardSites is THE LIST. Every slog call in the swept directories that
 // touches an error or an opaque payload appears here exactly once, keyed by
@@ -356,6 +361,8 @@ var logGuardSites = []logGuardSite{
 	// instead of four.
 	{file: "internal/argocd/unreachable.go", fn: "unreachableCallError", msg: "argocd call got no answer", carriers: "ident:cause", verdict: "sink"},
 	{file: "internal/auth/initial_admin.go", fn: "ensureInitialAdminK8s", msg: "namespace", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/auth/owned_store.go", fn: "ensureOwnedStoreWithRetry", msg: "auth store: could not make or copy the users store yet, trying again", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/auth/store.go", fn: "NewStore", msg: "auth store: the users store could not be made or copied; logins will fail until Sharko restarts", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/auth/store.go", fn: "MaybeLogBootstrapCredential", msg: "bootstrap credential check skipped: cannot read secret", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/auth/store.go", fn: "MaybeLogBootstrapCredential", msg: "could not write sharko-initial-admin-secret; fall back to logs", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/auth/store.go", fn: "MaybeLogBootstrapCredential", msg: "failed to remove admin.initialPassword from secret after bootstrap log", carriers: "ident:updateErr", verdict: "sink"},

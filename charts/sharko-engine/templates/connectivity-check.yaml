@@ -54,7 +54,7 @@ apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
   name: sharko-connectivity-check
-  namespace: argocd
+  namespace: {{ (($.Values.argocd | default dict).namespace) | default "argocd" }}
   labels:
     {{- include "sharko-engine.commonLabels" . | nindent 4 }}
 spec:

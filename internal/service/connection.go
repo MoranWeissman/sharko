@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/MoranWeissman/sharko/internal/providers"
 	"log/slog"
 	"net/url"
 	"os"
@@ -736,11 +737,7 @@ func (s *ConnectionService) buildArgocdClient(conn *models.Connection) (*argocd.
 	// same TLS stance as the client built below, so discovery never returns
 	// a URL the token-carrying client would then refuse.
 	if serverURL == "" {
-		ns := conn.Argocd.Namespace
-		if ns == "" {
-			ns = "argocd"
-		}
-		serverURL = argocd.DiscoverServerURL(ns, conn.Argocd.Insecure)
+		serverURL = argocd.DiscoverServerURL(discoveryNamespace(conn.Argocd.Namespace), conn.Argocd.Insecure)
 	}
 
 	if token == "" {
@@ -989,4 +986,13 @@ func deriveGiteaBaseURL(repoURL string) (string, error) {
 		return "", fmt.Errorf("repo_url must have scheme and host")
 	}
 	return fmt.Sprintf("%s://%s", u.Scheme, u.Host), nil
+}
+
+// discoveryNamespace is the namespace the ArgoCD URL lookup searches: the
+// connection's own, else the one setting.
+func discoveryNamespace(configured string) string {
+	if configured != "" {
+		return configured
+	}
+	return providers.ResolveArgoCDNamespace()
 }

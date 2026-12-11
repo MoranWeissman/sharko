@@ -47,9 +47,9 @@ The setup:
 ### Step 1: Helm values {#step-1-helm-values}
 
 ```yaml
+argocdNamespace: argocd
 rbac:
   create: true
-  argocdNamespace: argocd
   # Not used with the aws-sm backend below. Left in to show the shape.
   k8sSecretsProviderNamespaces: []
 
