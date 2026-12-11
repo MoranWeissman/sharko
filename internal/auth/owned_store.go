@@ -8,9 +8,12 @@ import (
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
+	"gopkg.in/yaml.v3"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/util/retry"
 )
 
 // V411 Story U: Sharko owns its users and password hashes.
@@ -175,4 +178,79 @@ func (s *Store) ensureOwnedStoreWithRetry(legacySecretName string, attempts int,
 		time.Sleep(wait)
 	}
 	return err
+}
+
+// AdminRestoredSentence is what `sharko reset-admin` prints when it had to
+// put the admin account back in the user list.
+const AdminRestoredSentence = "The admin account was missing, switched off or not an admin. It is back as an admin that can log in."
+
+// RestoreAdminAccount makes sure the users ConfigMap of the store named
+// secretName ("<secretName>-users") has the user "admin" switched on with the
+// admin role. It is what `sharko reset-admin` runs, so the new password it
+// prints can be used: a login needs the user in the list and switched on.
+//
+// Every other user is kept. A missing ConfigMap is made with only the admin
+// in it. A user list that cannot be read is never written back: that would
+// throw away every other user. The write reads the ConfigMap fresh and
+// retries on a conflict. It reports whether it changed anything.
+func RestoreAdminAccount(ctx context.Context, clientset kubernetes.Interface, namespace, secretName string) (bool, error) {
+	cms := clientset.CoreV1().ConfigMaps(namespace)
+	name := secretName + "-users"
+	changed := false
+	err := retry.RetryOnConflict(retry.DefaultRetry, func() error {
+		changed = false
+		cm, err := cms.Get(ctx, name, metav1.GetOptions{})
+		if apierrors.IsNotFound(err) {
+			made := &corev1.ConfigMap{
+				ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace, Labels: ownedStoreLabels()},
+				Data:       map[string]string{"accounts": defaultAccountsYAML},
+			}
+			_, err := cms.Create(ctx, made, metav1.CreateOptions{})
+			if apierrors.IsAlreadyExists(err) {
+				// Made by someone else in between: read it again.
+				return apierrors.NewConflict(corev1.Resource("configmaps"), name, err)
+			}
+			if err != nil {
+				return fmt.Errorf("creating ConfigMap %s: %w", name, err)
+			}
+			changed = true
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("reading ConfigMap %s: %w", name, err)
+		}
+		existing := cm.Data["accounts"]
+		typed := make(map[string]usersAccount)
+		kept := make(map[string]interface{})
+		if existing != "" {
+			if err := yaml.Unmarshal([]byte(existing), &typed); err != nil {
+				return fmt.Errorf("reading the user list in ConfigMap %s: %w", name, err)
+			}
+			if err := yaml.Unmarshal([]byte(existing), &kept); err != nil {
+				return fmt.Errorf("reading the user list in ConfigMap %s: %w", name, err)
+			}
+		}
+		if a, ok := typed["admin"]; ok && isEnabledAdmin(a.Enabled, a.Role) {
+			return nil
+		}
+		kept["admin"] = usersAccount{Enabled: true, Role: "admin"}
+		data, err := yaml.Marshal(kept)
+		if err != nil {
+			return fmt.Errorf("writing the user list: %w", err)
+		}
+		if cm.Data == nil {
+			cm.Data = make(map[string]string)
+		}
+		cm.Data["accounts"] = string(data)
+		if _, err := cms.Update(ctx, cm, metav1.UpdateOptions{}); err != nil {
+			// Wrapped with %w so RetryOnConflict still sees a conflict.
+			return fmt.Errorf("updating ConfigMap %s: %w", name, err)
+		}
+		changed = true
+		return nil
+	})
+	if err != nil {
+		return false, err
+	}
+	return changed, nil
 }
