@@ -765,7 +765,11 @@ var serveCmd = &cobra.Command{
 			clusterCheckDur = notifications.DefaultClusterCheckInterval
 			warnUnreadableSetting("SHARKO_CLUSTER_CHECK_INTERVAL", clusterCheckDur)
 		}
-		connPoller.SetClusterCheck(clusterCheckDur, srv.CheckClusterConnections)
+		// Not in demo mode: demo clusters have made-up hosts, so the check
+		// would mark every one failed and fill the bell.
+		if !demoMode {
+			connPoller.SetClusterCheck(clusterCheckDur, srv.CheckClusterConnections)
+		}
 		connPoller.Start()
 		defer connPoller.Stop()
 

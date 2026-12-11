@@ -19,7 +19,7 @@ func TestServe_WiresClusterStatusPieces(t *testing.T) {
 	for _, want := range []string{
 		"srv.SetObservationsStore(observations.NewStore(",
 		"connPoller.SetClusterProbe(srv.ClusterConnectionProbe)",
-		"connPoller.SetClusterCheck(clusterCheckDur, srv.CheckClusterConnections)",
+		"if !demoMode {\n\t\t\tconnPoller.SetClusterCheck(clusterCheckDur, srv.CheckClusterConnections)",
 		`"SHARKO_CLUSTER_CHECK_INTERVAL"`,
 	} {
 		if !strings.Contains(src, want) {
