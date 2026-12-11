@@ -508,6 +508,13 @@ const connectionTestStatusNotTested = "not_tested"
 // connections_test_credentials_not_tested_test.go.
 const argocdNotTestedBadGitAddress = "ArgoCD was not tested, because Sharko could not read the Git repository address. Fix the Git address and test again."
 
+// The ArgoCD token sentences. verify.Hint's ERR_AUTH wording talks about a
+// kubeconfig, which is a cluster credential and not what ArgoCD asks for.
+const (
+	argocdTokenRefused    = "ArgoCD did not accept Sharko's token. Make a new token for the sharko account in ArgoCD and paste it here."
+	argocdTokenNotAllowed = "ArgoCD accepted the token, but the sharko account is not allowed to do this. Check the account's permissions in ArgoCD."
+)
+
 // connectionFailureWholeSentences holds the (kind, code) pairs whose finished
 // sentence is written out here rather than assembled from a subject and a
 // hint.
@@ -524,6 +531,8 @@ var connectionFailureWholeSentences = map[connectionFailureKey]string{
 	{kind: connectionKindGit, code: verify.ERR_RBAC}:                           gitPermissionRefusal + " " + gitPermissionNextStep,
 	{kind: connectionKindGit, code: connectionFailureCodeRateLimited}:          gitRateLimited,
 	{kind: connectionKindArgoCD, code: connectionFailureCodeRateLimited}:       argocdRateLimited,
+	{kind: connectionKindArgoCD, code: verify.ERR_AUTH}:                        argocdTokenRefused,
+	{kind: connectionKindArgoCD, code: verify.ERR_RBAC}:                        argocdTokenNotAllowed,
 	{kind: connectionKindArgoCD, code: verify.ERR_TLS}:                         argocdCertificateNotTrusted,
 	{kind: connectionKindArgoCD, code: connectionFailureCodeNeedsHTTPS}:        argocdNeedsHTTPS,
 	{kind: connectionKindArgoCD, code: connectionFailureCodeRedirectToHTTP}:    argocdRedirectToHTTP,
@@ -654,6 +663,10 @@ func connectionFailureCodeFor(kind connectionKind, err error) verify.ErrorCode {
 		switch {
 		case gitprovider.IsRateLimited(err):
 			return connectionFailureCodeRateLimited
+		case errors.Is(err, argocd.ErrTokenInvalid):
+			return verify.ERR_AUTH
+		case errors.Is(err, argocd.ErrPermissionDenied):
+			return verify.ERR_RBAC
 		case errors.Is(err, argocd.ErrArgocdNeedsHTTPS):
 			return connectionFailureCodeNeedsHTTPS
 		case errors.Is(err, argocd.ErrArgocdRedirectToHTTP):
