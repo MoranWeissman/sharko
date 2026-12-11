@@ -929,7 +929,9 @@ export async function enableAddonV4(
     const err = await res.json().catch(() => ({ error: res.statusText }))
     throw new Error(err.error || res.statusText)
   }
-  return res.json()
+  // With no personal Git token the answer comes wrapped with an
+  // attribution_warning, the same as a catalog edit (F8).
+  return unwrapAttribution<V4GitResult>(await res.json())
 }
 
 /**
@@ -988,7 +990,9 @@ export async function disableAddonV4(
     const err = await res.json().catch(() => ({ error: res.statusText }))
     throw new Error(err.error || res.statusText)
   }
-  return res.json()
+  // Wrapped with an attribution_warning when there is no personal Git
+  // token (F8) — see enableAddonV4.
+  return unwrapAttribution<V4GitResult>(await res.json())
 }
 
 export async function fetchAuditLog(filters?: {

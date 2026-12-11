@@ -85,7 +85,14 @@ func (s *Server) handleEnableAddon(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	git, err := s.connSvc.GetActiveGitProvider()
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	// The same attribution path as a catalog edit (F8): the person's own
+	// token when they saved one, otherwise the service token with a
+	// Co-authored-by trailer for them, and the audit entry records which.
+	ctx, git, tokRes, err := s.GitProviderForTier(opCtx, r, audit.Tier1)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
@@ -112,11 +119,7 @@ func (s *Server) handleEnableAddon(w http.ResponseWriter, r *http.Request) {
 		orch.SetArgoSecretManager(&argoManagerAdapter{mgr: s.argoSecretManager}, roleARN)
 	}
 
-	// The steps belong together; closing the tab must not cut them in two
-	// (SERVER-7, same as adopt, take over and register).
-	opCtx, cancelOp := detachedWriteContext(r.Context())
-	defer cancelOp()
-	result, orchErr := orch.EnableAddon(opCtx, req)
+	result, orchErr := orch.EnableAddon(ctx, req)
 	if orchErr != nil {
 		// The v3 shape writes addon labels into the v3 cluster registry,
 		// which a v4 repo does not have — and creating one there costs the
@@ -151,7 +154,7 @@ func (s *Server) handleEnableAddon(w http.ResponseWriter, r *http.Request) {
 	// Dry-run: return preview without side effects.
 	if req.DryRun {
 		enrichDryRun(r.Context(), addonEnableCheckedEvent, addonOnClusterResource(clusterName, addonName), "checked turning this add-on on for this cluster without changing anything")
-		writeJSON(w, http.StatusOK, result)
+		writeJSON(w, http.StatusOK, withAttributionWarning(result, tokRes))
 		return
 	}
 
@@ -169,7 +172,7 @@ func (s *Server) handleEnableAddon(w http.ResponseWriter, r *http.Request) {
 	if result.Status == "partial" {
 		status = http.StatusMultiStatus
 	}
-	writeJSON(w, status, result)
+	writeJSON(w, status, withAttributionWarning(result, tokRes))
 }
 
 // handleDisableAddon godoc
@@ -235,7 +238,14 @@ func (s *Server) handleDisableAddon(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	git, err := s.connSvc.GetActiveGitProvider()
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	// The same attribution path as a catalog edit (F8): the person's own
+	// token when they saved one, otherwise the service token with a
+	// Co-authored-by trailer for them, and the audit entry records which.
+	ctx, git, tokRes, err := s.GitProviderForTier(opCtx, r, audit.Tier1)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
@@ -262,11 +272,7 @@ func (s *Server) handleDisableAddon(w http.ResponseWriter, r *http.Request) {
 		orch.SetArgoSecretManager(&argoManagerAdapter{mgr: s.argoSecretManager}, roleARN)
 	}
 
-	// The steps belong together; closing the tab must not cut them in two
-	// (SERVER-7, same as adopt, take over and register).
-	opCtx, cancelOp := detachedWriteContext(r.Context())
-	defer cancelOp()
-	result, orchErr := orch.DisableAddon(opCtx, req)
+	result, orchErr := orch.DisableAddon(ctx, req)
 	if orchErr != nil {
 		// Same v4-repo refusal as handleEnableAddon (review finding F6).
 		if orchestrator.IsV4RepoUnsupported(orchErr) {
@@ -284,7 +290,7 @@ func (s *Server) handleDisableAddon(w http.ResponseWriter, r *http.Request) {
 	// Dry-run: return preview without side effects.
 	if req.DryRun {
 		enrichDryRun(r.Context(), addonDisableCheckedEvent, addonOnClusterResource(clusterName, addonName), "checked turning this add-on off for this cluster without changing anything")
-		writeJSON(w, http.StatusOK, result)
+		writeJSON(w, http.StatusOK, withAttributionWarning(result, tokRes))
 		return
 	}
 
@@ -302,5 +308,5 @@ func (s *Server) handleDisableAddon(w http.ResponseWriter, r *http.Request) {
 	if result.Status == "partial" {
 		status = http.StatusMultiStatus
 	}
-	writeJSON(w, status, result)
+	writeJSON(w, status, withAttributionWarning(result, tokRes))
 }

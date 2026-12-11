@@ -174,3 +174,45 @@ func TestUpgradeClusters_RequiresClusterFlag(t *testing.T) {
 		t.Fatalf("expected a --cluster-required error, got: %v", err)
 	}
 }
+
+// F8: with no personal token the server now wraps the enable and disable
+// answers as {"result": ..., "attribution_warning": "no_per_user_pat"}.
+// The pull request link must still print, and the shared-credential note
+// with it.
+func TestEnableDisableAddon_WrappedAnswer_PrintsPRAndNote(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		run  func() error
+	}{
+		{"enable", func() error {
+			resetFlags(enableAddonCmd)
+			setFlags(t, enableAddonCmd, map[string]string{"yes": "true"})
+			return enableAddonCmd.RunE(enableAddonCmd, []string{"prod-eu", "cert-manager"})
+		}},
+		{"disable", func() error {
+			resetFlags(disableAddonCmd)
+			setFlags(t, disableAddonCmd, map[string]string{"yes": "true"})
+			return disableAddonCmd.RunE(disableAddonCmd, []string{"prod-eu", "cert-manager"})
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			startCLITestServer(t, func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusOK)
+				_ = json.NewEncoder(w).Encode(map[string]interface{}{
+					"result":              cliGitResult{PRUrl: "https://git.example/pr/28"},
+					"attribution_warning": "no_per_user_pat",
+				})
+			})
+			out, err := captureStdoutT(t, tc.run)
+			if err != nil {
+				t.Fatalf("unexpected error: %v (output: %s)", err, out)
+			}
+			if !strings.Contains(out, "PR: https://git.example/pr/28") {
+				t.Errorf("pull request link lost from a wrapped answer: %q", out)
+			}
+			if !strings.Contains(out, "Note: the pull request was committed using Sharko's shared Git credential") {
+				t.Errorf("shared-credential note missing: %q", out)
+			}
+		})
+	}
+}

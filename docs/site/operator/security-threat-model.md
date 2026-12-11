@@ -140,13 +140,20 @@ always refused. See
 
 ## Who is named on a Git commit {#tiered-git-attribution}
 
-Sharko sorts every change into one of two kinds, and that decides whose name
-goes on the Git commit:
+Every change a signed-in person makes in Git is named the same way, whether
+it is an everyday operation (register or remove a cluster, turn an addon on
+or off, upgrade an addon) or a configuration change (edit addon catalog
+details, edit values):
 
-| Kind | Examples | Token used | Commit author | Extra line on the commit |
-|---|---|---|---|---|
-| **Everyday operations** | register or remove a cluster, turn an addon on or off, upgrade an addon, refresh a pull request, change a connection, change AI settings | Sharko's service token | `Sharko Bot` | `Co-authored-by: <user>` |
-| **Configuration** | edit addon catalog details, edit values | Your personal Git token if you set one, else the service token | You (with your personal token), or `Sharko Bot` | None (with your personal token), or `Co-authored-by: <user>` |
+| Personal Git token saved? | Token used | Pull request and commit author | Extra line on the commit |
+|---|---|---|---|
+| **Yes** | Your personal Git token | You | None |
+| **No** | Sharko's service token | `Sharko Bot` | `Co-authored-by: <user>` |
+
+Without a personal token the API answer also carries
+`attribution_warning: "no_per_user_pat"`. The first-time setup of a new
+repo, and the follow-up work Sharko does by itself after a pull request
+merges, commit as `Sharko Bot` with no person named.
 
 Signing in, setting your own token, and incoming webhooks make no commit.
 
@@ -158,11 +165,11 @@ signed, in `attribution_mode`:
 
 | `attribution_mode` | Meaning |
 |---|---|
-| `service` | The service token was used. No person is named on the commit (for example, a webhook). |
+| `service` | The service token was used. No person is named on the commit (for example, a webhook, or an action that made no commit). |
 | `co_author` | The service token was used. The person is named in a `Co-authored-by:` line. |
 | `per_user` | The person's own token was used. They are the commit author. |
 
-If you make a configuration change without a personal token, Sharko shows a
+If you edit the catalog or values without a personal token, Sharko shows a
 banner that points you to **Settings → My Account**. More on this in
 [Git attribution](../user-guide/attribution.md).
 

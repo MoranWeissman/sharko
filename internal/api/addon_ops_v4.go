@@ -215,7 +215,15 @@ func (s *Server) handleEnableAddonV4(w http.ResponseWriter, r *http.Request) {
 		writeNoActiveArgocdConnection(w, r)
 		return
 	}
-	git, err := s.connSvc.GetActiveGitProvider()
+
+	// The steps belong together; closing the tab must not cut them in two
+	// (LO-87, same as adopt and take over).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	// The same attribution path as a catalog edit (F8): the person's own
+	// token when they saved one, otherwise the service token with a
+	// Co-authored-by trailer for them, and the audit entry records which.
+	ctx, git, tokRes, err := s.GitProviderForTier(opCtx, r, audit.Tier1)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
@@ -235,11 +243,7 @@ func (s *Server) handleEnableAddonV4(w http.ResponseWriter, r *http.Request) {
 	s.attachPRTracker(orch)
 	orch.SetSecretManagement(s.addonSecretDefs, s.secretFetcher, remoteclient.NewClientFromKubeconfig)
 
-	// The steps belong together; closing the tab must not cut them in two
-	// (LO-87, same as adopt and take over).
-	opCtx, cancelOp := detachedWriteContext(r.Context())
-	defer cancelOp()
-	result, orchErr := orch.EnableAddonV4(opCtx, req)
+	result, orchErr := orch.EnableAddonV4(ctx, req)
 	if orchErr != nil {
 		var verr *orchestrator.V4SemanticValidationError
 		if errors.As(orchErr, &verr) {
@@ -258,7 +262,7 @@ func (s *Server) handleEnableAddonV4(w http.ResponseWriter, r *http.Request) {
 
 	if req.DryRun {
 		enrichDryRun(r.Context(), addonEnableCheckedEvent, addonOnClusterResource(clusterName, addonName), "checked turning this add-on on for this cluster without changing anything")
-		writeJSON(w, http.StatusOK, result)
+		writeJSON(w, http.StatusOK, withAttributionWarning(result, tokRes))
 		return
 	}
 
@@ -270,7 +274,7 @@ func (s *Server) handleEnableAddonV4(w http.ResponseWriter, r *http.Request) {
 		Event:    "addon_enabled_on_cluster_v4",
 		Resource: fmt.Sprintf("cluster:%s addon:%s", clusterName, addonName),
 	})
-	writeJSON(w, http.StatusOK, result)
+	writeJSON(w, http.StatusOK, withAttributionWarning(result, tokRes))
 }
 
 // handleDisableAddonV4 godoc
@@ -307,7 +311,13 @@ func (s *Server) handleDisableAddonV4(w http.ResponseWriter, r *http.Request) {
 		writeNoActiveArgocdConnection(w, r)
 		return
 	}
-	git, err := s.connSvc.GetActiveGitProvider()
+
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	// Same attribution path as a catalog edit (F8) — see handleEnableAddonV4.
+	ctx, git, tokRes, err := s.GitProviderForTier(opCtx, r, audit.Tier1)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
@@ -326,11 +336,7 @@ func (s *Server) handleDisableAddonV4(w http.ResponseWriter, r *http.Request) {
 	orch := orchestrator.New(&s.gitMu, s.credProvider(), ac, git, s.gitopsConfig(), s.repoPaths, nil)
 	s.attachPRTracker(orch)
 
-	// The steps belong together; closing the tab must not cut them in two
-	// (SERVER-7, same as adopt, take over and register).
-	opCtx, cancelOp := detachedWriteContext(r.Context())
-	defer cancelOp()
-	result, orchErr := orch.DisableAddonV4(opCtx, req)
+	result, orchErr := orch.DisableAddonV4(ctx, req)
 	if orchErr != nil {
 		writeV4OrchestratorError(w, r, orchErr)
 		return
@@ -338,7 +344,7 @@ func (s *Server) handleDisableAddonV4(w http.ResponseWriter, r *http.Request) {
 
 	if req.DryRun {
 		enrichDryRun(r.Context(), addonDisableCheckedEvent, addonOnClusterResource(clusterName, addonName), "checked turning this add-on off for this cluster without changing anything")
-		writeJSON(w, http.StatusOK, result)
+		writeJSON(w, http.StatusOK, withAttributionWarning(result, tokRes))
 		return
 	}
 
@@ -350,5 +356,5 @@ func (s *Server) handleDisableAddonV4(w http.ResponseWriter, r *http.Request) {
 		Event:    "addon_disabled_on_cluster_v4",
 		Resource: fmt.Sprintf("cluster:%s addon:%s", clusterName, addonName),
 	})
-	writeJSON(w, http.StatusOK, result)
+	writeJSON(w, http.StatusOK, withAttributionWarning(result, tokRes))
 }

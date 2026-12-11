@@ -169,3 +169,22 @@ func TestEnableAddonV4_NoValuesForOtherAddons(t *testing.T) {
 		t.Fatalf("values sent for cert-manager: %v", got["values"])
 	}
 }
+
+// TestEnableAddonV4_ReadsWrappedAnswer — F8: with no personal Git token
+// (every playground login) the enable answer is wrapped as
+// {"result": ..., "attribution_warning": ...}. The PR number must still be
+// read, or the playground would think no pull request was opened.
+func TestEnableAddonV4_ReadsWrappedAnswer(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"result":{"pr_url":"https://gitea.local/o/r/pulls/5","pr_id":5,"merged":true},"attribution_warning":"no_per_user_pat"}`))
+	}))
+	defer srv.Close()
+	c := &apiClient{baseURL: srv.URL, token: "t"}
+	gr, err := c.enableAddonV4("spoke-eu", "cert-manager", true, nil)
+	if err != nil {
+		t.Fatalf("enableAddonV4: %v", err)
+	}
+	if gr.PRID != 5 || !gr.Merged || gr.PRUrl != "https://gitea.local/o/r/pulls/5" {
+		t.Fatalf("wrapped answer read as %+v", gr)
+	}
+}

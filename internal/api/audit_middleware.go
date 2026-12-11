@@ -105,12 +105,13 @@ func (s *Server) auditMiddleware(next http.Handler) http.Handler {
 		// readable (so the Attribution column doesn't render as a sea of
 		// dashes on legitimate mutations), we fall back here:
 		//   • Tier is looked up from HandlerTier via the matched route pattern.
-		//   • AttributionMode is inferred from the tier + whether a user is
-		//     authenticated:
-		//       - unknown user or webhook/auth tier → service
-		//       - otherwise                         → co_author
-		//     per_user can only be reached via GitProviderForTier and is
-		//     therefore always explicitly stamped.
+		//   • AttributionMode falls back to service. A handler that did not
+		//     go through GitProviderForTier put no person's name in Git: its
+		//     commit, if it made one, carries only the Sharko Bot author.
+		//     Before F8 this said co_author for any signed-in user, while
+		//     enable and disable wrote no trailer at all (walk C3, finding
+		//     1). per_user and co_author are only ever stamped by the
+		//     resolver, which is the code that really writes them.
 		tier := fields.Tier
 		if tier == "" {
 			tier = tierFromPattern(r.Pattern)
@@ -299,13 +300,11 @@ func inferAttributionMode(tier audit.Tier, user string) audit.AttributionMode {
 		// carries the right message ("no human author on the commit").
 		return audit.AttributionService
 	case audit.Tier1, audit.Tier2:
-		// Legacy-path Tier 1/2 handlers use the service token with a
-		// Co-authored-by trailer when a user is authenticated, else plain
-		// service token.
-		if user == "" || user == "anonymous" || user == "system" {
-			return audit.AttributionService
-		}
-		return audit.AttributionCoAuthor
+		// The handler did not go through GitProviderForTier, so nothing in
+		// Git names the user: no personal-token author, no Co-authored-by
+		// trailer. Saying co_author here would claim a trailer that was
+		// never written (walk C3, finding 1).
+		return audit.AttributionService
 	}
 	return ""
 }

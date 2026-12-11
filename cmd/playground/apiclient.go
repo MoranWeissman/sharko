@@ -252,8 +252,8 @@ type gitResult struct {
 // PRUrl==""), it retries assuming the response is the attribution-fallback
 // wrapper shape internal/api/tiered_git.go's withAttributionWarning produces:
 // {"result": <out-shaped payload>, "attribution_warning": "..."}. Handlers
-// on the withAttributionWarning list (addon_ops_v4 is NOT one of them, but
-// catalog_org and others are) emit that wrapper whenever the caller's git
+// on the withAttributionWarning list (catalog_org, addon_ops_v4 since F8,
+// and others) emit that wrapper whenever the caller's git
 // token resolved to the fallback service token instead of a personal one —
 // which is every request the playground's admin login makes. Without this,
 // a wrapped response silently decodes PRID/Merged/PRUrl as zero values and
@@ -468,8 +468,10 @@ func (c *apiClient) enableAddonV4(cluster, addon string, autoMerge bool, values 
 	if statusCode != http.StatusOK && statusCode != http.StatusCreated {
 		return nil, fmt.Errorf("POST %s: status %d: %s", path, statusCode, string(body))
 	}
+	// Since F8 this answer is wrapped too when the login has no personal
+	// Git token — which is every playground run.
 	var gr gitResult
-	if err := json.Unmarshal(body, &gr); err != nil {
+	if err := decodePossiblyWrapped(body, &gr, &gr); err != nil {
 		return nil, fmt.Errorf("decode enable-addon response: %w", err)
 	}
 	return &gr, nil

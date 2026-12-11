@@ -75,7 +75,10 @@ func TestDemoServer_AddToCatalogAndEnable_PreviewAndApply(t *testing.T) {
 
 			applied = demoPost(t, router, token, path, map[string]any{"yes": true})
 			wantStatus(t, "enable", applied, http.StatusOK)
-			wantPR(t, "enable", applied, "")
+			// Wrapped like the catalog add since F8: the demo login has no
+			// personal Git token, so the enable answer carries the
+			// attribution warning around the result.
+			wantPR(t, "enable", applied, "result")
 		})
 	}
 }

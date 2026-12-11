@@ -2334,6 +2334,10 @@ export interface V4GitResult {
   // now, but will need the secret later. Present on both the dry-run
   // preview response and the real (non-dry-run) response.
   warnings?: string[]
+  // Set when the change went out under Sharko's shared Git account because
+  // the person has no personal Git token (the commit then carries a
+  // Co-authored-by line for them). Flattened in by unwrapAttribution.
+  attribution_warning?: 'no_per_user_pat'
 }
 
 /**
