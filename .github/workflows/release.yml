@@ -320,6 +320,66 @@ jobs:
           kind get clusters 2>/dev/null | grep "^sharko-e2e-" | \
             xargs -I{} kind delete cluster --name {} || true
 
+  # The "install and use" suite against this tag: image and chart built from
+  # the tagged commit with the release settings, then what a new user does.
+  release-gate-install:
+    name: "Release Evidence: Install and use (kind)"
+    if: >
+      github.event.workflow_run.conclusion == 'success' &&
+      startsWith(github.event.workflow_run.head_branch, 'v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_branch }}
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Install kind + kubectl
+        run: |
+          curl -Lo ./kind https://kind.sigs.k8s.io/dl/latest/kind-linux-amd64
+          chmod +x ./kind
+          sudo mv ./kind /usr/local/bin/kind
+          curl -Lo ./kubectl "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+          chmod +x ./kubectl
+          sudo mv ./kubectl /usr/local/bin/kubectl
+
+      - name: Install Helm 3
+        uses: azure/setup-helm@v5
+        with:
+          version: "v3.16.4"
+
+      - name: Run the install and use suite
+        env:
+          GOTMPDIR: /tmp
+          INSTALL_RELEASE_BUILD: "true"
+          INSTALL_CHART_VERSION: ${{ github.event.workflow_run.head_branch }}
+          E2E_DIAG_DIR: ${{ github.workspace }}/_dist/install-diagnostics
+        run: |
+          export INSTALL_CHART_VERSION="${INSTALL_CHART_VERSION#v}"
+          make test-install
+
+      - name: Upload diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-install-diagnostics
+          path: _dist/install-diagnostics
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Cleanup install suite clusters
+        if: always()
+        run: |
+          kind get clusters 2>/dev/null | grep "^sharko-inst-" | \
+            xargs -I{} kind delete cluster --name {} || true
+
   # Mirrors perf-regression.yml's `perf-regression` job. Deliberately no
   # `skip-perf-gate` label escape hatch here — that label exists for PR
   # authors trading off an intentional regression against review speed;
@@ -416,6 +476,7 @@ jobs:
       - release-gate-e2e
       - release-gate-e2e-live-gitea
       - release-gate-e2e-helm
+      - release-gate-install
       - release-gate-perf
       - release-gate-docs
     # `always()` drops the implicit `success()` GitHub would otherwise AND
@@ -447,11 +508,12 @@ jobs:
           check "Full E2E (kind + argocd)"    "${{ needs.release-gate-e2e.result }}"
           check "E2E (live Gitea)"            "${{ needs.release-gate-e2e-live-gitea.result }}"
           check "E2E (helm + kind + argocd)"  "${{ needs.release-gate-e2e-helm.result }}"
+          check "Install and use (kind)"      "${{ needs.release-gate-install.result }}"
           check "Perf regression gate"        "${{ needs.release-gate-perf.result }}"
           check "Docs build (mkdocs --strict)" "${{ needs.release-gate-docs.result }}"
 
           if [ "$fail" -ne 0 ]; then
-            echo "::error::Release evidence gate FAILED — at least one required job above did not succeed (including any that were skipped). A tag must not publish without ALL release evidence: full e2e, live-Gitea e2e, helm-mode e2e, the perf regression gate, and a strict docs build. No publish step will run."
+            echo "::error::Release evidence gate FAILED — at least one required job above did not succeed (including any that were skipped). A tag must not publish without ALL release evidence: full e2e, live-Gitea e2e, helm-mode e2e, the install-and-use suite, the perf regression gate, and a strict docs build. No publish step will run."
             exit 1
           fi
 
