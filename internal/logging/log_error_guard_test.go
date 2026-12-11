@@ -265,7 +265,7 @@ import (
 // users store Sharko owns and copies an existing install's users into it
 // once. Its log lines carry Secret and ConfigMap names and a key count, never
 // a hash or a password, and it does not search for credential characters.
-const wantSweptGoFiles = 471
+const wantSweptGoFiles = 472
 
 // logGuardSites is THE LIST. Every slog call in the swept directories that
 // touches an error or an opaque payload appears here exactly once, keyed by

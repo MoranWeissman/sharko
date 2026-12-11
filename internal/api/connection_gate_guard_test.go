@@ -105,6 +105,7 @@ type connectionGateSite struct {
 // connectionGateSites is THE LIST. Every function in the swept directories
 // that resolves the active Git or ArgoCD connection appears here exactly once.
 var connectionGateSites = []connectionGateSite{
+	{file: "internal/api/cluster_connection_probe.go", fn: "ClusterConnectionProbe", lookups: "argocd", notRouted: "background check, no response: no ArgoCD connection means the answer is undetermined and the bell is left alone"},
 	{file: "internal/api/addon_ops.go", fn: "handleDisableAddon", lookups: "argocd,git", routed: "argocd,git"},
 	{file: "internal/api/addon_ops.go", fn: "handleEnableAddon", lookups: "argocd,git", routed: "argocd,git"},
 	{file: "internal/api/addon_ops_v4.go", fn: "handleDisableAddonV4", lookups: "argocd,git", routed: "argocd,git"},
