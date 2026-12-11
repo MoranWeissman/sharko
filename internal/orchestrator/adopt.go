@@ -123,6 +123,14 @@ func (o *Orchestrator) AdoptClusters(ctx context.Context, req AdoptClustersReque
 		}
 	}
 
+	// On a v4 repo the clusters that need a pull request are collected and
+	// written together in ONE pull request after the loop. One pull request
+	// per cluster all rewrote the same managed-clusters.yaml from the same
+	// starting point, so once the first merged the others conflicted and
+	// could never be merged (walk C1, finding 1).
+	var readyV4 []*adoptV4Ready
+	readyIndex := map[string]int{}
+
 	for _, clusterName := range req.Clusters {
 		cr := AdoptClusterResult{Name: clusterName}
 
@@ -137,7 +145,12 @@ func (o *Orchestrator) AdoptClusters(ctx context.Context, req AdoptClustersReque
 		}
 
 		if v4Repo {
-			result.Results = append(result.Results, o.adoptSingleClusterV4(ctx, clusterName, serverURL, req))
+			res, ready := o.prepareAdoptV4(ctx, clusterName, serverURL, req)
+			if ready != nil {
+				readyIndex[clusterName] = len(result.Results)
+				readyV4 = append(readyV4, ready)
+			}
+			result.Results = append(result.Results, res)
 			continue
 		}
 
@@ -346,6 +359,18 @@ func (o *Orchestrator) AdoptClusters(ctx context.Context, req AdoptClustersReque
 			adoptResult.Warnings = uniqueAdoptWarningIDs(append(adoptResult.Warnings, cr.Warnings...))
 		}
 		result.Results = append(result.Results, adoptResult)
+	}
+
+	if len(readyV4) > 0 {
+		var written []AdoptClusterResult
+		if len(readyV4) == 1 {
+			written = []AdoptClusterResult{o.commitAdoptV4Single(ctx, readyV4[0], req)}
+		} else {
+			written = o.commitAdoptV4Batch(ctx, readyV4, req)
+		}
+		for i, r := range readyV4 {
+			result.Results[readyIndex[r.name]] = written[i]
+		}
 	}
 
 	// The accurate counts are filled in from the per-cluster answers here,

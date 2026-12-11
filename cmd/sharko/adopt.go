@@ -135,10 +135,12 @@ question; it does not skip warnings. --dry-run prints the warnings too.`,
 		// A cluster whose pull request is still open is not adopted yet:
 		// Sharko takes the ArgoCD connection over after the merge.
 		waitingCount := 0
+		var waitingPRs []string
 		if !dryRun {
 			for _, cr := range result.Results {
 				if cr.Status == "success" && cr.Git != nil && prWaiting(cr.Git.PRUrl, cr.Git.Merged) {
 					waitingCount++
+					waitingPRs = append(waitingPRs, cr.Git.PRUrl)
 				}
 			}
 		}
@@ -162,6 +164,9 @@ question; it does not skip warnings. --dry-run prints the warnings too.`,
 			if waitingCount > 0 && outcome.EverythingCompleted() {
 				fmt.Printf("Nothing is adopted yet: %s for the pull request to be merged.\n",
 					waitingClusters(waitingCount))
+				if line := adoptPullRequestCountLine(waitingPRs); line != "" {
+					fmt.Println(line)
+				}
 			} else {
 				fmt.Print(outcome.SummaryLine(adoptOperation))
 			}
@@ -333,4 +338,22 @@ func itOrThem(n int) string {
 		return "it"
 	}
 	return "them"
+}
+
+// adoptPullRequestCountLine says how many pull requests the waiting clusters
+// are in, when more than one cluster waits. Several clusters adopted
+// together share one pull request, so the person knows there is a single
+// thing to merge. "" when only one cluster waits.
+func adoptPullRequestCountLine(urls []string) string {
+	if len(urls) < 2 {
+		return ""
+	}
+	seen := map[string]bool{}
+	for _, u := range urls {
+		seen[u] = true
+	}
+	if len(seen) == 1 {
+		return fmt.Sprintf("All %d clusters are in one pull request, so there is one thing to merge: %s", len(urls), urls[0])
+	}
+	return fmt.Sprintf("The %d clusters are in %d pull requests.", len(urls), len(seen))
 }

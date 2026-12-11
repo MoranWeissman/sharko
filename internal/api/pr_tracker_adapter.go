@@ -80,6 +80,7 @@ func followUpToTracker(f *orchestrator.ClusterFollowUp) *prtracker.ClusterFollow
 		CredentialRoleARN:    f.CredentialRoleARN,
 		Finish:               f.Finish,
 		PreserveLegacyLabels: f.PreserveLegacyLabels,
+		AlsoClusters:         f.AlsoClusters,
 	}
 }
 
@@ -97,6 +98,7 @@ func followUpFromTracker(f *prtracker.ClusterFollowUp) *orchestrator.ClusterFoll
 		CredentialRoleARN:    f.CredentialRoleARN,
 		Finish:               f.Finish,
 		PreserveLegacyLabels: f.PreserveLegacyLabels,
+		AlsoClusters:         f.AlsoClusters,
 	}
 }
 

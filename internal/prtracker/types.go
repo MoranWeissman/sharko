@@ -126,6 +126,10 @@ type ClusterFollowUp struct {
 	// PreserveLegacyLabels is the take over choice to keep the previous
 	// owner's labels. Only read when Finish is FinishTakeover.
 	PreserveLegacyLabels bool `json:"preserve_legacy_labels,omitempty"`
+	// AlsoClusters lists the other clusters a batch adopt pull request
+	// brings in, besides the tracked pull request's own Cluster. Empty for
+	// every other pull request.
+	AlsoClusters []string `json:"also_clusters,omitempty"`
 }
 
 // Finish kinds carried by ClusterFollowUp.Finish.
