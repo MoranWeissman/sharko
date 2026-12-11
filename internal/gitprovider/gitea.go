@@ -116,6 +116,15 @@ func (g *GiteaProvider) GetFileContent(ctx context.Context, filePath, ref string
 		if resp != nil && resp.StatusCode == 404 {
 			return nil, fmt.Errorf("get file content: path %q at ref %q: %w", filePath, ref, ErrFileNotFound)
 		}
+		// Gitea 1.22 answers a raw read on a repo with no commits with
+		// 500 "no open git repo", not 404. Never match the words: ask the
+		// repo whether it is empty. An empty repo has no file; anything
+		// else keeps the original error so a real 500 still shows.
+		if resp != nil && (resp.StatusCode < 200 || resp.StatusCode >= 300) {
+			if repo, _, repoErr := g.client.GetRepo(g.owner, g.repo); repoErr == nil && repo != nil && repo.Empty {
+				return nil, fmt.Errorf("get file content: path %q at ref %q: the repository has no commits yet: %w", filePath, ref, ErrFileNotFound)
+			}
+		}
 		return nil, fmt.Errorf("get file content: %w", err)
 	}
 	if resp == nil {
