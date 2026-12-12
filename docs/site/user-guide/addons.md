@@ -226,6 +226,7 @@ When you switch an addon off on a cluster and the pull request is merged, ArgoCD
 
 - **The namespace.** Sharko asks ArgoCD to create the addon's namespace when the addon is installed. ArgoCD does not delete a namespace it created this way, so the empty namespace stays. Delete it yourself if you no longer want it.
 - **CustomResourceDefinitions (CRDs).** Some charts install CRDs (cert-manager does, for example). ArgoCD may leave these on the cluster, even when the chart's own setting asks for them not to be kept. Check with `kubectl get crd` and delete the ones you no longer need. Deleting a CRD also deletes every object of that type on the cluster, so only do it once nothing uses them.
+- **Secrets the addon made for itself while it ran.** Some addons create Kubernetes Secrets at run time that neither the chart nor Sharko owns. cert-manager, for example, creates `cert-manager-<cluster>-webhook-ca`, which holds its webhook's CA private key. ArgoCD does not know about these Secrets, so they stay. Check the addon's namespace with `kubectl get secrets -n <namespace>` and delete what you no longer need.
 
 ## Addon Secrets
 
