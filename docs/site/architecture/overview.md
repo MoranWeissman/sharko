@@ -62,8 +62,8 @@ A mutex (`gitMu`) serializes all Git operations, preventing concurrent PRs from 
 
 | Layer | Technology |
 |-------|------------|
-| Backend | Go 1.25, `net/http`, Cobra CLI framework |
-| Frontend | React 18, TypeScript, Vite |
+| Backend | Go 1.26, `net/http`, Cobra CLI framework |
+| Frontend | React 19, TypeScript, Vite |
 | Styling | Tailwind CSS v4, shadcn/ui components |
 | GitOps | ArgoCD ApplicationSets, Helm charts |
 | API docs | Swagger / OpenAPI (swag) |
@@ -248,7 +248,7 @@ audit.Logger
 ```
 
 Audit entries capture:
-- `actor` — username from the JWT claim, or API key name for token-authenticated requests
+- `actor` — username from the session, or API key name for token-authenticated requests
 - `action` — operation name (`register_cluster`, `remove_addon`, `upgrade_addon`, etc.)
 - `target` — the primary resource name (cluster name or addon name)
 - `result` — `success` or `failure`

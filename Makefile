@@ -1,6 +1,6 @@
 # Sharko — Makefile
 
-.PHONY: help demo demo-big dev build test test-go test-ui lint ui-build ui-install clean build-go release e2e test-e2e test-e2e-fast test-e2e-domain test-e2e-helm test-e2e-gitea test-e2e-perf test-e2e-perf-capture test-e2e-perf-compare test-e2e-clean test-e2e-coverage test-e2e-fast-coverage test-e2e-junit test-e2e-report install-test-tools kind-up kind-down catalog-scan catalog-scan-pr generate-provider-types generate-connection-sentences generate-notification-codes generate-lifecycle-events generate-schemas generate-engine-version build-gitfake-image playground-up playground-status playground-tunnels playground-down operator-playground-up operator-playground-status operator-playground-tunnels operator-playground-down
+.PHONY: help ui-demo-build demo demo-big dev build test test-go test-ui lint ui-build ui-install clean build-go release e2e test-e2e test-e2e-fast test-e2e-domain test-e2e-helm test-e2e-gitea test-e2e-perf test-e2e-perf-capture test-e2e-perf-compare test-e2e-clean test-e2e-coverage test-e2e-fast-coverage test-e2e-junit test-e2e-report install-test-tools kind-up kind-down catalog-scan catalog-scan-pr generate-provider-types generate-connection-sentences generate-notification-codes generate-lifecycle-events generate-schemas generate-engine-version build-gitfake-image playground-up playground-status playground-tunnels playground-down operator-playground-up operator-playground-status operator-playground-tunnels operator-playground-down
 
 PORT ?= 8080
 DEMO_BIG_PORT ?= 8090
@@ -46,6 +46,20 @@ help: ## Show available targets
 	@echo "    (operator-playground-* names still work as aliases)"
 	@echo ""
 
+# ui-demo-build installs the UI packages when ui/node_modules is missing (a
+# fresh clone has none), then builds the UI. The build output is kept and only
+# shown when the build fails, and a failed build stops make. It used to go
+# through a pipe into grep, so a failed build counted as a success and the
+# server started with no UI.
+ui-demo-build:
+	@if [ ! -d ui/node_modules ]; then \
+		echo "  Installing UI packages (npm ci, first run only)..."; \
+		(cd ui && npm ci) || { echo "  npm ci failed. The UI needs Node.js 22 (20.19 or newer also works)."; exit 1; }; \
+	fi
+	@rm -rf ui/dist
+	@out=$$(cd ui && npm run build 2>&1) || { echo "$$out"; echo "  The UI build failed, so make stops here."; exit 1; }
+	@test -f ui/dist/index.html || { echo "  The UI build made no ui/dist/index.html, so make stops here."; exit 1; }
+
 demo: ## Build UI + start server in demo mode
 	@# Kill any existing sharko demo server
 	@-pkill -f "sharko serve --demo" 2>/dev/null || true
@@ -53,8 +67,7 @@ demo: ## Build UI + start server in demo mode
 	@echo ""
 	@echo "  🦈 Sharko Demo Mode"
 	@echo "  Building UI..."
-	@rm -rf ui/dist
-	@cd ui && npm run build 2>&1 | grep -v "PLUGIN_TIMINGS\|chunks are larger\|dynamic import\|codeSplitting\|chunkSizeWarningLimit\|rolldown.rs"
+	@$(MAKE) --no-print-directory ui-demo-build
 	@echo "  Open http://localhost:$(PORT)"
 	@echo "  Login: admin/admin (admin) or qa/sharko (viewer)"
 	@echo ""
@@ -67,8 +80,7 @@ demo-big: ## A SECOND local demo instance with a big (50-cluster/30-addon) estat
 	@echo "  replace whatever you already have running on 'make demo' or a"
 	@echo "  real playground; both can stay up at the same time."
 	@echo "  Building UI..."
-	@rm -rf ui/dist
-	@cd ui && npm run build 2>&1 | grep -v "PLUGIN_TIMINGS\|chunks are larger\|dynamic import\|codeSplitting\|chunkSizeWarningLimit\|rolldown.rs"
+	@$(MAKE) --no-print-directory ui-demo-build
 	@echo "  Open http://localhost:$(DEMO_BIG_PORT)"
 	@echo "  Login: admin/admin (admin) or qa/sharko (viewer) — demo mode still"
 	@echo "  requires signing in; it only replaces the ArgoCD/Git backends, not auth."

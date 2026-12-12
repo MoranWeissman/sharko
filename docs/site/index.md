@@ -142,12 +142,14 @@ works today and what does not. Changes in each version are in the
 ## Try it without a cluster
 
 If you want to look around first, the demo mode runs Sharko on your own computer with fake
-Argo CD, Git and secrets. It needs Go and Node.js:
+Argo CD, Git and secrets. It needs Go 1.26, Node.js 22 (20.19 or newer also works) and `make`. The first run installs the UI packages, so it takes a few minutes:
 
 ```bash
 git clone https://github.com/MoranWeissman/sharko.git
 cd sharko
 make demo
 ```
+
+If port 8080 is taken, pick another one: `make demo PORT=8081`.
 
 Open [http://localhost:8080](http://localhost:8080) and log in with `admin` / `admin`.
