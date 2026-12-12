@@ -181,7 +181,11 @@ test('the setup wizard, from the login page to the Dashboard', async ({ page }) 
       return prs.length === before + 1 ? prs[prs.length - 1] : undefined
     })
     await shot(page, 'w8-catalog-pr')
-    await gitea('POST', `/pulls/${pr.number}/merge`, { Do: 'merge' })
+    // Gitea answers 405 "Please try again later" while it still works out whether the pull request can merge.
+    await waitFor('Gitea merges the catalog pull request', 60_000, async () => {
+      await gitea('POST', `/pulls/${pr.number}/merge`, { Do: 'merge' })
+      return true
+    })
     await page.getByRole('button', { name: 'Go to Dashboard' }).click()
   })
 
