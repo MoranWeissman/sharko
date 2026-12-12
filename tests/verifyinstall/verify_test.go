@@ -119,6 +119,10 @@ func (w *world) exec(_ context.Context, _ time.Duration, stdin string, env []str
 		}
 		return out, nil
 	case "add-to-catalog":
+		// The real CLI refuses --enable-on without --yes (cmd/sharko/catalog_add.go).
+		if hasArg(args, "--enable-on") && !hasArg(args, "--yes") && !hasArg(args, "-y") {
+			return "", fmt.Errorf(confirmNoteFormat, argAfter(args, "--enable-on"))
+		}
 		extra := w.change(func() { w.inCatalog, w.enabled = true, true }, "  Review and merge: https://git.example/pr/%d\n")
 		return "Adding sharko-verify to your catalog... done\nsharko-verify added to catalog.yaml and switched on for c1.\n" + extra, nil
 	case "disable-addon":
@@ -490,11 +494,33 @@ func TestStepTimesOut(t *testing.T) {
 	}
 }
 
+// confirmNoteFormat is the sentence the real CLI gives when --enable-on has no
+// --yes. TestSentencesAreTheCLIs pins it to cmd/sharko/catalog_add.go.
+const confirmNoteFormat = "this also switches the addon on for %s, which changes what runs on a real cluster. Run it again with --yes to confirm."
+
+func hasArg(args []string, want string) bool {
+	for _, a := range args {
+		if a == want {
+			return true
+		}
+	}
+	return false
+}
+
+func argAfter(args []string, flag string) string {
+	for i, a := range args {
+		if a == flag && i+1 < len(args) {
+			return args[i+1]
+		}
+	}
+	return ""
+}
+
 // The sentences the check looks for are the ones the CLI prints. If the CLI
 // changes one, this fails and someone looks at it on purpose.
 func TestSentencesAreTheCLIs(t *testing.T) {
 	pins := map[string][]string{
-		"../../cmd/sharko/catalog_add.go": {addedFormat + `\n`},
+		"../../cmd/sharko/catalog_add.go": {addedFormat + `\n`, confirmNoteFormat},
 		"../../cmd/sharko/addon_v4.go":    {strings.Replace(disablingStart, "...", "... ", 1), strings.Replace(removingStart, "...", "... ", 1)},
 		"../../cmd/sharko/login.go":       {"Logged in as %s."},
 	}

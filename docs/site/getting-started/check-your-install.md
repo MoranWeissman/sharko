@@ -61,7 +61,7 @@ The list must not have an add-on called `sharko-verify`. If it has one, an earli
 sharko add-to-catalog sharko-verify \
   --chart podinfo --repo https://stefanprodan.github.io/podinfo \
   --version 6.9.0 --namespace sharko-verify \
-  --enable-on my-cluster
+  --enable-on my-cluster --yes
 ```
 
 You should see `sharko-verify added to catalog.yaml and switched on for my-cluster.` If your Sharko asks for a review, merge the pull request it names.
