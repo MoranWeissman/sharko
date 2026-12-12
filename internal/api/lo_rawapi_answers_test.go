@@ -39,10 +39,44 @@ const lorawSecret = "zz-not-a-real-token-88"
 
 func lorawNoRaw(t *testing.T, body string, banned ...string) {
 	t.Helper()
+	for _, b := range lorawLeaks(body, banned...) {
+		t.Errorf("the answer still carries %q:\n%s", b, body)
+	}
+}
+
+// lorawLeaks lists the banned words found in body.
+func lorawLeaks(body string, banned ...string) []string {
+	var found []string
 	for _, b := range append([]string{lorawWords, lorawAddress, lorawSecret}, banned...) {
 		if strings.Contains(body, b) {
-			t.Errorf("the answer still carries %q:\n%s", b, body)
+			found = append(found, b)
 		}
+	}
+	return found
+}
+
+// lorawWithout removes Sharko's own branch name from a body before the
+// banned-word check. The name ends in random hex that can contain "403" or
+// "401", and that is not the Git host's status leaking.
+func lorawWithout(body string, names ...string) string {
+	for _, n := range names {
+		body = strings.ReplaceAll(body, n, "")
+	}
+	return body
+}
+
+func TestLORawAPI_NoRawCheck_IgnoresBranchNameButCatchesStatus(t *testing.T) {
+	branch := "upgrade-engine-pin-from-0.0.1-to-0.5.0-340403d0"
+	ok := `{"error":"Sharko could not create the branch ` + branch + ` in Git"}`
+	if got := lorawLeaks(lorawWithout(ok, branch), "403"); len(got) != 0 {
+		t.Fatalf("a branch name with 403 in its suffix must pass, got %v", got)
+	}
+	if got := lorawLeaks(ok, "403"); len(got) != 1 {
+		t.Fatalf("expected the unstripped body to be flagged, got %v", got)
+	}
+	bad := ok + " 403 Forbidden"
+	if got := lorawLeaks(lorawWithout(bad, branch), "403"); len(got) != 1 {
+		t.Fatalf("a raw 403 Forbidden must still fail, got %v", got)
 	}
 }
 
@@ -127,7 +161,7 @@ func TestLORawAPI_EnginePinUpgrade_BranchRefused_SaysStepAndKind(t *testing.T) {
 	if got := lorawErrorField(t, w); got != want {
 		t.Fatalf("error:\n got %q\nwant %q", got, want)
 	}
-	lorawNoRaw(t, w.Body.String(), "403", "creating branch", "POST https")
+	lorawNoRaw(t, lorawWithout(w.Body.String(), git.branches[0]), "403", "creating branch", "POST https")
 }
 
 // A pin file that is not in the shape Sharko writes: both engine routes say
