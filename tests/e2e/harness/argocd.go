@@ -101,8 +101,38 @@ func InstallArgoCD(t *testing.T, cluster KindCluster) {
 		).CombinedOutput()
 		cancel()
 		if err != nil {
-			t.Fatalf("InstallArgoCD: wait for argocd-server on %s: %v\noutput: %s", cluster.Name, err, out)
+			t.Fatalf("InstallArgoCD: wait for argocd-server on %s: %v\noutput: %s\n%s",
+				cluster.Name, err, out, argoCDWaitDiagnostics(kubectl, cluster.Kubeconfig, ns))
 		}
 		t.Logf("harness: argocd-server available on %s", cluster.Name)
 	}
+}
+
+// argoCDWaitDiagnostics gathers pod status, recent events and the
+// argocd-server describe output so a failed wait explains itself in the test
+// log (for example kube-proxy crashing with "too many open files", or
+// `secret "argocd-redis" not found`). Best effort: each command has its own
+// short timeout and its errors are printed, never fatal.
+func argoCDWaitDiagnostics(kubectl, kubeconfig, ns string) string {
+	cmds := [][]string{
+		{"get", "pods", "-A", "-o", "wide"},
+		{"get", "events", "-n", ns, "--sort-by=.lastTimestamp"},
+		{"get", "events", "-n", "kube-system", "--sort-by=.lastTimestamp"},
+		{"describe", "deployment/argocd-server", "-n", ns},
+		{"describe", "pods", "-n", ns, "-l", "app.kubernetes.io/name=argocd-server"},
+	}
+	var b strings.Builder
+	b.WriteString("---- argocd-server diagnostics ----\n")
+	for _, args := range cmds {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		out, err := exec.CommandContext(ctx, kubectl,
+			append([]string{"--kubeconfig", kubeconfig}, args...)...).CombinedOutput()
+		cancel()
+		b.WriteString("$ kubectl " + strings.Join(args, " ") + "\n")
+		b.Write(out)
+		if err != nil {
+			b.WriteString("(error: " + err.Error() + ")\n")
+		}
+	}
+	return b.String()
 }

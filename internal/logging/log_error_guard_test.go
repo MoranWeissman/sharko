@@ -340,6 +340,7 @@ var logGuardSites = []logGuardSite{
 	{file: "internal/api/connection_repair.go", fn: "repairAddonLabelsOnly", msg: "[connection-repair] the labels-only repair did not complete", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/init.go", fn: "runBootstrapSteps", msg: "failed to add repository to ArgoCD", carriers: "ident:addRepoErr", verdict: "sink"},
 	{file: "internal/api/init.go", fn: "runInitOperation", msg: "failed to delete branch after merge", carriers: "ident:delErr", verdict: "sink"},
+	{file: "internal/api/init.go", fn: "runInitOperation", msg: "failed to delete branch after the setup pull request was closed", carriers: "ident:delErr", verdict: "sink"},
 	{file: "internal/api/migration.go", fn: "CompleteMigrationHandoffOnMerge", msg: "error", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/migration.go", fn: "CompleteMigrationHandoffOnMerge", msg: "migration handoff", carriers: "ident:report.ApplicationSets", verdict: "safe", reason: "the slice holds ArgoCD ApplicationSet NAMES that the handoff retired. A resource name is the operator’s own, it is already visible in ArgoCD, and none of it comes from a credentials backend or a chart repository."},
 	{file: "internal/api/prs.go", fn: "handleListMergedPRs", msg: "[prs] could not read the merged pull requests from the Git host", carriers: "ident:err", verdict: "sink"},

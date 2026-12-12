@@ -93,7 +93,14 @@ All three are bugs in Sharko except the bootstrap block. You can't fix them with
    `admin` out everywhere, so a login made with the old password stops working.
 
    ```sh
-   sharko reset-admin --namespace "$SHARKO_NS" --secret sharko
+   sharko reset-admin --namespace "$SHARKO_NS" --secret sharko-auth
+   ```
+
+   `sharko-auth` is the name for a release called `sharko`. For another release, use your release
+   name plus `-auth`. To find it:
+
+   ```sh
+   kubectl get secret -n "$SHARKO_NS" -l app.kubernetes.io/managed-by=sharko,app.kubernetes.io/component=auth
    ```
 
    You can read the new password again later:
