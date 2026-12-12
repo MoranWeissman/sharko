@@ -269,7 +269,12 @@ import (
 // 474 since the install-and-use suite added three untagged files under
 // tests/install (doc.go, sweep.go, cmd/sweep/main.go). None logs or searches
 // for credential characters.
-const wantSweptGoFiles = 474
+//
+// 479 since the install suite's docs reader added the untagged package
+// tests/install/docsteps (extract.go, shell.go, bind.go, manifest.go,
+// check.go). It reads docs pages and splits shell text into words. It does not
+// log, and it does not search for credential characters.
+const wantSweptGoFiles = 479
 
 // logGuardSites is THE LIST. Every slog call in the swept directories that
 // touches an error or an opaque payload appears here exactly once, keyed by

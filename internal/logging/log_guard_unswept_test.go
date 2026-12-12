@@ -90,6 +90,7 @@ var logGuardUnsweptFiles = []unsweptGoFile{
 	{path: "tests/install/checks.go", buildTag: "e2e && install", reason: reasonInstallSuite},
 	{path: "tests/install/cli.go", buildTag: "e2e && install", reason: reasonInstallSuite},
 	{path: "tests/install/diag.go", buildTag: "e2e && install", reason: reasonInstallSuite},
+	{path: "tests/install/docs.go", buildTag: "e2e && install", reason: reasonInstallSuite},
 	{path: "tests/install/setup.go", buildTag: "e2e && install", reason: reasonInstallSuite},
 	{path: "tests/install/steps_a.go", buildTag: "e2e && install", reason: reasonInstallSuite},
 	{path: "tests/install/steps_b.go", buildTag: "e2e && install", reason: reasonInstallSuite},

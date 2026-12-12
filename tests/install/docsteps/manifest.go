@@ -1,0 +1,184 @@
+package docsteps
+
+// Use says what the suite does with a marked block.
+type Use int
+
+const (
+	// Run: the suite runs the command (or writes the file) as the docs show it.
+	Run Use = iota
+	// Read: the suite takes a value from the block, or checks a fact about it.
+	Read
+	// Later: parsed now, run by a later story (S4).
+	Later
+	// Same: never run; it must equal another block after binding, so two pages
+	// cannot drift apart.
+	Same
+)
+
+func (u Use) String() string {
+	return [...]string{"run", "read", "parsed now, run in S4", "same as another block"}[u]
+}
+
+// Ref names another block's command. The bound words of a Pick that has a
+// SameAs must equal the Ref's bound words plus Plus.
+type Ref struct {
+	ID, Pick string
+	Plus     []string
+}
+
+// Pick is one command of a block that the suite uses, and how its example
+// values are bound. Match words must all be in the command text, and exactly
+// one command of the block must match. A word that starts with ^ means the
+// whole command must equal the rest.
+type Pick struct {
+	Name        string
+	Match       []string
+	Subs        []Sub
+	Flags       []FlagSub
+	Adds        []Add
+	PortForward bool
+	SameAs      *Ref
+}
+
+// Entry is one marked block the suite expects, and what it is for. A marker in
+// the docs that is not here fails, and an entry with no marker fails.
+type Entry struct {
+	ID    string
+	Page  string // under docs/site
+	Use   Use
+	Why   string
+	Text  bool // not shell: the suite reads the text (a yaml file, for example)
+	Picks []Pick
+}
+
+// The binding of the two Sharko install blocks. Installation and quickstart
+// must end up with the same command, so they share this.
+var sharkoInstall = Pick{
+	Subs: []Sub{{From: "oci://ghcr.io/moranweissman/sharko/sharko", Key: "chart"}},
+	Adds: []Add{
+		{Args: []string{"--set", "image.repository={image-repo}"}},
+		{Args: []string{"--set", "image.tag={image-tag}"}},
+		{Args: []string{"--set", "image.pullPolicy=Never"}},
+	},
+}
+
+func withServer(p Pick) Pick {
+	p.Adds = append(append([]Add{}, p.Adds...), Add{Args: []string{"--server", "{server}"}})
+	return p
+}
+
+func cli(id, why string, p Pick) Entry {
+	return Entry{ID: id, Page: "cli/commands.md", Use: Run, Why: why, Picks: []Pick{withServer(p)}}
+}
+
+// Manifest is every block the install suite expects, page by page.
+var Manifest = []Entry{
+	// ---- operator/install-argocd.md (step 3) ----
+	{ID: "argocd-helm", Page: "operator/install-argocd.md", Use: Run,
+		Why: "the suite runs `helm repo add` from it, and checks the test-setup install is this install plus one line",
+		Picks: []Pick{
+			{Name: "repo-add", Match: []string{"repo add"}},
+			{Name: "install", Match: []string{"helm install"}},
+		}},
+	{ID: "argocd-helm-test-setup", Page: "operator/install-argocd.md", Use: Run,
+		Why: "the suite installs ArgoCD with this command",
+		Picks: []Pick{{Match: []string{"helm install"}, SameAs: &Ref{ID: "argocd-helm", Pick: "install",
+			Plus: []string{"--set", `configs.params.server\.insecure=true`}}}}},
+	{ID: "argocd-manifest", Page: "operator/install-argocd.md", Use: Read,
+		Why: "the suite reads the ArgoCD version from the install URL and checks ArgoCD says the same"},
+	{ID: "argocd-wait", Page: "operator/install-argocd.md", Use: Run,
+		Why: "the suite waits for ArgoCD the way the docs say", Picks: []Pick{{}}},
+	{ID: "argocd-pods", Page: "operator/install-argocd.md", Use: Run,
+		Why: "the suite looks at the ArgoCD pods the way the docs say", Picks: []Pick{{}}},
+
+	// ---- getting-started/first-run.md and operator/security.md (step 4) ----
+	{ID: "argocd-account-patch", Page: "getting-started/first-run.md", Use: Run, Text: true,
+		Why: "the suite writes this file to the run folder"},
+	{ID: "argocd-account-apply", Page: "getting-started/first-run.md", Use: Run,
+		Why:   "the suite runs this patch command on the file above",
+		Picks: []Pick{{Flags: []FlagSub{{Flag: "--patch-file", Key: "patchfile"}}}}},
+	{ID: "argocd-token-cli", Page: "getting-started/first-run.md", Use: Read, Text: true,
+		Why: "the suite checks the token commands name the sharko account that the patch makes"},
+	{ID: "argocd-smallest-policy", Page: "operator/security.md", Use: Run, Text: true,
+		Why: "the suite writes this policy patch file to the run folder"},
+	{ID: "argocd-policy-apply", Page: "operator/security.md", Use: Run,
+		Why:   "the suite runs this patch command on the policy file",
+		Picks: []Pick{{Flags: []FlagSub{{Flag: "--patch-file", Key: "patchfile"}}}}},
+
+	// ---- getting-started/installation.md (steps 6 and 7) ----
+	{ID: "install-sharko", Page: "getting-started/installation.md", Use: Run,
+		Why:   "the suite installs Sharko with this command, with the chart from this commit and its image",
+		Picks: []Pick{sharkoInstall}},
+	{ID: "sharko-pods", Page: "getting-started/installation.md", Use: Run,
+		Why: "the suite looks at the Sharko pod the way the docs say", Picks: []Pick{{}}},
+	{ID: "admin-password", Page: "getting-started/installation.md", Use: Run,
+		Why:   "the suite reads the first admin password with this command (the base64 decode is done in Go)",
+		Picks: []Pick{{}}},
+	{ID: "sharko-port-forward", Page: "getting-started/installation.md", Use: Run,
+		Why:   "the suite forwards to the service and port this block names (with its own local port)",
+		Picks: []Pick{{PortForward: true}}},
+
+	// ---- getting-started/quickstart.md (steps 6, 7 and 10 to 12) ----
+	{ID: "quickstart-install-sharko", Page: "getting-started/quickstart.md", Use: Same,
+		Why: "must be the same command as the installation page",
+		Picks: []Pick{func() Pick {
+			p := sharkoInstall
+			p.SameAs = &Ref{ID: "install-sharko"}
+			return p
+		}()}},
+	{ID: "quickstart-admin-password", Page: "getting-started/quickstart.md", Use: Same,
+		Why:   "must be the same command as the installation page",
+		Picks: []Pick{{SameAs: &Ref{ID: "admin-password"}}}},
+	{ID: "quickstart-first-addon", Page: "getting-started/quickstart.md", Use: Run,
+		Why:   "the suite runs the first add-on of the quickstart (cert-manager) on the second spoke",
+		Picks: []Pick{withServer(Pick{Subs: []Sub{{From: "my-cluster", Key: "cluster"}}})}},
+
+	// ---- cli/commands.md (steps 8 to 12) ----
+	{ID: "cli-login", Page: "cli/commands.md", Use: Run,
+		Why: "the suite logs in with the non-interactive line",
+		Picks: []Pick{{Match: []string{"--password"}, Subs: []Sub{
+			{From: "https://sharko.your-domain.com", Key: "server"}, {From: "mypassword", Key: "password"}}}}},
+	cli("cli-user-passwd", "the suite changes the admin password with this command",
+		Pick{Match: []string{"user passwd"}}),
+	cli("cli-connect", "the suite sets up the connection with this command",
+		Pick{Flags: []FlagSub{
+			{Flag: "--name", Key: "conn-name"}, {Flag: "--git-provider", Key: "git-provider"},
+			{Flag: "--git-repo", Key: "git-repo"}, {Flag: "--git-token", Key: "git-token"}},
+			Adds: []Add{
+				{Args: []string{"--argocd-url", "{argocd-url}"}},
+				{Args: []string{"--argocd-token", "{argocd-token}"}},
+				{Args: []string{"--argocd-namespace", "{argocd-ns}"}},
+			}}),
+	cli("cli-connect-test", "the suite tests the connection with this command", Pick{}),
+	cli("cli-init", "the suite initializes the repository with this command",
+		Pick{Adds: []Add{{Args: []string{"--auto-merge"}}}}),
+	cli("cli-add-cluster", "the suite registers the first spoke with the stored-kubeconfig example",
+		Pick{Match: []string{"--creds-source secret-kubeconfig"},
+			Flags: []FlagSub{{Flag: "--secret-path", Key: "secret"}},
+			Subs:  []Sub{{From: "prod-eu", Key: "cluster"}}}),
+	cli("cli-list-clusters", "the suite reads the cluster table with this command", Pick{}),
+	cli("cli-test-cluster", "the suite tests a cluster with this command",
+		Pick{Subs: []Sub{{From: "prod-eu", Key: "cluster"}}}),
+	cli("cli-add-to-catalog", "the suite adds an add-on to the catalog with this command",
+		Pick{Subs: []Sub{{From: "cert-manager", Key: "addon"}}, Flags: []FlagSub{{Flag: "--version", Key: "version"}}}),
+	cli("cli-list-addons", "the suite reads the catalog with this command",
+		Pick{Match: []string{"^sharko list-addons"}}),
+	cli("cli-enable-addon", "the suite turns an add-on on with this command",
+		Pick{Subs: []Sub{{From: "prod-eu", Key: "cluster"}, {From: "cert-manager", Key: "addon"}},
+			Flags: []FlagSub{{Flag: "--version", Key: "version"}, {Flag: "--values-json", Key: "values-json"}}}),
+	cli("cli-disable-addon", "the suite turns an add-on off with this command",
+		Pick{Subs: []Sub{{From: "prod-eu", Key: "cluster"}, {From: "cert-manager", Key: "addon"}}}),
+	cli("cli-remove-addon", "the suite removes an add-on from the catalog with this command",
+		Pick{Subs: []Sub{{From: "cert-manager", Key: "addon"}}}),
+
+	// ---- user-guide/clusters.md (step 9) ----
+	{ID: "cluster-kubeconfig-secret", Page: "user-guide/clusters.md", Use: Run,
+		Why:   "the suite makes the stored kubeconfig Secret with this command",
+		Picks: []Pick{{Subs: []Sub{{From: "<cluster>", Key: "cluster"}, {From: "<file>", Key: "file"}}}}},
+
+	// ---- operator/upgrading-and-rollback.md (S4 runs these) ----
+	{ID: "sharko-upgrade", Page: "operator/upgrading-and-rollback.md", Use: Later,
+		Why: "S4 runs the upgrade"},
+	{ID: "sharko-rollback", Page: "operator/upgrading-and-rollback.md", Use: Later,
+		Why: "S4 runs the rollback"},
+}
