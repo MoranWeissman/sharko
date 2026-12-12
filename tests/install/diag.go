@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -139,7 +140,7 @@ func (s *suite) saveDiagnostics() {
 // credentials the suite knows. It is a second net for the first one.
 func (s *suite) cleanFolder(dir string) {
 	_ = filepath.Walk(dir, func(p string, info os.FileInfo, err error) error {
-		if err != nil || info.IsDir() || info.Size() > 20<<20 {
+		if err != nil || info.IsDir() || info.Size() > 64<<20 {
 			return nil
 		}
 		b, err := os.ReadFile(p)
@@ -147,6 +148,13 @@ func (s *suite) cleanFolder(dir string) {
 			return nil
 		}
 		str := string(b)
+		// Sharko prints its first admin password in its log on the first start. A run
+		// that fails before it reads that password cannot know the value, so also hide
+		// the line by its shape.
+		if cleaned := bootstrapPassRe.ReplaceAllString(str, "${1}[hidden]"); cleaned != str {
+			str = cleaned
+			_ = os.WriteFile(p, []byte(s.redact(str)), info.Mode())
+		}
 		for _, v := range s.secrets {
 			if strings.Contains(str, v) {
 				_ = os.WriteFile(p, []byte(s.redact(str)), info.Mode())
@@ -170,3 +178,7 @@ func (s *suite) giteaFreshForward() *portForward {
 	}
 	return pf
 }
+
+// bootstrapPassRe matches the line "password: ..." that Sharko prints in its
+// log with the first admin credential. Kept the text before the value.
+var bootstrapPassRe = regexp.MustCompile(`(?m)(BOOTSTRAP ADMIN CREDENTIAL ===(?:[^\n]*\n)+?[^\n]*\bpassword: )\S+`)

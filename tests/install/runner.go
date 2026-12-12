@@ -167,6 +167,14 @@ func newSuite(t *testing.T, opts suiteOpts) (*suite, runOpts) {
 				harness.DestroyTopology(t, all)
 			}
 		}
+		if failed {
+			// The harness copies the pod logs of the kind clusters while it destroys
+			// them, after saveDiagnostics ran. Sharko prints the first admin password
+			// in its log, so clean the whole folder once more, CI uploads it.
+			if base := os.Getenv(harness.DiagDirEnv); base != "" {
+				s.cleanFolder(filepath.Join(base, t.Name()))
+			}
+		}
 		s.printSummary()
 		if s.transcript != nil {
 			_ = s.transcript.Close()
