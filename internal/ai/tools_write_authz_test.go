@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/MoranWeissman/sharko/internal/argocd"
 	"github.com/MoranWeissman/sharko/internal/authz"
 	"github.com/MoranWeissman/sharko/internal/gitprovider"
 )
@@ -147,5 +150,50 @@ func newExecutorWithFailingProvider() *ToolExecutor {
 	return &ToolExecutor{
 		gp:                  failingProvider{},
 		managedClustersPath: "configuration/managed-clusters.yaml",
+	}
+}
+
+// get_pod_logs reads only, but pod logs can hold secrets, so a viewer must be
+// refused and an operator allowed. The fake ArgoCD counts log requests so the
+// test proves the refused call never reached ArgoCD.
+func TestExecuteTool_PodLogsNeedOperator(t *testing.T) {
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		_, _ = w.Write([]byte("line one\nline two"))
+	}))
+	defer srv.Close()
+	e := &ToolExecutor{ac: argocd.NewClient(srv.URL, "test-token", true)}
+	args := json.RawMessage(`{"app_name":"a","namespace":"n","pod_name":"p"}`)
+
+	got, err := e.ExecuteTool(context.Background(), "get_pod_logs", args, authz.RoleViewer)
+	if err != nil {
+		t.Fatalf("viewer: hard error %v", err)
+	}
+	if !strings.Contains(got, "permission denied") || !strings.Contains(got, `"operator"`) {
+		t.Errorf("viewer result = %q, want a refusal naming the operator role", got)
+	}
+	if strings.Contains(got, "line one") || hits != 0 {
+		t.Errorf("viewer reached the logs: hits=%d result=%q", hits, got)
+	}
+
+	for _, role := range []authz.Role{authz.RoleOperator, authz.RoleAdmin} {
+		got, err := e.ExecuteTool(context.Background(), "get_pod_logs", args, role)
+		if err != nil || !strings.Contains(got, "line one") {
+			t.Errorf("%s: got %q, %v; want the log lines", role, got, err)
+		}
+	}
+}
+
+// A failing log fetch answers in plain words, not with the raw error text.
+func TestGetPodLogs_FailureIsPlain(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "boom token=hunter2", http.StatusNotFound)
+	}))
+	defer srv.Close()
+	e := &ToolExecutor{ac: argocd.NewClient(srv.URL, "test-token", true)}
+	got, _ := e.getPodLogs(context.Background(), "a", "n", "p", "", 10)
+	if !strings.HasPrefix(got, "Could not fetch logs for pod p: ") || strings.Contains(got, "hunter2") || strings.Contains(got, "getting logs for pod") {
+		t.Errorf("result = %q, want plain reason with no raw error", got)
 	}
 }

@@ -83,7 +83,10 @@ import (
 // wantRawAnswerGuardFiles is the EXACT number of shipping .go files in
 // internal/api. A new file changes it; change it here once you have looked
 // at whether the new file answers with an error's words.
-const wantRawAnswerGuardFiles = 124
+//
+// 125 since walk C4 added ai_fleet.go: an adapter that hands the assistant's
+// tools the cluster, catalog and dashboard services. It writes no answer.
+const wantRawAnswerGuardFiles = 125
 
 // rawAnswerWriter says where the status and the text are in a call.
 type rawAnswerWriter struct {

@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { api } from '@/services/api'
 import { announceAIConfigChanged } from '@/lib/aiEvents'
+import { ConfirmationModal } from '@/components/ConfirmationModal'
 import type { AIConfigResponse, AIProviderInfo } from '@/services/models'
 
 const labelCls = 'block text-sm font-medium text-[#0a3a5a] dark:text-gray-300'
@@ -23,7 +24,28 @@ export const KEY_IS_SAVED_HINT = 'A key is already saved. Leave this empty to ke
 /** Shown when the switch could not be saved. */
 export const ANNOTATE_SAVE_FAILED = 'The switch could not be saved. Try again.'
 
-export function AIConfigSection() {
+/** Shown to a user who is not an admin: the settings are read-only for them. */
+export const ONLY_ADMIN_CHANGES_AI = 'Only an admin can change the AI settings.'
+
+/** The Disable confirmation (walk C4: one click deleted the saved key). */
+export const DISABLE_AI_TITLE = 'Turn off AI and delete the saved API key?'
+export const DISABLE_AI_TEXT =
+  'The assistant and AI notes stop at once, and the saved API key is deleted. To turn AI on again you will need to type the key again.'
+
+/**
+ * Shown when Test AI reached the provider and the key was taken, but the
+ * account has no credit (HTTP 402). Save is allowed then (walk C4).
+ */
+export const KEY_WORKS_NO_CREDIT_NOTE =
+  'The key works, but the account has no credit. You can save now; the assistant answers once the account has credit.'
+
+/**
+ * canChange: whether the signed-in user may change the AI settings (admin).
+ * Settings passes useAuth().isAdmin. Everyone else sees the settings
+ * read-only: the server refuses their changes anyway, and buttons that always
+ * fail only confuse (walk C4).
+ */
+export function AIConfigSection({ canChange = true }: { canChange?: boolean } = {}) {
   const [aiConfig, setAiConfig] = useState<AIConfigResponse | null>(null)
   const [loading, setLoading] = useState(true)
   // ok is a real success/failure signal, not text-sniffed off the message
@@ -37,7 +59,10 @@ export function AIConfigSection() {
   const [formModel, setFormModel] = useState('')
   const [formBaseURL, setFormBaseURL] = useState('')
   const [formOllamaURL, setFormOllamaURL] = useState('http://localhost:11434')
-  const [formTestStatus, setFormTestStatus] = useState<'idle' | 'testing' | 'ok' | 'error'>('idle')
+  // 'no-credit': the provider took the key but the account has no credit.
+  // Save is allowed; the provider's sentence is shown with a note.
+  const [formTestStatus, setFormTestStatus] = useState<'idle' | 'testing' | 'ok' | 'no-credit' | 'error'>('idle')
+  const [confirmDisable, setConfirmDisable] = useState(false)
   const [formTestMsg, setFormTestMsg] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -125,6 +150,9 @@ export function AIConfigSection() {
       if (res.status === 'ok') {
         setFormTestStatus('ok')
         setFormTestMsg(res.response || 'Connected')
+      } else if (res.key_accepted) {
+        setFormTestStatus('no-credit')
+        setFormTestMsg(res.message || '')
       } else {
         setFormTestStatus('error')
         setFormTestMsg(res.message || 'Test failed')
@@ -157,6 +185,7 @@ export function AIConfigSection() {
   }
 
   const handleDisable = async () => {
+    setConfirmDisable(false)
     try {
       await api.saveAIConfig({ provider: 'none' })
       setTestResult(null)
@@ -207,6 +236,7 @@ export function AIConfigSection() {
             </p>
           </div>
         </div>
+        {canChange ? (
         <div className="flex items-center gap-2">
           {isEnabled && (
             <>
@@ -214,7 +244,7 @@ export function AIConfigSection() {
                 className="rounded-lg border border-[#5a9dd0] px-3 py-1.5 text-xs font-medium text-[#0a3a5a] hover:bg-[#d6eeff] dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700">
                 {testing ? 'Testing...' : 'Test'}
               </button>
-              <button onClick={handleDisable}
+              <button onClick={() => setConfirmDisable(true)}
                 className="rounded-lg border border-red-300 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 dark:border-red-700 dark:text-red-400 dark:hover:bg-red-900/20">
                 Disable
               </button>
@@ -226,7 +256,20 @@ export function AIConfigSection() {
             {isEnabled ? 'Edit' : 'Configure'}
           </button>
         </div>
+        ) : (
+          <p className="text-xs text-[#2a5a7a] dark:text-gray-400">{ONLY_ADMIN_CHANGES_AI}</p>
+        )}
       </div>
+
+      <ConfirmationModal
+        open={confirmDisable}
+        onClose={() => setConfirmDisable(false)}
+        onConfirm={() => void handleDisable()}
+        title={DISABLE_AI_TITLE}
+        description={DISABLE_AI_TEXT}
+        confirmText="Disable and delete key"
+        destructive
+      />
 
       {testResult && (
         <div className={`mt-3 flex items-center gap-2 rounded-lg px-3 py-2 text-xs ${
@@ -258,7 +301,8 @@ export function AIConfigSection() {
             role="switch"
             aria-checked={annotateOnSeed}
             onClick={() => handleToggleAnnotate(!annotateOnSeed)}
-            disabled={annotateBusy}
+            disabled={annotateBusy || !canChange}
+            title={canChange ? undefined : ONLY_ADMIN_CHANGES_AI}
             className={`mt-1 inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-purple-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${
               annotateOnSeed ? 'bg-purple-600' : 'bg-gray-300 dark:bg-gray-600'
             }`}
@@ -277,7 +321,7 @@ export function AIConfigSection() {
       )}
 
       {/* Configure Form */}
-      {showForm && (
+      {showForm && canChange && (
         <div className="mt-4 rounded-lg border border-purple-200 bg-purple-50/50 p-4 dark:border-purple-800 dark:bg-purple-950/20">
           <div className="mb-3 flex items-center justify-between">
             <h5 className="text-sm font-semibold text-[#0a2a4a] dark:text-gray-100">Configure AI Provider</h5>
@@ -345,11 +389,17 @@ export function AIConfigSection() {
               Test AI
             </button>
             {formTestStatus === 'ok' && <span className="flex items-center gap-1 text-sm text-green-600 dark:text-green-400"><CheckCircle className="h-3.5 w-3.5" /> Connected</span>}
+            {formTestStatus === 'no-credit' && (
+              <span className="flex min-w-0 flex-col gap-1 break-words text-sm text-amber-700 dark:text-amber-400">
+                <span>{formTestMsg}</span>
+                <span>{KEY_WORKS_NO_CREDIT_NOTE}</span>
+              </span>
+            )}
             {formTestStatus === 'error' && <span className="flex min-w-0 items-start gap-1 break-words text-sm text-red-600 dark:text-red-400"><XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" /> {formTestMsg}</span>}
           </div>
           <div className="mt-4 flex items-center gap-3">
-            <button onClick={handleSave} disabled={saving || formTestStatus !== 'ok'}
-              title={formTestStatus !== 'ok' ? 'Test the connection first' : undefined}
+            <button onClick={handleSave} disabled={saving || (formTestStatus !== 'ok' && formTestStatus !== 'no-credit')}
+              title={formTestStatus !== 'ok' && formTestStatus !== 'no-credit' ? 'Test the connection first' : undefined}
               className="inline-flex items-center gap-1.5 rounded-lg bg-purple-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-purple-700 disabled:opacity-50 dark:bg-purple-700 dark:hover:bg-purple-600">
               {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               Save

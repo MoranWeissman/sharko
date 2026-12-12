@@ -39,11 +39,41 @@ const hiddenKeyMark = "[hidden]"
 // httpError builds the error for a provider answer with a status other than
 // 200. provider is Sharko's own name for it ("openai", "ollama", ...).
 func (c *Client) httpError(provider string, status int, body []byte) error {
-	msg := fmt.Sprintf("%s returned %d: %s", provider, status, statusMeaning(provider, status))
-	if said := providerSaid(body, c.config.APIKey); said != "" {
+	said := providerSaid(body, c.config.APIKey)
+	meaning := statusMeaning(provider, status)
+	if status == 400 && saysKeyIsBad(said) {
+		// Gemini answers a wrong key with 400, not 401, so the old
+		// sentence said "did not accept the request" and never that the
+		// key was the problem (walk C4). Its own words say so; say it in
+		// Sharko's words too.
+		meaning = statusMeaning(provider, 401)
+	}
+	msg := fmt.Sprintf("%s returned %d: %s", provider, status, meaning)
+	if said != "" {
 		msg += fmt.Sprintf(" The provider said: %q", said)
 	}
-	return &ownWordsError{msg: msg}
+	return &ownWordsError{msg: msg, status: status}
+}
+
+// saysKeyIsBad reports whether a provider's own error sentence says the API
+// key is wrong. Used only to pick Sharko's sentence; the provider's words
+// are passed on (cleaned) either way.
+func saysKeyIsBad(said string) bool {
+	l := strings.ToLower(said)
+	return strings.Contains(l, "api key not valid") ||
+		strings.Contains(l, "api_key_invalid") ||
+		strings.Contains(l, "invalid api key") ||
+		strings.Contains(l, "incorrect api key")
+}
+
+// KeyAcceptedNoCredit reports whether err is a provider answer that took
+// the API key but refused the call because the account has no credit
+// (HTTP 402, "prepayment credits are depleted"). The key is good; the
+// settings can be saved, they just cannot answer until the account has
+// credit (walk C4).
+func KeyAcceptedNoCredit(err error) bool {
+	var own *ownWordsError
+	return errors.As(err, &own) && own.status == 402
 }
 
 // ownWordsError is an error whose text is Sharko's own: a sentence Sharko
@@ -51,7 +81,12 @@ func (c *Client) httpError(provider string, status int, body []byte) error {
 // be built or did not complete, said through credsafe.PlainFailureReason;
 // the answer to a status other than 200, built above; no provider set). An
 // API answer may carry it as it is (FailureSentence).
-type ownWordsError struct{ msg string }
+type ownWordsError struct {
+	msg string
+	// status is the provider's HTTP status when the error is an answer
+	// other than 200 (httpError); 0 otherwise.
+	status int
+}
 
 func (e *ownWordsError) Error() string { return e.msg }
 
@@ -78,6 +113,18 @@ func FailureSentence(err error) string {
 	return FailedSeeLogSentence
 }
 
+// ProviderRefused reports whether err is an AI provider's answer that a second
+// try cannot change: the provider said no to the request, the key or the
+// credit (a 4xx other than 429). A limit that clears (429), a provider with a
+// problem of its own (5xx) and a call that never got an answer are not.
+func ProviderRefused(err error) bool {
+	var own *ownWordsError
+	if !errors.As(err, &own) {
+		return false
+	}
+	return own.status >= 400 && own.status < 500 && own.status != 429
+}
+
 // statusMeaning is Sharko's plain sentence for a status code.
 func statusMeaning(provider string, status int) string {
 	selfHosted := provider == string(ProviderOllama)
@@ -87,6 +134,8 @@ func statusMeaning(provider string, status int) string {
 			return "the server refused the request."
 		}
 		return "the provider refused the API key."
+	case status == 402:
+		return "the provider took the API key, but the account has no credit left. Add credit or billing at the provider."
 	case status == 404:
 		if selfHosted {
 			return "this address does not answer like an Ollama server, or the model is not there."

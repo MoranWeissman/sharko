@@ -6361,8 +6361,14 @@ paths:
           schema:
             additionalProperties: true
             type: object
+        "502":
+          description: The AI provider refused the request, the key or the credit;
+            trying again will not help
+          schema:
+            additionalProperties: true
+            type: object
         "503":
-          description: Service unavailable
+          description: AI is not configured, or no active Git or ArgoCD connection
           schema:
             additionalProperties: true
             type: object
@@ -6538,6 +6544,9 @@ paths:
         A part that is left out is taken from the saved configuration when the provider
         is the one in use, so "change only the model" can be tested without typing
         the key again. The answer of the provider is never passed on word for word.
+        A failed test answers status "error" with a message; when the provider took
+        the API key but the account has no credit (HTTP 402), the answer also carries
+        key_accepted true, and the settings may still be saved.
       parameters:
       - description: AI config to test
         in: body

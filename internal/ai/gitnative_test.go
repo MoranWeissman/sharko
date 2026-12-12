@@ -102,3 +102,23 @@ func TestMergeGitNativeFromEnv_Idempotent(t *testing.T) {
 		t.Error("expected changed=false when already converged")
 	}
 }
+
+// Walk C4, finding 3: the Helm switch gitops.actions.enabled wins over the
+// saved AI config both ways. The UI has no control for it, so the saved
+// copy must never count.
+func TestMergeGitNativeFromEnv_GitOpsActionsHelmWins(t *testing.T) {
+	t.Setenv(envGitOpsActions, "true")
+	merged, changed := MergeGitNativeFromEnv(Config{Provider: ProviderGemini, APIKey: "k", GitOpsEnabled: false})
+	if !merged.GitOpsEnabled || !changed {
+		t.Errorf("Helm on, saved off: GitOpsEnabled=%v changed=%v, want true true", merged.GitOpsEnabled, changed)
+	}
+	if merged.APIKey != "k" || merged.Provider != ProviderGemini {
+		t.Errorf("the merge touched other fields: %+v", merged)
+	}
+
+	t.Setenv(envGitOpsActions, "")
+	merged, changed = MergeGitNativeFromEnv(Config{Provider: ProviderGemini, GitOpsEnabled: true})
+	if merged.GitOpsEnabled || !changed {
+		t.Errorf("Helm off (variable not set), saved on: GitOpsEnabled=%v changed=%v, want false true", merged.GitOpsEnabled, changed)
+	}
+}

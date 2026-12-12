@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { Sparkles, Send, User, RotateCcw, RefreshCw, Wrench, Database, Search, Shield, Download } from 'lucide-react'
-import { api } from '@/services/api'
+import { api, ApiError } from '@/services/api'
 
 interface ChatMessage {
   id: string
@@ -29,6 +29,16 @@ export const SUGGESTED_PROMPTS = [
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+// chatErrorText is the assistant's line for a failed chat. Status 502 means the
+// AI provider refused the request, the key or the credit, so asking the person
+// to try again would be wrong.
+export function chatErrorText(err: unknown): string {
+  const msg = err instanceof Error ? err.message : 'Unknown error'
+  const stop = /[.!?"]$/.test(msg) ? '' : '.'
+  const retry = err instanceof ApiError && err.status === 502 ? '' : ' Please try again.'
+  return `Sorry, I encountered an error: ${msg}${stop}${retry}`
+}
 
 function formatRelativeTime(date: Date): string {
   const seconds = Math.floor((Date.now() - date.getTime()) / 1000)
@@ -362,7 +372,7 @@ export function AIAssistant({ embedded = false, pageContext, initialMessageSeed 
         const errorMsg: ChatMessage = {
           id: crypto.randomUUID(),
           role: 'assistant',
-          content: `Sorry, I encountered an error: ${err instanceof Error ? err.message : 'Unknown error'}. Please try again.`,
+          content: chatErrorText(err),
           timestamp: new Date(),
         }
         setMessages([userMsg, errorMsg])
@@ -417,7 +427,7 @@ export function AIAssistant({ embedded = false, pageContext, initialMessageSeed 
         const errorMsg: ChatMessage = {
           id: crypto.randomUUID(),
           role: 'assistant',
-          content: `Sorry, I encountered an error: ${err instanceof Error ? err.message : 'Unknown error'}. Please try again.`,
+          content: chatErrorText(err),
           timestamp: new Date(),
         }
         setMessages((prev) => [...prev, errorMsg])

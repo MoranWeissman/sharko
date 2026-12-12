@@ -281,7 +281,13 @@ import (
 // 474 since internal/testutil/rawleak/rawleak.go, the one helper tests use to
 // check an answer carries no raw status code. It logs nothing and does not
 // search for credential characters.
-const wantSweptGoFiles = 474
+//
+// 476 since walk C4 added internal/ai/fleet.go (the read services the
+// assistant's tools answer from, and the plain tool-failure sentence) and
+// internal/api/ai_fleet.go (the adapter onto ClusterService, AddonService
+// and DashboardService). Neither logs an error text nor searches for
+// credential characters.
+const wantSweptGoFiles = 476
 
 // logGuardSites is THE LIST. Every slog call in the swept directories that
 // touches an error or an opaque payload appears here exactly once, keyed by
@@ -301,10 +307,7 @@ const wantSweptGoFiles = 474
 // read.
 var logGuardSites = []logGuardSite{
 	{file: "cmd/schema-gen/main.go", fn: "main", msg: "schema generation failed", carriers: "ident:err", verdict: "sink"},
-	{file: "internal/ai/memory.go", fn: "load", msg: "failed to load agent memory", carriers: "ident:err", verdict: "sink"},
-	{file: "internal/ai/memory.go", fn: "load", msg: "failed to parse agent memory", carriers: "ident:err", verdict: "sink"},
-	{file: "internal/ai/memory.go", fn: "save", msg: "failed to marshal agent memory", carriers: "ident:err", verdict: "sink"},
-	{file: "internal/ai/memory.go", fn: "save", msg: "failed to save agent memory", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/ai/agent.go", fn: "Chat", msg: "agent tool failed", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/addon_ops_v4.go", fn: "pushSecretSource", msg: "[secrets] could not open the secrets store to check an addon's secret", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/adopt_finish.go", fn: "finishAdoptCluster", msg: "adopt finish: adopted, but the waiting mark could not be taken off", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/adopt_finish.go", fn: "finishAdoptCluster", msg: "adopt finish: could not read the cluster's ArgoCD connection", carriers: "ident:err", verdict: "sink"},

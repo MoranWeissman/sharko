@@ -135,7 +135,11 @@ ArgoCD and Git connections are stored encrypted in a Kubernetes Secret (`sharko-
 
 ## AI Assistant
 
-The AI assistant runs as an agent loop with tool-calling capabilities. It has access to 24 read tools and 5 write tools (admin only, opt-in). Write tools are gated behind explicit user confirmation in the UI.
+The AI assistant runs as an agent loop with tool-calling capabilities. It has 25 read tools and 5 write tools. Every signed-in user can chat and use the read tools. The read tools answer from the same services as the screens, so the assistant's cluster and add-on numbers are the dashboard's numbers.
+
+The write tools (enable or disable an add-on, change a catalog version, sync or refresh an ArgoCD app) are offered to the model only when the Helm value `gitops.actions.enabled` is `true`. That Helm value is the only switch: there is none in the AI settings, and a saved AI setting never turns it on or off. When it is off, Sharko refuses a call for a write tool before it runs. When it is on, each write tool needs the same role as the same action done by hand (`operator` for all five), and a viewer is refused. There is no separate "are you sure" step in the chat: the assistant is told to ask first, and a change to Git still goes through a pull request. On a repo in the current (v4) layout the add-on write tools do not write; they point to the Add-ons screen.
+
+The assistant can keep short notes for a user (`save_memory`). Notes belong to the signed-in user who saved them: only that user's chats see them, and they are given to the model as quoted text marked as the user's words, not as instructions. Each user keeps at most 20 notes of up to 500 bytes. A letter with an accent or a letter that is not Latin takes 2 to 4 bytes, so such notes hold fewer letters; a longer note is cut. The notes file lives in the pod's `/tmp`, so a restart usually clears it. Notes saved by an older Sharko were shared by every user and have no owner, so they are not loaded at all.
 
 Multi-provider support means you can use any combination of cloud models or self-hosted Ollama, configured per-deployment.
 

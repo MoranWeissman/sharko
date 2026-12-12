@@ -1807,7 +1807,7 @@ export const api = {
   saveAIConfig: (data: { provider: string; api_key?: string; model?: string; base_url?: string; ollama_url?: string; annotate_on_seed?: boolean }) => postJSON<{ status: string }>('/ai/config', data),
   setAIProvider: (provider: string) => postJSON<{ status: string; provider: string }>('/ai/provider', { provider }),
   testAI: () => postJSON<{ status: string; response: string }>('/ai/test', {}),
-  testAIConfig: (data: { provider: string; api_key?: string; model?: string; base_url?: string; ollama_url?: string }) => postJSON<{ status: string; message?: string; response?: string }>('/ai/test-config', data),
+  testAIConfig: (data: { provider: string; api_key?: string; model?: string; base_url?: string; ollama_url?: string }) => postJSON<{ status: string; message?: string; response?: string; key_accepted?: boolean }>('/ai/test-config', data),
 
 
   // Auth
