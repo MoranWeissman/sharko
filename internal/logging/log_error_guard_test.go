@@ -279,7 +279,12 @@ import (
 // (verify.go). It runs the CLI, reads a few Sharko API answers and prints
 // lines to its writer. It does not log, and it does not search for credential
 // characters.
-const wantSweptGoFiles = 483
+//
+// 484 since the install suite's github run added the untagged package
+// tests/install/githubscratch (scratch.go). It talks to the GitHub API for one
+// scratch repo, never logs, and keeps the token out of every error text. It
+// does not search for credential characters.
+const wantSweptGoFiles = 484
 
 // logGuardSites is THE LIST. Every slog call in the swept directories that
 // touches an error or an opaque payload appears here exactly once, keyed by
