@@ -992,6 +992,8 @@ definitions:
           forever until someone clicks "Test connection" — this field is
           computed fresh on every read from live ArgoCD state, with NO manual
           step required. Priority order (first match wins):
+            0. the last connection check failed (ArgoCD's connection is
+               "Failed", or Sharko's own last test failed)             -> "failed"
             1. any addon on this cluster is Synced+Healthy in ArgoCD -> "healthy"
             2. the connectivity-check application is Synced+Healthy  -> "reachable"
             3. ArgoCD's own connection to the cluster is "Successful" -> "reachable"
@@ -1500,6 +1502,7 @@ definitions:
     - addon_major_update
     - addon_version_drift
     - cluster_credential_check_failed
+    - cluster_connection_failed
     type: string
     x-enum-varnames:
     - CodeGitConnectionBroken
@@ -1511,6 +1514,7 @@ definitions:
     - CodeAddonMajorUpdate
     - CodeAddonVersionDrift
     - CodeClusterCredentialCheckFailed
+    - CodeClusterConnectionFailed
   github_com_MoranWeissman_sharko_internal_notifications.Notification:
     properties:
       code:

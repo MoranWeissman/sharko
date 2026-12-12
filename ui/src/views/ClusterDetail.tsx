@@ -709,6 +709,13 @@ export function ClusterDetail() {
         return 'unreachable';
       }
     }
+    // A failed last check is never shown as Connected: Sharko's own last test
+    // failed, or ArgoCD reports its connection to the cluster as failed. This
+    // comes BEFORE the saved "Connected"/"Operational" words, which describe
+    // an older, better moment.
+    if (data?.cluster?.test_failing) return 'unreachable';
+    const argoState = (data?.cluster_connection_state ?? '').toLowerCase();
+    if (argoState === 'failed' || argoState === 'unreachable') return 'unreachable';
     const persisted = (data?.cluster?.sharko_status ?? '').toLowerCase();
     if (persisted === 'connected' || persisted === 'verified' || persisted === 'operational' || persisted === 'unreachable') {
       return persisted;

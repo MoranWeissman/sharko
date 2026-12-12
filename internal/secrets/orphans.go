@@ -13,6 +13,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/remoteclient"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes"
 )
 
 // orphans.go — leftover-secrets Story 1.1. Sharko once wrote a values
@@ -79,12 +80,15 @@ var ErrOrphanRefused = errors.New("this secret's ownership marker has changed si
 // permission for it. A cluster with no namespace to look in is not contacted
 // at all (no credentials fetched, no token minted).
 //
+// mayDelete is true only from reconcile() (a pass that is allowed to write).
+// CheckAll passes false: a check never deletes, it only reports.
+//
 // Called at the end of reconcile()'s per-item loop and at the end of
 // CheckAll() — never inline with a single item's check or push, and never
 // from a list read: GET /system/managed-secrets (OrphanedSecrets below)
 // only ever reads the LAST scan's results, in memory, no K8s call of its
 // own (locked decision #2).
-func (r *Reconciler) scanOrphans(ctx context.Context, plan pushPlan) {
+func (r *Reconciler) scanOrphans(ctx context.Context, plan pushPlan, mayDelete bool) {
 	log := logging.LoggerFromContext(ctx)
 
 	r.loadNamespaceRecord(ctx)
@@ -173,6 +177,10 @@ func (r *Reconciler) scanOrphans(ctx context.Context, plan pushPlan) {
 				}
 				addonSecrets++
 				if claimed[c.name][info.Namespace+"/"+info.Name] {
+					continue
+				}
+				if mayDelete && r.deleteDisabledAddonSecret(ctx, client, plan, c.name, info) {
+					addonSecrets--
 					continue
 				}
 				found = append(found, models.OrphanedSecret{
@@ -368,4 +376,133 @@ func (r *Reconciler) DeleteOrphanedSecret(ctx context.Context, clusterName, name
 	log.Info("[secrets] deleted leftover secret",
 		"cluster", clusterName, "namespace", namespace, "name", name, "addon", addon, "deleted", deleted)
 	return nil
+}
+
+// deleteDisabledAddonSecret removes one leftover values secret on its own,
+// but ONLY when the repo explicitly says its addon is switched off on this
+// cluster (plan.disabled) — the case where the person turned the addon off
+// and Sharko, which wrote the secret, is the one who must take it away.
+// Anything less certain stays a reported leftover for a human to decide on
+// (a hand-deleted catalog entry, an addon simply absent from the cluster's
+// file, an unreadable cluster file).
+//
+// Safety, all checked here and never taken from the scan alone:
+//   - the addon is in plan.disabled for this cluster (explicit "off");
+//   - the plan has no problems (a half-read repo must never delete);
+//   - the live secret still carries the sharko.dev/addon annotation that
+//     names this same addon, and the managed-by=sharko label (the label gate
+//     is enforced again by remoteclient.DeleteSecretIfManaged). A same-name
+//     Secret without the label, or another addon's Secret, is never touched.
+//
+// Returns true when the secret is gone (deleted, or already not there).
+// The namespace is deliberately left alone: Sharko cannot prove it made it
+// or that nothing else lives in it.
+func (r *Reconciler) deleteDisabledAddonSecret(ctx context.Context, client kubernetes.Interface, plan pushPlan, cluster string, info remoteclient.ManagedSecretInfo) bool {
+	if len(plan.problems) > 0 || !plan.disabled[cluster][info.Addon] {
+		return false
+	}
+	log := logging.LoggerFromContext(ctx)
+
+	live, err := client.CoreV1().Secrets(info.Namespace).Get(ctx, info.Name, metav1.GetOptions{})
+	if err != nil {
+		if apierrors.IsNotFound(err) {
+			return true
+		}
+		log.Warn("[secrets] could not check a leftover secret of a disabled addon — leaving it",
+			"cluster", cluster, "namespace", info.Namespace, "name", info.Name, "error", err)
+		return false
+	}
+	if live.Annotations[remoteclient.AnnotationAddon] != info.Addon {
+		return false
+	}
+	if _, err := remoteclient.DeleteSecretIfManaged(ctx, client, info.Namespace, info.Name); err != nil {
+		log.Warn("[secrets] could not delete a leftover secret of a disabled addon — leaving it",
+			"cluster", cluster, "namespace", info.Namespace, "name", info.Name, "error", err)
+		return false
+	}
+	log.Info("[secrets] deleted the secret of an addon that is switched off on this cluster",
+		"cluster", cluster, "namespace", info.Namespace, "name", info.Name, "addon", info.Addon)
+	return true
+}
+
+// CleanUpSwitchedOffAddon deletes the values Secrets Sharko delivered for one
+// addon on every cluster where Git explicitly says the addon is off. It is
+// called by the catalog-removal handler just before the removal is committed,
+// so "switch off, then remove from the catalog right away" still cleans up
+// instead of leaving the Secrets for the operator. The guards are the ones
+// the scan uses (clean Git read, managed-by label, sharko.dev/addon note
+// naming this addon, explicit off). It never blocks the removal: a cluster
+// that cannot be reached is logged and skipped, and its Secret then shows up
+// as an ordinary leftover. The returned error is only for the caller's log.
+func (r *Reconciler) CleanUpSwitchedOffAddon(ctx context.Context, addon string) error {
+	log := logging.LoggerFromContext(ctx)
+	gr := r.gitReader()
+	if gr == nil {
+		return ErrNoGitConnection
+	}
+	plan, err := r.planPushes(ctx, gr)
+	if err != nil {
+		return fmt.Errorf("could not read the repo before cleaning up %q: %w", addon, err)
+	}
+	if len(plan.problems) > 0 {
+		return fmt.Errorf("part of the repo could not be read, so nothing was cleaned up for %q", addon)
+	}
+	r.loadNamespaceRecord(ctx)
+	claimed := make(map[string]map[string]bool, len(plan.clusters))
+	for _, w := range plan.work {
+		if claimed[w.clusterName] == nil {
+			claimed[w.clusterName] = make(map[string]bool)
+		}
+		claimed[w.clusterName][w.push.Namespace+"/"+w.push.SecretName] = true
+	}
+	var firstErr error
+	for _, c := range plan.clusters {
+		if !plan.disabled[c.name][addon] {
+			continue
+		}
+		namespaces := r.namespacesToScan(c.name, plan.catalogNamespaces)
+		if len(namespaces) == 0 {
+			continue
+		}
+		creds, err := r.credProvider.GetCredentials(c.credLookup)
+		if err != nil {
+			log.Warn("[secrets] clean-up of a removed addon: could not get credentials — leaving this cluster's Secret as a leftover",
+				"cluster", c.name, "addon", addon, "error", credsafe.Sentence(err))
+			if firstErr == nil {
+				firstErr = fmt.Errorf("cluster %q could not be reached", c.name)
+			}
+			continue
+		}
+		client, err := r.remoteClientFn(creds.Raw)
+		if err != nil {
+			log.Warn("[secrets] clean-up of a removed addon: could not connect — leaving this cluster's Secret as a leftover",
+				"cluster", c.name, "addon", addon, "error", err)
+			if firstErr == nil {
+				firstErr = fmt.Errorf("cluster %q could not be reached", c.name)
+			}
+			continue
+		}
+		for _, ns := range namespaces {
+			infos, err := remoteclient.ListManagedSecrets(ctx, client, ns)
+			if err != nil {
+				log.Warn("[secrets] clean-up of a removed addon: could not list secrets — leaving them as leftovers",
+					"cluster", c.name, "namespace", ns, "addon", addon, "error", err)
+				if firstErr == nil {
+					firstErr = fmt.Errorf("cluster %q could not be read", c.name)
+				}
+				continue
+			}
+			for _, info := range infos {
+				if info.Addon == addon {
+					// Same rule as the scan: a Secret another add-on still
+					// asks for on this cluster is not ours to delete.
+					if claimed[c.name][info.Namespace+"/"+info.Name] {
+						continue
+					}
+					r.deleteDisabledAddonSecret(ctx, client, plan, c.name, info)
+				}
+			}
+		}
+	}
+	return firstErr
 }

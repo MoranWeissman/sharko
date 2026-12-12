@@ -61,6 +61,7 @@ var operatorValues = []string{
 	"--set", "autoRemediate.enabled=false",
 	"--set", "catalog.freshness.enabled=false",
 	"--set", "catalog.freshness.interval=12h",
+	"--set", "clusterCheck.interval=5m",
 	"--set", "chartRepos.allowPrivateNetworks=true",
 	"--set", "settings.probeMode=api-test",
 	"--set", "settings.allowInlineCredentials=true",
