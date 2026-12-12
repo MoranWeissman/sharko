@@ -63,13 +63,31 @@ func repoRoot(t *testing.T) string {
 	return filepath.Clean(filepath.Join(filepath.Dir(file), "..", ".."))
 }
 
-// TestInstallAndUse is the whole story of a new user, in order. A step that
-// fails stops the test: every later step needs the one before it.
-func TestInstallAndUse(t *testing.T) {
-	keep := os.Getenv("INSTALL_KEEP") == "1"
-	stopAfter, _ := strconv.Atoi(os.Getenv("INSTALL_STOP_AFTER"))
-	from, _ := strconv.Atoi(os.Getenv("INSTALL_FROM"))
-	resume := os.Getenv("INSTALL_RESUME")
+// runOpts are the settings a developer can give a run with environment
+// variables. They are the same for every test in this package.
+type runOpts struct {
+	keep      bool
+	stopAfter int
+	from      int
+	resume    string
+}
+
+// stepDef is one numbered step of a test.
+type stepDef struct {
+	n     int
+	name  string
+	limit time.Duration
+	fn    func()
+}
+
+// newSuite is the shared start of every install test: the run folder, the safe
+// environment, the transcript, and the clean-up that saves diagnostics and
+// deletes the clusters.
+func newSuite(t *testing.T) (*suite, runOpts) {
+	o := runOpts{keep: os.Getenv("INSTALL_KEEP") == "1", resume: os.Getenv("INSTALL_RESUME")}
+	o.stopAfter, _ = strconv.Atoi(os.Getenv("INSTALL_STOP_AFTER"))
+	o.from, _ = strconv.Atoi(os.Getenv("INSTALL_FROM"))
+	keep, stopAfter, resume := o.keep, o.stopAfter, o.resume
 
 	root := repoRoot(t)
 	dist := filepath.Join(root, "_dist", "install")
@@ -94,15 +112,6 @@ func TestInstallAndUse(t *testing.T) {
 	s.apiLog, err = os.OpenFile(filepath.Join(s.runDir, "api-calls.txt"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	must(t, err)
 
-	doneSteps := 0
-	if resume != "" {
-		doneSteps = s.loadState()
-		if from == 0 {
-			from = doneSteps + 1
-		}
-		t.Logf("resuming run %s: steps up to %d were done; starting at step %d", runName, doneSteps, from)
-	}
-
 	t.Cleanup(func() {
 		s.argoPF.Stop()
 		s.giteaPF.Stop()
@@ -125,16 +134,20 @@ func TestInstallAndUse(t *testing.T) {
 		if s.apiLog != nil {
 			_ = s.apiLog.Close()
 		}
+		s3mu.Lock()
+		delete(s3byS, s)
+		s3mu.Unlock()
 	})
+	return s, o
+}
 
-	steps := []struct {
-		n     int
-		name  string
-		limit time.Duration
-		fn    func()
-	}{
+// coreSteps are steps 0 to 9, the part every install test shares: from nothing
+// to two registered clusters, with auto-merge on and the k8s-secrets provider
+// set. The numbers, names and limits are the same in every test.
+func (s *suite) coreSteps() []stepDef {
+	return []stepDef{
 		{0, "Preflight", time.Minute, s.stepPreflight},
-		{1, "Build the candidate", 12 * time.Minute, s.stepBuild},
+		{1, "Build the candidate", 12 * time.Minute, s.stepBuildOnce},
 		{2, "Kind clusters", 5 * time.Minute, s.stepClusters},
 		{3, "ArgoCD", 6 * time.Minute, s.stepArgoCD},
 		{4, "ArgoCD account", 3 * time.Minute, s.stepArgoAccount},
@@ -143,9 +156,22 @@ func TestInstallAndUse(t *testing.T) {
 		{7, "Admin password, the docs way", 30 * time.Second, s.stepAdminSecret},
 		{8, "First run with the CLI", 12 * time.Minute, s.stepFirstRun},
 		{9, "Register 2 clusters", 8 * time.Minute, s.stepRegister},
-		{10, "Add 3 catalog add-ons (2 and the quickstart one)", 4 * time.Minute, s.stepCatalog},
-		{11, "Turn the add-ons on", 10 * time.Minute, s.stepEnable},
-		{12, "Turn off and remove, nothing left", 12 * time.Minute, s.stepRemove},
+	}
+}
+
+// runSteps runs the steps in order. A step that fails stops the test: every
+// later step needs the one before it. INSTALL_STOP_AFTER, INSTALL_FROM,
+// INSTALL_RESUME and INSTALL_KEEP are for writing the suite, not for CI.
+func runSteps(s *suite, o runOpts, steps []stepDef) {
+	t := s.t
+	keep, stopAfter, from, resume := o.keep, o.stopAfter, o.from, o.resume
+	doneSteps := 0
+	if resume != "" {
+		doneSteps = s.loadState()
+		if from == 0 {
+			from = doneSteps + 1
+		}
+		t.Logf("resuming run %s: steps up to %d were done; starting at step %d", filepath.Base(s.runDir), doneSteps, from)
 	}
 	for _, st := range steps {
 		if st.n < from && resume != "" {
@@ -171,6 +197,50 @@ func TestInstallAndUse(t *testing.T) {
 		}
 		t.Logf("=== STEP %d done in %s ===", st.n, took.Round(time.Second))
 	}
+}
+
+// TestInstallAndUse is the whole story of a new user, in order. A step that
+// fails stops the test: every later step needs the one before it.
+func TestInstallAndUse(t *testing.T) {
+	s, o := newSuite(t)
+	steps := append(s.coreSteps(),
+		stepDef{10, "Add 3 catalog add-ons (2 and the quickstart one)", 4 * time.Minute, s.stepCatalog},
+		stepDef{11, "Turn the add-ons on", 10 * time.Minute, s.stepEnable},
+		stepDef{12, "Turn off and remove, nothing left", 12 * time.Minute, s.stepRemove},
+	)
+	runSteps(s, o, steps)
+}
+
+// TestInstallChangeAddons carries on from two registered clusters: change an
+// add-on's values by editing files in Git, then move it up and down between
+// versions. It has its own three kind clusters, so a failure here never spoils
+// another test.
+func TestInstallChangeAddons(t *testing.T) {
+	s, o := newSuite(t)
+	steps := append(s.coreSteps(),
+		stepDef{10, "kube-state-metrics on both clusters", 5 * time.Minute, s.stepKsmBoth},
+		stepDef{11, "Gitea webhook to ArgoCD, the docs way", time.Minute, s.stepWebhook},
+		stepDef{12, "Change values by editing files in Git", 7 * time.Minute, s.stepValuesInGit},
+		stepDef{13, "Upgrade and downgrade", 8 * time.Minute, s.stepUpgradeDowngrade},
+		stepDef{14, "Turn off and remove, nothing left", 6 * time.Minute, s.stepChangeAddonsEnd},
+	)
+	runSteps(s, o, steps)
+}
+
+// TestInstallClustersAndPeople carries on from two registered clusters: users,
+// roles and API keys, a restart of Sharko, removing a cluster, and adopting a
+// cluster that ArgoCD already has.
+func TestInstallClustersAndPeople(t *testing.T) {
+	s, o := newSuite(t)
+	steps := append(s.coreSteps(),
+		stepDef{10, "kube-state-metrics on both clusters", 5 * time.Minute, s.stepKsmBoth},
+		stepDef{11, "Users, roles and API keys", 4 * time.Minute, s.stepPeople},
+		stepDef{12, "Restart Sharko, nothing is lost", 4 * time.Minute, s.stepRestart},
+		stepDef{13, "Remove a cluster", 5 * time.Minute, s.stepRemoveCluster},
+		stepDef{14, "Adopt a cluster ArgoCD already has", 6 * time.Minute, s.stepAdopt},
+		stepDef{15, "Turn off and remove, nothing left", 6 * time.Minute, s.stepPeopleEnd},
+	)
+	runSteps(s, o, steps)
 }
 
 // reconnect starts the port-forwards a resumed run needs for steps that come

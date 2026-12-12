@@ -639,18 +639,27 @@ suite didn't need to touch it.
 
 ## Install and use suite
 
-`tests/install` has one test, `TestInstallAndUse`. It does what a new user does, with nothing faked:
-it installs ArgoCD with the Helm path from the docs, installs the Sharko chart with an image built from
-this commit, sets Sharko up with the CLI, registers two clusters, adds two add-ons (and the quickstart's
-first add-on, cert-manager, as a third), turns them on, checks they run on the spokes, then turns them off
-and checks that nothing is left.
+`tests/install` has three tests. Each does what a new user does, with nothing faked, on its own three
+kind clusters (one for the hub, two for the spokes). A failure in one test never spoils another.
 
-The commands in that story are not copied into the test. The suite reads them out of marked blocks in the
+| Test | What it covers | Time in CI |
+|------|----------------|------------|
+| `TestInstallAndUse` | The core path. Installs ArgoCD with the Helm path from the docs, installs the Sharko chart with an image built from this commit, sets Sharko up with the CLI, registers two clusters, adds two add-ons (and the quickstart's first add-on, cert-manager, as a third), turns them on, checks they run on the spokes, then turns them off and checks that nothing is left. | about 25 minutes |
+| `TestInstallChangeAddons` | Starts with the same ten steps (0 to 9), then turns kube-state-metrics on for both clusters. Changes its values by editing files in Git (a per-cluster override, a global change, a wrong shape caught by `sharko validate-config`, a values file that cannot be read). Then moves it up and down between three chart versions, for one cluster and for all clusters, as an operator with an API key. A Gitea webhook to ArgoCD keeps each edit fast. | about 30 minutes |
+| `TestInstallClustersAndPeople` | Starts with the same ten steps, then turns kube-state-metrics on for both clusters. Makes users and API keys and checks what each role may do. Restarts the Sharko pod and checks that users, keys, the connection, the clusters, the add-on pods and Git are the same. Removes a cluster, gives it to ArgoCD by hand, and adopts it back. | about 32 minutes |
+
+The three tests run side by side in CI, as the legs of one job. A leg costs a runner, not wall-clock time.
+Locally they run one after the other, because only three kind clusters should be up at a time.
+
+The commands in these stories are not copied into the tests. The suite reads them out of marked blocks in the
 docs pages and runs those (see [Commands the install suite runs](#commands-the-install-suite-runs)).
 
 ```
-make test-install          # about 25 minutes, needs docker, kind, kubectl, helm 3, go
-make test-install-clean    # deletes only sharko-inst-* kind clusters that carry the install label
+make test-install                                      # TestInstallAndUse, about 25 minutes, needs docker, kind, kubectl, helm 3, go
+make test-install INSTALL_TEST=TestInstallChangeAddons       # one of the other two, about 30 minutes
+make test-install INSTALL_TEST=TestInstallClustersAndPeople
+make test-install-all                                  # all three, one after the other, about 90 minutes
+make test-install-clean                                # deletes only sharko-inst-* kind clusters that carry the install label
 ```
 
 - It needs about 6 GB of free Docker memory (three kind nodes). Run it alone.
@@ -658,13 +667,19 @@ make test-install-clean    # deletes only sharko-inst-* kind clusters that carry
   kubeconfig fails instead of reaching your default cluster. Helm and the CLI use temp folders.
 - `INSTALL_KEEP=1` keeps the clusters after a failure. Delete them with `make test-install-clean`.
 - `SHARKO_INSTALL_IMAGE=<ref>` uses an image that is already built (CI does this to use a build cache).
-- On failure, diagnostics go to `$E2E_DIAG_DIR/TestInstallAndUse/`. Tokens and passwords are replaced
-  with `[hidden]` before anything is written.
+  `make test-install-all` builds the image, the CLI and the chart once and reuses them for the second and
+  third test.
+- On failure, diagnostics go to `$E2E_DIAG_DIR/<test name>/`. Tokens, API keys and passwords are replaced
+  with `[hidden]` before anything is written. The diagnostics hold names, labels and annotations of the
+  ArgoCD cluster Secrets, never their data.
 - The engine chart that the commit pins (`internal/engineversion`) must already be published on ghcr.io.
   If you change `charts/sharko-engine/`, bump its version and publish it with the Engine Chart Publish
   workflow. Step 0 checks both.
 - CI: job `install-e2e` in `e2e.yml` (the `e2e` label, dispatch, nightly) and `release-gate-install` in
-  `release.yml` (part of the release evidence gate).
+  `release.yml` (part of the release evidence gate). Each runs the three tests as a matrix with
+  `fail-fast: false`, and the gate waits for every leg.
+- `tests/install/s3words_test.go` runs in a plain `go test ./...`. It fails when a sentence that the S3 tests
+  check changes in the code, in the docs or in the suite without the others.
 
 ### Commands the install suite runs
 

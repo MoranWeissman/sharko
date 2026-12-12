@@ -71,6 +71,15 @@ func cli(id, why string, p Pick) Entry {
 	return Entry{ID: id, Page: "cli/commands.md", Use: Run, Why: why, Picks: []Pick{withServer(p)}}
 }
 
+// cliPicks is cli for a block with more than one command the suite uses.
+func cliPicks(id, why string, picks ...Pick) Entry {
+	out := make([]Pick, 0, len(picks))
+	for _, p := range picks {
+		out = append(out, withServer(p))
+	}
+	return Entry{ID: id, Page: "cli/commands.md", Use: Run, Why: why, Picks: out}
+}
+
 // Manifest is every block the install suite expects, page by page.
 var Manifest = []Entry{
 	// ---- operator/install-argocd.md (step 3) ----
@@ -136,10 +145,16 @@ var Manifest = []Entry{
 	// ---- cli/commands.md (steps 8 to 12) ----
 	{ID: "cli-login", Page: "cli/commands.md", Use: Run,
 		Why: "the suite logs in with the non-interactive line",
-		Picks: []Pick{{Match: []string{"--password"}, Subs: []Sub{
-			{From: "https://sharko.your-domain.com", Key: "server"}, {From: "mypassword", Key: "password"}}}}},
-	cli("cli-user-passwd", "the suite changes the admin password with this command",
-		Pick{Match: []string{"user passwd"}}),
+		Picks: []Pick{
+			{Match: []string{"--password"}, Subs: []Sub{
+				{From: "https://sharko.your-domain.com", Key: "server"}, {From: "mypassword", Key: "password"}}},
+			// The same line for a user other than admin (S3: the users it makes log in).
+			{Name: "user", Match: []string{"--password"}, Flags: []FlagSub{{Flag: "--username", Key: "username"}},
+				Subs: []Sub{{From: "https://sharko.your-domain.com", Key: "server"}, {From: "mypassword", Key: "password"}}},
+		}},
+	cliPicks("cli-user-passwd", "the suite changes a password with this command, and lists the users with the line next to it",
+		Pick{Match: []string{"user passwd"}},
+		Pick{Name: "list", Match: []string{"user list"}}),
 	cli("cli-connect", "the suite sets up the connection with this command",
 		Pick{Flags: []FlagSub{
 			{Flag: "--name", Key: "conn-name"}, {Flag: "--git-provider", Key: "git-provider"},
@@ -175,6 +190,50 @@ var Manifest = []Entry{
 	{ID: "cluster-kubeconfig-secret", Page: "user-guide/clusters.md", Use: Run,
 		Why:   "the suite makes the stored kubeconfig Secret with this command",
 		Picks: []Pick{{Subs: []Sub{{From: "<cluster>", Key: "cluster"}, {From: "<file>", Key: "file"}}}}},
+
+	// ---- S3: change add-ons, users and keys, remove and adopt a cluster ----
+	cli("cli-enable-addon-plain", "the suite turns an add-on on with the shortest form",
+		Pick{Subs: []Sub{{From: "prod-eu", Key: "cluster"}, {From: "cert-manager", Key: "addon"}}}),
+	cli("cli-user-create", "the suite makes users with this command",
+		Pick{Subs: []Sub{{From: "anna", Key: "user"}}, Flags: []FlagSub{{Flag: "--role", Key: "role"}}}),
+	cliPicks("cli-user-update", "the suite switches a user off and on, and changes a role, with these commands",
+		Pick{Name: "role", Match: []string{"--role"}, Subs: []Sub{{From: "anna", Key: "user"}}, Flags: []FlagSub{{Flag: "--role", Key: "role"}}},
+		Pick{Name: "enabled", Match: []string{"--enabled"}, Subs: []Sub{{From: "anna", Key: "user"}}, Flags: []FlagSub{{Flag: "--enabled", Key: "enabled"}}}),
+	cli("cli-user-delete", "the suite deletes a user with this command",
+		Pick{Subs: []Sub{{From: "anna", Key: "user"}}}),
+	cli("cli-token-create", "the suite makes API keys with this command",
+		Pick{Flags: []FlagSub{{Flag: "--name", Key: "name"}, {Flag: "--role", Key: "role"}, {Flag: "--expires-in-days", Key: "days"}}}),
+	cli("cli-token-list", "the suite lists the API keys with this command", Pick{}),
+	cli("cli-token-revoke", "the suite revokes an API key with this command",
+		Pick{Subs: []Sub{{From: "<name>", Key: "name"}}}),
+	{ID: "cli-key-config-file", Page: "cli/overview.md", Use: Run, Text: true,
+		Why: "the suite writes the CLI config file of an API key in the shape this block shows (server and token lines)"},
+	cliPicks("cli-upgrade-addon", "the suite upgrades and downgrades an add-on with these commands",
+		Pick{Name: "all", Match: []string{"^sharko upgrade-addon cert-manager --version 1.15.0"},
+			Subs: []Sub{{From: "cert-manager", Key: "addon"}}, Flags: []FlagSub{{Flag: "--version", Key: "version"}}},
+		Pick{Name: "cluster", Match: []string{"^sharko upgrade-addon cert-manager --version 1.15.0 --cluster staging"},
+			Subs: []Sub{{From: "cert-manager", Key: "addon"}}, Flags: []FlagSub{{Flag: "--version", Key: "version"}, {Flag: "--cluster", Key: "cluster"}}},
+		Pick{Name: "dry-run", Match: []string{"--dry-run"},
+			Subs: []Sub{{From: "cert-manager", Key: "addon"}}, Flags: []FlagSub{{Flag: "--version", Key: "version"}, {Flag: "--cluster", Key: "cluster"}}}),
+	cliPicks("cli-remove-cluster", "the suite reads the consequences, then removes a cluster, with these commands",
+		Pick{Name: "consequences", Match: []string{"^sharko unregister-consequences <name>"}, Subs: []Sub{{From: "<name>", Key: "cluster"}}},
+		Pick{Name: "all", Match: []string{"^sharko remove-cluster <name> -y"}, Subs: []Sub{{From: "<name>", Key: "cluster"}}},
+		Pick{Name: "git", Match: []string{"--cleanup git"}, Subs: []Sub{{From: "<name>", Key: "cluster"}}}),
+	cli("cli-pr-wait", "the suite waits for a pull request the way the docs say",
+		Pick{Match: []string{"pr wait"}, Subs: []Sub{{From: "<id>", Key: "pr"}}}),
+	{ID: "cli-adopt", Page: "user-guide/clusters.md", Use: Run,
+		Why: "the suite previews, adopts and acknowledges warnings with these commands",
+		Picks: []Pick{
+			withServer(Pick{Name: "dry-run", Match: []string{"--dry-run"}, Subs: []Sub{{From: "my-cluster", Key: "cluster"}}}),
+			withServer(Pick{Name: "yes", Match: []string{"^sharko adopt my-cluster --yes"}, Subs: []Sub{{From: "my-cluster", Key: "cluster"}}}),
+			withServer(Pick{Name: "ack", Match: []string{"--acknowledge"}, Subs: []Sub{{From: "my-cluster", Key: "cluster"}},
+				Flags: []FlagSub{{Flag: "--acknowledge", Key: "ack"}}}),
+		}},
+	{ID: "cluster-secret-by-hand", Page: "user-guide/clusters.md", Use: Run, Text: true,
+		Why: "the suite gives ArgoCD a cluster with this Secret, as a user without the argocd command would"},
+	cli("cli-connect-list", "the suite lists the connections with this command", Pick{}),
+	{ID: "values-validate-config", Page: "user-guide/values-editing.md", Use: Run,
+		Why: "the suite checks a values file in a checkout of the repo with this command", Picks: []Pick{{}}},
 
 	// ---- operator/upgrading-and-rollback.md (S4 runs these) ----
 	{ID: "sharko-upgrade", Page: "operator/upgrading-and-rollback.md", Use: Later,

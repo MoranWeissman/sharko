@@ -241,7 +241,7 @@ This works the same way. It opens a pull request, and nothing changes until it i
 In the UI, an adopted cluster has an **Un-adopt** button on the **Clusters** page. It asks you to type the cluster's name before the button turns on, and **Preview changes** shows the pull request before you open it.
 
 !!! warning
-    Removing a cluster from Sharko does not uninstall addons from that cluster. ArgoCD will stop managing them, but the Helm releases remain in place. Uninstall addons manually if needed.
+    Removing a cluster from Sharko does not uninstall addons from that cluster. The addon's objects (its Deployments, pods and Services) keep running there, and ArgoCD stops managing them. ArgoCD does not make a Helm release, so there is nothing for `helm uninstall` to remove. To get rid of an addon after the cluster has left Sharko, delete its namespace and the objects it made outside the namespace (such as cluster roles). Or adopt the cluster again, turn the addon on, and then turn it off: ArgoCD takes the leftover objects over and removes them.
 
 ## What Shows in a Cluster's Addon List
 
@@ -255,17 +255,48 @@ Adopt is for connections that nothing else keeps managing, such as one made by h
 
 If a cluster is already in ArgoCD but was not registered through Sharko (for example, it was added by hand or by another tool), you can adopt it. Adopting does not turn on any addon. It only puts the cluster under Sharko.
 
+If you do not have the `argocd` command, you can give ArgoCD a cluster by hand: make one Secret in the `argocd` namespace. ArgoCD reads every Secret with the label `argocd.argoproj.io/secret-type: cluster` as a cluster. See [ArgoCD's page on declarative cluster setup](https://argo-cd.readthedocs.io/en/stable/operator-manual/declarative-setup/#clusters) for every option. The smallest form with a bearer token reads like this:
+
+<!-- verify: cluster-secret-by-hand -->
+```yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: <cluster-name>
+  namespace: argocd
+  labels:
+    argocd.argoproj.io/secret-type: cluster
+type: Opaque
+stringData:
+  name: <cluster-name>
+  server: <api-server-address>
+  config: |
+    {
+      "bearerToken": "<token>",
+      "tlsClientConfig": {
+        "caData": "<base64-ca-certificate>"
+      }
+    }
+```
+
+The token belongs to a ServiceAccount on that cluster that is allowed to manage it (this is what `argocd cluster add` makes, in `kube-system`, with the name `argocd-manager`).
+
 To see which clusters you can adopt, look at the line under the title on the **Clusters** page, or ask the API:
 
 ```bash
 curl -H "Authorization: Bearer <token>" https://sharko.your-domain.com/api/v1/clusters/available
 ```
 
-Then adopt it from the command line:
+Then adopt it from the command line. Look first at what would happen, then adopt:
 
+<!-- verify: cli-adopt -->
 ```bash
-sharko adopt my-cluster
+sharko adopt my-cluster --dry-run
+sharko adopt my-cluster --yes
+sharko adopt my-cluster --yes --acknowledge secret-owner
 ```
+
+The last line is for a cluster that has warnings: it names the id of each warning you have read.
 
 `sharko adopt-cluster` is the same command. You can give more than one name. The flags are `--yes` (skip the "Continue?" question), `--dry-run`, `--acknowledge <id,id,...>` and `--auto-merge`. There is no `--addons` flag: adopting never turns on an addon. Turn addons on afterwards, in a pull request of their own.
 

@@ -385,7 +385,13 @@ jobs:
   # chart and the image built from this commit (tests/install). Same opt-in
   # as the other cluster jobs here: the e2e label, dispatch, the nightly run.
   install-e2e:
-    name: Install and use (kind + chart + image from this commit)
+    name: Install and use (kind + chart + image from this commit) / ${{ matrix.test }}
+    # Three tests, each with its own three kind clusters, side by side. A parallel
+    # leg costs a runner, not wall-clock time, and a failure in one never spoils another.
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [TestInstallAndUse, TestInstallChangeAddons, TestInstallClustersAndPeople]
     if: |
       github.event_name == 'workflow_dispatch' ||
       github.event_name == 'schedule' ||
@@ -457,13 +463,13 @@ jobs:
           GOTMPDIR: /tmp
           SHARKO_INSTALL_IMAGE: sharko-install:ci-${{ github.sha }}
           E2E_DIAG_DIR: ${{ github.workspace }}/_dist/install-diagnostics
-        run: make test-install
+        run: make test-install INSTALL_TEST=${{ matrix.test }}
 
       - name: Upload diagnostics
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: install-e2e-diagnostics-${{ github.run_number }}
+          name: install-e2e-diagnostics-${{ github.run_number }}-${{ matrix.test }}
           path: _dist/install-diagnostics
           if-no-files-found: ignore
           retention-days: 7

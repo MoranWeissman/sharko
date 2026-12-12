@@ -189,6 +189,13 @@ spec:
           value: "true"
         - name: GITEA__service__DISABLE_REGISTRATION
           value: "true"
+        # So that the push webhook to ArgoCD (operator/gitea-provider.md) can be
+        # made: Gitea refuses addresses inside the cluster unless they are
+        # allowed. This is test setup and it must be set now: Gitea keeps its
+        # repo in an emptyDir, so changing it later would restart Gitea and lose
+        # the repo.
+        - name: GITEA__webhook__ALLOWED_HOST_LIST
+          value: private
         - name: USER_UID
           value: "1000"
         - name: USER_GID

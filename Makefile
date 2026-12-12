@@ -1,6 +1,6 @@
 # Sharko — Makefile
 
-.PHONY: help demo demo-big dev build test test-go test-ui lint ui-build ui-install clean build-go release e2e test-e2e test-e2e-fast test-e2e-domain test-e2e-helm test-e2e-gitea test-e2e-perf test-e2e-perf-capture test-e2e-perf-compare test-e2e-clean test-install test-install-clean test-e2e-coverage test-e2e-fast-coverage test-e2e-junit test-e2e-report install-test-tools kind-up kind-down catalog-scan catalog-scan-pr generate-provider-types generate-connection-sentences generate-notification-codes generate-lifecycle-events generate-schemas generate-engine-version build-gitfake-image playground-up playground-status playground-tunnels playground-down operator-playground-up operator-playground-status operator-playground-tunnels operator-playground-down
+.PHONY: help demo demo-big dev build test test-go test-ui lint ui-build ui-install clean build-go release e2e test-e2e test-e2e-fast test-e2e-domain test-e2e-helm test-e2e-gitea test-e2e-perf test-e2e-perf-capture test-e2e-perf-compare test-e2e-clean test-install test-install-all test-install-clean test-e2e-coverage test-e2e-fast-coverage test-e2e-junit test-e2e-report install-test-tools kind-up kind-down catalog-scan catalog-scan-pr generate-provider-types generate-connection-sentences generate-notification-codes generate-lifecycle-events generate-schemas generate-engine-version build-gitfake-image playground-up playground-status playground-tunnels playground-down operator-playground-up operator-playground-status operator-playground-tunnels operator-playground-down
 
 PORT ?= 8080
 DEMO_BIG_PORT ?= 8090
@@ -30,6 +30,8 @@ help: ## Show available targets
 	@echo "    make test-e2e-perf-compare Compare captured timings against baselines YAML — exits 2 on >20% p99 regression"
 	@echo "    make test-e2e-clean        Force-delete every sharko-e2e-* kind cluster (manual recovery)"
 	@echo "    make test-install          Install and use suite: kind + chart + image from this commit (~25 min, docker+kind+helm 3)"
+	@echo "    make test-install INSTALL_TEST=TestInstallChangeAddons|TestInstallClustersAndPeople   One of the other two install tests (~30 min each)"
+	@echo "    make test-install-all      All three install tests, one after the other (about 90 min, 3 kind clusters at a time)"
 	@echo "    make test-install-clean    Delete the kind clusters of the install suite (sharko-inst-*) and nothing else"
 	@echo "    make test-e2e-coverage     Full e2e + coverage HTML in _dist/"
 	@echo "    make test-e2e-fast-coverage  Fast e2e + coverage HTML in _dist/"
@@ -407,11 +409,23 @@ test-e2e-clean: ## Force-delete every sharko-e2e-* kind cluster (manual recovery
 #   - Helm keeps its repos in _dist/install, never in your own helm setup.
 # Needs: docker, kind, kubectl, helm 3, go, git, network. About 6 GB of Docker memory.
 # INSTALL_KEEP=1 keeps the clusters after a failure; make test-install-clean deletes them.
-test-install: ## Install and use suite on kind: image + chart from this commit (~25 min)
+# INSTALL_TEST picks the test. The default, TestInstallAndUse, is the core path and
+# keeps its time and meaning. TestInstallChangeAddons and
+# TestInstallClustersAndPeople carry on from two registered clusters (about 30 min each).
+INSTALL_TEST ?= TestInstallAndUse
+INSTALL_TIMEOUT ?= $(if $(filter TestInstallAndUse,$(INSTALL_TEST)),35m,40m)
+test-install: ## Install and use suite on kind: image + chart from this commit (~25 min; INSTALL_TEST= picks another test)
 	@mkdir -p _dist/install
 	KUBECONFIG=$(CURDIR)/_dist/install/no-such-kubeconfig \
 	E2E_DIAG_DIR=$${E2E_DIAG_DIR:-$(CURDIR)/_dist/install-diagnostics} \
-	go test -tags=e2e,install -timeout=35m -count=1 -v -run '^TestInstallAndUse$$' ./tests/install/
+	go test -tags=e2e,install -timeout=$(INSTALL_TIMEOUT) -count=1 -v -run '^$(INSTALL_TEST)$$' ./tests/install/
+
+test-install-all: ## All three install tests, one after the other (about 90 min). Only 3 kind clusters at a time.
+	@echo "Running all three install tests: about 90 min, one test at a time (3 kind clusters at once)."
+	@mkdir -p _dist/install
+	KUBECONFIG=$(CURDIR)/_dist/install/no-such-kubeconfig \
+	E2E_DIAG_DIR=$${E2E_DIAG_DIR:-$(CURDIR)/_dist/install-diagnostics} \
+	go test -tags=e2e,install -timeout=110m -count=1 -v -run '^(TestInstallAndUse|TestInstallChangeAddons|TestInstallClustersAndPeople)$$' ./tests/install/
 
 test-install-clean: ## Delete the install suite's kind clusters (sharko-inst-*, labelled), nothing else.
 	@KUBECONFIG=$(CURDIR)/_dist/install/no-such-kubeconfig go run ./tests/install/cmd/sweep

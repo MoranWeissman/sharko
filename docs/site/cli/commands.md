@@ -254,6 +254,7 @@ first with `sharko pr wait <PR number>`. The command prints the pull request lin
 only when something went wrong. `sharko unadopt-cluster` and `sharko adopt`
 work the same way.
 
+<!-- verify: cli-remove-cluster -->
 ```bash
 sharko unregister-consequences <name>   # read this first
 sharko remove-cluster <name> -y
@@ -489,12 +490,16 @@ sharko upgrade-addon <name> --version <ver> [--cluster <name>] [--dry-run] [--au
 
 Examples:
 
+<!-- verify: cli-upgrade-addon -->
 ```bash
 # All clusters
 sharko upgrade-addon cert-manager --version 1.15.0
 
 # One cluster
 sharko upgrade-addon cert-manager --version 1.15.0 --cluster staging
+
+# See what a pull request would change, without opening it
+sharko upgrade-addon cert-manager --version 1.15.0 --cluster staging --dry-run
 ```
 
 `sharko upgrade-addon <name> --version X` upgrades the add-on on ALL clusters in one pull request. It changes the version in `catalog.yaml`. A cluster that had its own version for this add-on goes back to following the catalog. A cluster that is already on a newer version is left as it is.
@@ -677,6 +682,13 @@ sharko enable-addon <cluster> <addon> [flags]
 | `-y`, `--yes` | Skip confirmation prompt |
 | `--auto-merge` | Auto-merge the PR (overrides the server default; only sent when you set this flag) |
 
+The shortest form turns the addon on with the catalog's version and the chart's own values:
+
+<!-- verify: cli-enable-addon-plain -->
+```bash
+sharko enable-addon prod-eu cert-manager -y
+```
+
 `--version` and `--clear-version` are mutually exclusive. Example:
 
 <!-- verify: cli-enable-addon -->
@@ -791,6 +803,7 @@ sharko connect \
 
 List the connections Sharko has.
 
+<!-- verify: cli-connect-list -->
 ```bash
 sharko connect list
 ```
@@ -859,6 +872,15 @@ sharko token create --name <name> --role <role> [--expires-in-days <n>]
 | `--role <role>` | `admin`, `operator`, or `viewer`. If you leave it out, the key is a `viewer` key, the same as in the UI and the API. |
 | `--expires-in-days <n>` | How long the key stays usable, 1–365. Leave it out for the default of 90 days. |
 
+For example, an operator key that stays usable for 30 days:
+
+<!-- verify: cli-token-create -->
+```bash
+sharko token create --name ci-bot --role operator --expires-in-days 30
+```
+
+A number outside 1–365 is refused with "expires_in_days must be between 1 and 365 — leave it out to get the default of 90 days".
+
 Output includes the plaintext key — shown once only — plus the expiry date.
 
 ### `sharko token list`
@@ -866,6 +888,7 @@ Output includes the plaintext key — shown once only — plus the expiry date.
 List all API keys: names, roles, status, creation and expiry dates. Never the
 key values.
 
+<!-- verify: cli-token-list -->
 ```bash
 sharko token list
 ```
@@ -892,6 +915,7 @@ sharko token renew <name> [--expires-in-days <n>]
 
 Revoke an API key by name. Takes effect immediately — no grace period, no undo.
 
+<!-- verify: cli-token-revoke -->
 ```bash
 sharko token revoke <name>
 ```
@@ -902,6 +926,7 @@ sharko token revoke <name>
 
 Manage pull requests Sharko has opened and is tracking.
 
+<!-- verify: cli-pr-wait -->
 ```bash
 sharko pr list                 # list tracked pull requests
 sharko pr status <id>          # show details for a tracked PR
@@ -927,6 +952,24 @@ sharko user delete <username>             # delete a user
 sharko user update <username>             # update a user's role or enabled status
 sharko user reset-password <username>     # give a user a new temporary password
 sharko user passwd                        # change your own password
+```
+
+Examples with the options an admin uses most:
+
+<!-- verify: cli-user-create -->
+```bash
+sharko user create anna --role operator
+```
+
+<!-- verify: cli-user-update -->
+```bash
+sharko user update anna --role viewer
+sharko user update anna --enabled=false
+```
+
+<!-- verify: cli-user-delete -->
+```bash
+sharko user delete anna --yes
 ```
 
 `sharko user passwd` (also `sharko user change-password`) changes the password of the user you are logged in as. It asks for your current password, then for the new one twice. A new password needs at least 12 characters. You stay logged in, and every other place where you were logged in is logged out. A new user, and a user whose password was reset, must do this (or use the web page) before Sharko does anything else for them; `sharko login` tells them so.

@@ -3,6 +3,7 @@
 package install
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -25,7 +26,7 @@ func (s *suite) saveDiagnostics() {
 	if base == "" || s.hub.Kubeconfig == "" {
 		return
 	}
-	dir := filepath.Join(base, "TestInstallAndUse", "install")
+	dir := filepath.Join(base, s.t.Name(), "install")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		s.t.Logf("could not make the diagnostics folder %s: %v", dir, err)
 		return
@@ -59,6 +60,35 @@ func (s *suite) saveDiagnostics() {
 		}
 		r := s.kubectl(c, "get", "pods", "-A", "-o", "wide")
 		w("spoke-"+c.Role+"-pods.txt", r.Out)
+	}
+	// What the S3 tests look at. Never Secret data: only names, labels and
+	// annotations of the ArgoCD cluster Secrets (never .data), the pull
+	// request list, and the users and keys as the CLI prints them (it never
+	// prints a key value).
+	if s.t.Name() != "TestInstallAndUse" {
+		w("argocd-cluster-secrets.txt", k("get", "secrets", "-n", argoNS, "-l", "argocd.argoproj.io/secret-type=cluster",
+			"-o", "custom-columns=NAME:.metadata.name,LABELS:.metadata.labels,ANNOTATIONS:.metadata.annotations"))
+		if s.giteaPF != nil && s.giteaToken != "" {
+			var prs []struct {
+				Number int
+				Title  string
+				State  string
+				Merged bool
+			}
+			if st, b, err := s.giteaAPI().do("GET", repoAPI("/pulls?state=all&limit=50"), nil); err == nil && st == 200 && json.Unmarshal(b, &prs) == nil {
+				var sb strings.Builder
+				for _, p := range prs {
+					fmt.Fprintf(&sb, "#%d %s state=%s merged=%v\n", p.Number, p.Title, p.State, p.Merged)
+				}
+				w("gitea-pull-requests.txt", sb.String())
+			}
+		}
+		if s.cliPath != "" && s.api != nil && s.sharkoPF != nil {
+			for name, args := range map[string][]string{"sharko-users.txt": {"user", "list"}, "sharko-tokens.txt": {"token", "list"}} {
+				r := s.run(time.Minute, "", []string{"SHARKO_CONFIG_DIR=" + s.cliDir}, "", s.cliPath, append(args, "--server", s.sharkoPF.URL())...)
+				w(name, r.Out)
+			}
+		}
 	}
 
 	// A copy of the Git repo. The token goes in a header for this one command
