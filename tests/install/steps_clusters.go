@@ -37,6 +37,21 @@ func waitingPR(out string) string {
 	return ""
 }
 
+// openPR reads the pull request number from the line enable-addon prints when
+// the pull request is left open: "  PR: <url>/pulls/6 (open — merge manually)"
+// (docs/site/getting-started/three-doors.md). The cluster commands print the
+// "PR opened, waiting for merge:" line instead, which waitingPR reads.
+var openPRLineRe = regexp.MustCompile(`^PR:\s+\S*/(\d+)\s+\(open — merge manually\)\s*$`)
+
+func openPR(out string) string {
+	for _, l := range strings.Split(out, "\n") {
+		if m := openPRLineRe.FindStringSubmatch(strings.TrimSpace(l)); m != nil {
+			return m[1]
+		}
+	}
+	return ""
+}
+
 // finishPR waits the docs way when the command left its pull request open.
 func (s *suite) finishPR(out string) {
 	s.t.Helper()

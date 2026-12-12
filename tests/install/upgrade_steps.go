@@ -374,9 +374,9 @@ func (u *up) stepP4() {
 	before := len(s.openGiteaPRs())
 	out := s.sharkoSays(3*time.Minute, "", s.docCmd("cli-enable-addon", "leave-pr-open", "cluster", "spoke1", "addon", metricsServer,
 		"version", metricsServerVer, "values-json", `{"args":["--kubelet-insecure-tls"]}`))
-	n := waitingPR(out)
+	n := openPR(out)
 	if n == "" {
-		t.Fatalf("enabling %s with --auto-merge=false should leave a pull request open (\"PR opened, waiting for merge:\"), but it printed:\n%s", metricsServer, tail(s.redact(out), 800))
+		t.Fatalf("enabling %s with --auto-merge=false should leave a pull request open (\"PR: ... (open — merge manually)\"), but it printed:\n%s", metricsServer, tail(s.redact(out), 800))
 	}
 	u.mdPR, _ = strconv.Atoi(n)
 	if now := len(s.openGiteaPRs()); now != before+1 {
