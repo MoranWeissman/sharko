@@ -17,6 +17,7 @@ Registering a cluster is an API call that tells ArgoCD about a new cluster and i
 
 ## 1. Install Sharko
 
+<!-- verify: quickstart-install-sharko -->
 ```bash
 helm install sharko oci://ghcr.io/moranweissman/sharko/sharko \
   --namespace sharko --create-namespace
@@ -30,6 +31,7 @@ helm install sharko oci://ghcr.io/moranweissman/sharko/sharko \
 
 ## 2. Get the Admin Password
 
+<!-- verify: quickstart-admin-password -->
 ```bash
 kubectl get secret sharko-initial-admin-secret -n sharko \
   -o jsonpath='{.data.password}' | base64 -d
@@ -90,6 +92,7 @@ Adding an addon to your Catalog and turning it on for a cluster are normally two
 
 **Via CLI:**
 
+<!-- verify: quickstart-first-addon -->
 ```bash
 sharko add-to-catalog cert-manager \
   --from-marketplace --version 1.14.5 \

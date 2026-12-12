@@ -20,6 +20,7 @@ Your computer may have more than one cluster in its kubectl settings, and the de
 
 Do not use the `admin` account for Sharko. Create an account just for Sharko. Save this as `sharko-account-patch.yaml`:
 
+<!-- verify: argocd-account-patch -->
 ```yaml
 data:
   accounts.sharko: apiKey
@@ -27,6 +28,7 @@ data:
 
 Apply it:
 
+<!-- verify: argocd-account-apply -->
 ```bash
 kubectl patch configmap argocd-cm -n argocd \
   --context <argocd-context> \
@@ -81,6 +83,7 @@ argo() {
 
 Log in as `admin`. The password is read from the file, so it is never printed on the screen. Then save the token to a private file too:
 
+<!-- verify: argocd-token-cli -->
 ```bash
 argo login --username admin --password "$(cat ~/argocd-admin-password.txt)"
 

@@ -195,8 +195,12 @@ markdown_extensions:
 # swag-generated docs/swagger/swagger.json (which lives outside docs_dir) into
 # the built site so api/reference.md can render it with Redoc — always in sync,
 # no committed duplicate.
+#
+# strip_verify_markers removes the `<!-- verify: id -->` comments that mark the
+# code blocks the install suite runs, so the built pages hold no marker text.
 hooks:
   - docs/hooks/copy_openapi.py
+  - docs/hooks/strip_verify_markers.py
 
 plugins:
   - search

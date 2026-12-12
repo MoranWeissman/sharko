@@ -8,6 +8,7 @@ Full reference for all `sharko` commands.
 
 Authenticate with a Sharko server. Stores the session token in `~/.sharko/config` (a file with no extension, readable only by you).
 
+<!-- verify: cli-login -->
 ```bash
 sharko login --server https://sharko.your-domain.com
 
@@ -45,6 +46,7 @@ A build of a release says the plain number, for example `4.1.0`. A build from th
 
 Initialize the addons repository. Creates the initial folder structure and bootstrap Application in your Git repo via a PR.
 
+<!-- verify: cli-init -->
 ```bash
 sharko init
 ```
@@ -178,6 +180,7 @@ Sharko checks the mix of flags before it sends anything. For example,
 
 One example for each source:
 
+<!-- verify: cli-add-cluster -->
 ```bash
 # Sharko makes a short-lived AWS token each time it connects (EKS only)
 sharko add-cluster prod-eu --creds-source eks-token \
@@ -288,6 +291,13 @@ Test connectivity to a cluster. Verifies that Sharko can reach the cluster's Kub
 sharko test-cluster <name>
 ```
 
+For example:
+
+<!-- verify: cli-test-cluster -->
+```bash
+sharko test-cluster prod-eu
+```
+
 Example output:
 
 ```
@@ -348,6 +358,7 @@ When the un-adopt did not happen, the command prints why and exits with a non-ze
 
 List all registered clusters. A cluster that ArgoCD knows and Sharko does not manage shows `not managed yet`.
 
+<!-- verify: cli-list-clusters -->
 ```bash
 sharko list-clusters
 ```
@@ -400,6 +411,13 @@ Remove an addon from the catalog.
 
 ```bash
 sharko remove-addon <name> [--confirm]
+```
+
+For example, to remove `cert-manager` from the catalog:
+
+<!-- verify: cli-remove-addon -->
+```bash
+sharko remove-addon cert-manager --confirm
 ```
 
 Without `--confirm`, runs a dry-run and shows what the removal would change. With `--confirm`, opens the removal PR.
@@ -534,6 +552,7 @@ sharko upgrade-clusters cert-manager --version 1.16.0 \
 
 List all addons in the catalog, with chart, version, namespace and how many clusters run each one. `--show-config` adds two columns, `SELF-HEAL` and `SYNC-OPTIONS`. It does not print the addon's secrets or its values.
 
+<!-- verify: cli-list-addons -->
 ```bash
 sharko list-addons
 sharko list-addons --show-config
@@ -660,6 +679,7 @@ sharko enable-addon <cluster> <addon> [flags]
 
 `--version` and `--clear-version` are mutually exclusive. Example:
 
+<!-- verify: cli-enable-addon -->
 ```bash
 sharko enable-addon prod-eu cert-manager \
   --version 1.15.0 --values-json '{"installCRDs": true}' -y
@@ -676,6 +696,13 @@ Disables an addon on a cluster (v4 format) by setting `enabled: false` on its en
 
 ```bash
 sharko disable-addon <cluster> <addon> [flags]
+```
+
+For example, to turn `cert-manager` off on `prod-eu`:
+
+<!-- verify: cli-disable-addon -->
+```bash
+sharko disable-addon prod-eu cert-manager -y
 ```
 
 | Flag | Description |
@@ -712,6 +739,7 @@ sharko add-to-catalog <name> [flags]
 
 Example:
 
+<!-- verify: cli-add-to-catalog -->
 ```bash
 sharko add-to-catalog cert-manager --from-marketplace --version 1.14.5
 ```
@@ -740,6 +768,7 @@ Exits 0 on valid, 1 on validation errors (printed to stderr).
 
 Configure the active Git connection. Replaces the current connection.
 
+<!-- verify: cli-connect -->
 ```bash
 sharko connect \
   --name my-git-connection \
@@ -770,6 +799,7 @@ sharko connect list
 
 Test the current active connection (validates credentials and repo access).
 
+<!-- verify: cli-connect-test -->
 ```bash
 sharko connect test
 ```
@@ -889,6 +919,7 @@ sharko pr wait <id>            # wait for a PR to be merged or closed
 
 Manage Sharko user accounts. `sharko user passwd` is for everyone; the others are for admins only.
 
+<!-- verify: cli-user-passwd -->
 ```bash
 sharko user list                          # list all users
 sharko user create <username>             # create a new user

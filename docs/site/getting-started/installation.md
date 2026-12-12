@@ -15,6 +15,7 @@ That's it. Connection credentials (Git token, ArgoCD token) are entered through 
 
 ## Install Sharko
 
+<!-- verify: install-sharko -->
 ```bash
 helm install sharko oci://ghcr.io/moranweissman/sharko/sharko \
   --namespace sharko --create-namespace
@@ -28,6 +29,7 @@ helm install sharko oci://ghcr.io/moranweissman/sharko/sharko \
 
 Verify the pod is running:
 
+<!-- verify: sharko-pods -->
 ```bash
 kubectl get pods -n sharko
 ```
@@ -50,6 +52,7 @@ If Sharko does not run on EKS (for example on kind or on-premises), there is no 
 
 Sharko generates a random admin password on first install and stores it in the `sharko-initial-admin-secret` Secret (the same pattern ArgoCD uses):
 
+<!-- verify: admin-password -->
 ```bash
 kubectl get secret sharko-initial-admin-secret -n sharko \
   -o jsonpath='{.data.password}' | base64 -d
@@ -61,6 +64,7 @@ Save this password. You use it once, to log in for the first time. The first tim
 
 **Port-forward (quickest for initial setup):**
 
+<!-- verify: sharko-port-forward -->
 ```bash
 kubectl port-forward svc/sharko 8080:80 -n sharko
 ```

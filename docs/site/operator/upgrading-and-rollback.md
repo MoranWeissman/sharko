@@ -39,6 +39,7 @@ newer one has already written to.
 
 Pick the version, then run:
 
+<!-- verify: sharko-upgrade -->
 ```bash
 helm upgrade sharko oci://ghcr.io/moranweissman/sharko/sharko \
   --version 4.1.0 \
@@ -123,6 +124,7 @@ Git branch (for example `main`), not the engine version.
 
 To go back to the Sharko version you had before, use Helm's own history:
 
+<!-- verify: sharko-rollback -->
 ```bash
 # See the list of releases Helm remembers.
 helm history sharko -n sharko

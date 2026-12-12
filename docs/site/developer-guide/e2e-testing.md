@@ -641,8 +641,12 @@ suite didn't need to touch it.
 
 `tests/install` has one test, `TestInstallAndUse`. It does what a new user does, with nothing faked:
 it installs ArgoCD with the Helm path from the docs, installs the Sharko chart with an image built from
-this commit, sets Sharko up with the CLI, registers two clusters, adds two add-ons, turns them on, checks
-they run on the spokes, then turns them off and checks that nothing is left.
+this commit, sets Sharko up with the CLI, registers two clusters, adds two add-ons (and the quickstart's
+first add-on, cert-manager, as a third), turns them on, checks they run on the spokes, then turns them off
+and checks that nothing is left.
+
+The commands in that story are not copied into the test. The suite reads them out of marked blocks in the
+docs pages and runs those (see [Commands the install suite runs](#commands-the-install-suite-runs)).
 
 ```
 make test-install          # about 25 minutes, needs docker, kind, kubectl, helm 3, go
@@ -661,6 +665,62 @@ make test-install-clean    # deletes only sharko-inst-* kind clusters that carry
   workflow. Step 0 checks both.
 - CI: job `install-e2e` in `e2e.yml` (the `e2e` label, dispatch, nightly) and `release-gate-install` in
   `release.yml` (part of the release evidence gate).
+
+### Commands the install suite runs
+
+Every `helm`, `kubectl` and `sharko` command that the install suite runs on the user's path comes from a
+marked block in `docs/site`. If someone changes a marked command in the docs, the suite runs the changed
+command, so a change that breaks the user's path fails the suite. If someone deletes a marked block, or
+only its marker, a fast test fails on every pull request (it needs no kind and takes under a second).
+
+**How to mark a block.** Put one HTML comment on its own line, right before the opening code fence, at the
+same indent as the fence. Ids are lowercase letters, digits and dashes, and each id is used once in all of
+`docs/site`. MkDocs drops the comment, so readers see nothing.
+
+````markdown
+<!-- verify: install-sharko -->
+```bash
+helm install sharko oci://ghcr.io/moranweissman/sharko/sharko \
+  --namespace sharko --create-namespace
+```
+````
+
+Then add the id to the list in `tests/install/docsteps/manifest.go`: the page, what the suite does with the
+block (run it, read a value from it, or only parse it for now), and how its example values are bound. A
+marker that is not in the list fails, and so does a list entry with no marker. That is on purpose: a marked
+block that nothing runs would be false comfort.
+
+**What the suite does with a block.**
+
+- It reads the block without a shell. It follows `sh` for quotes, `\` and `#` comments, and it refuses
+  everything else: pipes (the one exception is the `| base64 -d` tail, which Go decodes), `;`, `&&`, `>`,
+  `$`, backticks, `( )` and shell functions. Only `helm`, `kubectl` and `sharko` may run.
+- It puts the run's values in place of the example values (`prod-eu` becomes the spoke, `mypassword` the
+  real password, and so on). Flag values are replaced by flag name, never by guessing. A value that is left
+  over, or a `<placeholder>` that is left over, fails with the page, the line and the word.
+- It never drops a flag that the docs show. It may only add the flags on the short allow-list in
+  `docsteps/bind.go` (each has a written reason). The one difference to what a user types is the chart and
+  image of the build under test.
+- A block may not hold `--kubeconfig`, or a `--context` other than the placeholder `<argocd-context>`. The
+  suite adds its own `--kubeconfig` to every command, so nothing can reach another cluster.
+- Before every docs command, the transcript (`cli-transcript.txt`) and every failure message say
+  `from docs/site/<page>:<line> (verify: <id>)`.
+
+**What stays in the test, and why.** The kind clusters, Gitea, the build of the candidate and the engine
+check are test setup, not user steps. The ArgoCD token is made with the same REST call the `argocd` tool
+makes (the docs commands for it need a shell and the `argocd` tool); the suite only checks that those docs
+commands name the `sharko` account. The API calls the docs show as UI steps stay API calls. The sentences the
+CLI prints stay constants copied from `cmd/sharko`.
+
+**Run the fast check.**
+
+```bash
+go test ./tests/install/docsteps/ -run TestDocsBlocksReady -count=1
+```
+
+It also runs in a plain `go test ./...`, so a docs-only pull request is covered. `nofakes_test.go` fails when
+the suite's own source holds a value or command word that belongs to a block (the ArgoCD chart version, a
+`sharko` subcommand, the Sharko chart address), so nobody can put a copy back.
 
 ## CI integration
 

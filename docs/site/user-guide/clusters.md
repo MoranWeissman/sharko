@@ -105,6 +105,13 @@ When you register a cluster, one of the things to settle is **how should Sharko 
 | **Amazon EKS token** | The EKS details are kept in your secrets backend. Sharko makes a short-lived token from them and renews it before it runs out, so you never paste a cluster token. On EKS, with an AWS role for Sharko's pod (IRSA or EKS Pod Identity), no long-lived AWS key is stored. When Sharko does not run on EKS, you give it an AWS access key, and that key is stored in a Kubernetes Secret. See [Give Sharko an AWS login](../operator/configuration.md#aws-login). EKS clusters only. | The AWS region |
 | **Paste a kubeconfig** (legacy, off by default) | You hand Sharko the kubeconfig directly. It signs in with a bearer token or an inline client certificate. A pasted credential exists **only in the live ArgoCD cluster Secret** — it is never stored in Git and cannot be recovered from Git if that Secret is lost. New pasted registrations are refused unless an admin turns on **Allow legacy inline credentials** (see [Connections & Settings](connections.md#allow-legacy-inline-credentials)). | The kubeconfig YAML |
 
+To use the first source, put the kubeconfig in a Kubernetes Secret first. Sharko reads it from the key `kubeconfig` of the Secret. This command makes the Secret from a kubeconfig file, in the `sharko` namespace. The Secret name is the cluster name, and it is the value you give to `--secret-path` when you register the cluster:
+
+<!-- verify: cluster-kubeconfig-secret -->
+```bash
+kubectl create secret generic <cluster> -n sharko --from-file=kubeconfig=<file>
+```
+
 When you register with a pasted kubeconfig, the title of the registration pull request ends with "(pasted kubeconfig)", for example "sharko: register cluster prod-eu (pasted kubeconfig)". The title for the other two sources has no such ending.
 
 The credentials source is the *only* thing that changes between these three. Everything else — which addons to enable, the environment label, the cluster name — works the same way no matter how Sharko reaches the cluster.
