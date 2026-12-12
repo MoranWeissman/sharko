@@ -173,7 +173,7 @@ func Run(ctx context.Context, cfg Config, out io.Writer) (err error) {
 		return fmt.Errorf("the docs blocks the check runs are not ready (%d problem(s)). Run it from a checkout that matches your Sharko version:\n%s", len(probs), b.String())
 	}
 	r.docs = d
-	if err := os.MkdirAll(cfg.WorkDir, 0o755); err != nil {
+	if err := os.MkdirAll(cfg.WorkDir, 0o750); err != nil {
 		return err
 	}
 	r.cliDir, err = os.MkdirTemp(cfg.WorkDir, "cli-")
@@ -261,7 +261,7 @@ func withDefaults(c Config) (Config, error) {
 func realExec(ctx context.Context, timeout time.Duration, stdin string, env []string, name string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, name, args...)
+	cmd := exec.CommandContext(ctx, name, args...) // #nosec G204 -- runs the fixed tools the check names (kubectl, helm, the sharko CLI) with an argument list, never a shell; test harness only
 	cmd.Env = env
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)

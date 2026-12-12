@@ -35,7 +35,7 @@ func main() {
 			continue // not ours by name: never even look inside
 		}
 		kc := filepath.Join(dir, name+".kubeconfig")
-		kb, err := exec.Command("kind", "get", "kubeconfig", "--name", name).Output()
+		kb, err := exec.Command("kind", "get", "kubeconfig", "--name", name).Output() // #nosec G204 -- fixed program; name passed the install-suite prefix check above
 		if err != nil {
 			fmt.Printf("keep %s: no kubeconfig (%v)\n", name, err)
 			continue
@@ -44,7 +44,7 @@ func main() {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
-		lb, err := exec.Command("kubectl", "--kubeconfig", kc, "get", "nodes", "-o",
+		lb, err := exec.Command("kubectl", "--kubeconfig", kc, "get", "nodes", "-o", // #nosec G204 -- fixed program; kc is a file this tool just wrote in its own temp folder
 			`jsonpath={.items[*].metadata.labels.install\.sharko\.dev/test}`).Output()
 		labels := map[string]string{}
 		if err == nil {
@@ -68,10 +68,14 @@ func main() {
 			continue
 		}
 		fmt.Printf("deleting %s\n", name)
-		if o, err := exec.Command("kind", "delete", "cluster", "--name", name,
-			"--kubeconfig", filepath.Join(dir, name+".kubeconfig")).CombinedOutput(); err != nil {
+		// #nosec G204 -- fixed program; name is on the delete list, which only holds install-suite clusters
+		o, err := exec.Command("kind", "delete", "cluster", "--name", name,
+			"--kubeconfig", filepath.Join(dir, name+".kubeconfig")).CombinedOutput()
+		if err != nil {
 			fmt.Printf("kind delete %s failed: %v\n%s", name, err, o)
-			if o2, err2 := exec.Command("docker", "rm", "-f", name+"-control-plane").CombinedOutput(); err2 != nil {
+			// #nosec G204 -- fixed program; same install-suite-only name as above
+			o2, err2 := exec.Command("docker", "rm", "-f", name+"-control-plane").CombinedOutput()
+			if err2 != nil {
 				fmt.Printf("docker rm -f fallback failed: %v\n%s", err2, o2)
 				failed = true
 			}

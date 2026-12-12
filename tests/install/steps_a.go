@@ -274,8 +274,12 @@ func (s *suite) stepInstallSharko() {
 	if ins.Err != nil || json.Unmarshal([]byte(ins.Out), &node) != nil {
 		t.Fatalf("could not read the image from the hub node: %v\n%s", ins.Err, tail(ins.Out, 500))
 	}
-	if strings.TrimPrefix(node.Status.ID, "sha256:") != strings.TrimPrefix(s.imageID, "sha256:") {
-		t.Fatalf("the image on the hub node is not the one built for this commit.\nnode image id: %s\nbuilt image id: %s", node.Status.ID, s.imageID)
+	// Docker's Id is the config digest on the classic image store but the
+	// manifest or index digest on the containerd store (GitHub's runners), so
+	// the config digest is read from the image archive too.
+	cfgDigest := s.imageConfigDigest()
+	if !sameImage(node.Status.ID, s.imageID, cfgDigest) {
+		t.Fatalf("the image on the hub node is not the one built for this commit.\nnode image id: %s\nbuilt image id: %s\nbuilt config digest: %s", node.Status.ID, s.imageID, cfgDigest)
 	}
 	podImage := ""
 	if len(pods) > 0 {

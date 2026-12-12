@@ -39,7 +39,7 @@ func Load(root string, manifest []Entry) (*Docs, []Problem) {
 	for _, p := range pages {
 		rel, _ := filepath.Rel(root, p)
 		rel = filepath.ToSlash(rel)
-		b, err := os.ReadFile(p)
+		b, err := os.ReadFile(p) // #nosec G304 -- p comes from walking the docs folder the caller named; test harness only
 		if err != nil {
 			probs = append(probs, Problem{Page: rel, Msg: "cannot read the page: " + err.Error()})
 			continue

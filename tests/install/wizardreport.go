@@ -153,20 +153,29 @@ func CleanTraceZip(path string, redact func(string) string) error {
 // (the report, the log) are redacted in place. It returns the names of the
 // traces it had to delete.
 func CleanWizardOutput(dir string, redact func(string) string) (deleted []string, err error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
 	err = filepath.Walk(dir, func(p string, info os.FileInfo, werr error) error {
-		if werr != nil || info.IsDir() {
+		if werr != nil || info.IsDir() || !info.Mode().IsRegular() {
+			return nil // a link is never followed
+		}
+		rel, rerr := filepath.Rel(dir, p)
+		if rerr != nil {
 			return nil
 		}
 		switch {
 		case strings.HasSuffix(p, ".zip"):
 			if cerr := CleanTraceZip(p, redact); cerr != nil {
-				_ = os.Remove(p)
-				_ = os.Remove(p + ".clean")
+				_ = root.Remove(rel)
+				_ = root.Remove(rel + ".clean")
 				deleted = append(deleted, p)
 			}
 		case strings.HasSuffix(p, ".json") || strings.HasSuffix(p, ".txt") || strings.HasSuffix(p, ".log") || strings.HasSuffix(p, ".md"):
-			if b, rerr := os.ReadFile(p); rerr == nil {
-				_ = os.WriteFile(p, []byte(redact(string(b))), info.Mode())
+			if b, rerr := root.ReadFile(rel); rerr == nil {
+				_ = root.WriteFile(rel, []byte(redact(string(b))), info.Mode().Perm())
 			}
 		}
 		return nil

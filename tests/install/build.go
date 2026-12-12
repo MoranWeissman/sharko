@@ -3,6 +3,7 @@
 package install
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -129,3 +130,20 @@ func (s *suite) kindLoad() {
 }
 
 var _ = exec.Command
+
+// imageConfigDigest reads the config digest of the built image from a
+// `docker save` archive. It returns "" when it cannot, and the caller then
+// compares with the Docker Id alone, which still fails on a stale image.
+func (s *suite) imageConfigDigest() string {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "docker", "save", s.imageRef)
+	out, err := cmd.StdoutPipe()
+	if err != nil || cmd.Start() != nil {
+		return ""
+	}
+	d := configDigestFromArchive(out)
+	cancel() // stop docker save once the manifest is read
+	_ = cmd.Wait()
+	return d
+}

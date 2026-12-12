@@ -114,7 +114,7 @@ const BoundarySentence = "From 4.1.1 Sharko keeps them"
 func docsBoundaryVersion() (string, error) {
 	_, file, _, _ := runtime.Caller(0)
 	page := filepath.Join(filepath.Dir(file), "..", "..", "docs", "site", "operator", "upgrading-and-rollback.md")
-	b, err := os.ReadFile(page)
+	b, err := os.ReadFile(page) // #nosec G304 -- a fixed docs page, found from this source file's own location
 	if err != nil {
 		return "", err
 	}
