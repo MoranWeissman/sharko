@@ -798,7 +798,7 @@ strings to use, and renaming a leg later breaks that.
 `make verify-install` runs the steps of the page [Check your install](../getting-started/check-your-install.md)
 against a Sharko you name. The code is in `tests/verifyinstall`. It reads the commands out of the marked
 blocks of that page, so the page and the check cannot drift apart. Its unit tests run in a plain
-`go test ./...` with a pretend Sharko. The `gitops-ns` leg runs it for real at the end of the suite.
+`go test ./...` with a pretend Sharko. `TestInstallAndUse` runs it for real as its last step (step 13) in the default run, which is in the release gate, and the `gitops-ns` leg runs it too, at the end of its own checks.
 
 ```
 export SHARKO_URL=https://sharko.example.com

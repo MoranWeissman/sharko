@@ -17,8 +17,12 @@ func TestInstallAndUse(t *testing.T) {
 		stepDef{11, "Turn the add-ons on", 10*time.Minute + 2*x, s.stepEnable},
 		stepDef{12, "Turn off and remove, nothing left", 12*time.Minute + 2*x, s.stepRemove},
 	)
-	// A variant adds its own last step (the default has none).
-	if !s.v.isDefault() {
+	// A variant adds its own last step. The default adds the user check of
+	// "Check your install" (docs/site/getting-started/check-your-install.md),
+	// so the page is tested in every release, not only in the gitops-ns leg.
+	if s.v.isDefault() {
+		steps = append(steps, stepDef{13, "Check your install, the docs way", 12 * time.Minute, s.userCheck})
+	} else {
 		steps = append(steps, stepDef{13, "Variant checks (" + s.v.Name + ")", s.variantStepLimit(), s.stepVariantChecks})
 	}
 	runSteps(s, o, steps)
