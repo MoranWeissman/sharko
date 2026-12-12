@@ -287,7 +287,7 @@ import (
 // (doc.go, sweep.go, cmd/sweep/main.go), the package tests/install/docsteps,
 // tests/verifyinstall (verify.go) and tests/install/githubscratch
 // (scratch.go). None logs, and none searches for credential characters.
-const wantSweptGoFiles = 489
+const wantSweptGoFiles = 490
 
 // logGuardSites is THE LIST. Every slog call in the swept directories that
 // touches an error or an opaque payload appears here exactly once, keyed by

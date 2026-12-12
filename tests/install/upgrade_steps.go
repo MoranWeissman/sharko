@@ -807,12 +807,22 @@ func (u *up) stepC1() {
 	s := u.s
 	u.saveLogsBefore("C1")
 	must(s.t, os.WriteFile(u.valuesYAML, []byte("# The values this run installs Sharko with.\nresources:\n  requests:\n    cpu: 55m\n"), 0o644))
-	oldPod := u.sharkoPodName()
+	oldPods := u.sharkoPodNames()
 	u.helmUpgrade(5 * time.Minute)
 	u.settle(s.version, 4*time.Minute)
-	if u.sharkoPodName() == oldPod {
-		s.t.Fatalf("the second candidate revision should replace the pod, but it is still %s", oldPod)
-	}
+	// The old pod can still be listed (shutting down) when the new one is
+	// ready, so wait for the state we want instead of reading the list once.
+	s.waitFor(3*time.Minute, "the second candidate revision replaces the pod", func() string {
+		pods, err := s.sharkoPods()
+		if err != nil {
+			return err.Error()
+		}
+		views := make([]podView, 0, len(pods))
+		for _, p := range pods {
+			views = append(views, podView{Name: p.Name, Ready: p.Ready, Terminating: p.Terminating})
+		}
+		return podReplacement(oldPods, views)
+	})
 	u.useNewCLI()
 	u.loginAdminAPI(u.p3Pass)
 	u.loginCLI("admin", u.p3Pass)
@@ -821,12 +831,52 @@ func (u *up) stepC1() {
 	u.changePassword(u.bob)
 }
 
-func (u *up) sharkoPodName() string {
-	pods, err := u.s.sharkoPods()
-	if err != nil || len(pods) == 0 {
-		return ""
+// podView is what podReplacement needs to know about one pod.
+type podView struct {
+	Name               string
+	Ready, Terminating bool
+}
+
+// podReplacement says "" when every pod that is not shutting down is new (its
+// name is not in old) and ready, and there is at least one. Otherwise it says
+// what is still wrong. A pod that is shutting down is ignored: it is the old
+// one on its way out.
+func podReplacement(old []string, pods []podView) string {
+	was := map[string]bool{}
+	for _, n := range old {
+		was[n] = true
 	}
-	return pods[0].Name
+	live := 0
+	for _, p := range pods {
+		if p.Terminating {
+			continue
+		}
+		live++
+		if was[p.Name] {
+			return fmt.Sprintf("pod %s is the one from before the upgrade and is not shutting down", p.Name)
+		}
+		if !p.Ready {
+			return fmt.Sprintf("the new pod %s is not ready yet", p.Name)
+		}
+	}
+	if live == 0 {
+		return "no pod is running"
+	}
+	return ""
+}
+
+func (u *up) sharkoPodNames() []string {
+	pods, err := u.s.sharkoPods()
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, p := range pods {
+		if !p.Terminating {
+			names = append(names, p.Name)
+		}
+	}
+	return names
 }
 
 func (u *up) stepC2() {

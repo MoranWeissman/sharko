@@ -138,6 +138,9 @@ func (s *suite) sharkoPods() (pods []struct {
 	Reason   string
 	Restarts int
 	ImageID  string
+	// Terminating is true while the pod is being deleted: it still shows up
+	// in the list, and may sort before the pod that replaces it.
+	Terminating bool
 }, err error) {
 	r := s.kubectl(s.hub, "get", "pods", "-n", sharkoNS, "-o", "json")
 	if r.Err != nil {
@@ -145,8 +148,11 @@ func (s *suite) sharkoPods() (pods []struct {
 	}
 	var l struct {
 		Items []struct {
-			Metadata struct{ Name string } `json:"metadata"`
-			Status   struct {
+			Metadata struct {
+				Name              string
+				DeletionTimestamp string `json:"deletionTimestamp"`
+			} `json:"metadata"`
+			Status struct {
 				Phase      string
 				Conditions []struct{ Type, Status string }
 				Container  []struct {
@@ -173,7 +179,9 @@ func (s *suite) sharkoPods() (pods []struct {
 			Reason   string
 			Restarts int
 			ImageID  string
-		}{Name: it.Metadata.Name, Phase: it.Status.Phase}
+			// Terminating is true while the pod is being deleted.
+			Terminating bool
+		}{Name: it.Metadata.Name, Phase: it.Status.Phase, Terminating: it.Metadata.DeletionTimestamp != ""}
 		for _, c := range it.Status.Conditions {
 			if c.Type == "Ready" && c.Status == "True" {
 				p.Ready = true

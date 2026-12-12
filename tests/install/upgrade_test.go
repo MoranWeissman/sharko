@@ -54,3 +54,23 @@ func TestUpgradeAndRollback(t *testing.T) {
 	}
 	runSteps(s, o, steps)
 }
+
+func TestPodReplacement(t *testing.T) {
+	old := []string{"sharko-aaa-1"}
+	cases := []struct {
+		name string
+		pods []podView
+		ok   bool
+	}{
+		{"old pod still shutting down, listed first", []podView{{Name: "sharko-aaa-1", Terminating: true}, {Name: "sharko-bbb-2", Ready: true}}, true},
+		{"old pod still running", []podView{{Name: "sharko-aaa-1", Ready: true}}, false},
+		{"new pod not ready", []podView{{Name: "sharko-bbb-2"}}, false},
+		{"no pods", nil, false},
+		{"only the old pod, shutting down", []podView{{Name: "sharko-aaa-1", Terminating: true}}, false},
+	}
+	for _, c := range cases {
+		if got := podReplacement(old, c.pods); (got == "") != c.ok {
+			t.Errorf("%s: podReplacement said %q, want ok=%v", c.name, got, c.ok)
+		}
+	}
+}
