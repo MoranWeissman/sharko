@@ -152,6 +152,25 @@ func (o *Orchestrator) gatherAdoptPreflightInputs(ctx context.Context, clusterNa
 // having actually merged, exactly as adoptSingleCluster gates its Ensure +
 // SetAnnotation calls today.
 func (o *Orchestrator) adoptSingleClusterV4(ctx context.Context, name, serverURL string, req AdoptClustersRequest) AdoptClusterResult {
+	cr, ready := o.prepareAdoptV4(ctx, name, serverURL, req)
+	if ready == nil {
+		return cr
+	}
+	return o.commitAdoptV4Single(ctx, ready, req)
+}
+
+// adoptV4Ready is a cluster that passed every check and has a pull request
+// still to write.
+type adoptV4Ready struct {
+	name  string
+	cr    AdoptClusterResult
+	build *takeoverFilesBuild
+}
+
+// prepareAdoptV4 runs every check of a v4 adopt. When it returns a nil
+// ready, the cluster's answer is final (failed, already done, dry run, an
+// open pull request found). Otherwise the caller writes the pull request.
+func (o *Orchestrator) prepareAdoptV4(ctx context.Context, name, serverURL string, req AdoptClustersRequest) (AdoptClusterResult, *adoptV4Ready) {
 	log := logging.LoggerFromContext(ctx)
 	cr := AdoptClusterResult{Name: name}
 
@@ -161,7 +180,7 @@ func (o *Orchestrator) adoptSingleClusterV4(ctx context.Context, name, serverURL
 		cr.Status = "failed"
 		cr.Error = adoptCheckError(err)
 		cr.Blockers = []AdoptBlocker{{ID: AdoptBlockerCannotCheck, Message: cr.Error}}
-		return cr
+		return cr, nil
 	}
 	// A cluster Sharko already adopted or took over, with its entry in the
 	// list: there is nothing left to do. Say so, open nothing. (Before this a
@@ -172,7 +191,7 @@ func (o *Orchestrator) adoptSingleClusterV4(ctx context.Context, name, serverURL
 		cr.AlreadyDone = true
 		cr.Merged = true
 		cr.Message = AdoptAlreadyDoneMessage(name)
-		return cr
+		return cr, nil
 	}
 	report := takeover.Preflight(in)
 	// Warnings are listed even when something also blocks, so a person sees
@@ -182,7 +201,7 @@ func (o *Orchestrator) adoptSingleClusterV4(ctx context.Context, name, serverURL
 		cr.Status = "failed"
 		cr.Error = report.Summary
 		cr.Blockers = adoptBlockersFromReport(report)
-		return cr
+		return cr, nil
 	}
 
 	// A warning can show up between the check AdoptClusters ran first and
@@ -192,7 +211,7 @@ func (o *Orchestrator) adoptSingleClusterV4(ctx context.Context, name, serverURL
 			cr.Status = "failed"
 			cr.UnacknowledgedFindings = missing
 			cr.Error = unacknowledgedAdoptWarningsMessage(missing)
-			return cr
+			return cr, nil
 		}
 	}
 
@@ -201,7 +220,7 @@ func (o *Orchestrator) adoptSingleClusterV4(ctx context.Context, name, serverURL
 		LogAnswerFailure(ctx, "adopt_build_files", name, err)
 		cr.Status = "failed"
 		cr.Error = takeoverFilesError(err)
-		return cr
+		return cr, nil
 	}
 
 	// The list already has everything an adopt writes: an earlier try was cut
@@ -218,20 +237,20 @@ func (o *Orchestrator) adoptSingleClusterV4(ctx context.Context, name, serverURL
 				PRTitle:         "",
 				SecretsToCreate: []string{},
 			}
-			return cr
+			return cr, nil
 		}
 		if o.argoSecretManager == nil {
 			cr.Status = "failed"
 			cr.Error = AdoptFinishesEarlierTryMessage(name)
-			return cr
+			return cr, nil
 		}
 		if res := o.finishAdoptOwnership(ctx, name, cr); res != nil {
-			return *res
+			return *res, nil
 		}
 		cr.Status = "success"
 		cr.Merged = true
 		cr.Message = AdoptFinishedEarlierTryMessage(name)
-		return cr
+		return cr, nil
 	}
 
 	if req.DryRun {
@@ -242,7 +261,7 @@ func (o *Orchestrator) adoptSingleClusterV4(ctx context.Context, name, serverURL
 			PRTitle:         fmt.Sprintf("%s adopt cluster %s", o.gitops.CommitPrefix, name),
 			SecretsToCreate: []string{},
 		}
-		return cr
+		return cr, nil
 	}
 
 	// Idempotency (mirrors adoptSingleCluster / RegisterCluster): a previous
@@ -255,7 +274,7 @@ func (o *Orchestrator) adoptSingleClusterV4(ctx context.Context, name, serverURL
 		cr.Status = "failed"
 		cr.Error = existingPRErr.Error()
 		cr.Message = existingPRErr.Error()
-		return cr
+		return cr, nil
 	}
 	if existingPR != nil {
 		if existingOp != joinOpAdopt {
@@ -266,7 +285,7 @@ func (o *Orchestrator) adoptSingleClusterV4(ctx context.Context, name, serverURL
 			cr.Error = other.Error()
 			cr.Message = other.Error()
 			cr.OtherPR = other
-			return cr
+			return cr, nil
 		}
 		log.Info("Found existing open PR for v4 cluster adoption — skipping",
 			"cluster", name, "pr", existingPR.URL)
@@ -280,7 +299,7 @@ func (o *Orchestrator) adoptSingleClusterV4(ctx context.Context, name, serverURL
 			cr.Status = "partial"
 			cr.Error = ErrPRNotRecorded.Error()
 			cr.Message = PRNotRecordedMessage("adopt", existingPR.URL)
-			return cr
+			return cr, nil
 		}
 		// Put the waiting mark back in case the first try could not (S7).
 		if markErr := o.putJoinMark(ctx, AnnotationAdoptPendingPR, name, existingPR.ID, existingPR.URL, nil); markErr != nil {
@@ -289,13 +308,19 @@ func (o *Orchestrator) adoptSingleClusterV4(ctx context.Context, name, serverURL
 			cr.Status = "partial"
 			cr.Error = connectionWriteError(markErr)
 			cr.Message = MarkNotWrittenMessage("adopt", name, existingPR.URL)
-			return cr
+			return cr, nil
 		}
 		cr.Status = "success"
 		cr.Message = adoptAlreadyWaitingMessage(name, existingPR.ID, existingPR.URL)
-		return cr
+		return cr, nil
 	}
 
+	return cr, &adoptV4Ready{name: name, cr: cr, build: build}
+}
+
+// commitAdoptV4Single writes the pull request for one cluster.
+func (o *Orchestrator) commitAdoptV4Single(ctx context.Context, ready *adoptV4Ready, req AdoptClustersRequest) AdoptClusterResult {
+	name, cr, build := ready.name, ready.cr, ready.build
 	files := build.files()
 	meta := o.prMeta(req.AutoMerge, "adopt-cluster", fmt.Sprintf("Adopt cluster %s", name), name, "")
 	// The finish kind is saved on the tracked pull request, so the merge
@@ -442,4 +467,102 @@ func AdoptFinishesEarlierTryMessage(name string) string {
 // an earlier try that was cut off.
 func AdoptFinishedEarlierTryMessage(name string) string {
 	return fmt.Sprintf("Sharko already had %s in its list, from an earlier adopt that did not finish. It now manages the ArgoCD connection and has marked the cluster adopted. No pull request was needed.", name)
+}
+
+// adoptBatchTitle is the title of the one pull request a batch adopt opens.
+// It names every cluster, in the form "adopt clusters a, b, c", so a retry
+// can tell which clusters are already waiting (see joinTitleNames).
+func adoptBatchTitle(names []string) string {
+	return "adopt clusters " + strings.Join(names, ", ")
+}
+
+// adoptBatchWaitingMessage is what each cluster of a batch says while the
+// one pull request waits to be merged.
+func adoptBatchWaitingMessage(names []string, prID int, prURL string) string {
+	return fmt.Sprintf(
+		"%s is open: %s. It adopts all %d clusters together (%s). When it is merged, Sharko takes ownership of each ArgoCD connection and marks it adopted. If it is closed without merging, Sharko changes nothing on the connections.",
+		capitalizeFirst(PullRequestPhrase(prID)), prURL, len(names), strings.Join(names, ", "))
+}
+
+// commitAdoptV4Batch writes ONE pull request that brings every ready cluster
+// into the fleet list, and puts the waiting mark on each cluster's ArgoCD
+// connection. The answers come back in the same order as ready.
+//
+// The list file is built by adding the clusters one after another to the
+// same text, so the pull request holds all of them and no two pull requests
+// ever rewrite the same line.
+func (o *Orchestrator) commitAdoptV4Batch(ctx context.Context, ready []*adoptV4Ready, req AdoptClustersRequest) []AdoptClusterResult {
+	names := make([]string, len(ready))
+	for i, r := range ready {
+		names[i] = r.name
+	}
+	out := make([]AdoptClusterResult, len(ready))
+	failAll := func(status, errText, msg string, git *GitResult) []AdoptClusterResult {
+		for i, r := range ready {
+			cr := r.cr
+			cr.Status, cr.Error, cr.Message, cr.Git = status, errText, msg, git
+			out[i] = cr
+		}
+		return out
+	}
+
+	files := map[string][]byte{}
+	var connections []byte
+	for _, r := range ready {
+		b, err := o.buildTakeoverFilesOver(ctx, r.name, "", models.EntryAddedByAdopt, connections)
+		if err != nil {
+			LogAnswerFailure(ctx, "adopt_build_files", r.name, err)
+			return failAll("failed", takeoverFilesError(err), "", nil)
+		}
+		connections = b.updatedConnections
+		files[V4ManagedClustersPath] = b.updatedConnections
+		files[b.clusterPath] = b.updatedClusterAddons
+	}
+
+	meta := o.prMeta(req.AutoMerge, "adopt-cluster", "Adopt clusters "+strings.Join(names, ", "), names[0], "")
+	meta.FollowUp = &ClusterFollowUp{Finish: FinishAdopt, AlsoClusters: names[1:]}
+	meta.BeforeTrack = func(ctx context.Context, res *GitResult) error {
+		var first error
+		for _, n := range names {
+			if err := o.putJoinMark(ctx, AnnotationAdoptPendingPR, n, res.PRID, res.PRUrl, nil); err != nil && first == nil {
+				first = err
+			}
+		}
+		return first
+	}
+	gitResult, gitErr := o.commitChangesWithMeta(ctx, files, nil, adoptBatchTitle(names), meta)
+	if gitErr != nil {
+		switch {
+		case errors.Is(gitErr, ErrPRNotRecorded) && gitResult != nil:
+			return failAll("partial", joinBookkeepingError(gitErr), PRNotRecordedMessage("adopt", gitResult.PRUrl), gitResult)
+		case errors.Is(gitErr, ErrMarkNotWritten) && gitResult != nil:
+			return failAll("partial", joinBookkeepingError(gitErr), MarkNotWrittenMessage("adopt", strings.Join(names, ", "), gitResult.PRUrl), gitResult)
+		case gitResult != nil:
+			LogAnswerFailure(ctx, "adopt_git", names[0], gitErr)
+			return failAll("partial", GitErrorSentence(gitErr),
+				fmt.Sprintf("PR created but merge failed for clusters %s: %s", strings.Join(names, ", "), gitResult.PRUrl), gitResult)
+		default:
+			LogAnswerFailure(ctx, "adopt_git", names[0], gitErr)
+			return failAll("failed", GitErrorSentence(gitErr), "Git commit failed during adoption", nil)
+		}
+	}
+
+	for i, r := range ready {
+		cr := r.cr
+		cr.Git = gitResult
+		if o.argoSecretManager != nil && gitResult.Merged {
+			if res := o.finishAdoptOwnership(ctx, r.name, cr); res != nil {
+				out[i] = *res
+				continue
+			}
+		}
+		cr.Status = "success"
+		if gitResult.Merged {
+			cr.Merged = o.argoSecretManager != nil
+		} else {
+			cr.Message = adoptBatchWaitingMessage(names, gitResult.PRID, gitResult.PRUrl)
+		}
+		out[i] = cr
+	}
+	return out
 }
