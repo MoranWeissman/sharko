@@ -681,6 +681,47 @@ make test-install-clean                                # deletes only sharko-ins
 - `tests/install/s3words_test.go` runs in a plain `go test ./...`. It fails when a sentence that the S3 tests
   check changes in the code, in the docs or in the suite without the others.
 
+### Upgrade, rollback and the setup wizard
+
+Two more tests in `tests/install` carry on from the same shared start, each with its own kind clusters.
+
+| Test | What it covers | Time in CI |
+|------|----------------|------------|
+| `TestUpgradeAndRollback` | Installs the last published Sharko release the way its own docs said (image, chart and CLI are signature-checked with cosign first, with the signer taken from `operator/supply-chain.md`). Uses it: a cluster, two add-ons, one pull request left open, two users, an API key. Then `helm upgrade` to this commit, `helm rollback`, `helm upgrade` again, and a rollback between two revisions of this commit. After each move it checks what `operator/upgrading-and-rollback.md` promises: users, passwords, API keys, connections, the pull request Sharko is waiting on, clusters and add-ons are kept; sign-ins and Activity History are lost. | about 40 minutes |
+| `TestSetupWizard` | Drives the real setup wizard in a real browser (Playwright, Chromium), from the login page to the Dashboard, against a Git repo with no commit at all. It checks what the screens say, closing the setup pull request in Gitea, the retry, the catalog step (one pull request for everything picked) and the Settings page. Then Go checks the files in Git and the apps in ArgoCD. | about 21 minutes |
+
+```
+make test-install-upgrade    # about 40 minutes, 2 kind clusters, needs cosign, git tags and the network
+make test-install-wizard     # about 21 minutes, 1 kind cluster, needs Node 22
+```
+
+- **Which release is "the last one".** The highest plain `vX.Y.Z` git tag that is not the tag being released.
+  Fetch the tags first (`git fetch --tags`; CI uses `fetch-depth: 0`). `INSTALL_PREV_VERSION=4.1.0` picks
+  another one. If the release cannot be pulled, the test fails in its first minute with: "The last release
+  vX.Y.Z cannot be pulled. A user upgrading from it would fail here too."
+- **Two kinds of previous release.** Below `UsersOwnedSince` (in `tests/install/prevrelease.go`) a release keeps
+  users in the chart, so a rollback to it brings back the users it had. At or above it Sharko keeps the users
+  itself. The test follows the page for each kind. A fast test checks that this version is the same one the
+  page names in "From 4.1.1 Sharko keeps them", so the two cannot drift apart. If the launch tag is not
+  4.1.1, change both together.
+- **The one tolerance.** While a move runs, a small Pod asks the health address once a second. The page says
+  the UI and API stay reachable, so more than two failed asks in a row fails the step. Two are allowed
+  because Kubernetes switches the Service endpoint and kube-proxy needs a moment to follow.
+- **The browser test never fakes anything.** `wizard/wizard.spec.ts` may not replace a request or call
+  Sharko's API (`nofakes_test.go` fails if it does). It may call Gitea's API, because that is a person closing or
+  merging a pull request in Gitea. Every sentence it expects has a `// from: <file> <name>` comment, and
+  `wizard_sentences_test.go` (a plain `go test`, no browser) fails in seconds when the UI changes one. It also
+  checks that every label, button and placeholder the spec looks for is still in `ui/src`.
+- **Secrets in the browser files.** A Playwright trace keeps what was typed. Before anything is left on disk,
+  every text file in it is cleaned of the passwords and tokens the suite knows. A trace that cannot be
+  cleaned is deleted, and only the screenshots stay.
+- **The nightly.** `e2e.yml` runs all the install tests at 03:00 UTC. The job `install-nightly-summary` writes one
+  table (test, result, the first `STEP n` that failed) and fails when any test failed. `scripts/install-nightly-status.sh`
+  prints the last three nights. A red night gets a fix, or a written reason in `next-version-list.md`, before
+  the next release. No GitHub issue is opened for it.
+- CI: jobs `upgrade-e2e` and `wizard-e2e` in `e2e.yml`, and `release-gate-upgrade` and `release-gate-wizard`
+  in `release.yml` (both part of the release evidence gate).
+
 ### Commands the install suite runs
 
 Every `helm`, `kubectl` and `sharko` command that the install suite runs on the user's path comes from a

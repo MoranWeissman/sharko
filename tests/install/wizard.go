@@ -39,7 +39,11 @@ func (s *suite) prepareBrowser() {
 		return nil
 	})
 	s.retrySetup(2, "playwright install chromium", func() error {
-		r := s.run(8*time.Minute, s.wizardDir(), nil, "", "npx", "playwright", "install", "chromium")
+		args := []string{"playwright", "install", "chromium"}
+		if os.Getenv("CI") == "true" {
+			args = []string{"playwright", "install", "--with-deps", "chromium"} // the runner has no browser libraries yet
+		}
+		r := s.run(8*time.Minute, s.wizardDir(), nil, "", "npx", args...)
 		if r.Err != nil {
 			return fmt.Errorf("%v: %s", r.Err, tail(r.Out, 600))
 		}

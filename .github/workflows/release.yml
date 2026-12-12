@@ -393,6 +393,153 @@ jobs:
           kind get clusters 2>/dev/null | grep "^sharko-inst-" | \
             xargs -I{} kind delete cluster --name {} || true
 
+  # the upgrade and rollback test against this tag: built with the release settings from the tagged commit.
+  release-gate-upgrade:
+    name: "Release Evidence: Upgrade from the last release (kind)"
+    if: >
+      github.event.workflow_run.conclusion == 'success' &&
+      startsWith(github.event.workflow_run.head_branch, 'v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_branch }}
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # Several kind clusters per test exhaust the runner's default inotify
+      # limits: kube-proxy then dies with "too many open files", Service IPs
+      # stop routing, and argocd-server never becomes ready. These are the
+      # values kind documents in its known-issues page.
+      - name: Raise inotify limits for kind
+        run: |
+          sudo sysctl -w fs.inotify.max_user_instances=512
+          sudo sysctl -w fs.inotify.max_user_watches=524288
+
+      - name: Install kind + kubectl
+        run: |
+          curl -Lo ./kind https://kind.sigs.k8s.io/dl/latest/kind-linux-amd64
+          chmod +x ./kind
+          sudo mv ./kind /usr/local/bin/kind
+          curl -Lo ./kubectl "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+          chmod +x ./kubectl
+          sudo mv ./kubectl /usr/local/bin/kubectl
+
+      - name: Install Helm 3
+        uses: azure/setup-helm@v5
+        with:
+          version: "v3.16.4"
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3
+        with:
+          cosign-release: 'v2.6.5'
+
+      - name: the upgrade and rollback test
+        env:
+          GOTMPDIR: /tmp
+          INSTALL_RELEASE_BUILD: "true"
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INSTALL_CHART_VERSION: ${{ github.event.workflow_run.head_branch }}
+          E2E_DIAG_DIR: ${{ github.workspace }}/_dist/install-diagnostics
+        run: |
+          export INSTALL_CHART_VERSION="${INSTALL_CHART_VERSION#v}"
+          make test-install-upgrade
+
+      - name: Upload diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-upgrade-diagnostics
+          path: _dist/install-diagnostics
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Cleanup install suite clusters
+        if: always()
+        run: |
+          kind get clusters 2>/dev/null | grep "^sharko-inst-" | \
+            xargs -I{} kind delete cluster --name {} || true
+
+  # the setup wizard test against this tag: built with the release settings from the tagged commit.
+  release-gate-wizard:
+    name: "Release Evidence: Setup wizard in a browser (kind)"
+    if: >
+      github.event.workflow_run.conclusion == 'success' &&
+      startsWith(github.event.workflow_run.head_branch, 'v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_branch }}
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # Several kind clusters per test exhaust the runner's default inotify
+      # limits: kube-proxy then dies with "too many open files", Service IPs
+      # stop routing, and argocd-server never becomes ready. These are the
+      # values kind documents in its known-issues page.
+      - name: Raise inotify limits for kind
+        run: |
+          sudo sysctl -w fs.inotify.max_user_instances=512
+          sudo sysctl -w fs.inotify.max_user_watches=524288
+
+      - name: Install kind + kubectl
+        run: |
+          curl -Lo ./kind https://kind.sigs.k8s.io/dl/latest/kind-linux-amd64
+          chmod +x ./kind
+          sudo mv ./kind /usr/local/bin/kind
+          curl -Lo ./kubectl "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+          chmod +x ./kubectl
+          sudo mv ./kubectl /usr/local/bin/kubectl
+
+      - name: Install Helm 3
+        uses: azure/setup-helm@v5
+        with:
+          version: "v3.16.4"
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: the setup wizard test
+        env:
+          GOTMPDIR: /tmp
+          INSTALL_RELEASE_BUILD: "true"
+          INSTALL_CHART_VERSION: ${{ github.event.workflow_run.head_branch }}
+          E2E_DIAG_DIR: ${{ github.workspace }}/_dist/install-diagnostics
+        run: |
+          export INSTALL_CHART_VERSION="${INSTALL_CHART_VERSION#v}"
+          make test-install-wizard
+
+      - name: Upload diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-wizard-diagnostics
+          path: _dist/install-diagnostics
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Cleanup install suite clusters
+        if: always()
+        run: |
+          kind get clusters 2>/dev/null | grep "^sharko-inst-" | \
+            xargs -I{} kind delete cluster --name {} || true
+
   # Mirrors perf-regression.yml's `perf-regression` job. Deliberately no
   # `skip-perf-gate` label escape hatch here — that label exists for PR
   # authors trading off an intentional regression against review speed;
@@ -490,6 +637,8 @@ jobs:
       - release-gate-e2e-live-gitea
       - release-gate-e2e-helm
       - release-gate-install
+      - release-gate-upgrade
+      - release-gate-wizard
       - release-gate-perf
       - release-gate-docs
     # `always()` drops the implicit `success()` GitHub would otherwise AND
@@ -522,6 +671,8 @@ jobs:
           check "E2E (live Gitea)"            "${{ needs.release-gate-e2e-live-gitea.result }}"
           check "E2E (helm + kind + argocd)"  "${{ needs.release-gate-e2e-helm.result }}"
           check "Install and use (kind)"      "${{ needs.release-gate-install.result }}"
+          check "Upgrade from the last release (kind)" "${{ needs.release-gate-upgrade.result }}"
+          check "Setup wizard in a browser (kind)"     "${{ needs.release-gate-wizard.result }}"
           check "Perf regression gate"        "${{ needs.release-gate-perf.result }}"
           check "Docs build (mkdocs --strict)" "${{ needs.release-gate-docs.result }}"
 

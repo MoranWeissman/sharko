@@ -440,6 +440,9 @@ func (u *up) stepP5() {
 // chartVersion is the version in the candidate chart's own Chart.yaml. The
 // docs line says --version 4.1.0 (an example); the run binds it to this.
 func (s *suite) candidateChartVersion() string {
+	if v := os.Getenv("INSTALL_CHART_VERSION"); v != "" {
+		return v // the release lane packs the chart with the tag's version
+	}
 	m := regexp.MustCompile(`(?m)^version:\s*"?([^"\s]+)"?\s*$`).FindStringSubmatch(readFile(s.t, filepath.Join(s.root, "charts", "sharko", "Chart.yaml")))
 	if m == nil {
 		s.t.Fatalf("charts/sharko/Chart.yaml has no version line")

@@ -1,6 +1,6 @@
 # Sharko — Makefile
 
-.PHONY: help demo demo-big dev build test test-go test-ui lint ui-build ui-install clean build-go release e2e test-e2e test-e2e-fast test-e2e-domain test-e2e-helm test-e2e-gitea test-e2e-perf test-e2e-perf-capture test-e2e-perf-compare test-e2e-clean test-install test-install-all test-install-clean test-e2e-coverage test-e2e-fast-coverage test-e2e-junit test-e2e-report install-test-tools kind-up kind-down catalog-scan catalog-scan-pr generate-provider-types generate-connection-sentences generate-notification-codes generate-lifecycle-events generate-schemas generate-engine-version build-gitfake-image playground-up playground-status playground-tunnels playground-down operator-playground-up operator-playground-status operator-playground-tunnels operator-playground-down
+.PHONY: help demo demo-big dev build test test-go test-ui lint ui-build ui-install clean build-go release e2e test-e2e test-e2e-fast test-e2e-domain test-e2e-helm test-e2e-gitea test-e2e-perf test-e2e-perf-capture test-e2e-perf-compare test-e2e-clean test-install test-install-all test-install-upgrade test-install-wizard test-install-clean test-e2e-coverage test-e2e-fast-coverage test-e2e-junit test-e2e-report install-test-tools kind-up kind-down catalog-scan catalog-scan-pr generate-provider-types generate-connection-sentences generate-notification-codes generate-lifecycle-events generate-schemas generate-engine-version build-gitfake-image playground-up playground-status playground-tunnels playground-down operator-playground-up operator-playground-status operator-playground-tunnels operator-playground-down
 
 PORT ?= 8080
 DEMO_BIG_PORT ?= 8090
@@ -32,6 +32,8 @@ help: ## Show available targets
 	@echo "    make test-install          Install and use suite: kind + chart + image from this commit (~25 min, docker+kind+helm 3)"
 	@echo "    make test-install INSTALL_TEST=TestInstallChangeAddons|TestInstallClustersAndPeople   One of the other two install tests (~30 min each)"
 	@echo "    make test-install-all      All three install tests, one after the other (about 90 min, 3 kind clusters at a time)"
+	@echo "    make test-install-upgrade  Upgrade and rollback from the last published release (2 kind clusters, ~40 min, needs cosign and git tags)"
+	@echo "    make test-install-wizard   The setup wizard in a real browser (1 kind cluster, ~21 min, needs Node 22)"
 	@echo "    make test-install-clean    Delete the kind clusters of the install suite (sharko-inst-*) and nothing else"
 	@echo "    make test-e2e-coverage     Full e2e + coverage HTML in _dist/"
 	@echo "    make test-e2e-fast-coverage  Fast e2e + coverage HTML in _dist/"
@@ -426,6 +428,22 @@ test-install-all: ## All three install tests, one after the other (about 90 min)
 	KUBECONFIG=$(CURDIR)/_dist/install/no-such-kubeconfig \
 	E2E_DIAG_DIR=$${E2E_DIAG_DIR:-$(CURDIR)/_dist/install-diagnostics} \
 	go test -tags=e2e,install -timeout=110m -count=1 -v -run '^(TestInstallAndUse|TestInstallChangeAddons|TestInstallClustersAndPeople)$$' ./tests/install/
+
+# One test at a time on a machine: the upgrade test makes 2 kind clusters, the wizard 1.
+# The upgrade test needs cosign, the git tags (git fetch --tags) and the network: it pulls and
+# checks the last published release. INSTALL_PREV_VERSION=4.1.0 picks another one.
+test-install-upgrade: ## Upgrade and rollback from the last published release (~40 min; needs cosign and git tags)
+	@mkdir -p _dist/install
+	KUBECONFIG=$(CURDIR)/_dist/install/no-such-kubeconfig \
+	E2E_DIAG_DIR=$${E2E_DIAG_DIR:-$(CURDIR)/_dist/install-diagnostics} \
+	go test -tags=e2e,install -timeout=50m -count=1 -v -run '^TestUpgradeAndRollback$$' ./tests/install/
+
+# Needs Node 22. `npm ci` writes only inside tests/install/wizard/node_modules; the browser goes to Playwright's own cache.
+test-install-wizard: ## The setup wizard in a real browser (~21 min; needs Node 22)
+	@mkdir -p _dist/install
+	KUBECONFIG=$(CURDIR)/_dist/install/no-such-kubeconfig \
+	E2E_DIAG_DIR=$${E2E_DIAG_DIR:-$(CURDIR)/_dist/install-diagnostics} \
+	go test -tags=e2e,install -timeout=30m -count=1 -v -run '^TestSetupWizard$$' ./tests/install/
 
 test-install-clean: ## Delete the install suite's kind clusters (sharko-inst-*, labelled), nothing else.
 	@KUBECONFIG=$(CURDIR)/_dist/install/no-such-kubeconfig go run ./tests/install/cmd/sweep
