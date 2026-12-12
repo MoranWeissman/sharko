@@ -205,3 +205,31 @@ func TestNeverCalled(t *testing.T) {
 		t.Error("an address that cannot be read must be refused")
 	}
 }
+
+// Walk C4: Gemini answers a wrong key with 400 and its own words "API key
+// not valid". Sharko's sentence must say the key was refused, not "did not
+// accept the request". 402 says the key was taken but there is no credit.
+func TestHTTPError_GeminiBadKey400AndNoCredit402(t *testing.T) {
+	c := NewClient(Config{Provider: ProviderGemini, APIKey: "AIzaFAKEFAKEFAKE"})
+	err := c.httpError("gemini", 400, []byte(`{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT"}}`))
+	const want400 = `gemini returned 400: the provider refused the API key. The provider said: "API key not valid. Please pass a valid API key."`
+	if err.Error() != want400 {
+		t.Errorf("400 bad key\n got: %q\nwant: %q", err.Error(), want400)
+	}
+	if KeyAcceptedNoCredit(err) {
+		t.Error("a refused key must not count as accepted")
+	}
+	// A 400 for anything else keeps the general sentence.
+	other := c.httpError("gemini", 400, []byte(`{"error":{"message":"Invalid JSON payload"}}`))
+	if other.Error() != `gemini returned 400: the provider did not accept the request. The provider said: "Invalid JSON payload"` {
+		t.Errorf("other 400: %q", other.Error())
+	}
+
+	noCredit := c.httpError("gemini", 402, []byte(`{"error":{"message":"Your prepayment credits are depleted."}}`))
+	if !KeyAcceptedNoCredit(noCredit) {
+		t.Error("402 must count as key accepted, no credit")
+	}
+	if FailureSentence(noCredit) != noCredit.Error() {
+		t.Error("the 402 sentence is Sharko's own and must reach the screen")
+	}
+}

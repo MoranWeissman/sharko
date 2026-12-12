@@ -334,7 +334,7 @@ func checkAIKey(key string) string {
 // handleTestAIConfig godoc
 //
 // @Summary Test AI configuration
-// @Description Tests an AI provider configuration without saving it (admin only). A part that is left out is taken from the saved configuration when the provider is the one in use, so "change only the model" can be tested without typing the key again. The answer of the provider is never passed on word for word.
+// @Description Tests an AI provider configuration without saving it (admin only). A part that is left out is taken from the saved configuration when the provider is the one in use, so "change only the model" can be tested without typing the key again. The answer of the provider is never passed on word for word. A failed test answers status "error" with a message; when the provider took the API key but the account has no credit (HTTP 402), the answer also carries key_accepted true, and the settings may still be saved.
 // @Tags ai
 // @Accept json
 // @Produce json
@@ -421,10 +421,17 @@ func (s *Server) handleTestAIConfig(w http.ResponseWriter, r *http.Request) {
 		// Sharko's own sentence for the provider's answer; anything else
 		// (an answer Sharko could not read) goes to the log only.
 		orchestrator.LogAnswerFailure(r.Context(), "ai_config_test", "", err)
-		writeJSON(w, http.StatusOK, map[string]interface{}{
+		resp := map[string]interface{}{
 			"status":  "error",
 			"message": ai.FailureSentence(err),
-		})
+		}
+		// The provider took the key but the account has no credit (402).
+		// The settings are right, so the form lets the admin save them
+		// (walk C4: a valid key with no credit could not be saved at all).
+		if ai.KeyAcceptedNoCredit(err) {
+			resp["key_accepted"] = true
+		}
+		writeJSON(w, http.StatusOK, resp)
 		return
 	}
 

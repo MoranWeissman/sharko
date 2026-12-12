@@ -278,29 +278,16 @@ import (
 // registered cluster's connection. It makes no log call that carries an error
 // text and does not search for credential characters.
 //
-// 474 since the install-and-use suite added three untagged files under
-// tests/install (doc.go, sweep.go, cmd/sweep/main.go). None logs or searches
-// for credential characters.
+// 476 since main added internal/testutil/rawleak/rawleak.go (the one helper
+// tests use to check an answer carries no raw status code) and walk C4's
+// internal/ai/fleet.go and internal/api/ai_fleet.go. None logs an error text
+// or searches for credential characters.
 //
-// 479 since the install suite's docs reader added the untagged package
-// tests/install/docsteps (extract.go, shell.go, bind.go, manifest.go,
-// check.go). It reads docs pages and splits shell text into words. It does not
-// log, and it does not search for credential characters.
-//
-// 483 since the user check added the untagged package tests/verifyinstall
-// (verify.go). It runs the CLI, reads a few Sharko API answers and prints
-// lines to its writer. It does not log, and it does not search for credential
-// characters.
-//
-// 484 since the install suite's github run added the untagged package
-// tests/install/githubscratch (scratch.go). It talks to the GitHub API for one
-// scratch repo, never logs, and keeps the token out of every error text. It
-// does not search for credential characters.
-//
-// 486 after merging the live-run branch: it brings two more files from main
-// (internal/api/cluster_connection_probe.go, internal/orchestrator/push_source_gate.go).
-// Neither calls slog.
-const wantSweptGoFiles = 486
+// 489 since the install-and-use suite added untagged files under tests/install
+// (doc.go, sweep.go, cmd/sweep/main.go), the package tests/install/docsteps,
+// tests/verifyinstall (verify.go) and tests/install/githubscratch
+// (scratch.go). None logs, and none searches for credential characters.
+const wantSweptGoFiles = 489
 
 // logGuardSites is THE LIST. Every slog call in the swept directories that
 // touches an error or an opaque payload appears here exactly once, keyed by
@@ -320,10 +307,7 @@ const wantSweptGoFiles = 486
 // read.
 var logGuardSites = []logGuardSite{
 	{file: "cmd/schema-gen/main.go", fn: "main", msg: "schema generation failed", carriers: "ident:err", verdict: "sink"},
-	{file: "internal/ai/memory.go", fn: "load", msg: "failed to load agent memory", carriers: "ident:err", verdict: "sink"},
-	{file: "internal/ai/memory.go", fn: "load", msg: "failed to parse agent memory", carriers: "ident:err", verdict: "sink"},
-	{file: "internal/ai/memory.go", fn: "save", msg: "failed to marshal agent memory", carriers: "ident:err", verdict: "sink"},
-	{file: "internal/ai/memory.go", fn: "save", msg: "failed to save agent memory", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/ai/agent.go", fn: "Chat", msg: "agent tool failed", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/addon_ops_v4.go", fn: "pushSecretSource", msg: "[secrets] could not open the secrets store to check an addon's secret", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/adopt_finish.go", fn: "finishAdoptCluster", msg: "adopt finish: adopted, but the waiting mark could not be taken off", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/adopt_finish.go", fn: "finishAdoptCluster", msg: "adopt finish: could not read the cluster's ArgoCD connection", carriers: "ident:err", verdict: "sink"},

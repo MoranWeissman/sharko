@@ -162,10 +162,18 @@ spec:
 	}
 
 	client := NewClient(Config{Provider: ProviderOllama, OllamaURL: srv.URL})
+	// The catalog entry comes through the FleetReader now (walk C4), as
+	// AddonService.ListAddons would hand it over: the address as written,
+	// token and all. The v3 file above is still the source of that entry.
+	entries, err := config.NewParser().ParseAddonsCatalog(catalogYAML)
+	if err != nil {
+		t.Fatalf("parse catalog fixture: %v", err)
+	}
 	exec := &ToolExecutor{
 		parser:  config.NewParser(),
 		fetcher: helm.NewFetcher(),
 		gp:      aiCatalogProvider{yaml: catalogYAML},
+		fleet:   &fakeFleet{addons: entries},
 	}
 	a := &Agent{client: client, executor: exec}
 	a.messages = []ChatMessage{{Role: "system", Content: "test"}}
@@ -196,16 +204,18 @@ spec:
 	//
 	// Typed out here as a literal, not read from the constant the code
 	// assigned — a test that quotes the code passes whatever the code says.
-	const wantSentence = "That step did not complete. Sharko is not passing on the underlying message, because a failure from a chart repository, a Git host or a credentials backend can quote an address that carries an access token."
-	if !strings.Contains(posted, wantSentence) {
-		t.Errorf("the model was never told the step failed.\nwant the conversation to contain:\n%q\n\ngot:\n%s", wantSentence, posted)
+	//
+	// Walk C4: the sentence is now a plain one with the KIND of failure in
+	// words ("the connection was refused", "Sharko could not use that
+	// address", ...). Go type names ("chain=*url.Error...") told a person
+	// nothing and must not be posted any more.
+	const wantStart = "Error executing list_chart_versions: That step did not complete: "
+	const wantEnd = ". The server log has more detail."
+	if !strings.Contains(posted, wantStart) || !strings.Contains(posted, wantEnd) {
+		t.Errorf("the model was never told the step failed.\nwant the conversation to contain %q ... %q\n\ngot:\n%s", wantStart, wantEnd, posted)
 	}
-	if wantSentence != credsafe.ToolFailureMessage {
-		t.Errorf("the sentence in the code has changed and this test's literal has not been updated with it:\ncode: %q\ntest: %q", credsafe.ToolFailureMessage, wantSentence)
-	}
-	// And roughly WHY, so the model can say "the repository did not answer".
-	if !strings.Contains(posted, "chain=") {
-		t.Errorf("the model was told nothing about the KIND of failure — LogClass's type chain is missing:\n%s", posted)
+	if strings.Contains(posted, "chain=") || strings.Contains(posted, "unclassified") {
+		t.Errorf("Go type names reached the model provider:\n%s", posted)
 	}
 }
 

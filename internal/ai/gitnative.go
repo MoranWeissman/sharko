@@ -34,6 +34,10 @@ const (
 	envAIOllamaURL   = "AI_OLLAMA_URL"
 	envAIOllamaModel = "AI_OLLAMA_MODEL"
 	envAIAgentModel  = "AI_AGENT_MODEL"
+
+	// envGitOpsActions is the Helm switch gitops.actions.enabled. The chart
+	// sets it only when the switch is on.
+	envGitOpsActions = "GITOPS_ACTIONS_ENABLED"
 )
 
 // aiSetString overwrites *dst with the env value when the env var is set and
@@ -80,6 +84,18 @@ func MergeGitNativeFromEnv(cfg Config) (Config, bool) {
 			cfg.MaxIterations = n
 			changed = true
 		}
+	}
+
+	// gitops.actions.enabled (walk C4, finding 3). Unlike the fields above,
+	// the AI settings page has no control for it: Helm is its ONLY source.
+	// So the saved copy never counts, in either direction. It used to: a UI
+	// save stored false, and at the next start that stored false replaced
+	// the whole config, so turning the switch on in Helm did nothing. The
+	// chart writes the variable only when the switch is on, so "not set"
+	// means off.
+	if helmOn := os.Getenv(envGitOpsActions) == "true"; cfg.GitOpsEnabled != helmOn {
+		cfg.GitOpsEnabled = helmOn
+		changed = true
 	}
 
 	return cfg, changed

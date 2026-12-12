@@ -2215,6 +2215,71 @@ describe('FirstRunWizard — Prefix field belongs to AWS Secrets Manager only (L
   })
 })
 
+// After "Clear all configuration and start over" the wizard stays mounted
+// (the app no longer swaps in a spinner on a refresh). Nothing from the
+// deleted connection may reach the new one.
+describe('FirstRunWizard — clear and start over forgets the old connection', () => {
+  it('a new connection after Clear gets the defaults, not the deleted one\'s hidden settings', async () => {
+    const apiMock = apiModule.api as unknown as {
+      createConnection: ReturnType<typeof vi.fn>
+      updateConnection: ReturnType<typeof vi.fn>
+      deleteConnection: ReturnType<typeof vi.fn>
+    }
+    mockState.connections = [
+      {
+        ...resumeConnection,
+        provider: { type: 'k8s-secrets', namespace: 'old-ns' },
+        gitops: {
+          base_branch: 'trunk',
+          branch_prefix: 'old/',
+          commit_prefix: 'old:',
+          pr_auto_merge: true,
+          host_cluster_name: 'old-hub',
+        },
+      },
+    ]
+    // The delete empties the list, as the real refresh does.
+    apiMock.deleteConnection.mockImplementationOnce(async () => {
+      mockState.connections = []
+      return { status: 'deleted' }
+    })
+    renderWizard(4)
+    fireEvent.click(screen.getByRole('button', { name: /^Back$/ }))
+    await screen.findByRole('button', { name: /Save & Continue/i })
+    fireEvent.click(screen.getByRole('button', { name: /^Back$/ }))
+    const clearBtn = await screen.findByRole('button', {
+      name: /Clear all configuration and start over/i,
+    })
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    fireEvent.click(clearBtn)
+    await waitFor(() => expect(apiMock.deleteConnection).toHaveBeenCalled())
+    confirmSpy.mockRestore()
+
+    fireEvent.click(await screen.findByRole('button', { name: /Get Started/i }))
+    fireEvent.change(await screen.findByPlaceholderText('https://github.com/your-org/your-repo'), {
+      target: { value: 'https://github.com/new/repo' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /Test Connection/i }))
+    await screen.findByText(/Connected/i)
+    fireEvent.click(screen.getByRole('button', { name: /Next/i }))
+    await screen.findByRole('button', { name: /Save & Continue/i })
+    fireEvent.click(screen.getByRole('button', { name: /Test Connection/i }))
+    await screen.findByText(/Connected/i)
+    apiMock.createConnection.mockClear()
+    fireEvent.click(screen.getByRole('button', { name: /Save & Continue/i }))
+    await waitFor(() => expect(apiMock.createConnection).toHaveBeenCalledTimes(1))
+    const payload = apiMock.createConnection.mock.calls[0][0]
+    expect(apiMock.updateConnection).not.toHaveBeenCalledWith('github-foo-bar', expect.anything())
+    expect(payload.gitops).toEqual({
+      base_branch: 'main',
+      branch_prefix: 'sharko/',
+      commit_prefix: 'sharko:',
+      pr_auto_merge: false,
+    })
+    expect(payload.provider?.namespace).not.toBe('old-ns')
+  })
+})
+
 // LO-11 B2 — a resume-mode save sends back the saved values the wizard does
 // not show. The server replaces the whole provider block, and keeps a saved
 // GitOps value only when the request leaves it empty.
@@ -2631,9 +2696,11 @@ describe('FirstRunWizard - Git provider for Gitea and self-hosted servers', () =
     renderWizard()
     fireEvent.click(screen.getByRole('button', { name: /Get Started/i }))
     expect(GIT_PROVIDER_HELP).toBe(
-      'GitHub, GitHub Enterprise and Azure DevOps are picked from the address. For Gitea or a server you run yourself, choose the provider here.',
+      'GitHub (github.com) and Azure DevOps are picked from the address. For a Gitea server, choose the provider here. GitHub Enterprise Server is not supported yet.',
     )
     expect(screen.getByText(GIT_PROVIDER_HELP)).toBeInTheDocument()
     expect(document.body.textContent).not.toContain('(auto-detected from URL)')
+    expect(document.body.textContent).not.toContain('including GitHub Enterprise')
+    expect(document.body.textContent).not.toContain('a server you run yourself')
   })
 })

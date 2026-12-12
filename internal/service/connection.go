@@ -357,6 +357,9 @@ func (s *ConnectionService) Create(req models.CreateConnectionRequest) error {
 		}
 		return wrapValidationError(fmt.Sprintf("invalid git URL: %s", err), err)
 	}
+	if err := CheckGitHubHost(req.Git); err != nil {
+		return err
+	}
 	conn := models.Connection{
 		Name:                req.Name,
 		Description:         req.Description,
@@ -396,14 +399,14 @@ func (s *ConnectionService) Create(req models.CreateConnectionRequest) error {
 // wedges at the step 3 → 4 transition.
 //
 // Why a separate helper rather than reusing models.GitRepoConfig.ParseRepoURL:
-// ParseRepoURL treats every non-Azure host as GitHub Enterprise, so
+// ParseRepoURL treats every non-Azure host as GitHub, so
 // gitlab.com / bitbucket.org / random typos would silently be classified
 // as github and fail later with an opaque GitHub-API error. deriveProviderFromURL
 // is a strict whitelist that surfaces the unsupported host early with a
 // crisp ErrValidation message naming exactly which hosts Sharko supports.
 //
 // Recognized hosts:
-//   - GitHub:      github.com, *.github.com (GitHub Enterprise w/ subdomain)
+//   - GitHub:      github.com, *.github.com
 //   - Azure DevOps: dev.azure.com, *.visualstudio.com (legacy ADO host)
 //
 // Test-only escape hatch: Hosts listed in SHARKO_E2E_GIT_HOSTS_ALLOWLIST
@@ -431,19 +434,63 @@ func deriveProviderFromURL(repoURL string) (string, error) {
 		return string(models.GitProviderAzureDevOps), nil
 	}
 
-	// Test-only opt-in env-var allowlist. Short-circuit on empty/unset
-	// so the steady-state (production) path does zero work.
-	if extra := os.Getenv("SHARKO_E2E_GIT_HOSTS_ALLOWLIST"); extra != "" {
-		for _, h := range strings.Split(extra, ",") {
-			h = strings.TrimSpace(strings.ToLower(h))
-			if h != "" && h == host {
-				slog.Debug("connection: git host accepted via SHARKO_E2E_GIT_HOSTS_ALLOWLIST", "host", host)
-				return string(models.GitProviderGitHub), nil
-			}
-		}
+	// Test-only opt-in env-var allowlist.
+	if e2eAllowedGitHost(host) {
+		return string(models.GitProviderGitHub), nil
 	}
 
 	return "", newValidationError("%s", GitProviderUnknownForHostSentence(host))
+}
+
+// e2eAllowedGitHost reports whether host is listed in
+// SHARKO_E2E_GIT_HOSTS_ALLOWLIST. Short-circuits on empty/unset so the
+// steady-state (production) path does zero work.
+func e2eAllowedGitHost(host string) bool {
+	extra := os.Getenv("SHARKO_E2E_GIT_HOSTS_ALLOWLIST")
+	if extra == "" {
+		return false
+	}
+	for _, h := range strings.Split(extra, ",") {
+		h = strings.TrimSpace(strings.ToLower(h))
+		if h != "" && h == host {
+			slog.Debug("connection: git host accepted via SHARKO_E2E_GIT_HOSTS_ALLOWLIST", "host", host)
+			return true
+		}
+	}
+	return false
+}
+
+// GitHubHostNotSupportedSentence is what Sharko says when the Git provider is
+// GitHub but the repository address is not on github.com. Sharko's GitHub
+// client only ever talks to api.github.com, so sending the token on would be
+// wrong. Pinned word for word in the tests.
+const GitHubHostNotSupportedSentence = "GitHub Enterprise Server is not supported yet. Sharko can only use GitHub with an address on github.com, so it did not send your token anywhere. Use a github.com address, or choose Gitea if this is a Gitea server."
+
+// ErrGitHubHostNotSupported is the error form of GitHubHostNotSupportedSentence.
+// It matches ErrValidation, so the API answers 400.
+var ErrGitHubHostNotSupported = newValidationError("%s", GitHubHostNotSupportedSentence)
+
+// CheckGitHubHost refuses a GitHub connection whose repository address is not
+// on github.com (or a *.github.com name). It does nothing for other providers,
+// and nothing when there is no address (the owner/repo fields were given
+// directly). Call it after ParseRepoURL, which may have changed the provider.
+func CheckGitHubHost(g models.GitRepoConfig) error {
+	if g.Provider != models.GitProviderGitHub || g.RepoURL == "" {
+		return nil
+	}
+	u, err := url.Parse(strings.TrimSuffix(g.RepoURL, ".git"))
+	if err != nil || u.Hostname() == "" {
+		return nil // the address check says its own sentence
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "github.com" || strings.HasSuffix(host, ".github.com") {
+		return nil
+	}
+	// The allowlist is matched on u.Host in deriveProviderFromURL; match both.
+	if e2eAllowedGitHost(strings.ToLower(u.Host)) || e2eAllowedGitHost(host) {
+		return nil
+	}
+	return ErrGitHubHostNotSupported
 }
 
 // awsRoleARNPattern is an IAM role ARN in any AWS partition, with an optional
@@ -826,6 +873,11 @@ func (s *ConnectionService) TestCredentials(ctx context.Context, conn *models.Co
 		// (which reads as "ok").
 		return err, ErrArgocdNotTested, auth
 	}
+	// A GitHub address that is not on github.com: say so before any token
+	// is sent to api.github.com.
+	if err := CheckGitHubHost(conn.Git); err != nil {
+		return err, ErrArgocdNotTested, auth
+	}
 
 	// Track git auth source
 	if conn.Git.Token != "" {
@@ -928,6 +980,9 @@ func (s *ConnectionService) getActiveConn() (*models.Connection, error) {
 func (s *ConnectionService) buildGitProvider(conn *models.Connection) (gitprovider.GitProvider, error) {
 	switch conn.Git.Provider {
 	case models.GitProviderGitHub:
+		if err := CheckGitHubHost(conn.Git); err != nil {
+			return nil, err
+		}
 		token := conn.Git.Token
 		if token == "" && s.devMode {
 			token = os.Getenv("GITHUB_TOKEN")

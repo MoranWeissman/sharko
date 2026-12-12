@@ -84,18 +84,27 @@ type Config struct {
 	Limits Limits
 }
 
+// env reads one name through getenv, or straight from the process
+// environment when getenv is nil.
+func env(getenv func(string) string, name string) string {
+	if getenv == nil {
+		return os.Getenv(name)
+	}
+	return getenv(name)
+}
+
 // ConfigFromEnv reads the settings from the environment.
 func ConfigFromEnv(getenv func(string) string) Config {
 	c := Config{
-		URL: strings.TrimRight(strings.TrimSpace(getenv("SHARKO_URL")), "/"), Cluster: strings.TrimSpace(getenv("VERIFY_CLUSTER")),
-		User: getenv("SHARKO_VERIFY_USER"), Password: getenv("SHARKO_VERIFY_PASSWORD"),
-		CLI: getenv("SHARKO_CLI"), KubeContext: strings.TrimSpace(getenv("VERIFY_KUBECONTEXT")),
-		CleanOld: getenv("VERIFY_CLEAN_OLD") == "1",
+		URL: strings.TrimRight(strings.TrimSpace(env(getenv, "SHARKO_URL")), "/"), Cluster: strings.TrimSpace(env(getenv, "VERIFY_CLUSTER")),
+		User: env(getenv, "SHARKO_VERIFY_USER"), Password: env(getenv, "SHARKO_VERIFY_PASSWORD"),
+		CLI: env(getenv, "SHARKO_CLI"), KubeContext: strings.TrimSpace(env(getenv, "VERIFY_KUBECONTEXT")),
+		CleanOld: env(getenv, "VERIFY_CLEAN_OLD") == "1",
 	}
-	if d, err := time.ParseDuration(getenv("VERIFY_TIMEOUT")); err == nil && d > 0 {
+	if d, err := time.ParseDuration(env(getenv, "VERIFY_TIMEOUT")); err == nil && d > 0 {
 		c.Timeout = d
 	}
-	if d, err := time.ParseDuration(getenv("VERIFY_REVIEW_WAIT")); err == nil && d > 0 {
+	if d, err := time.ParseDuration(env(getenv, "VERIFY_REVIEW_WAIT")); err == nil && d > 0 {
 		c.ReviewWait = d
 	}
 	return c

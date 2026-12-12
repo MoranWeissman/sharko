@@ -274,6 +274,10 @@ var settings = []Setting{
 	{Name: "SHARKO_E2E_GITEA_REPO", Kind: TestHarness, Summary: "Repository name the live Gitea e2e suite runs against.", ReaderFile: readerGiteaLive},
 	{Name: "SHARKO_E2E_GITEA_BASE", Kind: TestHarness, Summary: "API base path when that Gitea server does not use the default.", ReaderFile: readerGiteaLive},
 	{Name: "SHARKO_INSTALL_IMAGE", Kind: TestHarness, Summary: "An already-built Sharko image the install-and-use suite uses instead of building one.", ReaderFile: "tests/install/build.go"},
+	{Name: "SHARKO_URL", Kind: TestHarness, Summary: "Address of the running Sharko the install check talks to.", ReaderFile: "tests/verifyinstall/verify.go"},
+	{Name: "SHARKO_VERIFY_USER", Kind: TestHarness, Summary: "Login the install check (tests/verifyinstall) signs in with; needs the admin or operator role.", ReaderFile: "tests/verifyinstall/verify.go"},
+	{Name: "SHARKO_VERIFY_PASSWORD", Kind: TestHarness, Secret: true, Summary: "Password for that login.", ReaderFile: "tests/verifyinstall/verify.go"},
+	{Name: "SHARKO_CLI", Kind: TestHarness, Summary: "Path of the sharko program the install check runs; default sharko.", ReaderFile: "tests/verifyinstall/verify.go"},
 
 	// ---------------------------------------------------------------
 	// Deprecated aliases

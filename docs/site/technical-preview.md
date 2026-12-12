@@ -51,6 +51,7 @@ what it found, and what it did not cover, is written up in
 - **Chart repositories that need a sign-in.** Catalog repository addresses
   must be credential-free — see section 1. Naming a Kubernetes Secret or an
   AWS Secrets Manager entry instead is work for after the preview.
+- **GitHub Enterprise Server.** GitHub Enterprise Server is not supported yet. Sharko's GitHub support talks to github.com only. If you choose GitHub with an address that is not on github.com, Sharko refuses it and sends your token nowhere. Use github.com, Azure DevOps, or Gitea.
 - **Anything hosted where you do not control how many copies run.**
 - **Installing it and then leaving it alone.** Expect bugs, expect things to
   change between releases, and expect to read the release notes.

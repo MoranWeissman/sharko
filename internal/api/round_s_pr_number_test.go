@@ -16,6 +16,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/argosecrets"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
 	"github.com/MoranWeissman/sharko/internal/takeover"
+	"github.com/MoranWeissman/sharko/internal/testutil/rawleak"
 )
 
 // EP3 dry run round S, S14: the take over sentences never say "PR #0" or
@@ -94,7 +95,7 @@ func TestTakeover_AutoMergeFails_207WaitingWithMergeError(t *testing.T) {
 		t.Fatal("the connection was swapped although the pull request is not merged")
 	}
 	for _, bad := range []string{"ghp_fakeleak123", "405", "PR created but merge failed"} {
-		if strings.Contains(w.Body.String(), bad) {
+		if rawleak.Contains(w.Body.String(), bad) {
 			t.Fatalf("answer carries the raw merge error (%q): %s", bad, w.Body.String())
 		}
 	}

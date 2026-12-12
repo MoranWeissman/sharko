@@ -31,6 +31,14 @@ var writeToolActions = map[string]string{
 	"refresh_argocd_app":   "reconciler.trigger",
 }
 
+// operatorOnlyReadTools are tools that change nothing but can show secrets, so
+// a viewer must not use them through the assistant. They have no REST twin, so
+// they are not in writeToolActions (the parity test needs a REST route for
+// every entry there). Pod logs can hold tokens and passwords.
+var operatorOnlyReadTools = map[string]authz.Role{
+	"get_pod_logs": authz.RoleOperator,
+}
+
 // WriteToolActions returns a copy of the tool→action mapping so external
 // packages (notably internal/api's mechanical authz-completeness test, v4-8-4)
 // can verify — without duplicating this table by hand — that every AI write
@@ -50,6 +58,13 @@ func WriteToolActions() map[string]string {
 // tools it returns a non-nil refusal error when the caller's role is below the
 // required level — mirroring the 403 the equivalent REST endpoint would return.
 func authorizeWriteTool(callerRole authz.Role, toolName string) error {
+	if need, ok := operatorOnlyReadTools[toolName]; ok {
+		if callerRole.AtLeast(need) {
+			return nil
+		}
+		return fmt.Errorf("permission denied: %q requires role %q, you have %q",
+			toolName, need, callerRole)
+	}
 	action, isWrite := writeToolActions[toolName]
 	if !isWrite {
 		return nil

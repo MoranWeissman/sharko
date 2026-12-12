@@ -35,7 +35,7 @@ Content-Type: application/json
 {"username": "admin", "password": "your-password"}
 ```
 
-Response includes a JWT token. Pass it as a Bearer token:
+Response includes a session token. Pass it as a Bearer token:
 
 ```
 Authorization: Bearer <token>

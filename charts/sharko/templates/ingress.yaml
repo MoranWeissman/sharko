@@ -6,7 +6,20 @@ metadata:
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "sharko.labels" . | nindent 4 }}
-  {{- with .Values.ingress.annotations }}
+  {{- /*
+    ingress.blockMetrics (default false): add an nginx server-snippet that
+    answers 404 for /metrics on every host of this Ingress. /metrics has no
+    login. Prometheus reads the Service, not the Ingress, so it is not
+    affected. A snippet you already set in ingress.annotations is kept, ours
+    is added after it.
+  */}}
+  {{- $annotations := deepCopy (.Values.ingress.annotations | default dict) }}
+  {{- if .Values.ingress.blockMetrics }}
+  {{- $snippetKey := "nginx.ingress.kubernetes.io/server-snippet" }}
+  {{- $mine := "location = /metrics {\n  return 404;\n}" }}
+  {{- $_ := set $annotations $snippetKey (trim (printf "%s\n%s" (index $annotations $snippetKey | default "") $mine)) }}
+  {{- end }}
+  {{- with $annotations }}
   annotations:
     {{- toYaml . | nindent 4 }}
   {{- end }}

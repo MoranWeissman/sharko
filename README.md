@@ -76,11 +76,15 @@ If DIY serves you well, keep it. Sharko is for teams who want that same pattern 
 
 No Kubernetes cluster required — mock backends simulate ArgoCD, Git, and secrets providers.
 
+This needs Go 1.26 and Node.js 22 (20.19 or newer also works), plus `make`. The first run installs the UI packages, so it takes a few minutes.
+
 ```bash
 git clone https://github.com/MoranWeissman/sharko.git
 cd sharko
 make demo
 ```
+
+If port 8080 is taken, pick another one: `make demo PORT=8081`.
 
 Open [http://localhost:8080](http://localhost:8080) and log in with `admin` / `admin` (admin role) or `qa` / `sharko` (viewer role).
 
@@ -163,7 +167,7 @@ Backstage / Port.io / Terraform:
 
 Sharko Server (in-cluster):
   +-- UI (React dashboard with first-run wizard)
-  +-- API (REST endpoints, JWT + API key auth)
+  +-- API (REST endpoints, session token + API key auth)
   +-- Orchestrator (workflow engine, Git-serialized via mutex)
   +-- ArgoCD client (service-discovery + account token auth)
   +-- Git client (GitHub, Azure DevOps, Gitea)
@@ -179,8 +183,8 @@ The server holds the platform credentials — the ArgoCD token, the Git token, a
 
 | Layer | Technology |
 |-------|------------|
-| Backend | Go 1.25, net/http, Cobra CLI framework |
-| Frontend | React 18, TypeScript, Vite |
+| Backend | Go 1.26, net/http, Cobra CLI framework |
+| Frontend | React 19, TypeScript, Vite |
 | Styling | Tailwind CSS v4, shadcn/ui components |
 | GitOps | ArgoCD ApplicationSets, Helm charts |
 | API docs | Swagger / OpenAPI (swag) |
@@ -326,7 +330,7 @@ Sharko is an open project that follows CNCF-style governance and community conve
 | [Threat Model](docs/design/2026-08-08-threat-model-v4.md) | The v4 threat model: how a secret value moves through Sharko, the checks that guard it, what permissions Sharko holds, and what's honestly not built yet |
 | [ADOPTERS.md](ADOPTERS.md) | Organizations using Sharko — add yours! |
 
-GitHub Discussions is not turned on for this repo yet, so for now, project Q&A, design discussion, bug reports, and feature requests all go through the [issue tracker](https://github.com/MoranWeissman/sharko/issues/new/choose). For security issues, follow [SECURITY.md](SECURITY.md) — please do not file security reports as public issues.
+Questions, ideas and design talk go to [GitHub Discussions](https://github.com/MoranWeissman/sharko/discussions). Bug reports and feature requests go to the [issue tracker](https://github.com/MoranWeissman/sharko/issues/new/choose). For security issues, follow [SECURITY.md](SECURITY.md) — please do not file security reports as public issues.
 
 This project is built with the help of AI coding agents — see [Developing with AI](docs/site/developer-guide/developing-with-ai.md) and [CONTRIBUTING.md](CONTRIBUTING.md#ai-agent-collaborators). The AI workflow skills under `.claude/skills/bmad-*` come from the [BMAD-METHOD](https://github.com/bmad-code-org/BMAD-METHOD) project (MIT license, BMad Code, LLC) — see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 

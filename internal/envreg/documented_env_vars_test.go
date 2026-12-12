@@ -151,7 +151,6 @@ var knownUndocumentedClaims = map[string]documentedClaim{
 	// --- shell-local: the runbook assigns the variable itself, in the
 	// --- snippet the reader is about to run. Never a Sharko setting ---
 	"SHARKO_NS":                  {why: "shell-local: the namespace the operator types once and reuses across a runbook's commands"},
-	"SHARKO_URL":                 {why: "shell-local: the Sharko base URL in runbook and smoke-test curl commands"},
 	"SHARKO_TOKEN":               {why: "shell-local: the caller's own API token, held for curl"},
 	"SHARKO_SECRETS_NS":          {why: "shell-local: namespace with a ${VAR:-default} fallback"},
 	"SHARKO_EKS_TEST_ACCOUNT_ID": {why: "shell-local: the EKS runbook exports the reader's own AWS account id for scripts/eks-live-test.sh"},

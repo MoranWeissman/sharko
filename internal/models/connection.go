@@ -44,7 +44,8 @@ const UnreadableRepoAddressSentence = "Sharko cannot read the Git repository add
 // ParseRepoURL populates provider, owner/repo (or org/project/repo) from a Git URL.
 // Supports:
 //   - https://github.com/owner/repo
-//   - https://github.example.com/owner/repo (GitHub Enterprise)
+//   - https://github.example.com/owner/repo (parsed, but the service refuses
+//     a GitHub connection whose host is not on github.com)
 //   - https://dev.azure.com/org/project/_git/repo
 //   - https://org.visualstudio.com/project/_git/repo
 //
@@ -124,7 +125,7 @@ func (g *GitRepoConfig) ParseRepoURL() error {
 		return nil
 	}
 
-	// GitHub (github.com or any other host = GitHub Enterprise) OR Gitea.
+	// GitHub OR Gitea (the service refuses a GitHub host that is not github.com).
 	// Gitea URLs have the same owner/repo shape as GitHub, but the provider
 	// must be set explicitly by the caller (a bare self-hosted URL cannot
 	// self-identify Gitea vs GitHub-Enterprise).

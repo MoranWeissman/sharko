@@ -4,11 +4,13 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -195,6 +197,12 @@ var serveCmd = &cobra.Command{
 		}
 		if envStatic := os.Getenv("SHARKO_STATIC_DIR"); envStatic != "" {
 			staticDir = envStatic
+		}
+		// A folder that is missing, or has no index.html, used to start a server
+		// that answered "404 page not found" at the front door. Stop instead,
+		// before anything else starts.
+		if err := checkStaticDir(staticDir); err != nil {
+			return err
 		}
 
 		// Which proxies may tell Sharko who the caller is.
@@ -1860,6 +1868,34 @@ func loadSecretsEnv(path string) error {
 	}
 	if count > 0 {
 		slog.Info("loaded secrets from file", "count", count, "path", path)
+	}
+	return nil
+}
+
+// StaticDirMissingSentence and StaticDirNoIndexSentence are what `sharko serve`
+// says when the folder given with --static (or SHARKO_STATIC_DIR) cannot serve
+// the UI. Pinned word for word in the tests.
+func staticDirMissingSentence(dir string) string {
+	return fmt.Sprintf("The folder %q given for the UI files does not exist. Build the UI first (cd ui && npm ci && npm run build), or leave --static out to run without the UI.", dir)
+}
+
+func staticDirNoIndexSentence(dir string) string {
+	return fmt.Sprintf("The folder %q given for the UI files has no index.html in it. Build the UI first (cd ui && npm ci && npm run build), or leave --static out to run without the UI.", dir)
+}
+
+// checkStaticDir returns nil for an empty dir (no UI wanted) or a folder that
+// holds an index.html. Otherwise it returns a plain sentence.
+func checkStaticDir(dir string) error {
+	if dir == "" {
+		return nil
+	}
+	clean := filepath.Clean(dir)
+	info, err := os.Stat(clean) // #nosec G703 -- the folder is the operator's own --static flag, read only to check it exists; nothing is read from it or served from a request path
+	if err != nil || !info.IsDir() {
+		return errors.New(staticDirMissingSentence(dir))
+	}
+	if idx, err := os.Stat(filepath.Join(clean, "index.html")); err != nil || idx.IsDir() { // #nosec G703 -- same as above
+		return errors.New(staticDirNoIndexSentence(dir))
 	}
 	return nil
 }

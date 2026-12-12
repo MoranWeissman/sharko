@@ -1,5 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
-import { lazy, Suspense, useState, useEffect, useCallback, useMemo } from 'react'
+import { lazy, Suspense, useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { Loader2 } from 'lucide-react'
 import { AuthProvider, useAuth } from '@/hooks/useAuth'
 import { ConnectionProvider, useConnections } from '@/hooks/useConnections'
@@ -234,6 +234,18 @@ export function ConnectedApp() {
       }
     }
   }, [loading, connections.length, fetchRepoStatus])
+
+  // A saved change (a fixed token, say) refreshes the connection list in the
+  // background without a spinner, so look at the repo again right away rather
+  // than leaving the red banner up until the next poll. Not while a wizard is
+  // open (see above), and not on the first load (the effect above does that).
+  const lastConnections = useRef(connections)
+  useEffect(() => {
+    if (lastConnections.current === connections) return
+    lastConnections.current = connections
+    if (loading || connections.length === 0 || wizardOnScreen) return
+    void fetchRepoStatus()
+  }, [connections, loading, wizardOnScreen, fetchRepoStatus])
 
   // Show spinner while loading connections or checking repo status
   if (loading || checkingRepo) {

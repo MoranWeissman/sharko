@@ -45,7 +45,7 @@ func TestDocsLoF2Pins(t *testing.T) {
 		{status, "A cluster whose EKS renewal is failing counts as not connected, even when ArgoCD last reported it as connected."},
 		{connect, "The cluster logins page tells you when Sharko last read the logins from your secrets store (\"Cluster logins last read ...\") or says \"Cluster logins not read yet.\" if it has not read them since it started."},
 		{connect, "**Check all now** only checks. It does not change anything."},
-		{connect, "in the **Git provider** field. The field offers **Work it out from the address**, **GitHub (including GitHub Enterprise)** and **Gitea**."},
+		{connect, "in the **Git provider** field. The field offers **Work it out from the address**, **GitHub (github.com)** and **Gitea**. GitHub Enterprise Server is not supported yet."},
 		{gitea, "You can also pick it later in **Settings → Connection**, in the **Git provider** field."},
 		{secrets, "In **Settings → Secrets Provider**, **Default AWS role (optional)** is the role Sharko signs in to your EKS clusters with when a cluster has no role of its own."},
 		{secrets, "When you save the connection through `PUT /api/v1/connections/{name}`, an empty `role_arn` that you send clears the role, a `role_arn` you leave out keeps it, and a value that is not an IAM role ARN is refused with `400`."},

@@ -26,7 +26,7 @@ Sharko maintains one active ArgoCD connection and one active Git connection. You
 
 | Field | Description |
 |-------|-------------|
-| **Provider** | GitHub, Azure DevOps, or Gitea (see [Gitea Provider reference](../operator/gitea-provider.md) for Gitea-specific fields and limits). You pick it in the first-run wizard, and later in **Settings → Connection**, in the **Git provider** field. The field offers **Work it out from the address**, **GitHub (including GitHub Enterprise)** and **Gitea**. |
+| **Provider** | GitHub, Azure DevOps, or Gitea (see [Gitea Provider reference](../operator/gitea-provider.md) for Gitea-specific fields and limits). You pick it in the first-run wizard, and later in **Settings → Connection**, in the **Git provider** field. The field offers **Work it out from the address**, **GitHub (github.com)** and **Gitea**. GitHub Enterprise Server is not supported yet. |
 | **Repository URL** | The addons repo URL (e.g., `https://github.com/your-org/addons-repo`) |
 | **Personal Access Token** | PAT with `repo` read/write (GitHub), `Code (Read & Write)` (Azure DevOps), or an access token with repo read/write (Gitea) |
 
@@ -225,4 +225,6 @@ Configure the AI assistant provider.
 
 No provider is set up until you pick one. The AI assistant shows up as a floating panel on every page **only after a provider is saved**. With no provider, the panel does not appear anywhere and nothing on the page says why. Open **Settings → AI** to set one up (the first-run guide has the steps). When it is on, the panel is context-aware: it knows which cluster or addon you are currently viewing.
 
-The assistant can only change things when write actions are switched on for the whole install: the Helm value `gitops.actions.enabled: true` (the environment variable `GITOPS_ACTIONS_ENABLED=true`). There is no switch for this in the AI settings. With it on, a write tool (enable or disable an addon, change a catalog version, sync or refresh an ArgoCD app) needs the same role as the same action done by hand. Enabling or disabling an addon and syncing need `operator`, and a viewer is refused.
+The assistant can only change things when write actions are switched on for the whole install: the Helm value `gitops.actions.enabled: true` (the environment variable `GITOPS_ACTIONS_ENABLED=true`). There is no switch for this in the AI settings. Helm wins: saving the AI settings never turns it on or off. With it off, the assistant is not offered the write tools, and Sharko refuses one if the model asks anyway. With it on, a write tool (enable or disable an addon, change a catalog version, sync or refresh an ArgoCD app) needs the same role as the same action done by hand. All five need `operator`, and a viewer is refused.
+
+Only an admin sees the **Test**, **Disable** and **Edit** buttons and the "Annotate values on generate" switch. Other users see the settings read-only. **Disable** asks first, because it turns AI off and deletes the saved API key.

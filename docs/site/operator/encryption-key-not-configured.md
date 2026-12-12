@@ -12,7 +12,7 @@ Before you start, set up the shell variables from [First checks](troubleshooting
 Sharko uses one encryption key for everything it saves in encrypted form: the Git and ArgoCD
 connection (in the `sharko-connections` Secret), each user's personal Git token, and the AI
 settings. The Helm chart makes a random key on the first install and keeps it in the chart's own
-Secret (named `sharko` when the release is called `sharko`, otherwise `<release>-sharko`), under
+Secret (named the same name as the release if the release name has `sharko` in it, otherwise `<release>-sharko`), under
 the key `SHARKO_ENCRYPTION_KEY`. The pod gets it from there as an env var. It is not a Helm value.
 
 ## What you see
@@ -65,10 +65,13 @@ never see this answer, because there Sharko does not start without the key.
 
 ## How to fix it
 
-1. **Check the key is in the Secret.** This shows only the key names, not the values:
+1. **Check the key is in the Secret.** First set the Secret's name (see the rule near the top of
+   this page; this finds it by the release name). This shows only the key names, not the values:
 
    ```sh
-   kubectl -n "$SHARKO_NS" get secret sharko -o json | jq '.data | keys'
+   SECRET_NAME=$(kubectl -n "$SHARKO_NS" get secret -l app.kubernetes.io/instance=<release> \
+     -o name | grep -v -e connections -e auth -e api-tokens -e ai-config | head -1 | cut -d/ -f2)
+   kubectl -n "$SHARKO_NS" get secret "$SECRET_NAME" -o json | jq '.data | keys'
    ```
 
    You should see `SHARKO_ENCRYPTION_KEY` in the list.
@@ -85,7 +88,7 @@ never see this answer, because there Sharko does not start without the key.
    from your Git history if you keep the rendered Secret there), put it back and restart:
 
    ```sh
-   kubectl -n "$SHARKO_NS" patch secret sharko --type merge \
+   kubectl -n "$SHARKO_NS" patch secret "$SECRET_NAME" --type merge \
      -p '{"stringData":{"SHARKO_ENCRYPTION_KEY":"<the old key>"}}'
    kubectl -n "$SHARKO_NS" rollout restart deploy/sharko
    ```
@@ -103,9 +106,11 @@ never see this answer, because there Sharko does not start without the key.
    - Enter the AI settings again, if you use them.
 
 5. **If ArgoCD or another GitOps tool installs Sharko**, stop it from making a new key on every
-   sync. Tell it to leave the `SHARKO_ENCRYPTION_KEY` field of the `sharko` Secret alone (in ArgoCD,
-   an `ignoreDifferences` entry for that field, with the `RespectIgnoreDifferences=true` sync
-   option). Otherwise this page will happen again at the next sync.
+   sync: bring your own key. Set `encryption.existingSecret.name` in the chart values (see
+   [Installation](installation.md#helm-installation)). Do not rely on an ArgoCD ignore rule: when
+   the chart cannot look at the live Secret, it makes a new key on every render and writes it as
+   `stringData`, which an ignore rule on the saved value does not stop. Otherwise this page will
+   happen again at the next sync.
 
 6. **Outside Kubernetes**, set the env var before you start Sharko, and keep using the same value:
 

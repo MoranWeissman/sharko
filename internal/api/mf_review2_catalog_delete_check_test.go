@@ -21,6 +21,7 @@ import (
 
 	"github.com/MoranWeissman/sharko/internal/config"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
+	"github.com/MoranWeissman/sharko/internal/testutil/rawleak"
 )
 
 // mfr2DeleteServer is the upgrade-walk repo with keda in the catalog too.
@@ -128,7 +129,7 @@ func TestDeleteFromCatalog_ClusterFileNotRead_SaysWhichFileAndWhy(t *testing.T) 
 				t.Errorf("error =\n  %v\nwant\n  %q", out["error"], want)
 			}
 			for _, banned := range []string{"could not make the change in Git", "checking cluster usage", "zz-host-words", "git.example.invalid", "403"} {
-				if strings.Contains(raw, banned) {
+				if rawleak.Contains(raw, banned) {
 					t.Errorf("the answer carries %q: %s", banned, raw)
 				}
 			}

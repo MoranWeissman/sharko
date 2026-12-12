@@ -103,7 +103,7 @@ func TestDocsWalksFPins(t *testing.T) {
 		{"docs/site/user-guide/connections.md", "`gemini`, `claude`, `openai`, `ollama`, or `custom-openai`"},
 		{"docs/site/user-guide/connections.md", "The AI assistant shows up as a floating panel on every page **only after a provider is saved**."},
 		{"docs/site/user-guide/connections.md", "There is no switch for this in the AI settings."},
-		{"docs/site/user-guide/connections.md", "in the **Git provider** field. The field offers **Work it out from the address**, **GitHub (including GitHub Enterprise)** and **Gitea**. |"},
+		{"docs/site/user-guide/connections.md", "in the **Git provider** field. The field offers **Work it out from the address**, **GitHub (github.com)** and **Gitea**. GitHub Enterprise Server is not supported yet. |"},
 		{"docs/site/operator/gitea-provider.md", "You can also pick it later in **Settings → Connection**, in the **Git provider** field."},
 		{"docs/site/operator/ai-config.md", "| Custom OpenAI-compatible (`custom-openai`) | API key and base URL |"},
 		// secrets provider

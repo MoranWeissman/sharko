@@ -82,6 +82,8 @@ describe('AIConfigSection — the switch, and the page after a save', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Disable' })).toBeInTheDocument())
 
     await user.click(screen.getByRole('button', { name: 'Disable' }))
+    // Walk C4: Disable asks first, because it deletes the saved key.
+    await user.click(await screen.findByRole('button', { name: 'Disable and delete key' }))
 
     await waitFor(() => expect(heard).toHaveBeenCalledTimes(1))
     expect(saveAIConfigMock).toHaveBeenCalledWith({ provider: 'none' })
