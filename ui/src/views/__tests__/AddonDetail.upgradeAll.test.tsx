@@ -115,6 +115,10 @@ describe('AddonDetail — the main Upgrade button (pre-release walk 4)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(api.checkUpgrade).mockResolvedValue(analysis as never)
+    // One test lists an older version too; every test starts from this list.
+    vi.mocked(api.getUpgradeVersions).mockResolvedValue({
+      versions: [{ version: '7.0.0-beta.1' }, { version: '6.8.0' }, { version: '6.7.1' }],
+    } as never)
   })
 
   it('Analyze, Upgrade, Yes: opens the upgrade for ALL clusters and says so', async () => {
@@ -142,6 +146,28 @@ describe('AddonDetail — the main Upgrade button (pre-release walk 4)', () => {
     ).toBeInTheDocument()
     expect(screen.queryByText(/not supported on a v4 repo/)).not.toBeInTheDocument()
     expect(screen.queryByText(/podinfo upgraded to 6\.8\.0/)).not.toBeInTheDocument()
+  })
+
+  // Launch readiness R2, D4: the server refuses an all-clusters move below
+  // the catalog unless the person confirmed it. The typed DOWNGRADE here is
+  // that confirmation, so it must reach the server as confirm_downgrade.
+  it('a downgrade, after typing DOWNGRADE, is sent with confirm_downgrade', async () => {
+    vi.mocked(api.getUpgradeVersions).mockResolvedValue({
+      versions: [{ version: '6.8.0' }, { version: '6.7.1' }, { version: '6.6.0' }],
+    } as never)
+    vi.mocked(api.checkUpgrade).mockResolvedValue({ ...analysis, target_version: '6.6.0' } as never)
+    mockUpgradeAddon.mockResolvedValueOnce({ pr_url: 'https://example.com/pull/9', pr_id: 9, merged: false })
+    renderUpgradeTab()
+    await analyze('6.6.0')
+
+    fireEvent.click(await screen.findByRole('button', { name: /Downgrade to 6\.6\.0/ }))
+    const confirmBtn = await screen.findByRole('button', { name: 'Confirm Downgrade' })
+    fireEvent.change(screen.getByPlaceholderText('DOWNGRADE'), { target: { value: 'DOWNGRADE' } })
+    fireEvent.click(confirmBtn)
+
+    await waitFor(() =>
+      expect(mockUpgradeAddon).toHaveBeenCalledWith('podinfo', { version: '6.6.0', cluster: undefined, confirm_downgrade: true }),
+    )
   })
 
   it('shows what the server says the upgrade left on the old chart value', async () => {

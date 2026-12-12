@@ -489,7 +489,9 @@ function InlineUpgradeResults({
   analyzeError: string | null
   onRetry: () => void
   onClose: () => void
-  onUpgrade: (version: string) => Promise<PRWriteResult>
+  // confirmDowngrade is true when the person typed DOWNGRADE for a version
+  // lower than the catalog's; the server refuses such a change without it.
+  onUpgrade: (version: string, confirmDowngrade?: boolean) => Promise<PRWriteResult>
   onUpgradeComplete?: () => void
   // AI assistant opt-in gate (V2-cleanup-55.4): the AI Analysis and Ask AI
   // affordances render only when an AI provider is configured. The master
@@ -515,7 +517,7 @@ function InlineUpgradeResults({
     setUpgradeSubmitting(true)
     setUpgradeError(null)
     try {
-      const res = await onUpgrade(targetVersion)
+      const res = downgrade ? await onUpgrade(targetVersion, true) : await onUpgrade(targetVersion)
       setUpgradeResult(res)
       setUpgradeDone(true)
       setUpgradeConfirming(false)
@@ -1743,11 +1745,14 @@ export function AddonDetail() {
     }
   }, [name, navigate, isV4Repo])
 
-  const handleUpgradeAddon = useCallback(async (version: string, cluster?: string) => {
+  const handleUpgradeAddon = useCallback(async (version: string, cluster?: string, confirmDowngrade?: boolean) => {
     if (!name) throw new Error('No addon name')
     // Bug #3: block upgrading to the current catalog version
     if (addon && version === addon.version && !cluster) {
       throw new Error('Already on this version — nothing to upgrade.')
+    }
+    if (confirmDowngrade) {
+      return upgradeAddon(name, { version, cluster, confirm_downgrade: true })
     }
     return upgradeAddon(name, { version, cluster })
   }, [name, addon])
@@ -2678,7 +2683,7 @@ export function AddonDetail() {
                     analyzeError={inlineAnalyzeError}
                     onRetry={() => handleInlineAnalyze(inlineAnalysisVersion)}
                     onClose={handleCloseInlineAnalysis}
-                    onUpgrade={handleUpgradeAddon}
+                    onUpgrade={(version, confirmDowngrade) => handleUpgradeAddon(version, undefined, confirmDowngrade)}
                     onUpgradeComplete={() => fetchAddonData(true)}
                     aiEnabled={aiEnabled}
                   />
