@@ -110,6 +110,19 @@ func (s *suite) saveDiagnostics() {
 			w("gitea-clone-failed.txt", r.Out)
 		}
 	}
+	if s.t.Name() == "TestUpgradeAndRollback" {
+		// helm history and the user values of each revision (never the manifest:
+		// it holds Secret data), the logs of each pod before each move, the probe.
+		w("helm-history.txt", s.helm(s.hub, time.Minute, "history", "sharko", "-n", sharkoNS).Out)
+		for _, pat := range []string{"sharko-logs-before-*.txt", "probe-*.txt", "helm-values-revision-*.txt"} {
+			files, _ := filepath.Glob(filepath.Join(s.runDir, pat))
+			for _, f := range files {
+				if b, err := os.ReadFile(f); err == nil {
+					w(filepath.Base(f), string(b))
+				}
+			}
+		}
+	}
 	if s.t.Name() == "TestSetupWizard" {
 		s.copyWizardOutput(dir)
 	}

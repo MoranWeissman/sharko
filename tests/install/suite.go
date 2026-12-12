@@ -73,15 +73,16 @@ type suite struct {
 	giteaPF  *portForward
 	sharkoPF *portForward
 
-	cliDir     string
-	transcript *os.File
-	apiLog     *os.File
-	httpc      *http.Client
-	api        *apiClient
-	stepLog    []stepResult
-	curStep    string         // "STEP n (name)" of the step that is running
-	failNote   string         // one more line for failed-step-<test>.txt
-	docs       *docsteps.Docs // the marked blocks of docs/site, read once in step 0
+	cliDir        string
+	transcript    *os.File
+	apiLog        *os.File
+	httpc         *http.Client
+	api           *apiClient
+	stepLog       []stepResult
+	prevTagForMsg string
+	curStep       string         // "STEP n (name)" of the step that is running
+	failNote      string         // one more line for failed-step-<test>.txt
+	docs          *docsteps.Docs // the marked blocks of docs/site, read once in step 0
 }
 
 type stepResult struct {
