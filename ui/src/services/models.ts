@@ -1624,6 +1624,8 @@ export interface AddToCatalogAddonInput {
   namespace?: string
   settings?: Record<string, unknown>
   secrets?: unknown[]
+  /** Settings for the cluster in `enable_on_cluster`; written to its values file in the same pull request. */
+  values?: Record<string, unknown>
 }
 
 /**

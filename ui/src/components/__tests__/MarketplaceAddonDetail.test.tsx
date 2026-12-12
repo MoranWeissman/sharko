@@ -422,6 +422,41 @@ describe('MarketplaceAddonDetail — add+enable combo (v4 walk-findings W2, item
     expect(arg.yes).toBe(true)
   })
 
+  it('asks for the settings an addon needs when a cluster is picked, and sends them as values', async () => {
+    vi.mocked(api.getCuratedCatalogEntry).mockResolvedValueOnce({
+      name: 'cert-manager',
+      description: 'Certificates',
+      chart: 'cert-manager',
+      repo: 'https://charts.jetstack.io',
+      default_namespace: 'cert-manager',
+      maintainers: [],
+      license: 'Apache-2.0',
+      category: 'security',
+      curated_by: [],
+      required_values: [{ key: 'installCRDs', description: 'Install the CRDs.' }],
+    })
+    vi.mocked(api.getClusters).mockResolvedValue({
+      clusters: [{ name: 'prod-eu', labels: {}, connection_status: 'connected' }],
+    })
+    mockAddToCatalog.mockResolvedValue({ added: ['cert-manager'], enabled: ['cert-manager'], cluster: 'prod-eu', pr_id: 9, pr_url: 'https://gh/pr/9', merged: false })
+    renderDetail()
+    await waitForActionPanel()
+
+    // No cluster picked: no settings asked for.
+    expect(screen.queryByLabelText(/installCRDs/)).not.toBeInTheDocument()
+    fireEvent.change(await screen.findByLabelText(/also enable on a cluster/i), { target: { value: 'prod-eu' } })
+
+    const button = screen.getByRole('button', { name: /add to catalog/i })
+    expect(button).toBeDisabled()
+    fireEvent.change(screen.getByLabelText(/installCRDs/), { target: { value: 'true' } })
+    expect(button).not.toBeDisabled()
+    fireEvent.click(button)
+    await waitFor(() => expect(mockAddToCatalog).toHaveBeenCalled())
+    const arg = mockAddToCatalog.mock.calls[0][0]
+    expect(arg.addons[0].values).toEqual({ installCRDs: true })
+    expect(arg.yes).toBe(true)
+  })
+
   it('does not render the selector when there are no managed clusters', async () => {
     vi.mocked(api.getClusters).mockResolvedValue({ clusters: [] })
     renderDetail()
