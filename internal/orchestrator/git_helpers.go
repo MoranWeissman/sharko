@@ -254,7 +254,10 @@ func (o *Orchestrator) commitChangesWithMeta(ctx context.Context, files map[stri
 
 	// Generate a unique branch name.
 	sanitized := strings.ReplaceAll(operation, " ", "-")
-	sanitized = strings.ToLower(sanitized)
+	sanitized = strings.ToLower(strings.ReplaceAll(sanitized, ",", ""))
+	if len(sanitized) > 60 {
+		sanitized = sanitized[:60]
+	}
 	randBytes := make([]byte, 4)
 	_, _ = rand.Read(randBytes)
 	suffix := hex.EncodeToString(randBytes)
