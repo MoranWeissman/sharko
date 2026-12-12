@@ -165,7 +165,8 @@ test('the setup wizard, from the login page to the Dashboard', async ({ page }) 
     await expect(page.getByText('Repository set up successfully.')).toBeVisible({ timeout: 4 * 60_000 }) // from: ui/src/components/FirstRunWizard.tsx Repository set up successfully.
     await shot(page, 'w7-set-up')
     await page.getByRole('button', { name: 'Continue' }).click()
-    await expect(label).toHaveText('Step 5 of 5 — Catalog')
+    // The page was reloaded in W5, so the label keeps the resumed form for step 5 too (FirstRunWizard.tsx: initialStep === 4).
+    await expect(label).toHaveText('Resuming setup — Catalog')
   })
 
   await test.step('W8 step 5: catalog, one pull request for everything picked', async () => {
