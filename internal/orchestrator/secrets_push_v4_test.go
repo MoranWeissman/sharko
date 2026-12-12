@@ -294,6 +294,9 @@ func TestEnableAddonV4_ProceedsWhenSharkoCanReachTheCluster(t *testing.T) {
 	}}
 	orch.credProvider = creds
 	orch.SetCredsRouter(providers.NewClusterCredsRouter(creds, providers.ClusterTestProviderConfig{}))
+	// The secret's value is in the store, so the source check passes too
+	// (push_source_gate_test.go covers the refusals).
+	orch.SetPushSecretSource(storeWith(map[string][]byte{"secrets/datadog/api-key": []byte("v")}))
 
 	result, err := orch.EnableAddonV4(context.Background(), EnableAddonV4Request{
 		Cluster: "prod-eu",

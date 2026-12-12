@@ -57,6 +57,27 @@ const (
 //   - closed: Sharko takes this pull request's waiting mark off and
 //     changes nothing else.
 func (s *Server) FinishAdoptOnPRComplete(ctx context.Context, pr prtracker.PRInfo, status string) (string, error) {
+	outcome, err := s.finishAdoptCluster(ctx, pr, status)
+	// A batch adopt pull request brings in several clusters. Each one is
+	// finished on its own; one failing never stops the others, and the first
+	// error is returned so the tracker tries the whole pull request again.
+	if pr.FollowUp != nil {
+		for _, other := range pr.FollowUp.AlsoClusters {
+			sub := pr
+			sub.Cluster = other
+			sub.FollowUp = &prtracker.ClusterFollowUp{Finish: pr.FollowUp.Finish, PreserveLegacyLabels: pr.FollowUp.PreserveLegacyLabels}
+			o, e := s.finishAdoptCluster(ctx, sub, status)
+			if e != nil && err == nil {
+				outcome, err = o, e
+			}
+		}
+	}
+	return outcome, err
+}
+
+// finishAdoptCluster finishes one cluster of an adopt or take over pull
+// request. See FinishAdoptOnPRComplete.
+func (s *Server) finishAdoptCluster(ctx context.Context, pr prtracker.PRInfo, status string) (string, error) {
 	if pr.Operation != prtracker.OpAdoptCluster || pr.Cluster == "" || s.argoSecretManager == nil {
 		return adoptFinishIgnored, nil
 	}

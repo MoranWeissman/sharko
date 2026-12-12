@@ -929,7 +929,9 @@ export async function enableAddonV4(
     const err = await res.json().catch(() => ({ error: res.statusText }))
     throw new Error(err.error || res.statusText)
   }
-  return res.json()
+  // The server sends this through withAttributionWarning (F8): read
+  // either shape, plain or wrapped.
+  return unwrapAttribution<V4GitResult>(await res.json())
 }
 
 /**
@@ -988,7 +990,8 @@ export async function disableAddonV4(
     const err = await res.json().catch(() => ({ error: res.statusText }))
     throw new Error(err.error || res.statusText)
   }
-  return res.json()
+  // Either shape (F8) — see enableAddonV4.
+  return unwrapAttribution<V4GitResult>(await res.json())
 }
 
 export async function fetchAuditLog(filters?: {

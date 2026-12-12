@@ -58,6 +58,40 @@ describe('V4EnableAddonDialog', () => {
     expect(screen.getByText('Enable cert-manager on prod-eu')).toBeInTheDocument();
   });
 
+  // Gap walk C2, finding 1: the old line promised every declared secret was
+  // checked, while the server checked none. Pin the new line by exact text
+  // and ban the old one.
+  it('says exactly what is checked before anything is written', () => {
+    const { container } = renderDialog();
+    expect(
+      screen.getByText(
+        'This writes cluster-addons/prod-eu.yaml. Before anything is written, Sharko checks every required value, ' +
+          'and checks that it can deliver each secret this add-on needs to install. ' +
+          'A secret the add-on needs only later gets a heads-up and does not stop it.',
+      ),
+    ).toBeInTheDocument();
+    expect(container.textContent).not.toContain('Every required value and declared secret is checked');
+    expect(container.textContent).not.toContain('v4 data-file format');
+  });
+
+  it('preview lists the secrets Sharko would create on the cluster', async () => {
+    mockEnableAddonV4.mockResolvedValue({
+      dry_run: {
+        effective_addons: ['cert-manager'],
+        files_to_write: [{ path: 'cluster-addons/prod-eu.yaml', action: 'update', diff: '--- a\n+++ b\n' }],
+        pr_title: 'sharko: enable addon cert-manager on cluster prod-eu',
+        secrets_to_create: ['acme-dns in namespace cert-manager on cluster prod-eu'],
+      },
+    });
+
+    renderDialog();
+    fireEvent.click(screen.getByRole('button', { name: /preview/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/acme-dns in namespace cert-manager on cluster prod-eu/)).toBeInTheDocument();
+    });
+  });
+
   it('preview shows the exact files to write', async () => {
     mockEnableAddonV4.mockResolvedValue({
       dry_run: {
