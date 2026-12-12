@@ -73,6 +73,14 @@ func (s *suite) installArgoCD() {
 	if !strings.HasPrefix(v.Version, argoVersion) {
 		s.t.Fatalf("ArgoCD says version %q, but docs/site/operator/install-argocd.md installs %s (the manifest URL, verify: argocd-manifest, and the chart version of verify: argocd-helm must name the same ArgoCD)", v.Version, argoVersion)
 	}
+	if s.v.Oldest {
+		// The oldest run must really run an ArgoCD inside the tested range.
+		min, max := s.testedMinMax()
+		got := strings.TrimPrefix(v.Version, "v")
+		if cmpMinor(got, min) < 0 || cmpMinor(got, max) > 0 {
+			s.t.Fatalf("ArgoCD says version %q, which is outside the tested range %s to %s in %s", v.Version, min, max, testedRangeFile)
+		}
+	}
 }
 
 // helmChartRow is one row of `helm search repo -o json`.
@@ -83,15 +91,17 @@ type helmChartRow struct {
 }
 
 // chooseOldestArgoCD sets the ArgoCD version and the chart version of the
-// argocd-oldest run. The version is the first tested one in the range file the
-// System page shows. The chart is the newest chart that installs exactly that
-// ArgoCD. Both are looked up, never written here.
+// argocd-oldest run. The run does not ask for the exact first tested patch
+// version (the Helm repo may have no chart for it). It asks for the oldest
+// tested MINOR line, for example v3.3, and takes the newest chart whose ArgoCD
+// is in that line. Whatever ArgoCD version that chart installs becomes the
+// version the run expects. Both are looked up, never written here.
 func (s *suite) chooseOldestArgoCD() {
 	s.t.Helper()
-	want, err := oldestTestedArgoCD(s.root)
+	line, err := oldestTestedArgoCD(s.root)
 	must(s.t, err)
-	var chart string
-	s.retrySetup(2, "find the argo-cd chart of the oldest tested ArgoCD", func() error {
+	var chart, app string
+	s.retrySetup(2, "find the argo-cd chart of the oldest tested ArgoCD minor", func() error {
 		r := s.helm(s.hub, 2*time.Minute, "search", "repo", s.argoChartName(), "--versions", "-o", "json")
 		if r.Err != nil {
 			return fmt.Errorf("helm search repo: %v: %s", r.Err, tail(r.Out, 400))
@@ -100,23 +110,31 @@ func (s *suite) chooseOldestArgoCD() {
 		if err := json.Unmarshal([]byte(helmJSON(r.Out)), &rows); err != nil {
 			return fmt.Errorf("helm search repo did not print JSON: %v", err)
 		}
-		v, err := newestChartFor(rows, s.argoChartName(), want)
-		chart = v
+		c, a, err := newestChartInMinor(rows, s.argoChartName(), line)
+		chart, app = c, a
 		return err
 	})
-	s.argoWant, s.argoChartVer = want, chart
-	s.t.Logf("argocd-oldest: ArgoCD %s from %s, chart %s", want, testedRangeFile, chart)
+	s.argoWant, s.argoChartVer = app, chart
+	s.t.Logf("argocd-oldest: tested line of %s is %s; newest chart in that line is %s, ArgoCD %s", testedRangeFile, line, chart, app)
 }
 
-// newestChartFor picks, from the rows of `helm search repo <chart> --versions`
-// (newest chart first), the newest chart whose app version is exactly want.
-func newestChartFor(rows []helmChartRow, chartName, want string) (string, error) {
+// newestChartInMinor picks, from the rows of `helm search repo <chart> --versions`
+// (newest chart first), the newest chart whose ArgoCD app version is in the
+// same major.minor line as want (v3.3.14 and v3.3.9 are both in v3.3). It
+// returns the chart version and the app version of that chart.
+func newestChartInMinor(rows []helmChartRow, chartName, want string) (chart, app string, err error) {
 	for _, row := range rows {
-		if row.Name == chartName && strings.TrimPrefix(row.AppVersion, "v") == strings.TrimPrefix(want, "v") {
-			return row.Version, nil
+		if row.Name == chartName && cmpMinor(row.AppVersion, want) == 0 {
+			return row.Version, strings.TrimPrefix(row.AppVersion, "v"), nil
 		}
 	}
-	return "", fmt.Errorf("no argo-cd chart installs ArgoCD %s; the tested range file and the Helm repo disagree", want)
+	return "", "", fmt.Errorf("no argo-cd chart installs an ArgoCD in the %s line; the tested range file and the Helm repo disagree", minorLine(want))
+}
+
+// minorLine is the major.minor of a version, with a v: "v3.3".
+func minorLine(v string) string {
+	m := minorOf(v)
+	return fmt.Sprintf("v%d.%d", m[0], m[1])
 }
 
 // argoChartName is the chart the docs install, for example argo/argo-cd, read

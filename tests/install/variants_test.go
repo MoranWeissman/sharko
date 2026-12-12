@@ -56,20 +56,21 @@ func TestOldestComesFromTheTestedRangeFile(t *testing.T) {
 	}
 }
 
-func TestChartLookupFindsTheNewestAndFailsWithItsSentence(t *testing.T) {
+func TestChartLookupTakesTheNewestChartInTheMinorLine(t *testing.T) {
 	chart := "argo/" + "argo-cd"
 	rows := []helmChartRow{
 		{Name: chart, Version: "9.1.0", AppVersion: "v3.4.1"},
-		{Name: chart, Version: "9.0.5", AppVersion: "v3.3.14"},
-		{Name: chart, Version: "9.0.4", AppVersion: "v3.3.14"},
-		{Name: chart, Version: "9.0.3", AppVersion: "v3.3.13"},
+		{Name: chart, Version: "9.0.5", AppVersion: "v3.3.9"},
+		{Name: chart, Version: "9.0.4", AppVersion: "v3.3.8"},
+		{Name: chart, Version: "9.0.3", AppVersion: "v3.2.13"},
 	}
-	v, err := newestChartFor(rows, chart, "v3.3.14")
-	if err != nil || v != "9.0.5" {
-		t.Fatalf("got %q %v, want the newest chart 9.0.5", v, err)
+	// The first tested version (v3.3.14) has no chart; the line v3.3 has one: v3.3.9.
+	c, app, err := newestChartInMinor(rows, chart, "v3.3.14")
+	if err != nil || c != "9.0.5" || app != "3.3.9" {
+		t.Fatalf("got chart %q app %q %v, want chart 9.0.5 app 3.3.9", c, app, err)
 	}
-	_, err = newestChartFor(rows, chart, "v3.3.999")
-	if err == nil || err.Error() != "no argo-cd chart installs ArgoCD v3.3.999; the tested range file and the Helm repo disagree" {
+	_, _, err = newestChartInMinor(rows, chart, "v3.9.1")
+	if err == nil || err.Error() != "no argo-cd chart installs an ArgoCD in the v3.9 line; the tested range file and the Helm repo disagree" {
 		t.Fatalf("wrong error: %v", err)
 	}
 }
