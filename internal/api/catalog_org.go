@@ -31,6 +31,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/config"
 	"github.com/MoranWeissman/sharko/internal/credsafe"
 	"github.com/MoranWeissman/sharko/internal/gitprovider"
+	"github.com/MoranWeissman/sharko/internal/logging"
 	"github.com/MoranWeissman/sharko/internal/metrics"
 	"github.com/MoranWeissman/sharko/internal/models"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
@@ -681,6 +682,19 @@ func (s *Server) handleDeleteOrgCatalogAddon(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	// Switch off, then remove right away: the removal drops the "off" entries
+	// from Git, so the Secrets Sharko delivered for this add-on must be taken
+	// off the clusters BEFORE that commit. Best effort: it never blocks the
+	// removal — a cluster that cannot be reached leaves its Secret as an
+	// ordinary reported leftover.
+	if reqBody.Yes && !reqBody.DryRun {
+		if c, ok := s.secretReconciler.(switchedOffAddonCleaner); ok {
+			if cerr := c.CleanUpSwitchedOffAddon(ctx, name); cerr != nil {
+				logging.LoggerFromContext(ctx).Warn("[catalog] could not remove every Secret of the add-on being removed — those stay as leftovers", "addon", name, "error", cerr)
+			}
+		}
+	}
+
 	orch := s.attachPRTracker(orchestrator.New(&s.gitMu, nil, ac, git, s.gitopsConfig(), s.repoPaths, nil))
 	result, err := orch.DeleteFromCatalog(ctx, orchestrator.DeleteFromCatalogRequest{
 		Name:      name,
@@ -811,4 +825,11 @@ func previewHasValuesFile(result *orchestrator.AddToCatalogResult) bool {
 		}
 	}
 	return false
+}
+
+// switchedOffAddonCleaner is the optional extra the real secrets reconciler
+// offers: delete the Secrets delivered for one add-on that is switched off on
+// its clusters. Asserted at the call site so stand-in reconcilers need nothing.
+type switchedOffAddonCleaner interface {
+	CleanUpSwitchedOffAddon(ctx context.Context, addon string) error
 }
