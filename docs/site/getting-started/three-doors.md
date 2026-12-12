@@ -116,6 +116,8 @@ The response shows which files would be written and what the pull request title 
 }
 ```
 
+`secrets_to_create` lists the Kubernetes Secrets Sharko would create on the cluster for this add-on, by name only. It is empty here because this add-on's catalog entry has no secret with a `push:` block.
+
 ### Open the pull request
 
 To actually open the pull request, send the same request with `yes: true` instead of `dry_run`:

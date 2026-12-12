@@ -135,6 +135,15 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      # Several kind clusters per test exhaust the runner's default inotify
+      # limits: kube-proxy then dies with "too many open files", Service IPs
+      # stop routing, and argocd-server never becomes ready. These are the
+      # values kind documents in its known-issues page.
+      - name: Raise inotify limits for kind
+        run: |
+          sudo sysctl -w fs.inotify.max_user_instances=512
+          sudo sysctl -w fs.inotify.max_user_watches=524288
+
       # Mirrors e2e.yml's kind + kubectl install step.
       - name: Install kind + kubectl
         run: |

@@ -83,7 +83,7 @@ import (
 // wantRawAnswerGuardFiles is the EXACT number of shipping .go files in
 // internal/api. A new file changes it; change it here once you have looked
 // at whether the new file answers with an error's words.
-const wantRawAnswerGuardFiles = 123
+const wantRawAnswerGuardFiles = 124
 
 // rawAnswerWriter says where the status and the text are in a call.
 type rawAnswerWriter struct {

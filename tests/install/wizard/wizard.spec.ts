@@ -148,7 +148,7 @@ test('the setup wizard, from the login page to the Dashboard', async ({ page }) 
     await shot(page, 'w6-waiting')
     await gitea('PATCH', `/pulls/${pr.number}`, { state: 'closed' })
     await expect(
-      page.getByText('The setup pull request was closed without being merged, so nothing was set up. Press Retry to open a new one.'), // from: internal/api/init.go SetupPRClosedSentence
+      page.getByText('The setup pull request was closed without being merged, so nothing was set up. Press Retry to open a new one.').first(), // from: internal/api/init.go SetupPRClosedSentence
     ).toBeVisible({ timeout: 30_000 })
     await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible()
     // The branch of the closed pull request is gone.
@@ -165,7 +165,8 @@ test('the setup wizard, from the login page to the Dashboard', async ({ page }) 
     await expect(page.getByText('Repository set up successfully.')).toBeVisible({ timeout: 4 * 60_000 }) // from: ui/src/components/FirstRunWizard.tsx Repository set up successfully.
     await shot(page, 'w7-set-up')
     await page.getByRole('button', { name: 'Continue' }).click()
-    await expect(label).toHaveText('Step 5 of 5 — Catalog')
+    // The page was reloaded in W5, so the label keeps the resumed form for step 5 too (FirstRunWizard.tsx: initialStep === 4).
+    await expect(label).toHaveText('Resuming setup — Catalog')
   })
 
   await test.step('W8 step 5: catalog, one pull request for everything picked', async () => {
@@ -180,7 +181,11 @@ test('the setup wizard, from the login page to the Dashboard', async ({ page }) 
       return prs.length === before + 1 ? prs[prs.length - 1] : undefined
     })
     await shot(page, 'w8-catalog-pr')
-    await gitea('POST', `/pulls/${pr.number}/merge`, { Do: 'merge' })
+    // Gitea answers 405 "Please try again later" while it still works out whether the pull request can merge.
+    await waitFor('Gitea merges the catalog pull request', 60_000, async () => {
+      await gitea('POST', `/pulls/${pr.number}/merge`, { Do: 'merge' })
+      return true
+    })
     await page.getByRole('button', { name: 'Go to Dashboard' }).click()
   })
 

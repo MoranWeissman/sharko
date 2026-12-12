@@ -24,7 +24,6 @@ var (
 // constant lands: TestWizardSentenceAllowlistIsNotStale fails when it is
 // already there.
 var notOnThisBranchYet = map[string]bool{
-	"internal/api/init.go SetupPRClosedSentence": true,
 }
 
 func norm1(s string) string {

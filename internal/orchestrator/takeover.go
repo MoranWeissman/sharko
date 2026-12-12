@@ -27,6 +27,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/MoranWeissman/sharko/internal/gitops"
@@ -256,7 +257,8 @@ func (o *Orchestrator) findOpenJoinPR(ctx context.Context, name string) (*gitpro
 	for _, op := range []string{"register", joinOpTakeover, joinOpAdopt} {
 		pattern := fmt.Sprintf("%s %s cluster %s", o.gitops.CommitPrefix, op, name)
 		for i := range prs {
-			if !titleNamesCluster(prs[i].Title, pattern) {
+			if !titleNamesCluster(prs[i].Title, pattern) &&
+				!(op == joinOpAdopt && batchAdoptTitleNames(prs[i].Title, o.gitops.CommitPrefix, name)) {
 				continue
 			}
 			found := prs[i]
@@ -377,6 +379,13 @@ func (b *takeoverFilesBuild) files() map[string][]byte {
 // different cluster that shares the name. An entry already in the list is
 // left as it is.
 func (o *Orchestrator) buildTakeoverFiles(ctx context.Context, name, region, addedBy string) (*takeoverFilesBuild, error) {
+	return o.buildTakeoverFilesOver(ctx, name, region, addedBy, nil)
+}
+
+// buildTakeoverFilesOver is buildTakeoverFiles on top of a list that already
+// has earlier clusters of the same batch added to it (connectionsOver, not
+// yet in Git). nil reads the list from Git, as buildTakeoverFiles does.
+func (o *Orchestrator) buildTakeoverFilesOver(ctx context.Context, name, region, addedBy string, connectionsOver []byte) (*takeoverFilesBuild, error) {
 	clusterPath, err := v4ClusterAddonsPath(name)
 	if err != nil {
 		// Sharko's own check of the cluster name: its words say what is
@@ -387,6 +396,9 @@ func (o *Orchestrator) buildTakeoverFiles(ctx context.Context, name, region, add
 	connectionsData, connectionsExists, readErr := o.readFileForRewrite(ctx, V4ManagedClustersPath)
 	if readErr != nil {
 		return nil, readErr
+	}
+	if connectionsOver != nil {
+		connectionsData, connectionsExists = connectionsOver, true
 	}
 	if !connectionsExists || len(connectionsData) == 0 {
 		connectionsData = []byte("clusters:\n")
@@ -510,4 +522,20 @@ func (o *Orchestrator) retrackJoinPR(ctx context.Context, pr *gitprovider.PullRe
 		LastStatus: "open",
 		FollowUp:   followUp,
 	})
+}
+
+// batchAdoptTitleNames reports whether title is a batch adopt pull request
+// ("<prefix> adopt clusters a, b, c") that lists name.
+func batchAdoptTitleNames(title, prefix, name string) bool {
+	head := prefix + " " + joinOpAdopt + " clusters "
+	idx := strings.Index(title, head)
+	if idx == -1 {
+		return false
+	}
+	for _, n := range strings.Split(title[idx+len(head):], ", ") {
+		if n == name {
+			return true
+		}
+	}
+	return false
 }

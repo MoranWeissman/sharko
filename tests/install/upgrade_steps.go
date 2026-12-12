@@ -77,7 +77,14 @@ func newUp(s *suite) *up {
 	return u
 }
 
-func (u *up) useOldCLI() { u.s.cliPath, u.s.cliDir = u.p.CLIPath, u.oldDir }
+// useOldCLI keeps the candidate's CLI the first time it is called: the build
+// is step 1, so newUp (which runs before any step) cannot know the path yet.
+func (u *up) useOldCLI() {
+	if u.candCLI == "" {
+		u.candCLI = u.s.cliPath
+	}
+	u.s.cliPath, u.s.cliDir = u.p.CLIPath, u.oldDir
+}
 func (u *up) useNewCLI() { u.s.cliPath, u.s.cliDir = u.candCLI, u.newDir }
 
 // ---------------------------------------------------------------------------
@@ -374,9 +381,9 @@ func (u *up) stepP4() {
 	before := len(s.openGiteaPRs())
 	out := s.sharkoSays(3*time.Minute, "", s.docCmd("cli-enable-addon", "leave-pr-open", "cluster", "spoke1", "addon", metricsServer,
 		"version", metricsServerVer, "values-json", `{"args":["--kubelet-insecure-tls"]}`))
-	n := waitingPR(out)
+	n := openPR(out)
 	if n == "" {
-		t.Fatalf("enabling %s with --auto-merge=false should leave a pull request open (\"PR opened, waiting for merge:\"), but it printed:\n%s", metricsServer, tail(s.redact(out), 800))
+		t.Fatalf("enabling %s with --auto-merge=false should leave a pull request open (\"PR: ... (open — merge manually)\"), but it printed:\n%s", metricsServer, tail(s.redact(out), 800))
 	}
 	u.mdPR, _ = strconv.Atoi(n)
 	if now := len(s.openGiteaPRs()); now != before+1 {
@@ -562,20 +569,15 @@ func (u *up) stepU3() {
 		t.Fatalf("GET /api/v1/prs no longer lists the pull request #%d Sharko was waiting on (it is kept in sharko-pending-prs)", u.mdPR)
 	}
 	s.giteaAPI().call("POST", repoAPI(fmt.Sprintf("/pulls/%d/merge", u.mdPR)), map[string]string{"Do": "merge"}, nil, 200, 204)
-	s.waitFor(2*time.Minute, "Sharko shows the pull request as merged", func() string {
-		var l struct {
-			PRs []struct {
-				PRID   int    `json:"pr_id"`
-				Status string `json:"status"`
-			} `json:"prs"`
+	// Sharko stops tracking a pull request once it has seen it merged and run
+	// its finish step (internal/prtracker, handleTerminal deletes it), so the
+	// merged list never holds it. The sign that Sharko saw the merge is that
+	// the pull request leaves the waiting list.
+	s.waitFor(2*time.Minute, "Sharko no longer lists the pull request as waiting", func() string {
+		if u.listsPR(u.mdPR) {
+			return fmt.Sprintf("#%d is still in the waiting list", u.mdPR)
 		}
-		s.api.call("GET", "/api/v1/prs?status=merged", nil, &l, 200)
-		for _, p := range l.PRs {
-			if p.PRID == u.mdPR {
-				return ""
-			}
-		}
-		return fmt.Sprintf("#%d is not in the merged list yet", u.mdPR)
+		return ""
 	})
 	s.waitAppsGood(8*time.Minute, metricsServer+"-spoke1")
 	s.waitSpokePods(s.spoke1, "kube-system", metricsServer, 3*time.Minute)

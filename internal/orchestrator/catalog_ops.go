@@ -58,6 +58,14 @@ type CatalogAddonInput struct {
 	Secrets           []config.AddonSecretRequirement `json:"secrets,omitempty"`
 	AdditionalSources []models.AddonSource            `json:"additional_sources,omitempty"`
 	ExtraHelmValues   map[string]string               `json:"extra_helm_values,omitempty"`
+
+	// Values are settings for the cluster named in EnableOnCluster. They are
+	// written into values/clusters/<cluster>/<addon>.yaml in the same pull
+	// request (merged onto the file when it already exists), and they count
+	// when Sharko checks the addon's required values. Without a cluster there
+	// is nowhere to put them, so a request that sets them without
+	// EnableOnCluster is refused.
+	Values map[string]interface{} `json:"values,omitempty"`
 }
 
 // AddToCatalogRequest adds one or more addons to catalog.yaml, optionally
@@ -84,6 +92,10 @@ type AddToCatalogRequest struct {
 	// the connection-level default.
 	AutoMerge *bool `json:"auto_merge,omitempty"`
 }
+
+// CatalogValuesNeedClusterMessage is the sentence said when settings are sent
+// to add-to-catalog with no cluster to put them on.
+const CatalogValuesNeedClusterMessage = "settings are written to the cluster's own values file, so name the cluster to switch the addon on for. Without a cluster there is nowhere to put them."
 
 // AddToCatalogResult reports what the pull request will do.
 type AddToCatalogResult struct {
@@ -233,6 +245,9 @@ func (o *Orchestrator) AddToCatalog(ctx context.Context, req AddToCatalogRequest
 	inputs := make(map[string]CatalogAddonInput, len(req.Addons))
 	names := make([]string, 0, len(req.Addons))
 	for _, in := range req.Addons {
+		if len(in.Values) > 0 && req.EnableOnCluster == "" {
+			return nil, fmt.Errorf("%w: %s", ErrCatalogRequestInvalid, CatalogValuesNeedClusterMessage)
+		}
 		if in.Name == "" {
 			return nil, fmt.Errorf("%w: every addon in the request needs a name", ErrCatalogRequestInvalid)
 		}
@@ -382,8 +397,9 @@ func (o *Orchestrator) AddToCatalog(ctx context.Context, req AddToCatalogRequest
 	// can never be misread as "does not exist" and clobber real content
 	// with a blank stub.
 	type valuesScaffold struct {
-		path    string
-		content []byte
+		path     string
+		content  []byte
+		original []byte // set when the file already exists and is being updated
 	}
 	var globalScaffolds []valuesScaffold
 	var movedValues []valuesVersionMove
@@ -432,6 +448,9 @@ func (o *Orchestrator) AddToCatalog(ctx context.Context, req AddToCatalogRequest
 
 	var existingClusterAddons, updatedClusterAddons []byte
 	var clusterValuesScaffolds []valuesScaffold
+	// The Secrets Sharko would create on the cluster for the enable half
+	// (names only). Stays [] for a catalog-only add: nothing runs anywhere.
+	secretsToCreate := []string{}
 	if req.EnableOnCluster != "" {
 		// The assignment file is rewritten whole, so a swallowed read
 		// error would open a pull request wiping every other addon on this
@@ -445,11 +464,12 @@ func (o *Orchestrator) AddToCatalog(ctx context.Context, req AddToCatalogRequest
 
 		view := catalog.BuildCatalogView(o.curated, spec)
 		for _, name := range names {
-			addonWarnings, err := o.checkEnableReady(ctx, req.EnableOnCluster, name, view[name])
+			addonWarnings, err := o.checkEnableReady(ctx, req.EnableOnCluster, name, view[name], files[gPathByName[name]], inputs[name].Values)
 			if err != nil {
 				return nil, err
 			}
 			warnings = append(warnings, addonWarnings...)
+			secretsToCreate = append(secretsToCreate, v4PushSecretsToCreate(view[name], req.EnableOnCluster)...)
 
 			updatedClusterAddons, err = gitops.SetClusterAddonsAddon(
 				updatedClusterAddons, req.EnableOnCluster, name, true, nil, nil)
@@ -467,11 +487,31 @@ func (o *Orchestrator) AddToCatalog(ctx context.Context, req AddToCatalogRequest
 			if err != nil {
 				return nil, err
 			}
-			_, cExists, err := o.readFileForRewrite(ctx, cPath)
+			cRaw, cExists, err := o.readFileForRewrite(ctx, cPath)
 			if err != nil {
 				return nil, err
 			}
-			if !cExists {
+			if sent := inputs[name].Values; len(sent) > 0 {
+				// The caller sent settings for this cluster: they go into the
+				// cluster's values file, merged onto what is there (never
+				// replacing it), the same as a plain enable with values.
+				cur, perr := parseYAMLMap(cRaw)
+				if perr != nil {
+					return nil, fmt.Errorf("parsing existing %s: %w", cPath, perr)
+				}
+				merged := deepCopyYAMLMap(cur)
+				deepMergeYAMLMaps(merged, sent)
+				body, merr := marshalYAMLMap(merged)
+				if merr != nil {
+					return nil, fmt.Errorf("rendering %s: %w", cPath, merr)
+				}
+				files[cPath] = body
+				sc := valuesScaffold{path: cPath, content: body}
+				if cExists {
+					sc.original = cRaw
+				}
+				clusterValuesScaffolds = append(clusterValuesScaffolds, sc)
+			} else if !cExists {
 				// Prefer the global content this same request just wrote
 				// (still only in `files`, not yet committed); fall back to
 				// a git read for the ordinary case — the global file
@@ -532,10 +572,14 @@ func (o *Orchestrator) AddToCatalog(ctx context.Context, req AddToCatalogRequest
 				Diff:   o.buildFileDiff(clusterPath, existingClusterAddons, updatedClusterAddons, fileActionFromExists(existingClusterAddons)),
 			})
 			for _, s := range clusterValuesScaffolds {
+				action := "create"
+				if s.original != nil {
+					action = "update"
+				}
 				previews = append(previews, FilePreview{
 					Path:   s.path,
-					Action: "create",
-					Diff:   o.buildFileDiff(s.path, nil, s.content, "create"),
+					Action: action,
+					Diff:   o.buildFileDiff(s.path, s.original, s.content, action),
 				})
 			}
 		}
@@ -545,7 +589,7 @@ func (o *Orchestrator) AddToCatalog(ctx context.Context, req AddToCatalogRequest
 					EffectiveAddons: names,
 					FilesToWrite:    previews,
 					PRTitle:         o.gitops.CommitPrefix + " " + strings.ToLower(title),
-					SecretsToCreate: []string{},
+					SecretsToCreate: secretsToCreate,
 				},
 				Warnings: warnings,
 			},
@@ -725,7 +769,12 @@ func (o *Orchestrator) curatedEntry(name string) (catalog.CatalogEntry, bool) {
 // checkEnableReady runs the same semantic validation EnableAddonV4 runs, so
 // the combined add-and-enable pull request cannot promise something the
 // plain enable would refuse. Returns the non-blocking warnings.
-func (o *Orchestrator) checkEnableReady(ctx context.Context, clusterName, addonName string, entry catalog.CatalogAddon) ([]string, error) {
+//
+// pendingGlobal is the addon's global values file as this same pull request
+// writes it, when it writes one: that file is not in git yet, but once the
+// pull request is merged it is what a plain enable would read. submitted is
+// the settings the caller sent for the cluster.
+func (o *Orchestrator) checkEnableReady(ctx context.Context, clusterName, addonName string, entry catalog.CatalogAddon, pendingGlobal []byte, submitted map[string]interface{}) ([]string, error) {
 	if !entry.Deployable {
 		return nil, &V4SemanticValidationError{
 			Cluster:  clusterName,
@@ -744,7 +793,10 @@ func (o *Orchestrator) checkEnableReady(ctx context.Context, clusterName, addonN
 		return nil, err
 	}
 
-	globalRaw, _ := o.readFileIfExists(ctx, globalValuesPath)
+	globalRaw := pendingGlobal
+	if len(globalRaw) == 0 {
+		globalRaw, _ = o.readFileIfExists(ctx, globalValuesPath)
+	}
 	clusterRaw, _ := o.readFileIfExists(ctx, clusterValuesPath)
 
 	globalValues, err := parseYAMLMap(globalRaw)
@@ -758,8 +810,16 @@ func (o *Orchestrator) checkEnableReady(ctx context.Context, clusterName, addonN
 
 	mergedValues := deepCopyYAMLMap(globalValues)
 	deepMergeYAMLMaps(mergedValues, clusterValues)
+	if len(submitted) > 0 {
+		deepMergeYAMLMaps(mergedValues, submitted)
+	}
 
 	problems, warnings := o.validateV4AddonInputs(entry, mergedValues)
+	// Same order as EnableAddonV4: the secret-delivery checks only run when
+	// nothing else is wrong.
+	if len(problems) == 0 {
+		problems = o.v4SecretDeliveryProblems(ctx, entry, clusterName)
+	}
 	if len(problems) > 0 {
 		return nil, &V4SemanticValidationError{Cluster: clusterName, Addon: addonName, Problems: problems}
 	}

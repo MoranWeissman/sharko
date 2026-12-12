@@ -33,3 +33,13 @@ describe('a Git host request limit', () => {
     expect(v.detail).toBe("Sharko can't reach the Git repo right now (network, TLS, or auth problem).")
   })
 })
+
+describe('Git arrow for a saved connection that does not work', () => {
+  it('names what went wrong, with no TLS words', () => {
+    const wrongToken = deriveSharkoRepoArrow({ initialized: false, reason: 'git_auth_failed' })
+    expect(wrongToken.detail).toBe("Your Git host did not accept Sharko's Git token.")
+    const noAnswer = deriveSharkoRepoArrow({ initialized: false, reason: 'git_unreachable' })
+    expect(noAnswer.detail).toBe("Sharko can't reach your Git host right now.")
+    expect(wrongToken.detail + noAnswer.detail).not.toMatch(/TLS/)
+  })
+})

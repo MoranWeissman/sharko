@@ -171,6 +171,9 @@ type InputError struct {
 	// notFound marks "the user asked for does not exist", so the API can
 	// answer 404 instead of 400 (leftover LO-28).
 	notFound bool
+	// lastAdmin marks a change refused because it would leave no enabled
+	// admin, so the API can answer 409 (see IsLastAdminError).
+	lastAdmin bool
 }
 
 func (e *InputError) Error() string { return e.msg }
@@ -182,6 +185,113 @@ func inputErrorf(format string, args ...any) error {
 // errUserNotFound is the input error for a user that does not exist.
 func errUserNotFound(username string) error {
 	return &InputError{msg: fmt.Sprintf("user %q not found", username), notFound: true}
+}
+
+// The sentences Sharko answers when a change would leave no enabled admin,
+// so nobody could log in to manage Sharko any more. %q is the user name.
+const (
+	LastAdminDeleteSentence  = "Sharko did not delete %q: it is the only admin who can log in. Make another user an admin first, then try again."
+	LastAdminDisableSentence = "Sharko did not switch off %q: it is the only admin who can log in. Make another user an admin first, then try again."
+	LastAdminRoleSentence    = "Sharko did not change the role of %q: it is the only admin who can log in. Make another user an admin first, then try again."
+)
+
+// IsLastAdminError reports whether err is the refusal of a change that would
+// leave no enabled admin.
+func IsLastAdminError(err error) bool {
+	var ie *InputError
+	return errors.As(err, &ie) && ie != nil && ie.lastAdmin
+}
+
+func lastAdminErrorf(sentence, username string) error {
+	return &InputError{msg: fmt.Sprintf(sentence, username), lastAdmin: true}
+}
+
+// isEnabledAdmin reports whether an account counts as an admin who can log
+// in: switched on, with the admin role. A switched-off admin does not count.
+func isEnabledAdmin(enabled bool, role string) bool {
+	return enabled && role == "admin"
+}
+
+// otherEnabledAdmins counts the enabled admins in accounts other than
+// username.
+func otherEnabledAdmins(accounts map[string]usersAccount, username string) int {
+	n := 0
+	for name, a := range accounts {
+		if name != username && isEnabledAdmin(a.Enabled, a.Role) {
+			n++
+		}
+	}
+	return n
+}
+
+// lastAdminUpdateError refuses a change of username from current to
+// (enabled, role) when username is an enabled admin, the change makes it
+// not one, and no other enabled admin is left. A switch-off is named before
+// a role change when a request does both.
+func lastAdminUpdateError(accounts map[string]usersAccount, username string, current usersAccount, enabled bool, role string) error {
+	if !isEnabledAdmin(current.Enabled, current.Role) || isEnabledAdmin(enabled, role) {
+		return nil
+	}
+	if otherEnabledAdmins(accounts, username) > 0 {
+		return nil
+	}
+	if !enabled {
+		return lastAdminErrorf(LastAdminDisableSentence, username)
+	}
+	return lastAdminErrorf(LastAdminRoleSentence, username)
+}
+
+// lastAdminDeleteError refuses the delete of username when it is an enabled
+// admin and no other enabled admin is left.
+func lastAdminDeleteError(accounts map[string]usersAccount, username string) error {
+	current, ok := accounts[username]
+	if !ok || !isEnabledAdmin(current.Enabled, current.Role) {
+		return nil
+	}
+	if otherEnabledAdmins(accounts, username) > 0 {
+		return nil
+	}
+	return lastAdminErrorf(LastAdminDeleteSentence, username)
+}
+
+// memoryAccounts is the users held in memory, in the shape of the users
+// ConfigMap's entries. The caller holds no lock.
+func (s *Store) memoryAccounts() map[string]usersAccount {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	accounts := make(map[string]usersAccount, len(s.users))
+	for name, u := range s.users {
+		accounts[name] = usersAccount{Enabled: u.Enabled, Role: u.Role}
+	}
+	return accounts
+}
+
+// CheckNotLastAdmin returns the refusal (see IsLastAdminError) when deleting
+// username would leave no enabled admin, and nil when the delete may go on.
+//
+// The API calls it before it revokes the user's API keys, so a refused
+// delete keeps them. DeleteUser checks again on the user list it reads for
+// the write: that is the check that holds when two changes race. In
+// Kubernetes mode the user list is read fresh; an error reading it is
+// returned as is.
+func (s *Store) CheckNotLastAdmin(username string) error {
+	if s.mode != ModeK8s {
+		return lastAdminDeleteError(s.memoryAccounts(), username)
+	}
+	cm, err := s.clientset.CoreV1().ConfigMaps(s.namespace).Get(context.Background(), s.secretName+"-users", metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("reading ConfigMap: %w", err)
+	}
+	accounts := make(map[string]usersAccount)
+	if existing := cm.Data["accounts"]; existing != "" {
+		if err := yaml.Unmarshal([]byte(existing), &accounts); err != nil {
+			return fmt.Errorf("reading the user list in the ConfigMap: %w", err)
+		}
+	}
+	return lastAdminDeleteError(accounts, username)
 }
 
 // UserMaybeSavedError is what CreateUser returns when the write of the user
@@ -955,6 +1065,13 @@ func (s *Store) UpdateUserFields(username string, enabledPtr *bool, role string)
 		role = saved.Role
 	}
 
+	if s.mode != ModeK8s {
+		current := usersAccount{Enabled: saved.Enabled, Role: saved.Role}
+		if err := lastAdminUpdateError(s.memoryAccounts(), username, current, enabled, role); err != nil {
+			return err
+		}
+	}
+
 	if s.mode == ModeK8s {
 		// The left-out parts come from the saved entry read inside the
 		// write, not from our copy in memory, which can be behind.
@@ -1015,6 +1132,11 @@ func (s *Store) updateUserEntryK8s(ctx context.Context, username string, enabled
 		if newRole == "" {
 			newRole = memoryRole
 		}
+		// Checked on the list read for this write, so two changes at
+		// the same time cannot both take away the last admin.
+		if err := lastAdminUpdateError(accounts, username, current, enabled, newRole); err != nil {
+			return err
+		}
 		wroteEnabled, wroteRole = enabled, newRole
 		accounts[username] = usersAccount{Enabled: enabled, Role: newRole}
 		data, err := yaml.Marshal(accounts)
@@ -1057,9 +1179,19 @@ func (s *Store) DeleteUser(username string) error {
 		return errUserNotFound(username)
 	}
 
+	if s.mode != ModeK8s {
+		if err := lastAdminDeleteError(s.memoryAccounts(), username); err != nil {
+			return err
+		}
+	}
+
 	if s.mode == ModeK8s {
 		ctx := context.Background()
 		if err := s.removeUserEntryK8s(ctx, username); err != nil {
+			if IsLastAdminError(err) {
+				// Returned as is, so the API can tell it apart.
+				return err
+			}
 			return fmt.Errorf("removing user %q from the user list: %w", username, err)
 		}
 		if err := s.removeUserKeysK8s(ctx, username); err != nil {
@@ -1111,6 +1243,15 @@ func (s *Store) removeUserEntryK8s(ctx context.Context, username string) error {
 		}
 		if _, ok := accounts[username]; !ok {
 			return nil
+		}
+		// Checked on the list read for this write, so two changes at the
+		// same time cannot both take away the last admin.
+		typed := make(map[string]usersAccount)
+		if err := yaml.Unmarshal([]byte(cm.Data["accounts"]), &typed); err != nil {
+			return fmt.Errorf("reading the user list in the ConfigMap: %w", err)
+		}
+		if err := lastAdminDeleteError(typed, username); err != nil {
+			return err
 		}
 		delete(accounts, username)
 		data, err := yaml.Marshal(accounts)

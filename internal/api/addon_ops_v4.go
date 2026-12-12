@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"reflect"
 	"strings"
@@ -20,6 +21,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/authz"
 	"github.com/MoranWeissman/sharko/internal/models"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
+	"github.com/MoranWeissman/sharko/internal/providers"
 	"github.com/MoranWeissman/sharko/internal/remoteclient"
 )
 
@@ -215,7 +217,15 @@ func (s *Server) handleEnableAddonV4(w http.ResponseWriter, r *http.Request) {
 		writeNoActiveArgocdConnection(w, r)
 		return
 	}
-	git, err := s.connSvc.GetActiveGitProvider()
+
+	// The steps belong together; closing the tab must not cut them in two
+	// (LO-87, same as adopt and take over).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	// Tier 1 attribution through the shared resolver (F8): the service
+	// token with a Co-authored-by trailer for the person, and the audit
+	// entry records co_author. Before, enable wrote no trailer at all.
+	ctx, git, tokRes, err := s.GitProviderForTier(opCtx, r, audit.Tier1)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
@@ -234,12 +244,11 @@ func (s *Server) handleEnableAddonV4(w http.ResponseWriter, r *http.Request) {
 	orch := orchestrator.New(&s.gitMu, s.credProvider(), ac, git, s.gitopsConfig(), s.repoPaths, nil)
 	s.attachPRTracker(orch)
 	orch.SetSecretManagement(s.addonSecretDefs, s.secretFetcher, remoteclient.NewClientFromKubeconfig)
+	// A `required_for: install` secret whose value is not in the secrets
+	// store refuses the enable (gap walk C2, finding 1).
+	orch.SetPushSecretSource(s.pushSecretSource())
 
-	// The steps belong together; closing the tab must not cut them in two
-	// (LO-87, same as adopt and take over).
-	opCtx, cancelOp := detachedWriteContext(r.Context())
-	defer cancelOp()
-	result, orchErr := orch.EnableAddonV4(opCtx, req)
+	result, orchErr := orch.EnableAddonV4(ctx, req)
 	if orchErr != nil {
 		var verr *orchestrator.V4SemanticValidationError
 		if errors.As(orchErr, &verr) {
@@ -258,7 +267,7 @@ func (s *Server) handleEnableAddonV4(w http.ResponseWriter, r *http.Request) {
 
 	if req.DryRun {
 		enrichDryRun(r.Context(), addonEnableCheckedEvent, addonOnClusterResource(clusterName, addonName), "checked turning this add-on on for this cluster without changing anything")
-		writeJSON(w, http.StatusOK, result)
+		writeJSON(w, http.StatusOK, withAttributionWarning(result, tokRes))
 		return
 	}
 
@@ -270,7 +279,7 @@ func (s *Server) handleEnableAddonV4(w http.ResponseWriter, r *http.Request) {
 		Event:    "addon_enabled_on_cluster_v4",
 		Resource: fmt.Sprintf("cluster:%s addon:%s", clusterName, addonName),
 	})
-	writeJSON(w, http.StatusOK, result)
+	writeJSON(w, http.StatusOK, withAttributionWarning(result, tokRes))
 }
 
 // handleDisableAddonV4 godoc
@@ -307,7 +316,13 @@ func (s *Server) handleDisableAddonV4(w http.ResponseWriter, r *http.Request) {
 		writeNoActiveArgocdConnection(w, r)
 		return
 	}
-	git, err := s.connSvc.GetActiveGitProvider()
+
+	// The steps belong together; closing the tab must not cut them in two
+	// (SERVER-7, same as adopt, take over and register).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	// Tier 1 attribution through the shared resolver (F8) — see handleEnableAddonV4.
+	ctx, git, tokRes, err := s.GitProviderForTier(opCtx, r, audit.Tier1)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
@@ -326,11 +341,7 @@ func (s *Server) handleDisableAddonV4(w http.ResponseWriter, r *http.Request) {
 	orch := orchestrator.New(&s.gitMu, s.credProvider(), ac, git, s.gitopsConfig(), s.repoPaths, nil)
 	s.attachPRTracker(orch)
 
-	// The steps belong together; closing the tab must not cut them in two
-	// (SERVER-7, same as adopt, take over and register).
-	opCtx, cancelOp := detachedWriteContext(r.Context())
-	defer cancelOp()
-	result, orchErr := orch.DisableAddonV4(opCtx, req)
+	result, orchErr := orch.DisableAddonV4(ctx, req)
 	if orchErr != nil {
 		writeV4OrchestratorError(w, r, orchErr)
 		return
@@ -338,7 +349,7 @@ func (s *Server) handleDisableAddonV4(w http.ResponseWriter, r *http.Request) {
 
 	if req.DryRun {
 		enrichDryRun(r.Context(), addonDisableCheckedEvent, addonOnClusterResource(clusterName, addonName), "checked turning this add-on off for this cluster without changing anything")
-		writeJSON(w, http.StatusOK, result)
+		writeJSON(w, http.StatusOK, withAttributionWarning(result, tokRes))
 		return
 	}
 
@@ -350,5 +361,35 @@ func (s *Server) handleDisableAddonV4(w http.ResponseWriter, r *http.Request) {
 		Event:    "addon_disabled_on_cluster_v4",
 		Resource: fmt.Sprintf("cluster:%s addon:%s", clusterName, addonName),
 	})
-	writeJSON(w, http.StatusOK, result)
+	writeJSON(w, http.StatusOK, withAttributionWarning(result, tokRes))
+}
+
+// newAddonSecretProvider is the factory pushSecretSource opens the store
+// with. A seam for tests; production is providers.NewAddonSecretProvider,
+// the same factory cmd/sharko/serve.go builds the secrets reconciler's
+// reader with, so the enable gate reads exactly where the delivery reads.
+var newAddonSecretProvider = providers.NewAddonSecretProvider
+
+// pushSecretSource returns the reader the addon-enable gate uses to check
+// that a `required_for: install` secret's value is really in the secrets
+// store (orchestrator/push_source_gate.go). The store is opened only when
+// the gate calls it — an addon with no such secret never touches it.
+//
+// (nil, nil) means no secrets store is set up; an error means one is set
+// up but could not be opened. The error goes to the log as a value (the
+// log sink replaces its words with their kind) and never into the answer.
+func (s *Server) pushSecretSource() orchestrator.PushSecretSourceFn {
+	return func() (orchestrator.SecretValueFetcher, error) {
+		cfg := s.addonSecretCfg()
+		if cfg == nil || cfg.Type == "" {
+			return nil, nil
+		}
+		p, err := newAddonSecretProvider(*cfg)
+		if err != nil {
+			slog.Warn("[secrets] could not open the secrets store to check an addon's secret",
+				"type", cfg.Type, "error", err)
+			return nil, err
+		}
+		return p, nil
+	}
 }

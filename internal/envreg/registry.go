@@ -172,6 +172,7 @@ var settings = []Setting{
 	{Name: "SHARKO_SECRET_RECONCILE_INTERVAL", Kind: Production, Summary: "How often addon secrets are reconciled onto remote clusters.", Default: "5m", ReaderFile: readerServe},
 	{Name: "SHARKO_SETTINGS_RECONCILE_INTERVAL", Kind: Production, Summary: "How often the settings store is reconciled against the environment.", Default: "60s", ReaderFile: readerServe},
 	{Name: "SHARKO_CONNECTION_CHECK_INTERVAL", Kind: Production, Summary: "How often a connection's reconciliation state is recomputed.", Default: "60s", ReaderFile: readerServe},
+	{Name: "SHARKO_CLUSTER_CHECK_INTERVAL", Kind: Production, Summary: "How often Sharko checks each cluster with the login it stores for it (read-only).", Default: "10m", ReaderFile: readerServe},
 	{Name: "SHARKO_CONNECTION_CREDENTIAL_CHECK_INTERVAL", Kind: Production, Summary: "How often the background credential-drift check runs.", Default: "15m", ReaderFile: readerServe},
 
 	// ---------------------------------------------------------------
