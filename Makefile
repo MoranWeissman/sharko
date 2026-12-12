@@ -456,9 +456,11 @@ test-install-wizard: ## The setup wizard in a real browser (~21 min; needs Node 
 # SHARKO_URL, VERIFY_CLUSTER, SHARKO_VERIFY_USER, SHARKO_VERIFY_PASSWORD (needed);
 # SHARKO_CLI, VERIFY_KUBECONTEXT, VERIFY_TIMEOUT, VERIFY_REVIEW_WAIT, VERIFY_CLEAN_OLD (optional).
 # The password is never put on a command line. It touches only the Sharko and the cluster you name.
+# -timeout 0: the check stops itself (every wait ends at its own deadline, and the clean-up runs
+# after that). A go test time limit would kill it before the clean-up and leave sharko-verify behind.
 verify-install: ## Check your own Sharko: add a test add-on, watch it run, remove it (~10 min; needs SHARKO_URL and VERIFY_CLUSTER)
 	@mkdir -p _dist/verify
-	go test -tags=verify -count=1 -v -timeout 40m -run '^TestVerifyInstall$$' ./tests/verifyinstall/
+	go test -tags=verify -count=1 -v -timeout 0 -run '^TestVerifyInstall$$' ./tests/verifyinstall/
 
 test-install-clean: ## Delete the install suite's kind clusters (sharko-inst-*, labelled), nothing else.
 	@KUBECONFIG=$(CURDIR)/_dist/install/no-such-kubeconfig go run ./tests/install/cmd/sweep

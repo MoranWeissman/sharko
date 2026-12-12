@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -413,7 +414,7 @@ type clusterDetail struct {
 
 func (r *run) clusterDetail() (*clusterDetail, error) {
 	var d clusterDetail
-	st, err := r.get("/api/v1/clusters/"+r.cfg.Cluster, &d)
+	st, err := r.get("/api/v1/clusters/"+url.PathEscape(r.cfg.Cluster), &d)
 	if err != nil {
 		return nil, err
 	}
@@ -536,34 +537,60 @@ func (r *run) addonStillListed() string {
 }
 
 func (r *run) reviewSetting() error {
-	var l struct {
-		Active      string `json:"active_connection"`
-		Connections []struct {
-			Name     string `json:"name"`
-			IsActive bool   `json:"is_active"`
-			GitOps   *struct {
-				PRAutoMerge *bool `json:"pr_auto_merge"`
-			} `json:"gitops"`
-		} `json:"connections"`
+	// GET /api/v1/config is the value the server really uses for pull requests.
+	var c struct {
+		GitOps struct {
+			PRAutoMerge bool `json:"pr_auto_merge"`
+		} `json:"gitops"`
 	}
-	st, err := r.get("/api/v1/connections", &l)
+	st, err := r.get("/api/v1/config", &c)
 	if err != nil || st != 200 {
 		seen := fmt.Sprintf("HTTP %d", st)
 		if err != nil {
 			seen = err.Error()
 		}
-		return &StepError{Expected: "the connection settings can be read", Seen: seen, Page: pageThis}
+		return &StepError{Expected: "the server settings can be read", Seen: seen, Page: pageThis}
 	}
-	for _, c := range l.Connections {
-		if (c.IsActive || c.Name == l.Active) && c.GitOps != nil && c.GitOps.PRAutoMerge != nil && *c.GitOps.PRAutoMerge {
-			r.autoMerge = true
-		}
-	}
+	r.autoMerge = c.GitOps.PRAutoMerge
 	if !r.autoMerge {
 		fmt.Fprintf(r.out, "Your Sharko asks for a review of every change. This check opens pull requests; merge each one in your Git host. It waits up to %d minutes for each.\n", int(r.cfg.ReviewWait.Minutes()))
 		r.deadline = r.deadline.Add(3 * r.cfg.ReviewWait)
 	}
 	return nil
+}
+
+// showReview prints the lines of a CLI answer that name a pull request which
+// waits for a person, so the person knows which one to merge. Only when the
+// Sharko asks for a review.
+func (r *run) showReview(out string) {
+	if r.autoMerge {
+		return
+	}
+	for _, l := range strings.Split(out, "\n") {
+		l = strings.TrimSpace(l)
+		if strings.Contains(l, "Review and merge:") || strings.Contains(l, "merge manually") || strings.Contains(l, "waiting for merge") {
+			fmt.Fprintf(r.out, "  %s\n", l)
+		}
+	}
+}
+
+// switchedOff waits until the test add-on is no longer switched on for the
+// cluster on the main branch. With a review, the CLI returns when the pull
+// request is opened; the server refuses to remove an add-on from the catalog
+// while it is still on somewhere.
+func (r *run) switchedOff(limit time.Duration) string {
+	return r.wait(limit, func() string {
+		d, err := r.clusterDetail()
+		if err != nil {
+			return err.Error()
+		}
+		for _, a := range d.Addons {
+			if a.Name == AddonName && a.Enabled {
+				return AddonName + " is still switched on for " + r.cfg.Cluster
+			}
+		}
+		return ""
+	})
 }
 
 // reviewExtra is the extra time a step may take when a person must merge.
@@ -578,6 +605,7 @@ func (r *run) addAndEnable() error {
 	// From here on something may be left behind, so clean-up runs.
 	r.added = true
 	out, err := r.sharko(r.cfg.Limits.Add+r.reviewExtra(), "", "check-add")
+	r.showReview(out)
 	want := fmt.Sprintf(addedFormat, AddonName, r.cfg.Cluster)
 	if err != nil || !strings.Contains(out, want) {
 		return &StepError{Expected: fmt.Sprintf("the CLI prints %q", want), Seen: oneLine(out, err), Page: pageAddons}
@@ -659,11 +687,19 @@ func podsReady(out string) string {
 
 func (r *run) turnOffAndRemove() error {
 	out, err := r.sharko(r.cfg.Limits.Remove+r.reviewExtra(), "", "check-disable")
+	r.showReview(out)
 	if want := fmt.Sprintf(disablingStart, AddonName, r.cfg.Cluster); err != nil || !strings.Contains(out, want) || !strings.Contains(out, "done") {
 		return &StepError{Expected: fmt.Sprintf("the CLI prints %q and then done", want), Seen: oneLine(out, err), Page: pageAddons}
 	}
 	r.disabled = true
+	// Remove only works once the add-on is off on main. With a review that is
+	// after the person merged the pull request.
+	limit := r.cfg.Limits.Remove + r.reviewExtra()
+	if msg := r.switchedOff(limit); msg != "" {
+		return &StepError{Expected: fmt.Sprintf("%s is switched off for %s within %s", AddonName, r.cfg.Cluster, limit), Seen: msg, Page: pageAddons}
+	}
 	out, err = r.sharko(r.cfg.Limits.Remove+r.reviewExtra(), "", "check-remove")
+	r.showReview(out)
 	if want := fmt.Sprintf(removingStart, AddonName); err != nil || !strings.Contains(out, want) || !strings.Contains(out, "done") {
 		return &StepError{Expected: fmt.Sprintf("the CLI prints %q and then done", want), Seen: oneLine(out, err), Page: pageAddons}
 	}
@@ -716,10 +752,17 @@ func (r *run) cleanup() {
 	// A stopped run (Ctrl-C) must still clean up.
 	r.ctx = context.WithoutCancel(r.ctx)
 	if !r.disabled {
-		_, _ = r.sharko(r.cfg.Limits.Remove, "", "check-disable")
+		out, _ := r.sharko(r.cfg.Limits.Remove, "", "check-disable")
+		r.showReview(out)
 	}
 	if !r.removed {
-		_, _ = r.sharko(r.cfg.Limits.Remove, "", "check-remove")
+		// The main deadline may be over. Remove still needs the add-on off on
+		// main, so give this wait its own time.
+		limit := r.cfg.Limits.Remove + r.reviewExtra()
+		r.deadline = time.Now().Add(limit)
+		_ = r.switchedOff(limit)
+		out, _ := r.sharko(r.cfg.Limits.Remove, "", "check-remove")
+		r.showReview(out)
 	}
 	if r.addonStillListed() != "" {
 		fmt.Fprintf(r.out, "The check could not clean up after itself. Run these two commands by hand:\n  sharko disable-addon %s %s --yes\n  sharko remove-addon %s --confirm\n", r.cfg.Cluster, AddonName, AddonName)

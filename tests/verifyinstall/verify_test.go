@@ -31,10 +31,45 @@ type world struct {
 	log           []string
 	stdins        []string
 	onPoll        func() // called on every cluster read
+
+	// Review mode (autoMerge false): the CLI returns when a pull request is
+	// opened. The change shows on main only after "the person" merged it,
+	// which the pretend does after mergeAfter looks at the Sharko.
+	pending    []func()
+	looks      int
+	mergeAfter int
+	prs        int
+}
+
+// look is called with the lock held on every read of the pretend Sharko. In
+// review mode it merges the waiting pull requests after mergeAfter looks.
+func (w *world) look() {
+	if len(w.pending) == 0 {
+		return
+	}
+	w.looks++
+	if w.looks >= w.mergeAfter {
+		for _, f := range w.pending {
+			f()
+		}
+		w.pending, w.looks = nil, 0
+	}
+}
+
+// change applies f at once (auto-merge) or when merged (review) and gives the
+// CLI line that names the pull request in review mode.
+func (w *world) change(f func(), line string) string {
+	if w.autoMerge {
+		f()
+		return ""
+	}
+	w.prs++
+	w.pending = append(w.pending, f)
+	return fmt.Sprintf(line, w.prs)
 }
 
 func newWorld() *world {
-	return &world{autoMerge: true, clusterStatus: "Successful", baseAddons: 2, cliVersion: "v4.1.2", srvVersion: "v4.1.2"}
+	return &world{mergeAfter: 2, autoMerge: true, clusterStatus: "Successful", baseAddons: 2, cliVersion: "v4.1.2", srvVersion: "v4.1.2"}
 }
 
 func (w *world) addons() int {
@@ -74,28 +109,34 @@ func (w *world) exec(_ context.Context, _ time.Duration, stdin string, env []str
 	case "login":
 		return "Logged in as admin. Token saved to /tmp/x\n", nil
 	case "list-clusters":
+		w.look()
 		return fmt.Sprintf("NAME  STATUS  REGION  ADDONS\nc1    %s  -  %d\n", w.clusterStatus, w.addons()), nil
 	case "list-addons":
+		w.look()
 		out := "NAME  CHART  VERSION\ncert-manager  cert-manager  1.14.5\n"
 		if w.inCatalog {
 			out += "sharko-verify  podinfo  6.9.0\n"
 		}
 		return out, nil
 	case "add-to-catalog":
-		w.inCatalog, w.enabled = true, true
-		return "Adding sharko-verify to your catalog... done\nsharko-verify added to catalog.yaml and switched on for c1.\n", nil
+		extra := w.change(func() { w.inCatalog, w.enabled = true, true }, "  Review and merge: https://git.example/pr/%d\n")
+		return "Adding sharko-verify to your catalog... done\nsharko-verify added to catalog.yaml and switched on for c1.\n" + extra, nil
 	case "disable-addon":
 		if w.failDisable {
 			return "Disabling sharko-verify on c1... failed\n", fmt.Errorf("exit status 1")
 		}
-		w.enabled = false
-		return "Disabling sharko-verify on c1... done\n", nil
+		extra := w.change(func() { w.enabled = false }, "\n  PR: https://git.example/pr/%d (open — merge manually)\n")
+		return "Disabling sharko-verify on c1... done\n" + extra, nil
 	case "remove-addon":
 		if w.failRemove {
 			return "Removing addon sharko-verify... failed\n", fmt.Errorf("exit status 1")
 		}
-		w.inCatalog = false
-		return "Removing addon sharko-verify... done\nAddon sharko-verify removed from the catalog.\n", nil
+		if w.enabled {
+			// The server refuses while the add-on is on anywhere (HTTP 409).
+			return "Removing addon sharko-verify... failed\n", fmt.Errorf("addon_enabled_on_clusters: HTTP 409")
+		}
+		extra := w.change(func() { w.inCatalog = false }, "\n  PR: https://git.example/pr/%d (open — merge manually)\n")
+		return "Removing addon sharko-verify... done\nAddon sharko-verify removed from the catalog.\n" + extra, nil
 	}
 	return "", fmt.Errorf("the fake CLI does not know %q", args[0])
 }
@@ -107,6 +148,16 @@ func (w *world) server(t *testing.T) *httptest.Server {
 	})
 	mux.HandleFunc("/api/v1/auth/login", func(rw http.ResponseWriter, _ *http.Request) {
 		json.NewEncoder(rw).Encode(map[string]string{"token": "tok-secret-1234567890"})
+	})
+	mux.HandleFunc("/api/v1/config", func(rw http.ResponseWriter, req *http.Request) {
+		if req.Header.Get("Authorization") != "Bearer tok-secret-1234567890" {
+			rw.WriteHeader(401)
+			return
+		}
+		w.mu.Lock()
+		am := w.autoMerge
+		w.mu.Unlock()
+		json.NewEncoder(rw).Encode(map[string]any{"gitops": map[string]any{"pr_auto_merge": am}})
 	})
 	mux.HandleFunc("/api/v1/connections", func(rw http.ResponseWriter, req *http.Request) {
 		if req.Header.Get("Authorization") != "Bearer tok-secret-1234567890" {
@@ -125,6 +176,7 @@ func (w *world) server(t *testing.T) *httptest.Server {
 		}
 		w.mu.Lock()
 		defer w.mu.Unlock()
+		w.look()
 		var addons []map[string]any
 		if w.enabled {
 			h := "Healthy"
@@ -345,6 +397,50 @@ func TestAutoMergeOffSaysSoOnce(t *testing.T) {
 	_ = Run(context.Background(), w2.config(t, ts2), &out)
 	if strings.Contains(out.String(), "asks for a review") {
 		t.Fatal("the review sentence shows although auto-merge is on")
+	}
+}
+
+// With a review, the CLI returns when the pull request is opened. The check
+// must wait for the merge before it removes the add-on (the server answers 409
+// while the add-on is still on), and it must show each pull request link.
+func TestReviewModeWaitsForTheMergeAndShowsTheLinks(t *testing.T) {
+	w := newWorld()
+	w.autoMerge = false
+	ts := w.server(t)
+	var out bytes.Buffer
+	cfg := w.config(t, ts)
+	cfg.ReviewWait = 5 * time.Second
+	cfg.Limits.Remove, cfg.Limits.Runs, cfg.Limits.Gone = 5*time.Second, 5*time.Second, 5*time.Second
+	if err := Run(context.Background(), cfg, &out); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	if w.inCatalog || w.enabled {
+		t.Fatalf("something is left: inCatalog=%v enabled=%v", w.inCatalog, w.enabled)
+	}
+	if w.ran("remove-addon") != 1 || w.ran("disable-addon") != 1 {
+		t.Fatalf("each should run once (no clean-up needed):\n%s", strings.Join(w.log, "\n"))
+	}
+	for _, link := range []string{"https://git.example/pr/1", "https://git.example/pr/2", "https://git.example/pr/3"} {
+		if !strings.Contains(out.String(), link) {
+			t.Fatalf("the output does not show %s:\n%s", link, out.String())
+		}
+	}
+}
+
+// A review that nobody merges: the check says so, and the clean-up does not
+// pretend. The add-on stays switched on, so remove is refused (409).
+func TestReviewNeverMergedFailsWithASentence(t *testing.T) {
+	w := newWorld()
+	w.autoMerge = false
+	w.mergeAfter = 1 << 30
+	ts := w.server(t)
+	var out bytes.Buffer
+	err := Run(context.Background(), w.config(t, ts), &out)
+	if err == nil {
+		t.Fatal("expected a failure when nobody merges")
+	}
+	if !strings.Contains(out.String(), "https://git.example/pr/1") {
+		t.Fatalf("the open pull request is not shown:\n%s", out.String())
 	}
 }
 
