@@ -105,5 +105,6 @@ This opens one pull request that adds `cert-manager` to `catalog.yaml` (created 
 
 - [Add more addons to the catalog](../user-guide/addons.md)
 - [Configure ingress so the UI and API are reachable](installation.md#access-the-ui)
+- [Check your install](check-your-install.md): add a test add-on, watch it run, and remove it again
 - [Enable the AI assistant](../operator/configuration.md#ai-provider)
 - [Set up API keys for CI/CD](../user-guide/connections.md#api-keys)

@@ -197,3 +197,4 @@ Click that line to open **Add Cluster** and adopt one of them. Click **Test conn
 - [Register additional clusters](../user-guide/clusters.md)
 - [Configure Settings](../user-guide/connections.md)
 - [Enable the AI assistant](../operator/configuration.md#ai-provider)
+- [Check your install](check-your-install.md): add a test add-on, watch it run, and remove it again

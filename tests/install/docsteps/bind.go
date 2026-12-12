@@ -73,6 +73,11 @@ var foreignFlags = []string{"--kubeconfig", "--kube-context", "--cluster", "--us
 
 const contextPlaceholder = "<argocd-context>"
 
+// contextPlaceholders are the two words a docs block may put after --context.
+// The first is for the ArgoCD cluster, the second for the cluster a check
+// looks at (check-your-install.md). Both are dropped when a command is bound.
+var contextPlaceholders = map[string]bool{contextPlaceholder: true, "<cluster-context>": true}
+
 var allowedPrograms = map[string]bool{"helm": true, "kubectl": true, "sharko": true}
 
 var keyRe = regexp.MustCompile(`\{([a-z0-9-]+)\}`)
@@ -118,8 +123,8 @@ func checkCommand(c Command) error {
 			return fmt.Errorf("`%s` is in a docs block. A docs block must never aim the suite at another cluster", name)
 		}
 		if prog != "sharko" && name == "--context" {
-			if w != "--context" || i+1 >= len(c.Words) || c.Words[i+1] != contextPlaceholder {
-				return fmt.Errorf("`--context` may only be followed by the placeholder %s. A docs block must never aim the suite at another cluster", contextPlaceholder)
+			if w != "--context" || i+1 >= len(c.Words) || !contextPlaceholders[c.Words[i+1]] {
+				return fmt.Errorf("`--context` may only be followed by the placeholder %s or <cluster-context>. A docs block must never aim the suite at another cluster", contextPlaceholder)
 			}
 		}
 	}
@@ -135,7 +140,7 @@ func bind(c Command, blk Block, id string, p Pick, vals map[string]string) (Boun
 	// Drop the known placeholder --context pair.
 	var words []string
 	for i := 0; i < len(c.Words); i++ {
-		if c.Words[i] == "--context" && i+1 < len(c.Words) && c.Words[i+1] == contextPlaceholder {
+		if c.Words[i] == "--context" && i+1 < len(c.Words) && contextPlaceholders[c.Words[i+1]] {
 			i++
 			continue
 		}
