@@ -28,9 +28,17 @@ const CLUSTER_CONNECTIONS_ROUTE = '/secrets/connections'
 export const SETTINGS_CONNECTION_ACTION_LABEL = 'Open Settings → Connection'
 export const CLUSTER_CONNECTIONS_ACTION_LABEL = 'Open Cluster connections'
 
+// A failed connection check for one cluster opens the cluster list, where the
+// failed cluster shows its reason.
+const CLUSTERS_ROUTE = '/clusters'
+export const CLUSTERS_ACTION_LABEL = 'Open Clusters'
+
 export function routeForNotification(n: { code?: string }): { to: string; label: string } {
   if (n.code === NOTIFICATION_CODES.clusterCredentialCheckFailed) {
     return { to: CLUSTER_CONNECTIONS_ROUTE, label: CLUSTER_CONNECTIONS_ACTION_LABEL }
+  }
+  if (n.code === NOTIFICATION_CODES.clusterConnectionFailed) {
+    return { to: CLUSTERS_ROUTE, label: CLUSTERS_ACTION_LABEL }
   }
   return { to: CONNECTION_SETTINGS_ROUTE, label: SETTINGS_CONNECTION_ACTION_LABEL }
 }

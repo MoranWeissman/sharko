@@ -98,6 +98,12 @@ const (
 	// login down), so it could not check that cluster's connection. One
 	// entry per cluster, cleared when the check works again (ep4, serious 5).
 	CodeClusterCredentialCheckFailed Code = "cluster_credential_check_failed"
+
+	// CodeClusterConnectionFailed — the last connection check for one cluster
+	// failed: ArgoCD reports its connection to the cluster as failed, or
+	// Sharko's own test of the cluster's stored login failed. One entry per
+	// cluster, cleared when the check works again.
+	CodeClusterConnectionFailed Code = "cluster_connection_failed"
 )
 
 // declaredCodes is the closed set. A Code outside it is not a Code Sharko
@@ -117,6 +123,7 @@ var declaredCodes = []Code{
 	CodeAddonMajorUpdate,
 	CodeAddonVersionDrift,
 	CodeClusterCredentialCheckFailed,
+	CodeClusterConnectionFailed,
 }
 
 // DeclaredCodes returns every code Sharko may emit, in a stable order.
