@@ -12,7 +12,7 @@ Gitea can run at any address, so Sharko cannot tell from the address alone
 that it is Gitea, the way it can for GitHub or Azure DevOps. You have to say
 so.
 
-**In the UI:** pick **Gitea** as the Git provider in the first-run wizard. You can also pick it later in **Settings → Connection**, in the **Git provider** field. The field offers **Work it out from the address**, **GitHub (including GitHub Enterprise)** and **Gitea**, the same as the wizard. You can also use the API or the Helm values below.
+**In the UI:** pick **Gitea** as the Git provider in the first-run wizard. You can also pick it later in **Settings → Connection**, in the **Git provider** field. The field offers **Work it out from the address**, **GitHub (github.com)** and **Gitea**, the same as the wizard. GitHub Enterprise Server is not supported yet. You can also use the API or the Helm values below.
 
 **In Helm values:** set `connection.git.provider: "gitea"` together with
 `connection.git.repoURL`. See

@@ -72,9 +72,10 @@ The fastest first cluster is one **adopted** from that discovered list — a clu
 
 **Via UI:** Click the discovered-clusters line to open **Add Cluster**. Pick your cluster under **Discovered clusters** and click **Adopt <name>**. Preview the changes, tick any warnings after you have read them, and click **Confirm Adoption**.
 
-**Via CLI:**
+**Via CLI:** you need the `sharko` command first. See [CLI overview](../cli/overview.md) for how to get it. Then log in to your Sharko server (with the port-forward from the install page, that is `http://localhost:8080`):
 
 ```bash
+sharko login --server http://localhost:8080
 sharko adopt my-cluster
 ```
 

@@ -81,16 +81,19 @@ describe('ConnectionSection — the Git provider field (LO-128)', () => {
     const options = Array.from(providerField().options).map((o) => [o.value, o.textContent])
     expect(options).toEqual([
       ['', 'Work it out from the address'],
-      ['github', 'GitHub (including GitHub Enterprise)'],
+      ['github', 'GitHub (github.com)'],
       ['gitea', 'Gitea'],
     ])
     expect(GIT_PROVIDER_HELP).toBe(
-      'GitHub, GitHub Enterprise and Azure DevOps are picked from the address. For Gitea or a server you run yourself, choose the provider here.',
+      'GitHub (github.com) and Azure DevOps are picked from the address. For a Gitea server, choose the provider here. GitHub Enterprise Server is not supported yet.',
     )
     expect(screen.getByText(GIT_PROVIDER_HELP)).toBeInTheDocument()
     // The old line said Gitea was worked out from the address. It never was.
     expect(document.body.textContent).not.toContain(OLD_HELP)
     expect(document.body.textContent).not.toContain('(auto-detected from URL)')
+    // GitHub Enterprise Server is not supported: the label must not promise it.
+    expect(document.body.textContent).not.toContain('including GitHub Enterprise')
+    expect(document.body.textContent).not.toContain('a server you run yourself')
   })
 
   it('a saved Gitea connection shows Gitea, and its save sends Gitea with the address typed', async () => {

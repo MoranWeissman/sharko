@@ -1891,8 +1891,7 @@ export function FirstRunWizard({
       setForm((prev) => ({
         ...prev,
         git_url: gitUrl,
-        // Keep a saved GitHub choice: a GitHub Enterprise address cannot be
-        // worked out from the address alone.
+        // Keep a saved GitHub choice, so the choice the user made is not lost.
         git_provider: savedGitProviderChoice(existingConnection.git_provider),
         argocd_server_url: existingConnection.argocd_server_url,
         argocd_namespace: existingConnection.argocd_namespace || '',

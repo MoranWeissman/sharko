@@ -118,6 +118,20 @@ spec:
                   key: {{ include "sharko.bootstrapPasswordKey" . | quote }}
             {{- end }}
             {{- /*
+              encryption.existingSecret: the key that opens the saved
+              connections comes from the operator's own Secret. A plain env
+              entry beats envFrom, and secret.yaml writes no key in this case.
+            */}}
+            {{- $encryption := .Values.encryption | default dict }}
+            {{- $existingEncryptionSecret := $encryption.existingSecret | default dict }}
+            {{- if and $existingEncryptionSecret.name (ne $existingEncryptionSecret.name "") }}
+            - name: SHARKO_ENCRYPTION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $existingEncryptionSecret.name | quote }}
+                  key: {{ default "SHARKO_ENCRYPTION_KEY" $existingEncryptionSecret.key | quote }}
+            {{- end }}
+            {{- /*
               V124-6.3 / BUG-023: surface bootstrapAdmin.writeInitialSecret as
               SHARKO_WRITE_INITIAL_ADMIN_SECRET. Sharko reads this in
               MaybeLogBootstrapCredential — when the env is "false" the
