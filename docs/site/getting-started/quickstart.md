@@ -93,8 +93,11 @@ Adding an addon to your Catalog and turning it on for a cluster are normally two
 ```bash
 sharko add-to-catalog cert-manager \
   --from-marketplace --version 1.14.5 \
-  --enable-on my-cluster
+  --enable-on my-cluster \
+  --set installCRDs=true --yes
 ```
+
+Two flags are there on purpose. `--yes` confirms that you are also switching the addon on for a real cluster; without it the command stops and tells you to run it again with `--yes`. `--set installCRDs=true` gives cert-manager the one setting it needs before it can be switched on (the chart then installs its own CRDs). `--set` is repeatable, like `helm --set`, and the settings go into the cluster's own values file in the same pull request.
 
 This opens one pull request that adds `cert-manager` to `catalog.yaml` (created now, if this is your first catalog entry) and turns it on for `my-cluster` in `cluster-addons/my-cluster.yaml`. Merge the PR and ArgoCD deploys it — open the cluster's detail page and watch cert-manager go from syncing to healthy in the addon table.
 

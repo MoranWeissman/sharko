@@ -708,13 +708,21 @@ sharko add-to-catalog <name> [flags]
 | `--version <ver>` | Chart version (always required) |
 | `--namespace <ns>` | Namespace to install into |
 | `--from-marketplace` | Copy the chart location, namespace, and needed-secrets list from the Marketplace entry of the same name |
-| `--enable-on <cluster>` | Also switch the addon on for this cluster, in the same pull request |
+| `--enable-on <cluster>` | Also switch the addon on for this cluster, in the same pull request. Needs `--yes` |
+| `--yes`, `-y` | Confirm switching the addon on for the `--enable-on` cluster. Without it the command sends nothing and says: "this also switches the addon on for my-cluster, which changes what runs on a real cluster. Run it again with --yes to confirm." |
+| `--set <key=value>` | A setting for the `--enable-on` cluster, written to `values/clusters/<cluster>/<addon>.yaml` in the same pull request. Repeatable. `a.b=c` nests, `true` and `false` become booleans, whole numbers become numbers. Needs `--enable-on`: "--set writes settings into the cluster's own values file, so it needs --enable-on <cluster>. Without a cluster there is nowhere to put them." |
 
-Example:
+Examples:
 
 ```bash
 sharko add-to-catalog cert-manager --from-marketplace --version 1.14.5
+
+# Add and switch on in one pull request. cert-manager needs installCRDs before it can be switched on:
+sharko add-to-catalog cert-manager --from-marketplace --version 1.14.5 \
+  --enable-on my-cluster --set installCRDs=true --yes
 ```
+
+An addon that lists required values (the Marketplace page shows them) is refused on the add-and-enable form until you give each one with `--set`, or it is already set in the addon's global values file.
 
 The version must exist in the chart repository. A version that is not there is refused before any pull request, with the same sentence as in [`upgrade-addon`](#sharko-upgrade-addon). If Sharko cannot reach the chart repository, the add still goes through, with a warning: "Sharko could not reach the chart repository of metrics-server, so it did not check that version 3.12.1 exists. If the version is wrong, ArgoCD will not be able to install it." Two more cases give a warning in the same way. The first is when the chart repository asks for a sign-in: "The chart repository of metrics-server asks for a sign-in, and Sharko cannot sign in to a chart repository yet, so it did not check that version 3.12.1 exists. If the version is wrong, ArgoCD will not be able to install it." The second is when its list of versions is bigger than 10 MB: "The list of versions in the chart repository of metrics-server is bigger than 10 MB, the most Sharko reads, so it did not check that version 3.12.1 exists. If the version is wrong, ArgoCD will not be able to install it."
 

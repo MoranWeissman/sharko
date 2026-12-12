@@ -126,9 +126,11 @@ Flags:
 | `--repo` | Unless `--from-marketplace` | `https://` or `oci://` address of the chart repository — must be credential-free (see below) |
 | `--namespace` | No | Namespace to install into |
 | `--from-marketplace` | No | Copy chart, repository, namespace and the needed-secrets list from the Marketplace entry of the same name |
-| `--enable-on <cluster>` | No | Also turn the addon on for this cluster, in the same pull request |
+| `--enable-on <cluster>` | No | Also turn the addon on for this cluster, in the same pull request. Needs `--yes` |
+| `--yes`, `-y` | With `--enable-on` | Confirm turning the addon on for a real cluster |
+| `--set key=value` | No | A setting for the `--enable-on` cluster, written to its values file in the same pull request. Repeatable. Some addons need one: cert-manager needs `--set installCRDs=true` |
 
-`sharko add-addon` is the command for the older (v3) layout. On a v4 repo it is refused with a `409`. There is no `--values` flag on either command.
+`sharko add-addon` is the command for the older (v3) layout. On a v4 repo it is refused with a `409`. There is no `--values` flag on either command. To give a cluster a setting, use `--set` on `add-to-catalog` together with `--enable-on`.
 
 ### Via UI
 
@@ -137,7 +139,7 @@ There are two doors, and both end in one pull request.
 - **From the Marketplace:** open **Addons**, then the **Marketplace** tab, pick an addon, choose a version, and use the **Add to catalog** panel. The same panel is on the page of an addon you found through ArtifactHub search.
 - **Your own chart:** on **Addons**, click **Add addon manually**. The dialog is called **Add your own chart**. Fill in the name, the namespace (optional), the chart repository address, the chart and the version. The namespace is checked: "A namespace can only use lowercase letters, digits and hyphens. It must start and end with a letter or digit, and be 63 characters at most." The version must exist in the chart repository; a version that is not there is refused before any pull request opens. An addon that is already in the catalog with the same chart, version and namespace is not added twice, and no pull request is opened.
 
-Both forms have an optional field, **Also enable on a cluster (optional)**. It starts on **Don't enable yet**. Pick a cluster there and the one pull request adds the addon to the catalog **and** turns it on for that cluster, so the reviewer sees the whole change in one place.
+Both forms have an optional field, **Also enable on a cluster (optional)**. It starts on **Don't enable yet**. Pick a cluster there and the one pull request adds the addon to the catalog **and** turns it on for that cluster, so the reviewer sees the whole change in one place. If the addon needs settings before it can be switched on (cert-manager needs `installCRDs`), the form asks for each one once you pick a cluster, and the **Add to catalog** button stays off until they are filled in.
 
 ### The chart repository address must be credential-free
 

@@ -76,6 +76,15 @@ import { AutoMergeNote } from '@/components/AutoMergeNote'
  * landmarks. All interactive controls are keyboard-navigable.
  */
 
+/** typedValue turns what was typed into the value the file should hold, the way helm --set does: true and false become booleans, whole numbers become numbers. */
+function typedValue(raw: string): string | number | boolean {
+  const v = raw.trim()
+  if (v === 'true') return true
+  if (v === 'false') return false
+  if (/^-?\d+$/.test(v)) return Number(v)
+  return v
+}
+
 export interface MarketplaceAddonDetailProps {
   /** Addon name from the URL (?mp_addon=). For curated source this is the
    *  curated catalog name; for AH source this is the ArtifactHub chart name. */
@@ -108,6 +117,9 @@ export function MarketplaceAddonDetail({
   const [name, setName] = useState('')
   const [namespace, setNamespace] = useState('')
   const [version, setVersion] = useState('')
+  // Settings the addon needs before it can be switched on (its required
+  // values), asked for only when a cluster is picked in the combined form.
+  const [neededValues, setNeededValues] = useState<Record<string, string>>({})
   const [showPrereleases, setShowPrereleases] = useState(false)
   const [versionTouched, setVersionTouched] = useState(false)
 
@@ -559,6 +571,11 @@ export function MarketplaceAddonDetail({
 
   const namespaceInvalid = namespace.trim().length > 0 && !isValidNamespace(namespace.trim())
 
+  // The addon's required values must be filled in before it can also be
+  // switched on for a cluster; the server refuses the pull request otherwise.
+  const neededKeys = enableOnCluster ? (entry?.required_values ?? []).map((rv) => rv.key) : []
+  const neededValuesMissing = neededKeys.filter((k) => !(neededValues[k] ?? '').trim())
+
   const formValid =
     trimmedName.length > 0 &&
     namespace.trim().length > 0 &&
@@ -568,7 +585,8 @@ export function MarketplaceAddonDetail({
     !inCatalog &&
     !pending &&
     !submitting &&
-    submitResult === null
+    submitResult === null &&
+    neededValuesMissing.length === 0
 
   // api.addToCatalog now unwraps the attribution envelope centrally
   // (ui/src/services/api.ts), so pr_url/pr_id/merged always land at the
@@ -601,6 +619,12 @@ export function MarketplaceAddonDetail({
           repo_url: entry.repo,
           version: version.trim() || undefined,
           namespace: namespace.trim() || undefined,
+          values:
+            enableOnCluster && neededKeys.length > 0
+              ? Object.fromEntries(
+                  neededKeys.map((k) => [k, typedValue(neededValues[k] ?? '')]),
+                )
+              : undefined,
         },
       ],
       enable_on_cluster: enableOnCluster || undefined,
@@ -989,6 +1013,33 @@ export function MarketplaceAddonDetail({
                 onChange={setEnableOnCluster}
                 addonName={trimmedName}
               />
+            )}
+
+            {!submitResult && enableOnCluster && (entry?.required_values?.length ?? 0) > 0 && (
+              <div className="space-y-2">
+                <p className="text-sm font-medium text-[#0a3a5a] dark:text-gray-300">
+                  Settings {trimmedName || 'this addon'} needs before it can be switched on
+                </p>
+                {entry?.required_values?.map((rv) => (
+                  <div key={rv.key}>
+                    <label
+                      htmlFor={`needed-value-${rv.key}`}
+                      className="mb-1 block text-xs text-[#3a6a8a] dark:text-gray-400"
+                    >
+                      <code>{rv.key}</code> — {rv.description}
+                    </label>
+                    <input
+                      id={`needed-value-${rv.key}`}
+                      type="text"
+                      value={neededValues[rv.key] ?? ''}
+                      onChange={(e) =>
+                        setNeededValues((prev) => ({ ...prev, [rv.key]: e.target.value }))
+                      }
+                      className="w-full rounded-md border border-[#5a9dd0] bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100"
+                    />
+                  </div>
+                ))}
+              </div>
             )}
 
             {/* Auto-merge is a global setting — no per-flow checkbox. The note says what it is set to (story G2). */}

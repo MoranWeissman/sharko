@@ -234,7 +234,7 @@ All Git operations go through a mutex — one PR at a time, no concurrent writes
 | Operation | Git Action |
 |-----------|-----------|
 | `sharko init` | Creates the bootstrap files (`sharko-engine.yaml`, `README.md`, empty folders), opens PR |
-| `sharko add-to-catalog` | Adds an entry to `catalog.yaml` and writes `values/global/<addon>.yaml`, opens PR. With `--enable-on <cluster>` the same pull request also turns the addon on for that cluster. |
+| `sharko add-to-catalog` | Adds an entry to `catalog.yaml` and writes `values/global/<addon>.yaml`, opens PR. With `--enable-on <cluster> --yes` the same pull request also turns the addon on for that cluster (`--set key=value` adds settings to its values file). |
 | `sharko add-cluster` | Adds the cluster to `managed-clusters.yaml`, opens PR. Does not create `cluster-addons/<cluster>.yaml`. |
 | `sharko enable-addon` | Sets `enabled: true` in `cluster-addons/<cluster>.yaml` (creating the file the first time), optionally writes `values/clusters/<cluster>/<addon>.yaml`, opens PR |
 | `sharko disable-addon` | Sets `enabled: false` in `cluster-addons/<cluster>.yaml`, opens PR |
