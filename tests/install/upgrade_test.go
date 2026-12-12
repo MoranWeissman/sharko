@@ -20,7 +20,7 @@ import (
 // UsersOwnedSince): one that keeps users in the chart, and one that keeps them
 // in objects Sharko makes itself.
 func TestUpgradeAndRollback(t *testing.T) {
-	s, o := newSuite(t, suiteOpts{Spokes: 1, NameCode: "up"})
+	s, o := newSuite(t, suiteOpts{Spokes: 1, NameCode: "up", DefaultOnly: "the upgrade path from the last release runs in the default variant only (an old release may not support another ArgoCD namespace)"})
 	u := newUp(s)
 	steps := []stepDef{
 		{0, "Preflight", time.Minute, s.stepPreflight},

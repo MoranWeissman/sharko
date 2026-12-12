@@ -140,3 +140,37 @@ func TestWizardSpecCannotFakeTheNetwork(t *testing.T) {
 		}
 	}
 }
+
+// TestNoArgoNamespaceLiteral fails when the namespace word of the docs' ArgoCD
+// install is spelled out as a namespace anywhere in the suite but variants.go.
+// The ArgoCD namespace is a per-run setting (the gitops-ns run puts ArgoCD in
+// another one), so a step that hard-codes it passes in the default run and
+// breaks only in the other. The pieces are built so this file does not trip
+// itself.
+func TestNoArgoNamespaceLiteral(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no source files found (err=%v)", err)
+	}
+	word := "argo" + "cd"
+	bad := []string{`"` + word + `"`, "." + word + ".svc", "-n " + word + " ", "--namespace " + word}
+	for _, f := range files {
+		if f == "nofakes_test.go" || f == "variants.go" {
+			continue
+		}
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, l := range strings.Split(string(b), "\n") {
+			if strings.HasPrefix(strings.TrimSpace(l), "//") {
+				continue
+			}
+			for _, w := range bad {
+				if strings.Contains(l, w) {
+					t.Errorf("%s line %d holds %s. The ArgoCD namespace is a per-run setting: use s.argoNS (see variants.go).", f, i+1, w)
+				}
+			}
+		}
+	}
+}

@@ -114,7 +114,7 @@ func (s *suite) stepRegister() {
 	s.sharkoSays(2*time.Minute, "", s.docCmd("cli-test-cluster", "", "cluster", "spoke1"))
 
 	// ArgoCD cluster Secrets exist. Only names and labels are read, never the data.
-	r := s.kubectl(s.hub, "get", "secrets", "-n", argoNS, "-l", "argocd.argoproj.io/secret-type=cluster",
+	r := s.kubectl(s.hub, "get", "secrets", "-n", s.argoNS, "-l", "argocd.argoproj.io/secret-type=cluster",
 		"-o", `jsonpath={range .items[*]}{.metadata.name}{"\n"}{end}`)
 	if r.Err != nil {
 		t.Fatalf("could not list ArgoCD cluster Secrets: %v %s", r.Err, r.Out)

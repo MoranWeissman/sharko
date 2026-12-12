@@ -50,8 +50,8 @@ func (s *suite) saveDiagnostics() {
 	w("helm-status.txt", hs.Out)
 	hv := s.helm(s.hub, time.Minute, "get", "values", "sharko", "-n", sharkoNS)
 	w("helm-values.txt", hv.Out)
-	w("argocd-applications.yaml", k("get", "applications.argoproj.io", "-n", argoNS, "-o", "yaml"))
-	w("argocd-applicationsets.yaml", k("get", "applicationsets.argoproj.io", "-n", argoNS, "-o", "yaml"))
+	w("argocd-applications.yaml", k("get", "applications.argoproj.io", "-n", s.argoNS, "-o", "yaml"))
+	w("argocd-applicationsets.yaml", k("get", "applicationsets.argoproj.io", "-n", s.argoNS, "-o", "yaml"))
 	w("gitea-pods-describe.txt", k("describe", "pods", "-n", giteaNS))
 	w("gitea-logs.txt", k("logs", "-n", giteaNS, "deploy/gitea", "--tail=500"))
 	for _, c := range []harness.KindCluster{s.spoke1, s.spoke2} {
@@ -66,7 +66,7 @@ func (s *suite) saveDiagnostics() {
 	// request list, and the users and keys as the CLI prints them (it never
 	// prints a key value).
 	if s.t.Name() != "TestInstallAndUse" {
-		w("argocd-cluster-secrets.txt", k("get", "secrets", "-n", argoNS, "-l", "argocd.argoproj.io/secret-type=cluster",
+		w("argocd-cluster-secrets.txt", k("get", "secrets", "-n", s.argoNS, "-l", "argocd.argoproj.io/secret-type=cluster",
 			"-o", "custom-columns=NAME:.metadata.name,LABELS:.metadata.labels,ANNOTATIONS:.metadata.annotations"))
 		if s.giteaPF != nil && s.giteaToken != "" {
 			var prs []struct {

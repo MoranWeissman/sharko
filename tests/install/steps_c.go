@@ -123,7 +123,7 @@ func (a appDetail) String() string {
 
 // argoAppDetail reads one application. found is false when it does not exist.
 func (s *suite) argoAppDetail(name string) (a appDetail, found bool, err error) {
-	r := s.kubectl(s.hub, "get", "applications.argoproj.io", name, "-n", argoNS, "-o", "json", "--ignore-not-found")
+	r := s.kubectl(s.hub, "get", "applications.argoproj.io", name, "-n", s.argoNS, "-o", "json", "--ignore-not-found")
 	if r.Err != nil {
 		return a, false, fmt.Errorf("kubectl get application %s: %v %s", name, r.Err, tail(r.Out, 400))
 	}

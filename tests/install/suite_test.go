@@ -11,11 +11,16 @@ import (
 // fails stops the test: every later step needs the one before it.
 func TestInstallAndUse(t *testing.T) {
 	s, o := newSuite(t, suiteOpts{Spokes: 2, NameCode: "def"})
+	x := s.v.GitWaitExtra
 	steps := append(s.coreSteps(),
-		stepDef{10, "Add 3 catalog add-ons (2 and the quickstart one)", 4 * time.Minute, s.stepCatalog},
-		stepDef{11, "Turn the add-ons on", 10 * time.Minute, s.stepEnable},
-		stepDef{12, "Turn off and remove, nothing left", 12 * time.Minute, s.stepRemove},
+		stepDef{10, "Add 3 catalog add-ons (2 and the quickstart one)", 4*time.Minute + x, s.stepCatalog},
+		stepDef{11, "Turn the add-ons on", 10*time.Minute + 2*x, s.stepEnable},
+		stepDef{12, "Turn off and remove, nothing left", 12*time.Minute + 2*x, s.stepRemove},
 	)
+	// A variant adds its own last step (the default has none).
+	if !s.v.isDefault() {
+		steps = append(steps, stepDef{13, "Variant checks (" + s.v.Name + ")", s.variantStepLimit(), s.stepVariantChecks})
+	}
 	runSteps(s, o, steps)
 }
 
@@ -24,7 +29,7 @@ func TestInstallAndUse(t *testing.T) {
 // versions. It has its own three kind clusters, so a failure here never spoils
 // another test.
 func TestInstallChangeAddons(t *testing.T) {
-	s, o := newSuite(t, suiteOpts{Spokes: 2, NameCode: "def"})
+	s, o := newSuite(t, suiteOpts{Spokes: 2, NameCode: "def", DefaultOnly: "the S3 steps edit files in the Gitea repo and are not namespace or version specific; one run of them in the default variant is enough"})
 	steps := append(s.coreSteps(),
 		stepDef{10, "kube-state-metrics on both clusters", 5 * time.Minute, s.stepKsmBoth},
 		stepDef{11, "Gitea webhook to ArgoCD, the docs way", time.Minute, s.stepWebhook},
@@ -39,7 +44,7 @@ func TestInstallChangeAddons(t *testing.T) {
 // roles and API keys, a restart of Sharko, removing a cluster, and adopting a
 // cluster that ArgoCD already has.
 func TestInstallClustersAndPeople(t *testing.T) {
-	s, o := newSuite(t, suiteOpts{Spokes: 2, NameCode: "def"})
+	s, o := newSuite(t, suiteOpts{Spokes: 2, NameCode: "def", DefaultOnly: "the people, restart, remove-cluster and adopt steps are not namespace or version specific, and the restart step costs time; one run of them in the default variant is enough"})
 	steps := append(s.coreSteps(),
 		stepDef{10, "kube-state-metrics on both clusters", 5 * time.Minute, s.stepKsmBoth},
 		stepDef{11, "Users, roles and API keys", 4 * time.Minute, s.stepPeople},

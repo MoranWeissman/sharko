@@ -68,7 +68,7 @@ func (s *suite) runWizardSpec(newPassword string) {
 		"WIZARD_GITEA_REPO=" + giteaUser + "/" + giteaRepo,
 		"WIZARD_REPO_URL=" + s.inClusterRepoURL(),
 		"WIZARD_ARGOCD_TOKEN=" + s.argoToken,
-		"WIZARD_ARGOCD_NS=" + argoNS,
+		"WIZARD_ARGOCD_NS=" + s.argoNS,
 		"WIZARD_OUT=" + out,
 		"CI=1",
 	}

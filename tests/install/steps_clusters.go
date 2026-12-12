@@ -49,7 +49,7 @@ func (s *suite) finishPR(out string) {
 // and a hash of its data. The data itself is never printed or saved.
 func (s *suite) argoClusterSecret(name string) (labels, ann map[string]string, dataHash string, found bool) {
 	s.t.Helper()
-	r := s.kubectl(s.hub, "get", "secret", name, "-n", argoNS, "-o", "json", "--ignore-not-found")
+	r := s.kubectl(s.hub, "get", "secret", name, "-n", s.argoNS, "-o", "json", "--ignore-not-found")
 	if r.Err != nil {
 		s.t.Fatalf("kubectl get secret %s: %v", name, r.Err)
 	}
@@ -79,7 +79,7 @@ func (s *suite) argoClusterSecret(name string) (labels, ann map[string]string, d
 }
 
 func (s *suite) argoClusterSecretNames() string {
-	r := s.kubectl(s.hub, "get", "secrets", "-n", argoNS, "-l", "argocd.argoproj.io/secret-type=cluster",
+	r := s.kubectl(s.hub, "get", "secrets", "-n", s.argoNS, "-l", "argocd.argoproj.io/secret-type=cluster",
 		"-o", `jsonpath={range .items[*]}{.metadata.name}{"\n"}{end}`)
 	if r.Err != nil {
 		return "(kubectl failed: " + r.Err.Error() + ")"
@@ -270,7 +270,7 @@ func (s *suite) stepAdopt() {
 	head := s.giteaHead()
 	prs := len(s.giteaPRs())
 	s.handMadeClusterSecret("owned-by-helm", "https://10.255.255.1", "not-a-real-token", ca)
-	s.kubectlOK(s.hub, "label", "secret", "owned-by-helm", "-n", argoNS, "app.kubernetes.io/managed-by=Helm")
+	s.kubectlOK(s.hub, "label", "secret", "owned-by-helm", "-n", s.argoNS, "app.kubernetes.io/managed-by=Helm")
 	s.sharkoAsSays(nil, "", 3*time.Minute, "", s.docCmd("cli-adopt", "dry-run", "cluster", "owned-by-helm"),
 		"owned-by-helm: would NOT adopt", "Helm")
 	r := s.sharkoAs(nil, "", 3*time.Minute, "", s.docCmd("cli-adopt", "yes", "cluster", "owned-by-helm"))
@@ -279,7 +279,7 @@ func (s *suite) stepAdopt() {
 	}
 	s.requireHeadUnchanged(head, "a blocked adopt must change nothing in Git")
 	s.requirePRCount(prs, "a blocked adopt must open no pull request")
-	s.kubectlOK(s.hub, "delete", "secret", "owned-by-helm", "-n", argoNS)
+	s.kubectlOK(s.hub, "delete", "secret", "owned-by-helm", "-n", s.argoNS)
 
 	// The real one. First look: `would adopt`, or warnings with ids.
 	dry := s.sharkoAsSays(nil, "", 3*time.Minute, "", s.docCmd("cli-adopt", "dry-run", "cluster", "spoke2"))

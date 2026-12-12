@@ -16,7 +16,7 @@ import (
 // no commit at all. Steps 0 to 7 are the shared start; the browser does the
 // rest the way a person would, and Go checks what the wizard left behind.
 func TestSetupWizard(t *testing.T) {
-	s, o := newSuite(t, suiteOpts{Spokes: 0, NameCode: "wz", EmptyRepo: true})
+	s, o := newSuite(t, suiteOpts{Spokes: 0, NameCode: "wz", EmptyRepo: true, DefaultOnly: "the browser pass is one run of the default path"})
 	var newPassword string
 	steps := []stepDef{
 		{0, "Preflight", time.Minute, s.stepPreflight},

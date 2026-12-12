@@ -176,14 +176,17 @@ func (s *suite) mergedPRWithTitle(text string) giteaPR {
 // The Gitea webhook to ArgoCD (a setup step, see stepWebhook).
 // ---------------------------------------------------------------------------
 
-const argoWebhookURL = "http://argocd-server.argocd.svc.cluster.local/api/webhook"
+// argoWebhookURL is the address of ArgoCD's webhook in the run's ArgoCD namespace.
+func (s *suite) argoWebhookURL() string {
+	return fmt.Sprintf("http://argocd-server.%s.svc.cluster.local/api/webhook", s.argoNS)
+}
 
 func (s *suite) giteaMakeWebhook() error {
 	status, b, err := s.giteaAPI().do("POST", repoAPI("/hooks"), map[string]any{
 		"type":   "gitea",
 		"active": true,
 		"events": []string{"push"},
-		"config": map[string]string{"url": argoWebhookURL, "content_type": "json"},
+		"config": map[string]string{"url": s.argoWebhookURL(), "content_type": "json"},
 	})
 	if err != nil {
 		return err

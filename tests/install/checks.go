@@ -31,7 +31,7 @@ func (a argoApp) String() string {
 }
 
 func (s *suite) argoApps() (map[string]argoApp, error) {
-	r := s.kubectl(s.hub, "get", "applications.argoproj.io", "-n", argoNS, "-o", "json")
+	r := s.kubectl(s.hub, "get", "applications.argoproj.io", "-n", s.argoNS, "-o", "json")
 	if r.Err != nil {
 		return nil, fmt.Errorf("kubectl get applications: %v %s", r.Err, tail(r.Out, 500))
 	}
@@ -65,7 +65,7 @@ func (s *suite) argoApps() (map[string]argoApp, error) {
 }
 
 func (s *suite) argoAppSets() (map[string]bool, error) {
-	r := s.kubectl(s.hub, "get", "applicationsets.argoproj.io", "-n", argoNS, "-o", "jsonpath={range .items[*]}{.metadata.name}{\"\\n\"}{end}")
+	r := s.kubectl(s.hub, "get", "applicationsets.argoproj.io", "-n", s.argoNS, "-o", "jsonpath={range .items[*]}{.metadata.name}{\"\\n\"}{end}")
 	if r.Err != nil {
 		return nil, fmt.Errorf("kubectl get applicationsets: %v %s", r.Err, tail(r.Out, 500))
 	}
@@ -80,6 +80,7 @@ func (s *suite) argoAppSets() (map[string]bool, error) {
 // Healthy. Synced alone is not enough: that is what break-test 5 proves.
 func (s *suite) waitAppsGood(timeout time.Duration, names ...string) {
 	s.t.Helper()
+	timeout += s.v.GitWaitExtra // see variants.go
 	s.waitFor(timeout, fmt.Sprintf("ArgoCD apps %v Synced and Healthy", names), func() string {
 		apps, err := s.argoApps()
 		if err != nil {
@@ -101,6 +102,7 @@ func (s *suite) waitAppsGood(timeout time.Duration, names ...string) {
 
 func (s *suite) waitAppsGone(timeout time.Duration, names ...string) {
 	s.t.Helper()
+	timeout += s.v.GitWaitExtra
 	s.waitFor(timeout, fmt.Sprintf("ArgoCD apps %v gone", names), func() string {
 		apps, err := s.argoApps()
 		if err != nil {
@@ -134,6 +136,7 @@ type podList struct {
 // its pods to be Running and Ready.
 func (s *suite) waitSpokePods(c harness.KindCluster, ns, addon string, timeout time.Duration) {
 	s.t.Helper()
+	timeout += s.v.GitWaitExtra
 	sel := "app.kubernetes.io/name=" + addon
 	s.waitFor(timeout, fmt.Sprintf("%s pods Running on %s", addon, c.Name), func() string {
 		r := s.kubectl(c, "get", "deploy", "-n", ns, "-l", sel, "-o", "json")
@@ -242,9 +245,38 @@ func (s *suite) waitSpokeEmpty(c harness.KindCluster, addon string, timeout time
 // Gitea: the files a user would see in the Git repo.
 // ---------------------------------------------------------------------------
 
-// giteaGet reads one path from the repo's main branch. exists is false for a
-// 404. For a folder, names holds the entries.
+// gitFiles reads what a user would see in the Git repo. There is a Gitea side
+// and a GitHub side; which one is used depends on the variant.
+type gitFiles interface {
+	// get reads one path from main. exists is false for a 404. For a folder, names holds the entries.
+	get(path string) (exists bool, isDir bool, names []string, content string)
+	// text reads one file from main.
+	text(path string) string
+}
+
+func (s *suite) files() gitFiles {
+	if s.v.GitHub {
+		return githubFiles{s}
+	}
+	return giteaFiles{s}
+}
+
+// giteaGet and giteaFileText are the names the steps use. They read the repo
+// of the run, Gitea or GitHub.
 func (s *suite) giteaGet(path string) (exists bool, isDir bool, names []string, content string) {
+	s.t.Helper()
+	return s.files().get(path)
+}
+
+func (s *suite) giteaFileText(path string) string {
+	s.t.Helper()
+	return s.files().text(path)
+}
+
+type giteaFiles struct{ s *suite }
+
+func (g giteaFiles) get(path string) (exists bool, isDir bool, names []string, content string) {
+	s := g.s
 	s.t.Helper()
 	c := &apiClient{s: s, base: s.giteaPF.URL(), token: s.giteaToken, auth: "token"}
 	status, b, err := c.do("GET", fmt.Sprintf("/api/v1/repos/%s/%s/contents/%s?ref=main", giteaUser, giteaRepo, (&url.URL{Path: path}).EscapedPath()), nil)
@@ -269,7 +301,8 @@ func (s *suite) giteaGet(path string) (exists bool, isDir bool, names []string, 
 	return true, false, nil, f.Content
 }
 
-func (s *suite) giteaFileText(path string) string {
+func (g giteaFiles) text(path string) string {
+	s := g.s
 	s.t.Helper()
 	// Use the raw endpoint, so there is no base64 to decode.
 	c := &apiClient{s: s, base: s.giteaPF.URL(), token: s.giteaToken, auth: "token"}

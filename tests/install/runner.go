@@ -88,6 +88,9 @@ type suiteOpts struct {
 	// sharko-inst-<code>-<role>-<runid>. It tells people looking at
 	// `kind get clusters` which test a cluster belongs to.
 	NameCode string
+	// DefaultOnly, when not empty, says why this test runs in the default
+	// variant only. Any other INSTALL_VARIANT skips it with this sentence.
+	DefaultOnly string
 	// EmptyRepo makes the Gitea repo with no commit at all, like a user who
 	// has just made a new empty repo.
 	EmptyRepo bool
@@ -103,6 +106,16 @@ func newSuite(t *testing.T, opts suiteOpts) (*suite, runOpts) {
 	if opts.NameCode == "" {
 		t.Fatalf("newSuite: NameCode is empty. Every install test names its clusters with a short code")
 	}
+	v := variantFromEnv(t)
+	if !v.isDefault() && opts.DefaultOnly != "" {
+		t.Skipf("INSTALL_VARIANT=%s: this test runs in the default variant only: %s", v.Name, opts.DefaultOnly)
+	}
+	if opts.NameCode == "def" {
+		opts.NameCode = v.Code // the cluster names tell which leg they belong to
+	}
+	if v.GitHub && os.Getenv("INSTALL_GITHUB_TOKEN") == "" {
+		t.Skip("GitHub run skipped: INSTALL_GITHUB_TOKEN is not set")
+	}
 	o := runOpts{keep: os.Getenv("INSTALL_KEEP") == "1", resume: os.Getenv("INSTALL_RESUME")}
 	o.stopAfter, _ = strconv.Atoi(os.Getenv("INSTALL_STOP_AFTER"))
 	o.from, _ = strconv.Atoi(os.Getenv("INSTALL_FROM"))
@@ -117,7 +130,7 @@ func newSuite(t *testing.T, opts suiteOpts) (*suite, runOpts) {
 	}
 	s := &suite{t: t, root: root, dist: dist, runDir: filepath.Join(dist, runName),
 		httpc: &http.Client{Timeout: 60 * time.Second},
-		opts:  opts}
+		opts:  opts, v: v, argoNS: v.ArgoNS}
 	must(t, os.MkdirAll(s.runDir, 0o755))
 	s.cliDir = filepath.Join(s.runDir, "cli-config")
 	must(t, os.MkdirAll(s.cliDir, 0o755))
@@ -172,17 +185,23 @@ func newSuite(t *testing.T, opts suiteOpts) (*suite, runOpts) {
 // to two registered clusters, with auto-merge on and the k8s-secrets provider
 // set. The numbers, names and limits are the same in every test.
 func (s *suite) coreSteps() []stepDef {
+	gitName := "Gitea"
+	if s.v.GitHub {
+		gitName = "GitHub scratch repo"
+	}
+	// Steps that wait for ArgoCD to read Git get the variant's extra time (see variants.go).
+	x := s.v.GitWaitExtra
 	return []stepDef{
 		{0, "Preflight", time.Minute, s.stepPreflight},
 		{1, "Build the candidate", 12 * time.Minute, s.stepBuildOnce},
 		{2, "Kind clusters", 5 * time.Minute, s.stepClusters},
 		{3, "ArgoCD", 6 * time.Minute, s.stepArgoCD},
 		{4, "ArgoCD account", 3 * time.Minute, s.stepArgoAccount},
-		{5, "Gitea", 3 * time.Minute, s.stepGitea},
+		{5, gitName, 3 * time.Minute, s.stepGitea},
 		{6, "Install Sharko with the chart", 3 * time.Minute, s.stepInstallSharko},
 		{7, "Admin password, the docs way", 30 * time.Second, s.stepAdminSecret},
-		{8, "First run with the CLI", 12 * time.Minute, s.stepFirstRun},
-		{9, "Register 2 clusters", 8 * time.Minute, s.stepRegister},
+		{8, "First run with the CLI", 12*time.Minute + 2*x, s.stepFirstRun},
+		{9, "Register 2 clusters", 8*time.Minute + x, s.stepRegister},
 	}
 }
 
@@ -231,9 +250,9 @@ func runSteps(s *suite, o runOpts, steps []stepDef) {
 // after the ones it skipped.
 func (s *suite) reconnect(next int) {
 	if next > 3 {
-		s.argoPF = s.forward(s.hub, argoNS, "svc/argocd-server", 80)
+		s.argoPF = s.forward(s.hub, s.argoNS, "svc/argocd-server", 80)
 	}
-	if next > 5 {
+	if next > 5 && !s.v.GitHub {
 		s.giteaPF = s.forward(s.hub, giteaNS, "svc/gitea", 3000)
 	}
 	if next > 6 {

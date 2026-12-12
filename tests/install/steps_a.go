@@ -125,7 +125,7 @@ func (s *suite) stepClusters() {
 
 func (s *suite) stepArgoCD()      { s.installArgoCD() }
 func (s *suite) stepArgoAccount() { s.makeArgoAccount() }
-func (s *suite) stepGitea()       { s.installGitea() }
+func (s *suite) stepGitea()       { s.stepGit() }
 
 // ---------------------------------------------------------------------------
 // Step 6: the user path starts. No retries from here on.
@@ -217,7 +217,13 @@ func (s *suite) stepInstallSharko() {
 	// The docs' install command, with the chart from this commit and the three
 	// lines that point at the image built from this commit (the published chart
 	// would pull a published one). Those are the only documented differences.
-	install := s.docCmd("install-sharko", "")
+	// The gitops-ns run adds the one setting the docs name for an ArgoCD that is
+	// not in the namespace argocd (configuration.md, "Which namespace ArgoCD is in").
+	pick := ""
+	if s.v.GitopsNS {
+		pick = "argocd-ns"
+	}
+	install := s.docCmd("install-sharko", pick)
 	r := s.docHelm(s.hub, 3*time.Minute, install)
 	if r.Err != nil {
 		t.Fatalf("%s\nhelm install of the Sharko chart failed: %v\n%s", install.Source(), r.Err, tail(r.Out, 2000))
@@ -363,20 +369,37 @@ func (s *suite) stepFirstRun() {
 	}
 	s.loginAPI(s.adminPass)
 
-	// ArgoCD address: what Sharko suggests is what we use.
+	// ArgoCD address: what Sharko suggests is what we use. A user whose ArgoCD is
+	// in another namespace sets the one Sharko setting for it and asks with no
+	// namespace in the call (the gitops-ns run does exactly that); a user in the
+	// default namespace may name it.
 	var disc struct {
 		ServerURL string `json:"server_url"`
 	}
-	s.api.call("GET", "/api/v1/connections/discover-argocd?namespace="+argoNS, nil, &disc, 200)
-	if !strings.Contains(disc.ServerURL, "argocd-server") || !strings.Contains(disc.ServerURL, argoNS) {
-		t.Fatalf("Sharko should suggest the argocd-server service in namespace %s, but it suggests %q", argoNS, disc.ServerURL)
+	discPath := "/api/v1/connections/discover-argocd?namespace=" + s.argoNS
+	if s.v.GitopsNS {
+		discPath = "/api/v1/connections/discover-argocd"
+	}
+	s.api.call("GET", discPath, nil, &disc, 200)
+	if !strings.Contains(disc.ServerURL, "argocd-server") || !strings.Contains(disc.ServerURL, s.argoNS) {
+		t.Fatalf("Sharko should suggest the argocd-server service in namespace %s, but it suggests %q", s.argoNS, disc.ServerURL)
 	}
 
-	repoURL := fmt.Sprintf("http://gitea.%s.svc.cluster.local:3000/%s/%s.git", giteaNS, giteaUser, giteaRepo)
-	s.sharkoSays(time.Minute, "", s.docCmd("cli-connect", "",
-		"conn-name", "main", "git-provider", "gitea", "git-repo", repoURL, "git-token", s.giteaToken,
-		"argocd-url", disc.ServerURL, "argocd-token", s.argoToken, "argocd-ns", argoNS),
+	gitProvider, repoURL, gitToken := "gitea", fmt.Sprintf("http://gitea.%s.svc.cluster.local:3000/%s/%s.git", giteaNS, giteaUser, giteaRepo), s.giteaToken
+	if s.v.GitHub {
+		gitProvider, repoURL, gitToken = "github", s.githubRepoURL(), os.Getenv("INSTALL_GITHUB_TOKEN")
+	}
+	connectPick := ""
+	if s.v.GitopsNS {
+		connectPick = "no-ns" // the docs: leave --argocd-namespace out to use the server's setting
+	}
+	connectKV := []string{"conn-name", "main", "git-provider", gitProvider, "git-repo", repoURL, "git-token", gitToken,
+		"argocd-url", disc.ServerURL, "argocd-token", s.argoToken, "argocd-ns", s.argoNS}
+	s.sharkoSays(time.Minute, "", s.docCmd("cli-connect", connectPick, connectKV...),
 		`Connection "main" created and set as active.`)
+	if s.v.GitopsNS {
+		s.requireConnectionNamespace("right after connect")
+	}
 
 	// The same two calls the Settings page makes: PR auto-merge on, and the
 	// k8s-secrets provider that reads cluster logins from this cluster.
@@ -387,7 +410,10 @@ func (s *suite) stepFirstRun() {
 
 	s.sharkoSays(time.Minute, "", s.docCmd("cli-connect-test", ""), "ok")
 
-	s.sharkoSays(4*time.Minute, "", s.docCmd("cli-init", ""), "Done")
+	s.sharkoSays(4*time.Minute+s.v.GitWaitExtra, "", s.docCmd("cli-init", ""), "Done")
+	if s.v.GitopsNS {
+		s.requireConnectionNamespace("after init")
+	}
 
 	// What the docs promise is in Git after init, and what they say is not there is not.
 	for _, f := range []string{"sharko-engine.yaml", "cluster-addons", "values"} {
@@ -395,7 +421,7 @@ func (s *suite) stepFirstRun() {
 	}
 	s.requireNoGiteaFile("catalog.yaml")
 	s.requireNoGiteaFile("managed-clusters.yaml")
-	s.waitAppsGood(5*time.Minute, "sharko-engine")
+	s.waitAppsGood(5*time.Minute+s.v.GitWaitExtra, "sharko-engine")
 }
 
 func lookPath(name string) (string, error) {

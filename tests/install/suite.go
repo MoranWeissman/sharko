@@ -20,11 +20,11 @@ import (
 
 	"github.com/MoranWeissman/sharko/tests/e2e/harness"
 	"github.com/MoranWeissman/sharko/tests/install/docsteps"
+	"github.com/MoranWeissman/sharko/tests/install/githubscratch"
 )
 
 // Names the suite uses. They are the same names the docs use, on purpose.
 const (
-	argoNS     = "argocd"
 	sharkoNS   = "sharko"
 	giteaNS    = "gitea"
 	giteaImage = "gitea/gitea:1.22.6"
@@ -48,6 +48,13 @@ type suite struct {
 	spoke1  harness.KindCluster
 	spoke2  harness.KindCluster
 	baseEnv []string
+
+	// the variant of this run (INSTALL_VARIANT), and what comes from it
+	v            variant
+	argoNS       string                // the namespace ArgoCD is installed in
+	argoWant     string                // the ArgoCD version /api/version must say (a version like v3.5.3)
+	argoChartVer string                // the chart version of the ArgoCD Helm install
+	gh           *githubscratch.Client // the scratch repo, in the github variant
 
 	// the candidate
 	commit    string

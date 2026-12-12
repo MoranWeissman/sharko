@@ -24,9 +24,13 @@ func (s *suite) installArgoCD() {
 	s.t.Helper()
 	// The ArgoCD version the docs install, read from the manifest URL. ArgoCD
 	// must say the same version after the Helm install, so the two docs paths
-	// cannot drift apart.
+	// cannot drift apart. The argocd-oldest run installs the oldest tested
+	// version instead (see variants.go); that run must say so.
 	s.loadDocs()
-	argoVersion, err := s.docs.ArgoCDVersion()
+	docsVersion, err := s.docs.ArgoCDVersion()
+	must(s.t, err)
+	s.argoWant = docsVersion
+	s.argoChartVer, err = s.docs.ArgoCDChartVersion()
 	must(s.t, err)
 	repoAdd := s.docCmd("argocd-helm", "repo-add")
 	s.retrySetup(2, "helm repo add argo", func() error {
@@ -36,12 +40,16 @@ func (s *suite) installArgoCD() {
 		}
 		return nil
 	})
+	if s.v.Oldest {
+		s.chooseOldestArgoCD()
+	}
+	argoVersion := s.argoWant
 	// The docs' test-setup install: TLS server off, plain http on port 80.
 	install := s.docCmd("argocd-helm-test-setup", "")
 	s.retrySetup(1, "helm install argocd", func() error {
 		r := s.docHelm(s.hub, 8*time.Minute, install)
 		if r.Err != nil {
-			_ = s.helm(s.hub, time.Minute, "uninstall", "argocd", "-n", argoNS)
+			_ = s.helm(s.hub, time.Minute, "uninstall", argoRelease, "-n", s.argoNS)
 			return fmt.Errorf("%s: %v: %s", install.Source(), r.Err, tail(r.Out, 800))
 		}
 		return nil
@@ -49,9 +57,9 @@ func (s *suite) installArgoCD() {
 	// The docs' checks, with the docs' time limit.
 	s.docKubectlOK(s.hub, s.docCmd("argocd-wait", ""))
 	s.docKubectlOK(s.hub, s.docCmd("argocd-pods", ""))
-	s.waitFor(3*time.Minute, "all ArgoCD pods Running", func() string { return s.podsNotRunning(argoNS) })
+	s.waitFor(3*time.Minute, "all ArgoCD pods Running", func() string { return s.podsNotRunning(s.argoNS) })
 
-	s.argoPF = s.forward(s.hub, argoNS, "svc/argocd-server", 80)
+	s.argoPF = s.forward(s.hub, s.argoNS, "svc/argocd-server", 80)
 	ac := &apiClient{s: s, base: s.argoPF.URL()}
 	var v struct{ Version string }
 	s.waitFor(time.Minute, "ArgoCD answers /api/version", func() string {
@@ -65,6 +73,71 @@ func (s *suite) installArgoCD() {
 	if !strings.HasPrefix(v.Version, argoVersion) {
 		s.t.Fatalf("ArgoCD says version %q, but docs/site/operator/install-argocd.md installs %s (the manifest URL, verify: argocd-manifest, and the chart version of verify: argocd-helm must name the same ArgoCD)", v.Version, argoVersion)
 	}
+}
+
+// helmChartRow is one row of `helm search repo -o json`.
+type helmChartRow struct {
+	Name       string `json:"name"`
+	Version    string `json:"version"`
+	AppVersion string `json:"app_version"`
+}
+
+// chooseOldestArgoCD sets the ArgoCD version and the chart version of the
+// argocd-oldest run. The version is the first tested one in the range file the
+// System page shows. The chart is the newest chart that installs exactly that
+// ArgoCD. Both are looked up, never written here.
+func (s *suite) chooseOldestArgoCD() {
+	s.t.Helper()
+	want, err := oldestTestedArgoCD(s.root)
+	must(s.t, err)
+	var chart string
+	s.retrySetup(2, "find the argo-cd chart of the oldest tested ArgoCD", func() error {
+		r := s.helm(s.hub, 2*time.Minute, "search", "repo", s.argoChartName(), "--versions", "-o", "json")
+		if r.Err != nil {
+			return fmt.Errorf("helm search repo: %v: %s", r.Err, tail(r.Out, 400))
+		}
+		var rows []helmChartRow
+		if err := json.Unmarshal([]byte(helmJSON(r.Out)), &rows); err != nil {
+			return fmt.Errorf("helm search repo did not print JSON: %v", err)
+		}
+		v, err := newestChartFor(rows, s.argoChartName(), want)
+		chart = v
+		return err
+	})
+	s.argoWant, s.argoChartVer = want, chart
+	s.t.Logf("argocd-oldest: ArgoCD %s from %s, chart %s", want, testedRangeFile, chart)
+}
+
+// newestChartFor picks, from the rows of `helm search repo <chart> --versions`
+// (newest chart first), the newest chart whose app version is exactly want.
+func newestChartFor(rows []helmChartRow, chartName, want string) (string, error) {
+	for _, row := range rows {
+		if row.Name == chartName && strings.TrimPrefix(row.AppVersion, "v") == strings.TrimPrefix(want, "v") {
+			return row.Version, nil
+		}
+	}
+	return "", fmt.Errorf("no argo-cd chart installs ArgoCD %s; the tested range file and the Helm repo disagree", want)
+}
+
+// argoChartName is the chart the docs install, for example argo/argo-cd, read
+// from the docs' install line.
+func (s *suite) argoChartName() string {
+	b := s.docCmd("argocd-helm", "install")
+	for i, w := range b.Words {
+		if w == "install" && i+2 < len(b.Words) {
+			return b.Words[i+2]
+		}
+	}
+	s.t.Fatalf("%s: no chart name after `helm install <release>`", b.Source())
+	return ""
+}
+
+// helmJSON drops warning lines that helm prints before its JSON.
+func helmJSON(out string) string {
+	if i := strings.Index(out, "["); i >= 0 {
+		return out[i:]
+	}
+	return out
 }
 
 // podsNotRunning returns what is wrong with the pods in a namespace, or "".
@@ -111,7 +184,7 @@ func (s *suite) makeArgoAccount() {
 	s.docKubectlOK(s.hub, s.docCmd("argocd-account-apply", "", "patchfile", accountPatch))
 	s.docKubectlOK(s.hub, s.docCmd("argocd-policy-apply", "", "patchfile", policyPatch))
 
-	pw := s.kubectlOK(s.hub, "get", "secret", "argocd-initial-admin-secret", "-n", argoNS, "-o", "jsonpath={.data.password}")
+	pw := s.kubectlOK(s.hub, "get", "secret", "argocd-initial-admin-secret", "-n", s.argoNS, "-o", "jsonpath={.data.password}")
 	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(pw))
 	must(s.t, err)
 	s.argoPass = string(raw)

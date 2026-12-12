@@ -47,6 +47,9 @@ func (s *suite) docCmd(id, pick string, kv ...string) docsteps.Bound {
 		"chart":      s.chartTgz,
 		"image-repo": s.imageRepo,
 		"image-tag":  s.imageTag,
+		// ArgoCD's namespace and chart version are the run's (see variants.go).
+		"argocd-ns":            s.argoNS,
+		"argocd-chart-version": s.argoChartVer,
 	}
 	if s.sharkoPF != nil {
 		v["server"] = s.sharkoPF.URL()
