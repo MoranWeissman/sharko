@@ -64,6 +64,7 @@ What happens while it runs:
 
 Check that the new version is running:
 
+<!-- verify: sharko-upgrade-check -->
 ```bash
 kubectl get pods -n sharko
 kubectl exec -n sharko deploy/sharko -- \
@@ -96,6 +97,7 @@ the pin with a pull request.
 
 Check the pin, then open the pull request:
 
+<!-- verify: engine-pin-calls -->
 ```bash
 # Compare the pin in your repo with the engine this Sharko ships with.
 curl -s -H "Authorization: Bearer $SHARKO_TOKEN" \
@@ -159,7 +161,9 @@ Things to know before you roll back:
   admin password you have since changed works again. Change the admin
   password again after such a rollback. Upgrading to 4.1.1 or newer again
   brings back the users and passwords you had on 4.1.1, because the rollback
-  did not touch the `sharko-auth` objects.
+  did not touch the `sharko-auth` objects. A password you
+  picked on the old version after the rollback stops working then. The
+  password that works is the one you last chose on 4.1.1 or newer.
 - The first time 4.1.1 starts on an existing install, it copies your users,
   their roles and their password hashes from the old `sharko-users`
   ConfigMap and `sharko` Secret into the new objects, once. Nobody has to

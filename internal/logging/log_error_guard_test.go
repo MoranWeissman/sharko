@@ -274,7 +274,7 @@ import (
 // tests/install/docsteps (extract.go, shell.go, bind.go, manifest.go,
 // check.go). It reads docs pages and splits shell text into words. It does not
 // log, and it does not search for credential characters.
-const wantSweptGoFiles = 480
+const wantSweptGoFiles = 481
 
 // logGuardSites is THE LIST. Every slog call in the swept directories that
 // touches an error or an opaque payload appears here exactly once, keyed by

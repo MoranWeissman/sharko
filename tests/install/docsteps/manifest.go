@@ -235,9 +235,39 @@ var Manifest = []Entry{
 	{ID: "values-validate-config", Page: "user-guide/values-editing.md", Use: Run,
 		Why: "the suite checks a values file in a checkout of the repo with this command", Picks: []Pick{{}}},
 
-	// ---- operator/upgrading-and-rollback.md (S4 runs these) ----
-	{ID: "sharko-upgrade", Page: "operator/upgrading-and-rollback.md", Use: Later,
-		Why: "S4 runs the upgrade"},
-	{ID: "sharko-rollback", Page: "operator/upgrading-and-rollback.md", Use: Later,
-		Why: "S4 runs the rollback"},
+	// ---- operator/upgrading-and-rollback.md (TestUpgradeAndRollback) ----
+	{ID: "sharko-upgrade", Page: "operator/upgrading-and-rollback.md", Use: Run,
+		Why: "the upgrade test runs this `helm upgrade` with the chart from this commit and its image. The docs --version is bound to the candidate chart's own version",
+		Picks: []Pick{{
+			// The version word is bound first: the chart path that goes in next can hold the same digits.
+			Subs: []Sub{
+				{From: "4.1.0", Key: "chart-version"},
+				{From: "oci://ghcr.io/moranweissman/sharko/sharko", Key: "chart"},
+				{From: "sharko-values.yaml", Key: "values"},
+			},
+			Adds: sharkoInstall.Adds,
+		}}},
+	{ID: "sharko-upgrade-check", Page: "operator/upgrading-and-rollback.md", Use: Run,
+		Why: "the upgrade test looks at the pods and asks the health address, the way the page says",
+		Picks: []Pick{
+			{Name: "pods", Match: []string{"^kubectl get pods -n sharko"}},
+			{Name: "health", Match: []string{"wget -qO-", "/api/v1/health"}},
+		}},
+	{ID: "engine-pin-calls", Page: "operator/upgrading-and-rollback.md", Use: Read, Text: true,
+		Why: "the upgrade test makes these three calls with its own HTTP client; it reads the method, path and body from the curl lines. curl itself is never run"},
+	{ID: "sharko-rollback", Page: "operator/upgrading-and-rollback.md", Use: Run,
+		Why: "the upgrade test runs the history and the one-step rollback; the form with a revision number is only checked to be there",
+		Picks: []Pick{
+			{Name: "history", Match: []string{"^helm history sharko -n sharko"}},
+			{Name: "rollback", Match: []string{"^helm rollback sharko -n sharko"}},
+			{Name: "rollback-to", Match: []string{"^helm rollback sharko 3 -n sharko"}},
+		}},
+
+	// ---- operator/supply-chain.md (TestUpgradeAndRollback, step P1) ----
+	{ID: "verify-image", Page: "operator/supply-chain.md", Use: Read, Text: true,
+		Why: "the upgrade test takes the signer identity and issuer from this block and checks the previous release's image with them"},
+	{ID: "verify-chart", Page: "operator/supply-chain.md", Use: Read, Text: true,
+		Why: "the upgrade test takes the signer identity and issuer from this block and checks the previous release's chart with them"},
+	{ID: "verify-cli", Page: "operator/supply-chain.md", Use: Read, Text: true,
+		Why: "the upgrade test takes the signer identity and issuer from this block and checks the previous release's CLI archive with them"},
 }
