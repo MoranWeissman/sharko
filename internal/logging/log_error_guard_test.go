@@ -272,7 +272,11 @@ import (
 // from the secrets store. Its one log line carries the addon, Secret, key
 // and store path names — never the value and no error text at all — and it
 // does not search for credential characters.
-const wantSweptGoFiles = 472
+//
+// 473 since internal/testutil/rawleak/rawleak.go, the one helper tests use to
+// check an answer carries no raw status code. It logs nothing and does not
+// search for credential characters.
+const wantSweptGoFiles = 473
 
 // logGuardSites is THE LIST. Every slog call in the swept directories that
 // touches an error or an opaque payload appears here exactly once, keyed by

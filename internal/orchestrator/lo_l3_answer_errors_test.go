@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strings"
 	"testing"
 
 	"github.com/google/go-github/v68/github"
@@ -23,6 +22,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/models"
 	"github.com/MoranWeissman/sharko/internal/providers"
 	"github.com/MoranWeissman/sharko/internal/remoteclient"
+	"github.com/MoranWeissman/sharko/internal/testutil/rawleak"
 )
 
 // LO L3. The error field of a register, remove, un-adopt, adopt or add-on
@@ -60,7 +60,7 @@ func lol3K8sForbidden(name string) error {
 func lol3NoRawWords(t *testing.T, got string, old ...string) {
 	t.Helper()
 	for _, banned := range append([]string{lol3RawWords, lol3RawAddress}, old...) {
-		if strings.Contains(got, banned) {
+		if rawleak.Contains(got, banned) {
 			t.Errorf("the answer still carries %q:\n%s", banned, got)
 		}
 	}

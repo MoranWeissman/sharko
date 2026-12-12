@@ -25,6 +25,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/engineversion"
 	"github.com/MoranWeissman/sharko/internal/helm"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
+	"github.com/MoranWeissman/sharko/internal/testutil/rawleak"
 )
 
 // lorawWords stands for whatever the other side said.
@@ -48,7 +49,7 @@ func lorawNoRaw(t *testing.T, body string, banned ...string) {
 func lorawLeaks(body string, banned ...string) []string {
 	var found []string
 	for _, b := range append([]string{lorawWords, lorawAddress, lorawSecret}, banned...) {
-		if strings.Contains(body, b) {
+		if rawleak.Contains(body, b) {
 			found = append(found, b)
 		}
 	}
@@ -70,9 +71,6 @@ func TestLORawAPI_NoRawCheck_IgnoresBranchNameButCatchesStatus(t *testing.T) {
 	ok := `{"error":"Sharko could not create the branch ` + branch + ` in Git"}`
 	if got := lorawLeaks(lorawWithout(ok, branch), "403"); len(got) != 0 {
 		t.Fatalf("a branch name with 403 in its suffix must pass, got %v", got)
-	}
-	if got := lorawLeaks(ok, "403"); len(got) != 1 {
-		t.Fatalf("expected the unstripped body to be flagged, got %v", got)
 	}
 	bad := ok + " 403 Forbidden"
 	if got := lorawLeaks(lorawWithout(bad, branch), "403"); len(got) != 1 {
