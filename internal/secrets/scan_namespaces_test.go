@@ -405,12 +405,18 @@ clusters:
 		t.Errorf("ghost-cluster (not in managed-clusters.yaml) got %d API calls, want none", n)
 	}
 
-	got := r.OrphanedSecrets()
-	if len(got) != 1 {
-		t.Fatalf("OrphanedSecrets() = %+v, want exactly staging-cluster's leftover", got)
+	// datadog is switched off (enabled:false) on staging-cluster, so Sharko
+	// removes the Secret it delivered there instead of reporting it
+	// (walk C3 finding 5). It is gone, and nothing is left to report.
+	if _, err := staging.CoreV1().Secrets("monitoring").Get(context.Background(), "datadog-secret", metav1.GetOptions{}); err == nil {
+		t.Error("staging-cluster: datadog is off there, but its Secret is still on the cluster")
 	}
-	if o := got[0]; o.Cluster != "staging-cluster" || o.Namespace != "monitoring" || o.Name != "datadog-secret" || o.Addon != "datadog" {
-		t.Errorf("orphan = %+v, want staging-cluster/monitoring/datadog-secret (datadog is off there)", o)
+	if got := r.OrphanedSecrets(); len(got) != 0 {
+		t.Fatalf("OrphanedSecrets() = %+v, want none (the disabled addon's Secret was deleted)", got)
+	}
+	// prod-cluster still runs datadog: its Secret stays.
+	if _, err := prod.CoreV1().Secrets("monitoring").Get(context.Background(), "datadog-secret", metav1.GetOptions{}); err != nil {
+		t.Errorf("prod-cluster's Secret should stay: %v", err)
 	}
 }
 
