@@ -332,3 +332,19 @@ func TestListClusters(t *testing.T) {
 		t.Errorf("expected region eu-west-1, got %q", c.Region)
 	}
 }
+
+// An empty namespace means the namespace Sharko runs in; "sharko" is only the
+// last fallback. A set namespace always wins.
+func TestResolveSecretsNamespace(t *testing.T) {
+	t.Setenv("SHARKO_NAMESPACE", "sharko-gap")
+	if got := resolveSecretsNamespace(""); got != "sharko-gap" {
+		t.Errorf("empty namespace: want own namespace sharko-gap, got %q", got)
+	}
+	if got := resolveSecretsNamespace("other"); got != "other" {
+		t.Errorf("set namespace must win, got %q", got)
+	}
+	t.Setenv("SHARKO_NAMESPACE", "")
+	if got := resolveSecretsNamespace(""); got != "sharko" {
+		t.Errorf("no env: want sharko, got %q", got)
+	}
+}

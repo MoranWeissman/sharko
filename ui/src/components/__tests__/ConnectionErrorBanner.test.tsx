@@ -159,3 +159,31 @@ describe('ConnectionErrorBanner', () => {
     expect(link.textContent).not.toMatch(/Connections/)
   })
 })
+
+describe('ConnectionErrorBanner — saved Git connection that does not work', () => {
+  it('git_auth_failed says the host did not accept the token, with no TLS words', () => {
+    renderBanner('git_auth_failed')
+    expect(screen.getByText("Your Git host did not accept Sharko's Git token.")).toBeInTheDocument()
+    expect(screen.getByText('The token may have expired or been deleted. Replace it in Settings → Connection.')).toBeInTheDocument()
+    expect(screen.queryByText(/TLS|certificate/i)).not.toBeInTheDocument()
+    expect(screen.queryByText('No Git connection is set up.')).not.toBeInTheDocument()
+  })
+
+  it('git_unreachable says the host does not answer, with no TLS words', () => {
+    renderBanner('git_unreachable')
+    expect(screen.getByText("Sharko can't reach your Git host right now.")).toBeInTheDocument()
+    expect(screen.getByText('Check the repository address in Settings → Connection, and that the Git host is up.')).toBeInTheDocument()
+    expect(screen.queryByText(/TLS|certificate/i)).not.toBeInTheDocument()
+  })
+
+  it('git_error guesses no cause', () => {
+    renderBanner('git_error')
+    expect(screen.getByText("Sharko couldn't read your Git repository.")).toBeInTheDocument()
+    expect(screen.queryByText(/TLS|certificate/i)).not.toBeInTheDocument()
+  })
+
+  it('connection_error keeps the TLS words', () => {
+    renderBanner('connection_error')
+    expect(screen.getByText(/TLS or certificate problem/)).toBeInTheDocument()
+  })
+})

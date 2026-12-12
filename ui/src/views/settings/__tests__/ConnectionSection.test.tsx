@@ -114,3 +114,36 @@ describe('ConnectionSection — ArgoCD token help line', () => {
     expect(screen.queryByText(/ARGOCD_TOKEN/)).toBeNull()
   })
 })
+
+// Serious 2: the namespace box starts empty and an empty box sends an empty
+// namespace (never 'argocd'), so the help line "Leave empty to use the
+// server's setting" is true. Typed values go through unchanged.
+describe('ConnectionSection — ArgoCD namespace box', () => {
+  beforeEach(() => {
+    testCredentialsMock.mockReset()
+    testCredentialsMock.mockResolvedValue({ git: { status: 'not_tested' }, argocd: { status: 'ok' } })
+  })
+
+  it('starts empty, says the help line, and sends empty when left blank', async () => {
+    render(<ConnectionSection />, { wrapper: withRole('operator') })
+    const box = screen.getByPlaceholderText('argocd') as HTMLInputElement
+    expect(box.value).toBe('')
+    expect(box.required).toBe(false)
+    expect(
+      screen.getByText("The namespace ArgoCD runs in. Leave empty to use the server's setting (argocd unless it was changed)."),
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Test ArgoCD/i }))
+    await vi.waitFor(() => expect(testCredentialsMock).toHaveBeenCalled())
+    const payload = testCredentialsMock.mock.calls[0][0]
+    expect(payload.argocd.namespace).toBe('')
+    expect(payload.argocd.namespace).not.toBe('argocd')
+  })
+
+  it('sends what was typed', async () => {
+    render(<ConnectionSection />, { wrapper: withRole('operator') })
+    fireEvent.change(screen.getByPlaceholderText('argocd'), { target: { value: 'argocd-gap' } })
+    fireEvent.click(screen.getByRole('button', { name: /Test ArgoCD/i }))
+    await vi.waitFor(() => expect(testCredentialsMock).toHaveBeenCalled())
+    expect(testCredentialsMock.mock.calls[0][0].argocd.namespace).toBe('argocd-gap')
+  })
+})

@@ -1027,9 +1027,8 @@ func (s *Server) ReinitializeFromConnection() {
 		//   3. "argocd" hardcoded default
 		// For k8s-secrets, only the connection's own namespace
 		// (pc.Namespace) goes into the DISTINCT Namespace field.
-		// SHARKO_NAMESPACE is NOT used here: when pc.Namespace is
-		// empty, the provider reads from "sharko" (see
-		// newKubernetesSecretProviderForNamespace).
+		// When pc.Namespace is empty, the provider reads from the
+		// namespace Sharko runs in (see newKubernetesSecretProviderForNamespace).
 		testCfg := providers.ClusterTestProviderConfig{}
 		if pc != nil {
 			testCfg = providers.ClusterTestConfigFromConnection(
