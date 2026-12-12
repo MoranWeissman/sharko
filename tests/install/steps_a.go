@@ -8,11 +8,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/MoranWeissman/sharko/internal/engineversion"
 	"github.com/MoranWeissman/sharko/tests/e2e/harness"
+	"github.com/MoranWeissman/sharko/tests/install/docsteps"
 )
 
 // Sentences the CLI prints. They are copied word for word from cmd/sharko, so
@@ -33,6 +35,8 @@ func (s *suite) stepPreflight() {
 			t.Fatalf("%s is not installed (or not on PATH). The install suite needs docker, kind, kubectl, helm 3, go and git.", tool)
 		}
 	}
+	// Every docs block the suite runs must be there and fit, before anything is built.
+	s.loadDocs()
 	hv := strings.TrimSpace(s.mustRun(30*time.Second, "helm", "version", "--template", "{{.Version}}"))
 	if !strings.HasPrefix(hv, "v3.") {
 		t.Fatalf("helm is %s. The docs say Helm 3.x, and so does this suite.", hv)
@@ -204,15 +208,13 @@ func (s *suite) sharkoDidNotStart(why string) {
 
 func (s *suite) stepInstallSharko() {
 	t := s.t
-	// Only what the docs say, plus the three lines that point at the image
-	// built from this commit (the published chart would pull a published one).
-	r := s.helm(s.hub, 3*time.Minute, "install", "sharko", s.chartTgz,
-		"--namespace", sharkoNS, "--create-namespace",
-		"--set", "image.repository="+s.imageRepo,
-		"--set", "image.tag="+s.imageTag,
-		"--set", "image.pullPolicy=Never")
+	// The docs' install command, with the chart from this commit and the three
+	// lines that point at the image built from this commit (the published chart
+	// would pull a published one). Those are the only documented differences.
+	install := s.docCmd("install-sharko", "")
+	r := s.docHelm(s.hub, 3*time.Minute, install)
 	if r.Err != nil {
-		t.Fatalf("helm install of the Sharko chart failed: %v\n%s", r.Err, tail(r.Out, 2000))
+		t.Fatalf("%s\nhelm install of the Sharko chart failed: %v\n%s", install.Source(), r.Err, tail(r.Out, 2000))
 	}
 	badWaiting := map[string]bool{"ErrImageNeverPull": true, "ImagePullBackOff": true, "ErrImagePull": true,
 		"CreateContainerConfigError": true, "InvalidImageName": true, "CreateContainerError": true}
@@ -241,6 +243,7 @@ func (s *suite) stepInstallSharko() {
 		}
 		time.Sleep(3 * time.Second)
 	}
+	s.docKubectlOK(s.hub, s.docCmd("sharko-pods", ""))
 	s.kubectlOK(s.hub, "rollout", "status", "deploy/sharko", "-n", sharkoNS, "--timeout=60s")
 
 	// The pod must run the image built from this commit. Docker's image ID is
@@ -276,7 +279,14 @@ func (s *suite) stepInstallSharko() {
 		t.Fatalf("the running Sharko pod does not run the image built for this commit.\npod imageID: %s\nnode digests: %v\nbuilt image id: %s", podImage, node.Status.RepoDigests, s.imageID)
 	}
 
-	s.sharkoPF = s.forward(s.hub, sharkoNS, "svc/sharko", 80)
+	// The forward goes to the service and port the docs name, on a local port of our own.
+	localPort, err := freePort()
+	must(t, err)
+	pfCmd := s.docCmd("sharko-port-forward", "", "port", strconv.Itoa(localPort))
+	pfNS, pfTarget, _, pfRemote, err := docsteps.PortForward(pfCmd)
+	must(t, err)
+	s.sayDocs(pfCmd)
+	s.sharkoPF = s.forwardOn(s.hub, pfNS, pfTarget, localPort, pfRemote)
 	s.api = &apiClient{s: s, base: s.sharkoPF.URL(), auth: "Bearer"}
 	var h struct{ Status, Version string }
 	s.waitFor(time.Minute, "GET /api/v1/health says healthy", func() string {
@@ -300,7 +310,13 @@ func (s *suite) stepInstallSharko() {
 // ---------------------------------------------------------------------------
 
 func (s *suite) stepAdminSecret() {
-	out := s.kubectlOK(s.hub, "get", "secret", "sharko-initial-admin-secret", "-n", sharkoNS, "-o", "jsonpath={.data.password}")
+	// The docs command ends in `| base64 -d`; the suite does the decode.
+	b := s.docCmd("admin-password", "")
+	if !b.PipeBase64 {
+		s.t.Fatalf("%s: the docs command no longer ends in `| base64 -d`. The suite decodes it itself, so it must be told", b.Source())
+	}
+	out := s.docKubectlOK(s.hub, b)
+	s.hide(strings.TrimSpace(out))
 	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(out))
 	if err != nil || len(raw) == 0 {
 		s.t.Fatalf("sharko-initial-admin-secret has no password (decode error: %v)", err)
@@ -320,13 +336,13 @@ func (s *suite) loginAPI(pass string) {
 func (s *suite) stepFirstRun() {
 	t := s.t
 	// Login with the first password. Sharko says the user must change it.
-	s.sharkoSays(time.Minute, "", []string{"login", "--username", "admin", "--password", s.oldPass},
+	s.sharkoSays(time.Minute, "", s.docCmd("cli-login", "", "password", s.oldPass),
 		"Logged in as admin.", loginMustChangeLine)
 
 	// Change the password, typed on stdin like a person would.
 	s.adminPass = "Fresh-" + randHex(10)
 	s.hide(s.adminPass)
-	s.sharkoSays(time.Minute, s.oldPass+"\n"+s.adminPass+"\n"+s.adminPass+"\n", []string{"user", "passwd"}, userPasswdDoneLine)
+	s.sharkoSays(time.Minute, s.oldPass+"\n"+s.adminPass+"\n"+s.adminPass+"\n", s.docCmd("cli-user-passwd", ""), userPasswdDoneLine)
 
 	// The first password must be dead and its Secret deleted.
 	s.waitFor(time.Minute, "the initial admin Secret is deleted", func() string {
@@ -351,8 +367,9 @@ func (s *suite) stepFirstRun() {
 	}
 
 	repoURL := fmt.Sprintf("http://gitea.%s.svc.cluster.local:3000/%s/%s.git", giteaNS, giteaUser, giteaRepo)
-	s.sharkoSays(time.Minute, "", []string{"connect", "--name", "main", "--git-provider", "gitea", "--git-repo", repoURL,
-		"--git-token", s.giteaToken, "--argocd-url", disc.ServerURL, "--argocd-token", s.argoToken, "--argocd-namespace", argoNS},
+	s.sharkoSays(time.Minute, "", s.docCmd("cli-connect", "",
+		"conn-name", "main", "git-provider", "gitea", "git-repo", repoURL, "git-token", s.giteaToken,
+		"argocd-url", disc.ServerURL, "argocd-token", s.argoToken, "argocd-ns", argoNS),
 		`Connection "main" created and set as active.`)
 
 	// The same two calls the Settings page makes: PR auto-merge on, and the
@@ -362,9 +379,9 @@ func (s *suite) stepFirstRun() {
 		"provider": map[string]any{"type": "k8s-secrets", "namespace": sharkoNS},
 	}, nil, 200)
 
-	s.sharkoSays(time.Minute, "", []string{"connect", "test"}, "ok")
+	s.sharkoSays(time.Minute, "", s.docCmd("cli-connect-test", ""), "ok")
 
-	s.sharkoSays(4*time.Minute, "", []string{"init", "--auto-merge"}, "Done")
+	s.sharkoSays(4*time.Minute, "", s.docCmd("cli-init", ""), "Done")
 
 	// What the docs promise is in Git after init, and what they say is not there is not.
 	for _, f := range []string{"sharko-engine.yaml", "cluster-addons", "values"} {

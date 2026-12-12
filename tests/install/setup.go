@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"time"
 )
@@ -23,27 +22,33 @@ import (
 
 func (s *suite) installArgoCD() {
 	s.t.Helper()
+	// The ArgoCD version the docs install, read from the manifest URL. ArgoCD
+	// must say the same version after the Helm install, so the two docs paths
+	// cannot drift apart.
+	s.loadDocs()
+	argoVersion, err := s.docs.ArgoCDVersion()
+	must(s.t, err)
+	repoAdd := s.docCmd("argocd-helm", "repo-add")
 	s.retrySetup(2, "helm repo add argo", func() error {
-		r := s.helm(s.hub, 2*time.Minute, "repo", "add", "argo", "https://argoproj.github.io/argo-helm", "--force-update")
+		r := s.docHelm(s.hub, 2*time.Minute, repoAdd)
 		if r.Err != nil {
-			return fmt.Errorf("%v: %s", r.Err, tail(r.Out, 500))
+			return fmt.Errorf("%s: %v: %s", repoAdd.Source(), r.Err, tail(r.Out, 500))
 		}
 		return nil
 	})
 	// The docs' test-setup install: TLS server off, plain http on port 80.
+	install := s.docCmd("argocd-helm-test-setup", "")
 	s.retrySetup(1, "helm install argocd", func() error {
-		r := s.helm(s.hub, 8*time.Minute, "install", "argocd", "argo/argo-cd",
-			"--version", argoChart,
-			"--namespace", argoNS, "--create-namespace",
-			"--set", `configs.params.server\.insecure=true`)
+		r := s.docHelm(s.hub, 8*time.Minute, install)
 		if r.Err != nil {
 			_ = s.helm(s.hub, time.Minute, "uninstall", "argocd", "-n", argoNS)
-			return fmt.Errorf("%v: %s", r.Err, tail(r.Out, 800))
+			return fmt.Errorf("%s: %v: %s", install.Source(), r.Err, tail(r.Out, 800))
 		}
 		return nil
 	})
-	// The docs' check, with the docs' time limit.
-	s.kubectlOK(s.hub, "wait", "--for=condition=available", "--timeout=180s", "deployment/argocd-server", "-n", argoNS)
+	// The docs' checks, with the docs' time limit.
+	s.docKubectlOK(s.hub, s.docCmd("argocd-wait", ""))
+	s.docKubectlOK(s.hub, s.docCmd("argocd-pods", ""))
 	s.waitFor(3*time.Minute, "all ArgoCD pods Running", func() string { return s.podsNotRunning(argoNS) })
 
 	s.argoPF = s.forward(s.hub, argoNS, "svc/argocd-server", 80)
@@ -58,7 +63,7 @@ func (s *suite) installArgoCD() {
 		return ""
 	})
 	if !strings.HasPrefix(v.Version, argoVersion) {
-		s.t.Fatalf("ArgoCD says version %q, the docs install %s", v.Version, argoVersion)
+		s.t.Fatalf("ArgoCD says version %q, but docs/site/operator/install-argocd.md installs %s (the manifest URL, verify: argocd-manifest, and the chart version of verify: argocd-helm must name the same ArgoCD)", v.Version, argoVersion)
 	}
 }
 
@@ -90,34 +95,21 @@ func (s *suite) podsNotRunning(ns string) string {
 	return strings.Join(bad, "; ")
 }
 
-var yamlBlockRe = regexp.MustCompile("(?s)```yaml\n(# sharko-rbac-patch\\.yaml\n.*?)```")
-
-// smallestPolicyPatch reads the patch file out of operator/security.md, so
-// the suite uses exactly what the docs tell a user to apply.
-func (s *suite) smallestPolicyPatch() string {
-	b := readFile(s.t, filepath.Join(s.root, "docs", "site", "operator", "security.md"))
-	i := strings.Index(b, "### Smallest ArgoCD policy for Sharko")
-	if i < 0 {
-		s.t.Fatalf("docs/site/operator/security.md has no 'Smallest ArgoCD policy for Sharko' section any more")
-	}
-	m := yamlBlockRe.FindStringSubmatch(b[i:])
-	if m == nil {
-		s.t.Fatalf("the 'Smallest ArgoCD policy for Sharko' section has no sharko-rbac-patch.yaml block any more")
-	}
-	return m[1]
-}
-
 // makeArgoAccount does the "Make the ArgoCD token first" part of first-run.md
 // with the account patch, the smallest policy, and a token from the ArgoCD
 // REST API. The admin account is used only to make the token.
 func (s *suite) makeArgoAccount() {
 	s.t.Helper()
+	// The two patch files and the two commands come from the docs blocks.
 	accountPatch := filepath.Join(s.runDir, "sharko-account-patch.yaml")
 	policyPatch := filepath.Join(s.runDir, "sharko-rbac-patch.yaml")
-	must(s.t, os.WriteFile(accountPatch, []byte("data:\n  accounts.sharko: apiKey\n"), 0o600))
-	must(s.t, os.WriteFile(policyPatch, []byte(s.smallestPolicyPatch()), 0o600))
-	s.kubectlOK(s.hub, "patch", "configmap", "argocd-cm", "-n", argoNS, "--type", "merge", "--patch-file", accountPatch)
-	s.kubectlOK(s.hub, "patch", "configmap", "argocd-rbac-cm", "-n", argoNS, "--type", "merge", "--patch-file", policyPatch)
+	for id, file := range map[string]string{"argocd-account-patch": accountPatch, "argocd-smallest-policy": policyPatch} {
+		text, err := s.docs.Text(id)
+		must(s.t, err)
+		must(s.t, os.WriteFile(file, []byte(text), 0o600))
+	}
+	s.docKubectlOK(s.hub, s.docCmd("argocd-account-apply", "", "patchfile", accountPatch))
+	s.docKubectlOK(s.hub, s.docCmd("argocd-policy-apply", "", "patchfile", policyPatch))
 
 	pw := s.kubectlOK(s.hub, "get", "secret", "argocd-initial-admin-secret", "-n", argoNS, "-o", "jsonpath={.data.password}")
 	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(pw))

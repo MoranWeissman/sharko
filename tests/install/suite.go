@@ -19,18 +19,17 @@ import (
 	"time"
 
 	"github.com/MoranWeissman/sharko/tests/e2e/harness"
+	"github.com/MoranWeissman/sharko/tests/install/docsteps"
 )
 
 // Names the suite uses. They are the same names the docs use, on purpose.
 const (
-	argoNS      = "argocd"
-	sharkoNS    = "sharko"
-	giteaNS     = "gitea"
-	argoVersion = "v3.5.3"
-	argoChart   = "10.9.6"
-	giteaImage  = "gitea/gitea:1.22.6"
-	giteaUser   = "sharko"
-	giteaRepo   = "fleet"
+	argoNS     = "argocd"
+	sharkoNS   = "sharko"
+	giteaNS    = "gitea"
+	giteaImage = "gitea/gitea:1.22.6"
+	giteaUser  = "sharko"
+	giteaRepo  = "fleet"
 	// engineChartRepo is where Sharko's engine chart lives. Sharko fixes it in
 	// code (DefaultEngineChartRepoURL), so a user cannot change it.
 	engineChartRepo = "oci://ghcr.io/moranweissman/sharko/sharko-engine"
@@ -79,6 +78,7 @@ type suite struct {
 	httpc      *http.Client
 	api        *apiClient
 	stepLog    []stepResult
+	docs       *docsteps.Docs // the marked blocks of docs/site, read once in step 0
 }
 
 type stepResult struct {
@@ -294,6 +294,12 @@ func (s *suite) forward(c harness.KindCluster, ns, target string, remote int) *p
 	if err != nil {
 		s.t.Fatalf("no free local port: %v", err)
 	}
+	return s.forwardOn(c, ns, target, p, remote)
+}
+
+// forwardOn is forward with the local port already chosen.
+func (s *suite) forwardOn(c harness.KindCluster, ns, target string, p, remote int) *portForward {
+	s.t.Helper()
 	pf := &portForward{s: s, kc: c.Kubeconfig, ns: ns, target: target, remote: remote, local: p}
 	if err := pf.start(); err != nil {
 		s.t.Fatalf("port-forward %s/%s: %v", ns, target, err)

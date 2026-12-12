@@ -143,9 +143,9 @@ func TestInstallAndUse(t *testing.T) {
 		{7, "Admin password, the docs way", 30 * time.Second, s.stepAdminSecret},
 		{8, "First run with the CLI", 12 * time.Minute, s.stepFirstRun},
 		{9, "Register 2 clusters", 8 * time.Minute, s.stepRegister},
-		{10, "Add 2 catalog add-ons", 3 * time.Minute, s.stepCatalog},
-		{11, "Turn the add-ons on", 8 * time.Minute, s.stepEnable},
-		{12, "Turn off and remove, nothing left", 10 * time.Minute, s.stepRemove},
+		{10, "Add 3 catalog add-ons (2 and the quickstart one)", 4 * time.Minute, s.stepCatalog},
+		{11, "Turn the add-ons on", 10 * time.Minute, s.stepEnable},
+		{12, "Turn off and remove, nothing left", 12 * time.Minute, s.stepRemove},
 	}
 	for _, st := range steps {
 		if st.n < from && resume != "" {

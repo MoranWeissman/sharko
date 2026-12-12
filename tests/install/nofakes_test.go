@@ -42,3 +42,61 @@ func TestNoFakesOnTheUserPath(t *testing.T) {
 		}
 	}
 }
+
+// copiedFromDocs are values and command words that belong to the docs blocks.
+// The suite reads them from there (tests/install/docsteps). If one shows up in
+// the suite's own source, somebody put a copy back, and a docs change that
+// breaks the user's path would pass unseen. The words are built from pieces,
+// so this file does not trip itself.
+var copiedFromDocs = []string{
+	"10." + "9.6",       // the ArgoCD chart version
+	"argo/" + "argo-cd", // the ArgoCD chart
+	`"oci://ghcr.io/moranweissman/sharko/sharko` + `"`, // the Sharko chart (the engine chart has its own, longer name)
+	"`oci://ghcr.io/moranweissman/sharko/sharko" + "`",
+	`"add-` + `cluster"`,
+	`"add-to-` + `catalog"`,
+	`"enable-` + `addon"`,
+	`"disable-` + `addon"`,
+	`"remove-` + `addon"`,
+	`"list-` + `addons"`,
+	`"list-` + `clusters"`,
+	`"test-` + `cluster"`,
+	`"--creds-` + `source"`,
+	`"--from-` + `marketplace"`,
+	`"--git-` + `provider"`,
+	`"--secret-` + `path"`,
+	`"generic"`,
+	`"configmap"`,
+	`"repo", "add"`,
+}
+
+// TestNoCopiesOfDocsCommands fails when the suite's source holds a value or a
+// command word that belongs to a marked docs block. Comments are ignored.
+func TestNoCopiesOfDocsCommands(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no source files found (err=%v)", err)
+	}
+	for _, f := range files {
+		if f == "nofakes_test.go" {
+			continue
+		}
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var code []string
+		for _, l := range strings.Split(string(b), "\n") {
+			if strings.HasPrefix(strings.TrimSpace(l), "//") {
+				continue
+			}
+			code = append(code, l)
+		}
+		text := strings.Join(code, "\n")
+		for _, bad := range copiedFromDocs {
+			if strings.Contains(text, bad) {
+				t.Errorf("%s holds %s, which belongs to a marked docs block. Read it from docs/site through docsteps (see tests/install/docsteps/manifest.go) instead of copying it.", f, bad)
+			}
+		}
+	}
+}

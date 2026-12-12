@@ -21,6 +21,9 @@ const (
 	metricsServerVer = "3.12.1"
 	ksm              = "kube-state-metrics"
 	ksmVer           = "5.20.0"
+	// The quickstart's first add-on, run on spoke2 as an extra (the name the
+	// docs example uses; the suite checks it really runs).
+	quickAddon = "cert-manager"
 )
 
 type clusterRow struct {
@@ -30,7 +33,7 @@ type clusterRow struct {
 
 // listClusters runs `sharko list-clusters` and reads the table a user sees.
 func (s *suite) listClusters() (map[string]clusterRow, string) {
-	r := s.sharko(time.Minute, "", "list-clusters")
+	r := s.sharko(time.Minute, "", s.docCmd("cli-list-clusters", ""))
 	out := map[string]clusterRow{}
 	if r.Err != nil {
 		return out, "list-clusters failed: " + r.Err.Error() + " " + tail(r.Out, 300)
@@ -65,7 +68,7 @@ func (s *suite) storeSpokeKubeconfig(c harness.KindCluster, name string) {
 	f := filepath.Join(s.runDir, name+".kubeconfig.tmp")
 	must(s.t, os.WriteFile(f, []byte(kc), 0o600))
 	defer os.Remove(f)
-	s.kubectlOK(s.hub, "create", "secret", "generic", name, "-n", sharkoNS, "--from-file=kubeconfig="+f)
+	s.docKubectlOK(s.hub, s.docCmd("cluster-kubeconfig-secret", "", "cluster", name, "file", f))
 }
 
 func kcToken(kc string) string {
@@ -83,7 +86,7 @@ func (s *suite) stepRegister() {
 	s.storeSpokeKubeconfig(s.spoke2, "spoke2")
 
 	// spoke1 with the CLI.
-	s.sharkoSays(3*time.Minute, "", []string{"add-cluster", "spoke1", "--creds-source", "secret-kubeconfig", "--secret-path", "spoke1"},
+	s.sharkoSays(3*time.Minute, "", s.docCmd("cli-add-cluster", "", "cluster", "spoke1", "secret", "spoke1"),
 		"Registering cluster spoke1... done")
 	// spoke2 with the API.
 	var res struct{ Status string }
@@ -108,7 +111,7 @@ func (s *suite) stepRegister() {
 		}
 		return ""
 	})
-	s.sharkoSays(2*time.Minute, "", []string{"test-cluster", "spoke1"})
+	s.sharkoSays(2*time.Minute, "", s.docCmd("cli-test-cluster", "", "cluster", "spoke1"))
 
 	// ArgoCD cluster Secrets exist. Only names and labels are read, never the data.
 	r := s.kubectl(s.hub, "get", "secrets", "-n", argoNS, "-l", "argocd.argoproj.io/secret-type=cluster",
@@ -149,14 +152,14 @@ func (s *suite) stepRegister() {
 
 func (s *suite) stepCatalog() {
 	t := s.t
-	s.sharkoSays(3*time.Minute, "", []string{"add-to-catalog", metricsServer, "--from-marketplace", "--version", metricsServerVer},
+	s.sharkoSays(3*time.Minute, "", s.docCmd("cli-add-to-catalog", "", "addon", metricsServer, "version", metricsServerVer),
 		metricsServer+" added to catalog.yaml.")
 	s.api.call("POST", "/api/v1/catalog/addons", map[string]any{
 		"addons": []map[string]any{{"name": ksm, "from_marketplace": true, "version": ksmVer}},
 	}, nil, 200, 201)
 
 	s.waitFor(2*time.Minute, "sharko list-addons shows both", func() string {
-		r := s.sharko(time.Minute, "", "list-addons")
+		r := s.sharko(time.Minute, "", s.docCmd("cli-list-addons", ""))
 		if r.Err != nil {
 			return r.Err.Error()
 		}
@@ -203,6 +206,21 @@ func (s *suite) stepCatalog() {
 			t.Fatalf("ArgoCD already has the app %s, but no add-on is turned on yet", n)
 		}
 	}
+
+	// The quickstart's own first add-on, exactly as quickstart.md shows it:
+	// into the catalog and on for one cluster, in one pull request.
+	s.sharkoSays(3*time.Minute, "", s.docCmd("quickstart-first-addon", "", "cluster", "spoke2"),
+		quickAddon+" added to catalog.yaml and switched on for spoke2.")
+	s.waitFor(3*time.Minute, "the ApplicationSet of the quickstart add-on exists", func() string {
+		sets, err := s.argoAppSets()
+		if err != nil {
+			return err.Error()
+		}
+		if !sets["sharko-"+quickAddon] {
+			return "sharko-" + quickAddon + " missing"
+		}
+		return ""
+	})
 }
 
 // ---------------------------------------------------------------------------
@@ -214,17 +232,18 @@ func (s *suite) stepEnable() {
 	t := s.t
 	// kind's kubelet has no certificate the add-on trusts, so this flag is
 	// needed on kind (the playground does the same).
-	s.sharkoSays(3*time.Minute, "", []string{"enable-addon", "spoke1", metricsServer,
-		"--values-json", `{"args":["--kubelet-insecure-tls"]}`, "--yes"},
+	s.sharkoSays(3*time.Minute, "", s.docCmd("cli-enable-addon", "", "cluster", "spoke1", "addon", metricsServer,
+		"version", metricsServerVer, "values-json", `{"args":["--kubelet-insecure-tls"]}`),
 		"Enabling "+metricsServer+" on spoke1... done")
 	for _, c := range []string{"spoke1", "spoke2"} {
 		s.api.call("POST", "/api/v1/v4/clusters/"+c+"/addons/"+ksm, map[string]any{"yes": true}, nil, 200, 201)
 	}
 
-	s.waitAppsGood(6*time.Minute, metricsServer+"-spoke1", ksm+"-spoke1", ksm+"-spoke2")
+	s.waitAppsGood(8*time.Minute, metricsServer+"-spoke1", ksm+"-spoke1", ksm+"-spoke2", quickAddon+"-spoke2")
 	s.waitSpokePods(s.spoke1, "kube-system", metricsServer, 3*time.Minute)
 	s.waitSpokePods(s.spoke1, "monitoring", ksm, 3*time.Minute)
 	s.waitSpokePods(s.spoke2, "monitoring", ksm, 3*time.Minute)
+	s.waitSpokePods(s.spoke2, quickAddon, quickAddon, 4*time.Minute)
 
 	// metrics-server was NOT turned on for spoke2.
 	apps, err := s.argoApps()
@@ -237,7 +256,7 @@ func (s *suite) stepEnable() {
 	}
 
 	// What Sharko shows for each cluster.
-	for cl, want := range map[string][]string{"spoke1": {metricsServer, ksm}, "spoke2": {ksm}} {
+	for cl, want := range map[string][]string{"spoke1": {metricsServer, ksm}, "spoke2": {ksm, quickAddon}} {
 		var d struct {
 			Addons []struct {
 				AddonName          string `json:"addon_name"`
@@ -266,12 +285,12 @@ func (s *suite) stepEnable() {
 		})
 	}
 
-	// The list-clusters ADDONS column: 2 and 1. (The count skips label keys
+	// The list-clusters ADDONS column: 2 and 2. (The count skips label keys
 	// with a slash. If it shows 0 on this layout, that is a finding for F,
 	// not something to work around here.)
 	rows, raw := s.listClusters()
-	if rows["spoke1"].Addons != 2 || rows["spoke2"].Addons != 1 {
-		t.Fatalf("sharko list-clusters should show ADDONS 2 for spoke1 and 1 for spoke2, but it shows:\n%s", raw)
+	if rows["spoke1"].Addons != 2 || rows["spoke2"].Addons != 2 {
+		t.Fatalf("sharko list-clusters should show ADDONS 2 for spoke1 and 2 for spoke2, but it shows:\n%s", raw)
 	}
 }
 
@@ -281,14 +300,17 @@ func (s *suite) stepEnable() {
 
 func (s *suite) stepRemove() {
 	t := s.t
-	s.sharkoSays(3*time.Minute, "", []string{"disable-addon", "spoke1", metricsServer, "--yes"},
+	s.sharkoSays(3*time.Minute, "", s.docCmd("cli-disable-addon", "", "cluster", "spoke1", "addon", metricsServer),
 		"Disabling "+metricsServer+" on spoke1... done")
+	s.sharkoSays(3*time.Minute, "", s.docCmd("cli-disable-addon", "", "cluster", "spoke2", "addon", quickAddon),
+		"Disabling "+quickAddon+" on spoke2... done")
 	for _, c := range []string{"spoke1", "spoke2"} {
 		s.api.call("DELETE", "/api/v1/v4/clusters/"+c+"/addons/"+ksm, map[string]any{"yes": true}, nil, 200, 201)
 	}
-	s.waitAppsGone(4*time.Minute, metricsServer+"-spoke1", ksm+"-spoke1", ksm+"-spoke2")
+	s.waitAppsGone(5*time.Minute, metricsServer+"-spoke1", ksm+"-spoke1", ksm+"-spoke2", quickAddon+"-spoke2")
 
-	s.sharkoSays(3*time.Minute, "", []string{"remove-addon", ksm, "--confirm"}, "Addon "+ksm+" removed from the catalog.")
+	s.sharkoSays(3*time.Minute, "", s.docCmd("cli-remove-addon", "", "addon", ksm), "Addon "+ksm+" removed from the catalog.")
+	s.sharkoSays(3*time.Minute, "", s.docCmd("cli-remove-addon", "", "addon", quickAddon), "Addon "+quickAddon+" removed from the catalog.")
 	s.api.call("DELETE", "/api/v1/catalog/addons/"+metricsServer+"?confirm=true", nil, nil, 200)
 
 	s.waitFor(4*time.Minute, "both ApplicationSets are gone", func() string {
@@ -297,7 +319,7 @@ func (s *suite) stepRemove() {
 			return err.Error()
 		}
 		var left []string
-		for _, n := range []string{"sharko-" + metricsServer, "sharko-" + ksm} {
+		for _, n := range []string{"sharko-" + metricsServer, "sharko-" + ksm, "sharko-" + quickAddon} {
 			if sets[n] {
 				left = append(left, n)
 			}
@@ -313,13 +335,14 @@ func (s *suite) stepRemove() {
 	s.waitSpokeEmpty(s.spoke1, metricsServer, 3*time.Minute)
 	s.waitSpokeEmpty(s.spoke1, ksm, 3*time.Minute)
 	s.waitSpokeEmpty(s.spoke2, ksm, 3*time.Minute)
+	s.waitSpokeEmpty(s.spoke2, quickAddon, 3*time.Minute)
 	s.waitSpokeEmpty(s.spoke2, metricsServer, time.Second)
 
 	// And nothing of them in Git.
 	s.waitFor(2*time.Minute, "Git has no trace of the add-ons", func() string {
 		var left []string
 		cat := s.giteaFileText("catalog.yaml")
-		for _, n := range []string{metricsServer, ksm} {
+		for _, n := range []string{metricsServer, ksm, quickAddon} {
 			if strings.Contains(cat, n) {
 				left = append(left, "catalog.yaml still lists "+n)
 			}
@@ -331,7 +354,7 @@ func (s *suite) stepRemove() {
 			if ok, _, _, txt := s.giteaGet("cluster-addons/" + c + ".yaml"); ok {
 				_ = txt
 				body := s.giteaFileText("cluster-addons/" + c + ".yaml")
-				for _, n := range []string{metricsServer, ksm} {
+				for _, n := range []string{metricsServer, ksm, quickAddon} {
 					if strings.Contains(body, n) {
 						left = append(left, "cluster-addons/"+c+".yaml still lists "+n)
 					}
