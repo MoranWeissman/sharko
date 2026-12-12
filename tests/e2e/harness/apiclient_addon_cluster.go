@@ -3,7 +3,6 @@
 package harness
 
 import (
-	"encoding/json"
 	"io"
 	"net/http"
 	"testing"
@@ -41,12 +40,11 @@ import (
 // result.Status == "partial".
 func (c *Client) EnableAddonOnCluster(t *testing.T, cluster, addon string, req orchestrator.EnableAddonRequest) *orchestrator.EnableAddonResult {
 	t.Helper()
+	// Enable goes through withAttributionWarning (F8); read either shape,
+	// plain or {"result": ..., "attribution_warning": ...}.
 	var out orchestrator.EnableAddonResult
-	c.PostJSON(t,
-		"/api/v1/clusters/"+cluster+"/addons/"+addon,
-		req,
-		&out,
-	)
+	raw := c.doJSONRaw(t, http.MethodPost, "/api/v1/clusters/"+cluster+"/addons/"+addon, req)
+	unwrapAttribution(t, raw, &out)
 	return &out
 }
 
@@ -82,8 +80,13 @@ func (c *Client) DisableAddonOnCluster(t *testing.T, cluster, addon string, req 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		t.Fatalf("DisableAddonOnCluster %s/%s: status=%d", cluster, addon, resp.StatusCode)
 	}
+	// Read either shape (F8), like EnableAddonOnCluster.
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("DisableAddonOnCluster %s/%s: read body: %v", cluster, addon, err)
+	}
 	var out orchestrator.DisableAddonResult
-	decodeJSON(t, resp, &out, "DisableAddonOnCluster "+cluster+"/"+addon)
+	unwrapAttribution(t, raw, &out)
 	return &out
 }
 
@@ -125,12 +128,10 @@ type UpgradeAddonRequest struct {
 // values file) with a parseable structure.
 func (c *Client) UpgradeAddon(t *testing.T, addon string, req UpgradeAddonRequest) *orchestrator.GitResult {
 	t.Helper()
+	// Read either shape (F8), like EnableAddonOnCluster.
 	var out orchestrator.GitResult
-	c.PostJSON(t,
-		"/api/v1/addons/"+addon+"/upgrade",
-		req,
-		&out,
-	)
+	raw := c.doJSONRaw(t, http.MethodPost, "/api/v1/addons/"+addon+"/upgrade", req)
+	unwrapAttribution(t, raw, &out)
 	return &out
 }
 
@@ -141,18 +142,4 @@ func (c *Client) UpgradeAddonRaw(t *testing.T, addon string, req UpgradeAddonReq
 	return c.Do(t, http.MethodPost,
 		"/api/v1/addons/"+addon+"/upgrade",
 		req, opts...)
-}
-
-// decodeJSON is a tiny helper used by DisableAddonOnCluster (which goes
-// through the lower-level Do path so it can carry a request body on
-// DELETE). Lives here rather than in apiclient.go so the typed wrapper
-// is self-contained.
-func decodeJSON(t *testing.T, resp *http.Response, out any, label string) {
-	t.Helper()
-	if out == nil {
-		return
-	}
-	if err := json.NewDecoder(resp.Body).Decode(out); err != nil && err != io.EOF {
-		t.Fatalf("%s: decode response: %v", label, err)
-	}
 }

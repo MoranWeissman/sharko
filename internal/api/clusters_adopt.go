@@ -67,7 +67,13 @@ func (s *Server) handleAdoptClusters(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	git, err := s.connSvc.GetActiveGitProvider()
+	// The steps of an adopt belong together; closing the tab must not cut them
+	// in two (walk 9, finding 1).
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	// Tier 1 attribution through the shared resolver (F8): the service
+	// token plus a Co-authored-by trailer for the person.
+	opCtx, git, _, err := s.GitProviderForTier(opCtx, r, audit.Tier1)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
@@ -93,10 +99,6 @@ func (s *Server) handleAdoptClusters(w http.ResponseWriter, r *http.Request) {
 	// check" instead of claiming they are fine.
 	orch.SetApplicationSetManager(s.appSetManager)
 
-	// The steps of an adopt belong together; closing the tab must not cut them
-	// in two (walk 9, finding 1).
-	opCtx, cancelOp := detachedWriteContext(r.Context())
-	defer cancelOp()
 	result, err := orch.AdoptClusters(opCtx, req)
 	var needsAck *orchestrator.AdoptNeedsAcknowledgementError
 	if errors.As(err, &needsAck) {
@@ -307,7 +309,10 @@ func (s *Server) handleUnadoptCluster(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	git, err := s.connSvc.GetActiveGitProvider()
+	opCtx, cancelOp := detachedWriteContext(r.Context())
+	defer cancelOp()
+	// Tier 1 attribution through the shared resolver (F8).
+	opCtx, git, _, err := s.GitProviderForTier(opCtx, r, audit.Tier1)
 	if err != nil {
 		writeNoActiveGitConnection(w, r)
 		return
@@ -330,8 +335,6 @@ func (s *Server) handleUnadoptCluster(w http.ResponseWriter, r *http.Request) {
 		orch.SetArgoSecretManager(&argoManagerAdapter{mgr: s.argoSecretManager}, roleARN)
 	}
 
-	opCtx, cancelOp := detachedWriteContext(r.Context())
-	defer cancelOp()
 	result, err := orch.UnadoptCluster(opCtx, name, req)
 	if err != nil {
 		// A v4 repo is now a supported unadopt door (v4-coherence-closure

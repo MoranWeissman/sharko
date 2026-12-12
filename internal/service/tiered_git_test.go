@@ -20,28 +20,61 @@ func aliceIdentity() UserIdentity {
 	}
 }
 
-func TestPickToken_Tier1_AlwaysServiceToken(t *testing.T) {
+// Settled design (docs/design/2026-04-16-attribution-and-permissions-model.md):
+// Tier 1 (enable, disable, upgrade, cluster changes) always uses the service
+// token with a Co-authored-by trailer for the person, mode co_author, and no
+// "set up your token" warning — even when the person saved a personal token.
+// Only Tier 2 prefers the personal token.
+
+func TestPickToken_Tier1_PersonalTokenSaved_StillServicePlusTrailer(t *testing.T) {
 	res, err := PickGitTokenForTier(audit.Tier1, aliceIdentity(), testServiceTok, func(string) (string, error) {
 		t.Fatal("user lookup must NOT be called for Tier 1")
-		return "", nil
+		return testUserTok, nil
 	})
 	if err != nil {
 		t.Fatalf("unexpected err: %v", err)
 	}
 	if res.Token != testServiceTok {
-		t.Errorf("Tier 1 should use service token, got %q", res.Token)
+		t.Errorf("Tier 1 must use the service token, got %q", res.Token)
 	}
 	if res.AttributionMode != audit.AttributionCoAuthor {
-		t.Errorf("Tier 1 with identity should use co_author mode, got %q", res.AttributionMode)
+		t.Errorf("expected co_author mode, got %q", res.AttributionMode)
 	}
 	if res.AttributionFallback {
-		t.Error("Tier 1 must never set AttributionFallback=true")
+		t.Error("Tier 1 must never set AttributionFallback (no warning)")
 	}
 	if res.Attribution.HasAuthor() {
-		t.Error("Tier 1 must NOT override commit author")
+		t.Error("Tier 1 must NOT override the commit author")
 	}
-	if !res.Attribution.HasCoAuthor() {
-		t.Error("Tier 1 with identity must set co-author trailer")
+	if got, want := res.Attribution.CoAuthorTrailer(), "Co-authored-by: Alice Example <alice@example.com>"; got != want {
+		t.Errorf("trailer = %q, want %q", got, want)
+	}
+}
+
+func TestPickToken_Tier1_NoPersonalToken_ServicePlusTrailerNoWarning(t *testing.T) {
+	res, err := PickGitTokenForTier(audit.Tier1, aliceIdentity(), testServiceTok, func(string) (string, error) {
+		return "", nil
+	})
+	if err != nil {
+		t.Fatalf("unexpected err: %v", err)
+	}
+	if res.Token != testServiceTok || res.AttributionMode != audit.AttributionCoAuthor || res.AttributionFallback {
+		t.Errorf("Tier 1 = token %q mode %q fallback %v, want service, co_author, no fallback", res.Token, res.AttributionMode, res.AttributionFallback)
+	}
+	if got, want := res.Attribution.CoAuthorTrailer(), "Co-authored-by: Alice Example <alice@example.com>"; got != want {
+		t.Errorf("trailer = %q, want %q", got, want)
+	}
+}
+
+func TestPickToken_Tier1_LookupNeverCalled_SoLookupErrorsCannotBreakIt(t *testing.T) {
+	res, err := PickGitTokenForTier(audit.Tier1, aliceIdentity(), testServiceTok, func(string) (string, error) {
+		return "", errors.New("decryption boom")
+	})
+	if err != nil {
+		t.Fatalf("Tier 1 must not depend on the personal token store: %v", err)
+	}
+	if res.Token != testServiceTok {
+		t.Errorf("got %q, want service token", res.Token)
 	}
 }
 
@@ -49,6 +82,9 @@ func TestPickToken_Tier1_NoIdentity_PureService(t *testing.T) {
 	res, err := PickGitTokenForTier(audit.Tier1, UserIdentity{}, testServiceTok, nil)
 	if err != nil {
 		t.Fatalf("unexpected err: %v", err)
+	}
+	if res.Token != testServiceTok {
+		t.Errorf("no identity must use the service token, got %q", res.Token)
 	}
 	if res.AttributionMode != audit.AttributionService {
 		t.Errorf("expected service mode without identity, got %q", res.AttributionMode)

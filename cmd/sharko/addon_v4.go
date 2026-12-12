@@ -110,13 +110,7 @@ after migrating.`,
 			fmt.Println("done")
 		}
 
-		var result cliGitResult
-		if err := json.Unmarshal(respBody, &result); err != nil {
-			return fmt.Errorf("invalid response: %w", err)
-		}
-		fmt.Println()
-		printGitResult(&result)
-		return nil
+		return printGitWriteResponse(respBody)
 	},
 }
 
@@ -177,13 +171,7 @@ entry entirely instead.`,
 			fmt.Println("done")
 		}
 
-		var result cliGitResult
-		if err := json.Unmarshal(respBody, &result); err != nil {
-			return fmt.Errorf("invalid response: %w", err)
-		}
-		fmt.Println()
-		printGitResult(&result)
-		return nil
+		return printGitWriteResponse(respBody)
 	},
 }
 

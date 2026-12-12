@@ -4,6 +4,7 @@
 **Date:** 2026-04-16 (proposal) / 2026-04-17 (decision)
 **Owner:** Moran Weissman
 **Decisions confirmed:** Tiered attribution + V2.x scoped RBAC roadmap + hold-public-release-until-V2-hardening
+**Note 2026-12 (F8):** enable and disable now go through the resolver, so the Tier 1 `Co-authored-by:` trailer is really written (before, it was missing while the audit log said `co_author`).
 
 ---
 
