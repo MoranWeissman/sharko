@@ -106,7 +106,7 @@ func (s *suite) preflightPrevious(tag string) {
 			return fmt.Errorf("helm show chart: %v %s", r.Err, tail(r.Out, 300))
 		}
 		m := chartVer.FindStringSubmatch(r.Out)
-		if m == nil || m[1] != ver {
+		if m == nil || strings.TrimPrefix(m[1], "v") != ver { // release.yml packs the chart with --app-version v<ver>
 			return fmt.Errorf("the chart %s says appVersion %v, not %s", ver, m, ver)
 		}
 		return nil
