@@ -8,6 +8,7 @@ import {
   BELL_POLL_PROBLEM_OPEN_MS,
   SETTINGS_CONNECTION_ACTION_LABEL,
   CLUSTER_CONNECTIONS_ACTION_LABEL,
+  CLUSTERS_ACTION_LABEL,
 } from '@/components/NotificationBell';
 import { NOTIFICATION_CODES } from '@/generated/notification-codes';
 
@@ -401,6 +402,19 @@ describe('NotificationBell - LO-55 / LO-56 routing and poll rate', () => {
     timestamp: new Date().toISOString(),
     read: false,
   };
+
+  it('a failed cluster connection note opens the cluster list', async () => {
+    getNotifications.mockResolvedValue({
+      notifications: [{ ...credNote, id: 'cluster-connection-spoke-2', code: 'cluster_connection_failed', title: 'Connection to spoke-2 failed' }],
+    });
+    renderBell();
+    fireEvent.click(screen.getByLabelText('Notifications'));
+    const item = await screen.findByText('Connection to spoke-2 failed');
+    expect(CLUSTERS_ACTION_LABEL).toBe('Open Clusters');
+    expect(screen.getByText(CLUSTERS_ACTION_LABEL)).toBeInTheDocument();
+    fireEvent.click(item);
+    expect(mockNavigate).toHaveBeenCalledWith('/clusters');
+  });
 
   it('LO-55: a cluster-login note opens Cluster connections, not Settings', async () => {
     getNotifications.mockResolvedValue({ notifications: [credNote] });

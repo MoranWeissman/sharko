@@ -535,6 +535,17 @@ curl -s "${auth[@]}" -X POST "$SH/catalog/addons" \
       }' | jq
 ```
 
+An addon that lists required values (cert-manager needs `installCRDs`) needs
+them on the same call. Put them in `values` on that addon; they go into
+`values/clusters/my-cluster/<addon>.yaml` in the same pull request.
+`values` without `enable_on_cluster` is refused with `invalid_request`:
+
+```json
+{ "addons": [ { "name": "cert-manager", "from_marketplace": true,
+                "values": { "installCRDs": true } } ],
+  "enable_on_cluster": "my-cluster", "yes": true }
+```
+
 A good answer is HTTP 201 with `added` (and `enabled` + `cluster` for the
 combined form). Several addons in one `addons` list still produce exactly
 one pull request — what the first-run wizard needs when someone ticks five

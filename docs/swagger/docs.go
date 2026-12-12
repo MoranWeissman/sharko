@@ -2040,7 +2040,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Writes one or more full addon entries into catalog.yaml and opens a pull request — the approval step, and the only way anything enters the org. Three shapes, one endpoint: ONE addon (a single-element ` + "`" + `addons` + "`" + ` list); MANY addons (several elements — still exactly ONE pull request, which is what the first-run wizard needs); and add-AND-enable (` + "`" + `enable_on_cluster` + "`" + ` set — one pull request touching catalog.yaml and cluster-addons/\u003cname\u003e.yaml together, so the reviewer sees both halves in one diff and one merge makes both true). The add-and-enable shape REQUIRES ` + "`" + `yes: true` + "`" + `, the same confirmation the v4 enable endpoint asks for, because that half changes what runs on a real cluster; a catalog-only add needs no confirmation. Set ` + "`" + `from_marketplace: true` + "`" + ` on an entry to copy the chart location, default namespace and needed-secrets list out of the curated list; leave ` + "`" + `version` + "`" + ` empty there and the server fills in the newest version it knows for the chart (the same freshness data the version picker shows), so the resolved pin is visible in the pull-request diff — if Sharko has no version data for that chart you get a 422 with code ` + "`" + `version_required` + "`" + ` asking you to pick one. Nothing is written unless everything checks out: an unknown cluster, an entry with no chart location, or an addon whose required values are not set all fail before a branch exists.\nEvery 4xx body carries a machine-readable ` + "`" + `code` + "`" + ` next to the plain-English ` + "`" + `error` + "`" + `, so a client branches on the code and never on the message text. Codes: ` + "`" + `invalid_request` + "`" + ` (400); ` + "`" + `cluster_not_found` + "`" + ` (404); ` + "`" + `repo_layout` + "`" + ` (409 — the repo is still v3, or carries both layouts at once); and on 422 one of ` + "`" + `confirmation_required` + "`" + `, ` + "`" + `empty_catalog_file` + "`" + `, ` + "`" + `not_in_marketplace` + "`" + `, ` + "`" + `version_required` + "`" + `, ` + "`" + `incomplete_entry` + "`" + ` (with a ` + "`" + `problems` + "`" + ` array naming each missing piece), ` + "`" + `not_in_catalog` + "`" + `, or ` + "`" + `validation_failed` + "`" + ` (also with ` + "`" + `problems` + "`" + `). A 502 means a genuine upstream/Git failure and carries no code.",
+                "description": "Writes one or more full addon entries into catalog.yaml and opens a pull request — the approval step, and the only way anything enters the org. Three shapes, one endpoint: ONE addon (a single-element ` + "`" + `addons` + "`" + ` list); MANY addons (several elements — still exactly ONE pull request, which is what the first-run wizard needs); and add-AND-enable (` + "`" + `enable_on_cluster` + "`" + ` set — one pull request touching catalog.yaml and cluster-addons/\u003cname\u003e.yaml together, so the reviewer sees both halves in one diff and one merge makes both true). The add-and-enable shape REQUIRES ` + "`" + `yes: true` + "`" + `, the same confirmation the v4 enable endpoint asks for, because that half changes what runs on a real cluster; a catalog-only add needs no confirmation. Set ` + "`" + `from_marketplace: true` + "`" + ` on an entry to copy the chart location, default namespace and needed-secrets list out of the curated list; leave ` + "`" + `version` + "`" + ` empty there and the server fills in the newest version it knows for the chart (the same freshness data the version picker shows), so the resolved pin is visible in the pull-request diff — if Sharko has no version data for that chart you get a 422 with code ` + "`" + `version_required` + "`" + ` asking you to pick one. An entry in an add-and-enable request may carry ` + "`" + `values` + "`" + `, a map of settings for that cluster: they are written into ` + "`" + `values/clusters/\u003ccluster\u003e/\u003caddon\u003e.yaml` + "`" + ` in the same pull request (merged onto the file if it exists) and they count when the required values are checked, so an addon that needs a setting (cert-manager needs ` + "`" + `installCRDs` + "`" + `) can be added and switched on in one call. ` + "`" + `values` + "`" + ` without ` + "`" + `enable_on_cluster` + "`" + ` is refused with 400 ` + "`" + `invalid_request` + "`" + `. Nothing is written unless everything checks out: an unknown cluster, an entry with no chart location, or an addon whose required values are not set all fail before a branch exists.\nEvery 4xx body carries a machine-readable ` + "`" + `code` + "`" + ` next to the plain-English ` + "`" + `error` + "`" + `, so a client branches on the code and never on the message text. Codes: ` + "`" + `invalid_request` + "`" + ` (400); ` + "`" + `cluster_not_found` + "`" + ` (404); ` + "`" + `repo_layout` + "`" + ` (409 — the repo is still v3, or carries both layouts at once); and on 422 one of ` + "`" + `confirmation_required` + "`" + `, ` + "`" + `empty_catalog_file` + "`" + `, ` + "`" + `not_in_marketplace` + "`" + `, ` + "`" + `version_required` + "`" + `, ` + "`" + `incomplete_entry` + "`" + ` (with a ` + "`" + `problems` + "`" + ` array naming each missing piece), ` + "`" + `not_in_catalog` + "`" + `, or ` + "`" + `validation_failed` + "`" + ` (also with ` + "`" + `problems` + "`" + `). A 502 means a genuine upstream/Git failure and carries no code.",
                 "consumes": [
                     "application/json"
                 ],
@@ -11095,7 +11095,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "derived_health_status": {
-                    "description": "DerivedHealthStatus is the auto-derived Sharko reachability verdict\n(V2-cleanup-85.4). Unlike SharkoStatus below — which stays empty\nforever until someone clicks \"Test connection\" — this field is\ncomputed fresh on every read from live ArgoCD state, with NO manual\nstep required. Priority order (first match wins):\n  1. any addon on this cluster is Synced+Healthy in ArgoCD -\u003e \"healthy\"\n  2. the connectivity-check application is Synced+Healthy  -\u003e \"reachable\"\n  3. ArgoCD's own connection to the cluster is \"Successful\" -\u003e \"reachable\"\n  4. none of the above                                      -\u003e \"unknown\"\nThe frontend should read this field (not SharkoStatus) to answer\n\"is this cluster healthy\" without requiring a manual test click.",
+                    "description": "DerivedHealthStatus is the auto-derived Sharko reachability verdict\n(V2-cleanup-85.4). Unlike SharkoStatus below — which stays empty\nforever until someone clicks \"Test connection\" — this field is\ncomputed fresh on every read from live ArgoCD state, with NO manual\nstep required. Priority order (first match wins):\n  0. the last connection check failed (ArgoCD's connection is\n     \"Failed\", or Sharko's own last test failed)             -\u003e \"failed\"\n  1. any addon on this cluster is Synced+Healthy in ArgoCD -\u003e \"healthy\"\n  2. the connectivity-check application is Synced+Healthy  -\u003e \"reachable\"\n  3. ArgoCD's own connection to the cluster is \"Successful\" -\u003e \"reachable\"\n  4. none of the above                                      -\u003e \"unknown\"\nThe frontend should read this field (not SharkoStatus) to answer\n\"is this cluster healthy\" without requiring a manual test click.",
                     "type": "string"
                 },
                 "labels": {
@@ -11656,7 +11656,8 @@ const docTemplate = `{
                 "addon_upgrade_available",
                 "addon_major_update",
                 "addon_version_drift",
-                "cluster_credential_check_failed"
+                "cluster_credential_check_failed",
+                "cluster_connection_failed"
             ],
             "x-enum-varnames": [
                 "CodeGitConnectionBroken",
@@ -11667,7 +11668,8 @@ const docTemplate = `{
                 "CodeAddonUpgradeAvailable",
                 "CodeAddonMajorUpdate",
                 "CodeAddonVersionDrift",
-                "CodeClusterCredentialCheckFailed"
+                "CodeClusterCredentialCheckFailed",
+                "CodeClusterConnectionFailed"
             ]
         },
         "github_com_MoranWeissman_sharko_internal_notifications.Notification": {
@@ -12116,6 +12118,11 @@ const docTemplate = `{
                 },
                 "settings": {
                     "$ref": "#/definitions/github_com_MoranWeissman_sharko_internal_config.AddonSettings"
+                },
+                "values": {
+                    "description": "Values are settings for the cluster named in EnableOnCluster. They are\nwritten into values/clusters/\u003ccluster\u003e/\u003caddon\u003e.yaml in the same pull\nrequest (merged onto the file when it already exists), and they count\nwhen Sharko checks the addon's required values. Without a cluster there\nis nowhere to put them, so a request that sets them without\nEnableOnCluster is refused.",
+                    "type": "object",
+                    "additionalProperties": true
                 },
                 "version": {
                     "type": "string"

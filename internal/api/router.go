@@ -496,6 +496,9 @@ type Server struct {
 
 	// obsStore persists cluster connectivity observations (optional — set via SetObservationsStore).
 	obsStore *observations.Store
+	// obsMu guards obsStore for the connection poller, which reads it from
+	// its own goroutine while startup is still wiring it in.
+	obsMu sync.RWMutex
 
 	// appSetReader is the READ-ONLY view of the ArgoCD ApplicationSets in
 	// the argocd namespace, used by the brownfield-takeover checks (v4
@@ -823,7 +826,9 @@ func (s *Server) SetDefaultAddons(defaults map[string]bool) {
 // SetObservationsStore wires in the cluster observations store.
 // Call this after NewServer, before starting the HTTP listener.
 func (s *Server) SetObservationsStore(store *observations.Store) {
+	s.obsMu.Lock()
 	s.obsStore = store
+	s.obsMu.Unlock()
 }
 
 // SetSettingsStore wires in the server-wide settings store (probe_mode,

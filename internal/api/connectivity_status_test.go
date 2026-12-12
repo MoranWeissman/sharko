@@ -385,6 +385,18 @@ func TestComputeDerivedHealth(t *testing.T) {
 			want:            derivedHealthReachable,
 		},
 		{
+			name:             "failed connection beats a healthy addon",
+			hasHealthyAddon:  true,
+			verdict:          connectivityVerdict{Status: "verified_argocd"},
+			connectionStatus: "Failed",
+			want:             derivedHealthFailed,
+		},
+		{
+			name:             "failed connection with nothing else known",
+			connectionStatus: "Failed",
+			want:             derivedHealthFailed,
+		},
+		{
 			name:            "step 4: nothing known",
 			hasHealthyAddon: false,
 			verdict:         connectivityVerdict{},

@@ -273,10 +273,15 @@ import (
 // and store path names — never the value and no error text at all — and it
 // does not search for credential characters.
 //
-// 473 since internal/testutil/rawleak/rawleak.go, the one helper tests use to
+// 473 since the cluster connection check (F9) added
+// internal/api/cluster_connection_probe.go. It runs the read-only check of a
+// registered cluster's connection. It makes no log call that carries an error
+// text and does not search for credential characters.
+//
+// 474 since internal/testutil/rawleak/rawleak.go, the one helper tests use to
 // check an answer carries no raw status code. It logs nothing and does not
 // search for credential characters.
-const wantSweptGoFiles = 473
+const wantSweptGoFiles = 474
 
 // logGuardSites is THE LIST. Every slog call in the swept directories that
 // touches an error or an opaque payload appears here exactly once, keyed by
