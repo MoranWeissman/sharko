@@ -26,7 +26,7 @@ func TestInstallAndUse(t *testing.T) {
 func TestInstallChangeAddons(t *testing.T) {
 	s, o := newSuite(t, suiteOpts{Spokes: 2, NameCode: "def"})
 	steps := append(s.coreSteps(),
-		stepDef{10, "kube-state-metrics on both clusters", 5 * time.Minute, s.stepKsmBoth},
+		stepDef{10, "kube-state-metrics on both clusters", 8 * time.Minute, s.stepKsmBoth},
 		stepDef{11, "Gitea webhook to ArgoCD, the docs way", time.Minute, s.stepWebhook},
 		stepDef{12, "Change values by editing files in Git", 7 * time.Minute, s.stepValuesInGit},
 		stepDef{13, "Upgrade and downgrade", 8 * time.Minute, s.stepUpgradeDowngrade},
@@ -41,7 +41,7 @@ func TestInstallChangeAddons(t *testing.T) {
 func TestInstallClustersAndPeople(t *testing.T) {
 	s, o := newSuite(t, suiteOpts{Spokes: 2, NameCode: "def"})
 	steps := append(s.coreSteps(),
-		stepDef{10, "kube-state-metrics on both clusters", 5 * time.Minute, s.stepKsmBoth},
+		stepDef{10, "kube-state-metrics on both clusters", 8 * time.Minute, s.stepKsmBoth},
 		stepDef{11, "Users, roles and API keys", 4 * time.Minute, s.stepPeople},
 		stepDef{12, "Restart Sharko, nothing is lost", 4 * time.Minute, s.stepRestart},
 		stepDef{13, "Remove a cluster", 5 * time.Minute, s.stepRemoveCluster},

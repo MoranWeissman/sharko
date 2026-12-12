@@ -756,8 +756,11 @@ Examples:
 <!-- verify: cli-add-to-catalog -->
 ```bash
 sharko add-to-catalog cert-manager --from-marketplace --version 1.14.5
+```
 
-# Add and switch on in one pull request. cert-manager needs installCRDs before it can be switched on:
+Add and switch on in one pull request. cert-manager needs `installCRDs` before it can be switched on:
+
+```bash
 sharko add-to-catalog cert-manager --from-marketplace --version 1.14.5 \
   --enable-on my-cluster --set installCRDs=true --yes
 ```
