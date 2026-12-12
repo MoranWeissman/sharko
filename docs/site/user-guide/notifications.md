@@ -8,8 +8,8 @@ Sharko surfaces important events through the notification bell in the top-right 
 |------|---------|
 | **Upgrade available** | A newer version of a catalog addon is detected |
 | **Drift detected** | A cluster is set to a different addon version than the catalog. The note reads "Set to <version>, catalog has <catalog version>" |
-| **Cluster disconnected** | A cluster is unreachable or its ArgoCD application is in an error state |
-| **Sync failed** | An ArgoCD application failed to sync |
+| **Connection to a cluster failed** | The last connection check for a cluster failed. One note per cluster. Two things can raise it. (1) ArgoCD says it cannot connect to the cluster: the note goes away when ArgoCD connects again. (2) Sharko's own check with the login it stores for the cluster failed (a test you ran, or the read-only check Sharko runs by itself on a schedule, set by `SHARKO_CLUSTER_CHECK_INTERVAL`): the note goes away when that check passes, which is the next automatic check after you fix the login, or sooner if you press Test connection. If both raised it, it stays until both are fine |
+| **Connection notes for Git and ArgoCD** | Sharko cannot reach its Git connection, or ArgoCD refused Sharko's token or cannot sync the repo. They go away on their own when the connection works again |
 
 ## Viewing Notifications
 
@@ -18,7 +18,7 @@ Click the **bell icon** in the top navigation bar to open the notification panel
 Each notification shows:
 
 - The affected addon or cluster
-- The nature of the issue (version mismatch, sync failure, etc.)
+- The nature of the issue (version mismatch, a broken connection, etc.)
 - A **Go to** link that navigates directly to the relevant page
 
 ## How Often the Bell Updates

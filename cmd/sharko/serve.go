@@ -36,6 +36,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/metrics"
 	"github.com/MoranWeissman/sharko/internal/models"
 	"github.com/MoranWeissman/sharko/internal/notifications"
+	"github.com/MoranWeissman/sharko/internal/observations"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
 	"github.com/MoranWeissman/sharko/internal/platform"
 	"github.com/MoranWeissman/sharko/internal/providers"
@@ -755,6 +756,20 @@ var serveCmd = &cobra.Command{
 		}
 
 		connPoller := notifications.NewConnectionPoller(srv.NotificationStore(), connDur, gitHealthFn, argoHealthFn)
+		connPoller.SetClusterProbe(srv.ClusterConnectionProbe)
+		// The slow, read-only check of each cluster with the login Sharko
+		// stores for it. Without it a swapped or expired token in that login
+		// shows nowhere until somebody presses Test.
+		clusterCheckDur, clusterCheckErr := time.ParseDuration(getEnvDefault("SHARKO_CLUSTER_CHECK_INTERVAL", "10m"))
+		if clusterCheckErr != nil || clusterCheckDur <= 0 {
+			clusterCheckDur = notifications.DefaultClusterCheckInterval
+			warnUnreadableSetting("SHARKO_CLUSTER_CHECK_INTERVAL", clusterCheckDur)
+		}
+		// Not in demo mode: demo clusters have made-up hosts, so the check
+		// would mark every one failed and fill the bell.
+		if !demoMode {
+			connPoller.SetClusterCheck(clusterCheckDur, srv.CheckClusterConnections)
+		}
 		connPoller.Start()
 		defer connPoller.Stop()
 
@@ -1229,6 +1244,14 @@ var serveCmd = &cobra.Command{
 				}
 			} else {
 				slog.Info("change log running in-memory only (no in-cluster k8s client)")
+			}
+
+			// Cluster observations (the result of each connection test) —
+			// same in-cluster clientset + namespace. Without it the result of
+			// a test was never kept, so a cluster whose test failed kept
+			// showing the older ArgoCD word "Connected".
+			if inClusterK8sClient != nil {
+				srv.SetObservationsStore(observations.NewStore(inClusterK8sClient, prNamespace))
 			}
 
 			// Server-wide settings store (probe_mode, V2-cleanup-85.4) — same

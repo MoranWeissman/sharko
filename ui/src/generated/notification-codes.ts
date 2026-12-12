@@ -21,6 +21,7 @@ export const NOTIFICATION_CODES = {
   addonMajorUpdate: "addon_major_update",
   addonVersionDrift: "addon_version_drift",
   clusterCredentialCheckFailed: "cluster_credential_check_failed",
+  clusterConnectionFailed: "cluster_connection_failed",
 } as const
 
 // The set of identifiers the server declares. An identifier outside it is one

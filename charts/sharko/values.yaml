@@ -308,6 +308,14 @@ autoRemediate:
 # ---------------------------------------------------------------------------
 # Catalog Version Freshness (v4 Wave 1 Story 3.4)
 # ---------------------------------------------------------------------------
+# How often Sharko checks each cluster with the login it stores for it. The
+# check only reads (the cluster's version and one namespace). It is what shows
+# a swapped or expired token in that login on the cluster page and in the
+# bell. Maps to SHARKO_CLUSTER_CHECK_INTERVAL.
+clusterCheck:
+  interval: ""  # "" -> code default (10m). Accepts any Go duration string, e.g. "5m", "30m".
+
+# ---------------------------------------------------------------------------
 # Background scheduler that walks the curated catalog on a fixed cadence,
 # keeping a durable "last checked" timestamp + chart-version snapshot per
 # addon (shown across the catalog list, addon detail, and version picker

@@ -57,6 +57,7 @@ func TestCodes_WireValuesExact(t *testing.T) {
 		{"CodeAddonMajorUpdate", CodeAddonMajorUpdate, "addon_major_update"},
 		{"CodeAddonVersionDrift", CodeAddonVersionDrift, "addon_version_drift"},
 		{"CodeClusterCredentialCheckFailed", CodeClusterCredentialCheckFailed, "cluster_credential_check_failed"},
+		{"CodeClusterConnectionFailed", CodeClusterConnectionFailed, "cluster_connection_failed"},
 	}
 
 	for _, tc := range exact {

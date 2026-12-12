@@ -152,12 +152,19 @@ const (
 	derivedHealthHealthy   = "healthy"
 	derivedHealthReachable = "reachable"
 	derivedHealthUnknown   = "unknown"
+	// derivedHealthFailed: the last connection check failed — ArgoCD reports
+	// its connection to the cluster as Failed, or Sharko's own last test of
+	// the cluster failed. It beats "healthy": an addon that synced earlier
+	// does not make a cluster that cannot be reached now healthy.
+	derivedHealthFailed = "failed"
 )
 
 // computeDerivedHealth applies the V2-cleanup-85.4 auto-derivation order for
 // cluster health — independent of any manual "Test connection" click
 // (models.Cluster.SharkoStatus). First match wins:
 //
+//  0. connectionStatus == "Failed" (ArgoCD's connection to the cluster is
+//     down) -> "failed". Checked first, so it beats a healthy addon.
 //  1. hasHealthyAddon (any addon on the cluster is Synced+Healthy in ArgoCD)
 //     -> "healthy"
 //  2. verdict.Status == "verified_check" (the connectivity-check application
@@ -173,6 +180,9 @@ const (
 // step 3 on its own — exactly the "step 2 is simply skipped" behavior the
 // design calls for.
 func computeDerivedHealth(hasHealthyAddon bool, verdict connectivityVerdict, connectionStatus string) string {
+	if connectionStatus == "Failed" {
+		return derivedHealthFailed
+	}
 	if hasHealthyAddon {
 		return derivedHealthHealthy
 	}
@@ -356,9 +366,17 @@ func applyObsFields(cluster *models.Cluster, obs *observations.Observation, hasH
 	}
 	result := observations.ComputeStatus(obs, hasHealthyAddon)
 	cluster.SharkoStatus = string(result.Status)
+	// Sharko's own last test failed: the cluster is not healthy, whatever an
+	// addon that synced earlier says. The reason is in TestErrorCode.
+	if result.TestFailing || result.Status == observations.StatusUnreachable {
+		cluster.DerivedHealthStatus = derivedHealthFailed
+	}
 	if !result.LastTestAt.IsZero() {
 		cluster.LastTestAt = result.LastTestAt.UTC().Format(time.RFC3339)
 	}
-	cluster.TestFailing = result.TestFailing
+	// A failed test with no healthy addon comes back as Status Unreachable
+	// with TestFailing false; it must still count as failing, or the page
+	// says "Reachable" next to a red badge.
+	cluster.TestFailing = result.TestFailing || result.Status == observations.StatusUnreachable
 	cluster.TestErrorCode = result.ErrorCode
 }
