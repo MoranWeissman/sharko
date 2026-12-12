@@ -70,7 +70,7 @@ func (s *suite) installArgoCD() {
 		_ = json.Unmarshal(b, &v)
 		return ""
 	})
-	if !strings.HasPrefix(strings.TrimPrefix(v.Version, "v"), strings.TrimPrefix(argoVersion, "v")) {
+	if !sameVersion(v.Version, argoVersion) {
 		s.t.Fatalf("ArgoCD says version %q, but docs/site/operator/install-argocd.md installs %s (the manifest URL, verify: argocd-manifest, and the chart version of verify: argocd-helm must name the same ArgoCD)", v.Version, argoVersion)
 	}
 	if s.v.Oldest {

@@ -140,7 +140,12 @@ func (s *suite) saveDiagnostics() {
 // credentials the suite knows. It is a second net for the first one.
 func (s *suite) cleanFolder(dir string) {
 	_ = filepath.Walk(dir, func(p string, info os.FileInfo, err error) error {
-		if err != nil || info.IsDir() || info.Size() > 64<<20 {
+		if err != nil || info.IsDir() {
+			return nil
+		}
+		if info.Size() > 64<<20 {
+			// Not read, so not cleaned. Say which file, so a person can look.
+			s.t.Logf("diagnostics: %s is over 64 MB, so the clean-up did not read it. Check it by hand before you share it.", p)
 			return nil
 		}
 		b, err := os.ReadFile(p)

@@ -14,7 +14,9 @@ import (
 	"github.com/MoranWeissman/sharko/internal/credsafe"
 )
 
-func clusterValuesPath(cluster string) string { return "values/clusters/" + cluster + "/" + ksm + ".yaml" }
+func clusterValuesPath(cluster string) string {
+	return "values/clusters/" + cluster + "/" + ksm + ".yaml"
+}
 
 const globalValuesPath = "values/global/" + ksm + ".yaml"
 

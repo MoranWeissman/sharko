@@ -217,7 +217,7 @@ func (s *suite) oldestChecks() {
 		return ""
 	})
 	got := strings.TrimPrefix(ov.ControlPlane.ArgocdVersion, "v")
-	if !strings.HasPrefix(got, strings.TrimPrefix(s.argoWant, "v")) {
+	if !sameVersion(got, s.argoWant) {
 		t.Fatalf("the System page data says ArgoCD %s, but this run installed %s (the first tested version in %s)", ov.ControlPlane.ArgocdVersion, s.argoWant, testedRangeFile)
 	}
 	min, max := s.testedMinMax()
@@ -238,6 +238,29 @@ func (s *suite) testedMinMax() (string, string) {
 }
 
 // cmpMinor compares two versions by major and minor only, as the System page does.
+// sameVersion says whether got is the version want, comparing whole numbers
+// (3.3.1 is not 3.3.10). A leading v and anything after "+" or "-" (build
+// text) are ignored. A want with fewer numbers (3.3) matches every patch of it.
+func sameVersion(got, want string) bool {
+	nums := func(v string) []string {
+		v = strings.TrimPrefix(v, "v")
+		if i := strings.IndexAny(v, "+-"); i >= 0 {
+			v = v[:i]
+		}
+		return strings.Split(v, ".")
+	}
+	g, w := nums(got), nums(want)
+	if len(w) > len(g) || len(w) == 0 || w[0] == "" {
+		return false
+	}
+	for i := range w {
+		if g[i] != w[i] {
+			return false
+		}
+	}
+	return true
+}
+
 func cmpMinor(a, b string) int {
 	pa, pb := minorOf(a), minorOf(b)
 	for i := 0; i < 2; i++ {

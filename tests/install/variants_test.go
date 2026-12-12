@@ -93,3 +93,27 @@ func TestHelmJSONDropsWarnings(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+// The version check compares whole numbers: 3.3.1 is not 3.3.10.
+func TestSameVersionComparesWholeNumbers(t *testing.T) {
+	cases := []struct {
+		got, want string
+		ok        bool
+	}{
+		{"v3.3.10", "v3.3.1", false},
+		{"3.3.1", "3.3.10", false},
+		{"v3.3.1", "3.3.1", true},
+		{"v3.3.9+abc1234", "v3.3.9", true},
+		{"v3.3.9-rc1", "v3.3.9", true},
+		{"v3.3.9", "v3.4.9", false},
+		{"v3.3.9", "v3.3", true},
+		{"v3.3", "v3.3.9", false},
+		{"", "v3.3.9", false},
+		{"v3.3.9", "", false},
+	}
+	for _, c := range cases {
+		if got := sameVersion(c.got, c.want); got != c.ok {
+			t.Errorf("sameVersion(%q, %q) = %v, want %v", c.got, c.want, got, c.ok)
+		}
+	}
+}

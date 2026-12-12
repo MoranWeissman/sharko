@@ -23,8 +23,7 @@ var (
 // stack this suite was built on. Each entry must be removed the moment the
 // constant lands: TestWizardSentenceAllowlistIsNotStale fails when it is
 // already there.
-var notOnThisBranchYet = map[string]bool{
-}
+var notOnThisBranchYet = map[string]bool{}
 
 func norm1(s string) string {
 	s = strings.ReplaceAll(s, "&amp;", "&")

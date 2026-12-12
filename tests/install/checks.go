@@ -145,8 +145,8 @@ func (s *suite) waitSpokePods(c harness.KindCluster, ns, addon string, timeout t
 		}
 		var d struct {
 			Items []struct {
-				Metadata struct{ Name string } `json:"metadata"`
-				Spec     struct{ Replicas int } `json:"spec"`
+				Metadata struct{ Name string }       `json:"metadata"`
+				Spec     struct{ Replicas int }      `json:"spec"`
 				Status   struct{ ReadyReplicas int } `json:"status"`
 			} `json:"items"`
 		}
