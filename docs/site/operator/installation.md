@@ -129,22 +129,11 @@ helm install sharko oci://ghcr.io/moranweissman/sharko/sharko \
         key: SHARKO_ENCRYPTION_KEY   # the default
     ```
 
-    **Or keep the chart's key and tell ArgoCD to leave it alone.** In the
-    ArgoCD Application that installs Sharko, add this. The Secret is named
-    `sharko` when the release is called `sharko`, and `<release>-sharko`
-    otherwise:
-
-    ```yaml
-    spec:
-      ignoreDifferences:
-        - kind: Secret
-          name: sharko
-          jsonPointers:
-            - /data/SHARKO_ENCRYPTION_KEY
-      syncPolicy:
-        syncOptions:
-          - RespectIgnoreDifferences=true
-    ```
+    **Why not just tell ArgoCD to ignore the key?** That does not work
+    reliably. When the chart cannot look at the live Secret, it makes a new
+    random key on every render and writes it as plain text (`stringData`).
+    An ignore rule on the saved value does not stop that. Use
+    `encryption.existingSecret`, with ArgoCD or any other GitOps tool.
 
     **Keep a copy of the key** somewhere safe, outside the cluster. If the key
     is lost, there is no way to get the saved values back. To read the chart's
@@ -391,13 +380,15 @@ helm uninstall sharko -n sharko
 
 !!! warning "What stays, and what goes"
     `helm uninstall` removes what the chart made, **including the chart's Secret
-    that holds the encryption key** (`sharko`, or `<release>-sharko`). It does
+    that holds the encryption key** (the same name as the release if the release name has `sharko` in it, otherwise `<release>-sharko`). It does
     **not** delete what Sharko made itself: the connections Secret
     (`sharko-connections`), the login users and password hashes (`sharko-auth`),
     the API keys (`sharko-api-tokens`), the AI settings (`sharko-ai-config`) and
-    some ConfigMaps. Those can still be read only with the old key. A new
-    install makes a new key, and then Sharko cannot read the connections that
-    stayed behind. To reinstall and keep your connections, bring your own key
+    some ConfigMaps. After a reinstall, login users, password hashes and API
+    keys keep working, because they are stored as hashes and do not need the
+    key. Only three things need the old key: the saved connections (Git and
+    ArgoCD tokens), the personal tokens, and the AI settings. A new install
+    makes a new key, and then Sharko cannot read those. To reinstall and keep your connections, bring your own key
     with `encryption.existingSecret` (see the warning above), or copy the key
     out before you uninstall. To remove everything, delete those Secrets and
     ConfigMaps by hand, for example
