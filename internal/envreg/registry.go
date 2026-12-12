@@ -272,6 +272,7 @@ var settings = []Setting{
 	{Name: "SHARKO_E2E_GITEA_OWNER", Kind: TestHarness, Summary: "Repository owner the live Gitea e2e suite runs against.", ReaderFile: readerGiteaLive},
 	{Name: "SHARKO_E2E_GITEA_REPO", Kind: TestHarness, Summary: "Repository name the live Gitea e2e suite runs against.", ReaderFile: readerGiteaLive},
 	{Name: "SHARKO_E2E_GITEA_BASE", Kind: TestHarness, Summary: "API base path when that Gitea server does not use the default.", ReaderFile: readerGiteaLive},
+	{Name: "SHARKO_INSTALL_IMAGE", Kind: TestHarness, Summary: "An already-built Sharko image the install-and-use suite uses instead of building one.", ReaderFile: "tests/install/build.go"},
 
 	// ---------------------------------------------------------------
 	// Deprecated aliases

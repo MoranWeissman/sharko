@@ -61,6 +61,9 @@ import (
 // twenty-six copies of the same paragraph.
 const reasonE2EHarness = "the e2e build tag is passed by `go test` invocations only — several in the Makefile, plus the Gitea live-loop step in .github/workflows/e2e.yml and .github/workflows/release.yml. No binary build and no image build in this repository passes it, so this file compiles into nothing that is released or run."
 
+// reasonInstallSuite is why every //go:build e2e && install file is out of reach.
+const reasonInstallSuite = "the e2e and install build tags are passed together by `go test` invocations only — the install-suite job in .github/workflows/e2e.yml, the release gate in .github/workflows/release.yml and the Makefile target. No binary build and no image build in this repository passes them, so this file compiles into nothing that is released or run."
+
 // reasonTLSBypass is why the destination-TLS bypass is out of reach.
 const reasonTLSBypass = "the sharko_unverified_dest_ok tag is passed by NOTHING in this repository — not a Makefile target, not a Dockerfile, not GoReleaser, not a workflow. The default build compiles tlsguard_default.go instead, where the constant is false and the compiler can prove the bypass branch dead. The tag exists so somebody compiling their own binary for a self-signed estate can opt in on purpose, which docs/site/release-notes.md documents; it is not a state any released artifact can be in."
 
@@ -82,6 +85,15 @@ type unsweptGoFile struct {
 // the type-checked walk does not read. Every one is here by name.
 var logGuardUnsweptFiles = []unsweptGoFile{
 	{path: "internal/remoteclient/tlsguard_bypass.go", buildTag: "sharko_unverified_dest_ok", reason: reasonTLSBypass},
+
+	{path: "tests/install/build.go", buildTag: "e2e && install", reason: reasonInstallSuite},
+	{path: "tests/install/checks.go", buildTag: "e2e && install", reason: reasonInstallSuite},
+	{path: "tests/install/cli.go", buildTag: "e2e && install", reason: reasonInstallSuite},
+	{path: "tests/install/diag.go", buildTag: "e2e && install", reason: reasonInstallSuite},
+	{path: "tests/install/setup.go", buildTag: "e2e && install", reason: reasonInstallSuite},
+	{path: "tests/install/steps_a.go", buildTag: "e2e && install", reason: reasonInstallSuite},
+	{path: "tests/install/steps_b.go", buildTag: "e2e && install", reason: reasonInstallSuite},
+	{path: "tests/install/suite.go", buildTag: "e2e && install", reason: reasonInstallSuite},
 
 	{path: "tests/e2e/harness/apiclient.go", buildTag: "e2e", reason: reasonE2EHarness},
 	{path: "tests/e2e/harness/apiclient_addon_admin.go", buildTag: "e2e", reason: reasonE2EHarness},
