@@ -118,7 +118,7 @@ export function Settings() {
           {section === 'probe-mode' && isAdmin && <ProbeModeSection />}
           {section === 'inline-credentials' && isAdmin && <InlineCredentialsSection />}
           {section === 'addon-values-engine' && isAdmin && <AddonValuesEngineSection />}
-          {section === 'ai' && <AIConfigSection />}
+          {section === 'ai' && <AIConfigSection canChange={isAdmin} />}
         </div>
       </div>
     </div>
