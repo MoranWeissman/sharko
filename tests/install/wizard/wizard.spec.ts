@@ -148,7 +148,7 @@ test('the setup wizard, from the login page to the Dashboard', async ({ page }) 
     await shot(page, 'w6-waiting')
     await gitea('PATCH', `/pulls/${pr.number}`, { state: 'closed' })
     await expect(
-      page.getByText('The setup pull request was closed without being merged, so nothing was set up. Press Retry to open a new one.'), // from: internal/api/init.go SetupPRClosedSentence
+      page.getByText('The setup pull request was closed without being merged, so nothing was set up. Press Retry to open a new one.').first(), // from: internal/api/init.go SetupPRClosedSentence
     ).toBeVisible({ timeout: 30_000 })
     await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible()
     // The branch of the closed pull request is gone.
