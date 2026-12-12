@@ -198,13 +198,12 @@ subjects:
 # Role + RoleBinding per namespace: read access for the k8s-secrets
 # cluster-credential provider (connection.provider) and the k8s-secrets
 # addon-secret provider (connection.addonSecretProvider) — see
-# internal/providers/k8s_secrets.go. Both providers default to a namespace
-# named literally "sharko" when left unconfigured (that default is NOT tied
-# to .Release.Namespace); if you use either provider unconfigured and your
-# release namespace isn't literally "sharko", add "sharko" (or whatever the
-# configured namespace actually is) to rbac.k8sSecretsProviderNamespaces —
-# a namespace this chart doesn't already own can't be assumed to exist, so
-# it is never added automatically.
+# internal/providers/k8s_secrets.go. Both providers use the namespace Sharko
+# runs in when their namespace is left empty, and the release namespace is
+# always allowed here. If the Secrets live in another namespace, set the
+# namespace field and add that namespace to
+# rbac.k8sSecretsProviderNamespaces — a namespace this chart doesn't already
+# own can't be assumed to exist, so it is never added automatically.
 #
 # This is read-only (get/list, matching GetCredentials, ListClusters,
 # searchSimilarK8s and GetSecretValue — none of them write) and replaces the

@@ -394,6 +394,35 @@ describe('SecretsProviderSection', () => {
     expect(body.addon_secret_provider.namespace).toBe('my-secrets')
   })
 
+  it('shows the saved namespace for Kubernetes Secrets, keeps it on save, and sends a typed one', async () => {
+    setupHook([{
+      ...sampleConnection,
+      provider: { type: 'k8s-secrets', namespace: 'sharko-gap' },
+    }])
+    const user = userEvent.setup()
+    render(<SecretsProviderSection />)
+
+    const input = (await screen.findByLabelText(/Namespace \(optional\)/i)) as HTMLInputElement
+    await waitFor(() => expect(input.value).toBe('sharko-gap'))
+    await user.click(screen.getByRole('button', { name: /Save Provider/i }))
+    await waitFor(() => expect(updateConnectionMock).toHaveBeenCalledTimes(1))
+    expect((updateConnectionMock.mock.calls[0][1] as { provider: { namespace?: string } }).provider.namespace).toBe('sharko-gap')
+
+    updateConnectionMock.mockClear()
+    await user.clear(input)
+    await user.type(input, ' other-ns ')
+    await user.click(screen.getByRole('button', { name: /Save Provider/i }))
+    await waitFor(() => expect(updateConnectionMock).toHaveBeenCalledTimes(1))
+    expect((updateConnectionMock.mock.calls[0][1] as { provider: { namespace?: string } }).provider.namespace).toBe('other-ns')
+  })
+
+  it('shows no namespace box for AWS Secrets Manager', async () => {
+    setupHook([{ ...sampleConnection, provider: { type: 'aws-sm', region: 'eu-west-1' } }])
+    render(<SecretsProviderSection />)
+    await screen.findAllByRole('combobox')
+    expect(screen.queryByLabelText(/Namespace \(optional\)/i)).toBeNull()
+  })
+
   it('saving does not carry the saved role or namespace onto a different backend', async () => {
     setupHook([{
       ...sampleConnection,
