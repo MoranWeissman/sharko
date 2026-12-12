@@ -747,14 +747,22 @@ sharko add-to-catalog <name> [flags]
 | `--version <ver>` | Chart version (always required) |
 | `--namespace <ns>` | Namespace to install into |
 | `--from-marketplace` | Copy the chart location, namespace, and needed-secrets list from the Marketplace entry of the same name |
-| `--enable-on <cluster>` | Also switch the addon on for this cluster, in the same pull request |
+| `--enable-on <cluster>` | Also switch the addon on for this cluster, in the same pull request. Needs `--yes` |
+| `--yes`, `-y` | Confirm switching the addon on for the `--enable-on` cluster. Without it the command sends nothing and says: "this also switches the addon on for my-cluster, which changes what runs on a real cluster. Run it again with --yes to confirm." |
+| `--set <key=value>` | A setting for the `--enable-on` cluster, written to `values/clusters/<cluster>/<addon>.yaml` in the same pull request. Repeatable. `a.b=c` nests, `true` and `false` become booleans, whole numbers become numbers. Needs `--enable-on`: "--set writes settings into the cluster's own values file, so it needs --enable-on <cluster>. Without a cluster there is nowhere to put them." |
 
-Example:
+Examples:
 
 <!-- verify: cli-add-to-catalog -->
 ```bash
 sharko add-to-catalog cert-manager --from-marketplace --version 1.14.5
+
+# Add and switch on in one pull request. cert-manager needs installCRDs before it can be switched on:
+sharko add-to-catalog cert-manager --from-marketplace --version 1.14.5 \
+  --enable-on my-cluster --set installCRDs=true --yes
 ```
+
+An addon that lists required values (the Marketplace page shows them) is refused on the add-and-enable form until you give each one with `--set`, or it is already set in the addon's global values file.
 
 The version must exist in the chart repository. A version that is not there is refused before any pull request, with the same sentence as in [`upgrade-addon`](#sharko-upgrade-addon). If Sharko cannot reach the chart repository, the add still goes through, with a warning: "Sharko could not reach the chart repository of metrics-server, so it did not check that version 3.12.1 exists. If the version is wrong, ArgoCD will not be able to install it." Two more cases give a warning in the same way. The first is when the chart repository asks for a sign-in: "The chart repository of metrics-server asks for a sign-in, and Sharko cannot sign in to a chart repository yet, so it did not check that version 3.12.1 exists. If the version is wrong, ArgoCD will not be able to install it." The second is when its list of versions is bigger than 10 MB: "The list of versions in the chart repository of metrics-server is bigger than 10 MB, the most Sharko reads, so it did not check that version 3.12.1 exists. If the version is wrong, ArgoCD will not be able to install it."
 
@@ -778,7 +786,9 @@ Exits 0 on valid, 1 on validation errors (printed to stderr).
 
 ### `sharko connect`
 
-Configure the active Git connection. Replaces the current connection.
+Adds a connection and makes it the active one. A connection with the same name is replaced.
+
+Before it saves anything, the command checks the Git details with the server. If Git turns them down, the command shows the server's reason and saves nothing.
 
 <!-- verify: cli-connect -->
 ```bash
@@ -792,7 +802,7 @@ sharko connect \
 | Flag | Description |
 |------|-------------|
 | `--name <name>` | Connection name (required) |
-| `--git-provider <provider>` | `github` or `azuredevops` (required) |
+| `--git-provider <provider>` | `github`, `azuredevops` or `gitea` (required) |
 | `--git-repo <url>` | Addons repository URL (required) |
 | `--git-token <token>` | PAT or access token. The command does not require this flag. |
 | `--argocd-url <url>` | ArgoCD server URL |
@@ -810,11 +820,18 @@ sharko connect list
 
 ### `sharko connect test`
 
-Test the current active connection (validates credentials and repo access).
+Test the active connection. It prints one line for Git and one for ArgoCD: `ok`, `failed` with the server's reason, or `not tested`. The command exits with code 1 when Git or ArgoCD failed.
 
 <!-- verify: cli-connect-test -->
 ```bash
 sharko connect test
+```
+
+```text
+Testing active connection...
+  Git:    ok
+  ArgoCD: failed. <the server's reason>
+Error: the connection test found a problem with ArgoCD. Fix it, then run sharko connect again with the same name.
 ```
 
 ### `sharko repair-connection`
@@ -991,10 +1008,16 @@ sharko reset-admin
 | Flag | Description |
 |------|-------------|
 | `--kubeconfig <path>` | Path to kubeconfig file (defaults to `KUBECONFIG` env or `~/.kube/config`) |
-| `--namespace <ns>` | Kubernetes namespace where Sharko is installed |
-| `--secret <name>` | Name of the Sharko credentials Secret |
+| `--namespace <ns>` | The namespace Sharko runs in. Default: inside the Sharko pod, the pod's own namespace; elsewhere `SHARKO_NAMESPACE`, or `sharko` |
+| `--secret <name>` | The Secret Sharko keeps passwords in: your release name plus `-auth`. Default: inside the Sharko pod, the right name for your release; elsewhere `sharko-auth` (the name for a release called `sharko`) |
 
-Use this when you have lost access to the admin account and need to recover it. The command generates a new random password and prints it. Sharko then logs `admin` out everywhere, so a login made with the old password stops working. The next time you log in as `admin`, Sharko asks you to pick a new password.
+If your release is not called `sharko`, find the Secret with:
+
+```bash
+kubectl get secret -n <namespace> -l app.kubernetes.io/managed-by=sharko,app.kubernetes.io/component=auth
+```
+
+Use this when you have lost access to the admin account and need to recover it. If the `admin` user was deleted, switched off or is no longer an admin, the command puts it back as an admin that can log in, and keeps every other user. The command generates a new random password and prints it. Sharko then logs `admin` out everywhere, so a login made with the old password stops working. The next time you log in as `admin`, Sharko asks you to pick a new password.
 
 The command also writes the new password into the `sharko-initial-admin-secret` Secret, so you can read it with `kubectl`. If you made a Secret with that name yourself, the command leaves it as it is, and the new password is not in it.
 

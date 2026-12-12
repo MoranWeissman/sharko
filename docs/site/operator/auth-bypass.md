@@ -87,7 +87,14 @@ valid signature made with the webhook secret.
      and prints it. If Sharko is running, it logs `admin` out everywhere within 30 seconds:
 
      ```sh
-     sharko reset-admin --namespace "$SHARKO_NS" --secret sharko
+     sharko reset-admin --namespace "$SHARKO_NS" --secret sharko-auth
+     ```
+
+     `sharko-auth` is the name for a release called `sharko`. For another release, use your release
+     name plus `-auth`. To find it:
+
+     ```sh
+     kubectl get secret -n "$SHARKO_NS" -l app.kubernetes.io/managed-by=sharko,app.kubernetes.io/component=auth
      ```
 
    - **Other users' passwords.** Reset them in **Settings > Users** once Sharko is back. Remove

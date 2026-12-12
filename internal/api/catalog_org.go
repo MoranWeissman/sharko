@@ -31,6 +31,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/config"
 	"github.com/MoranWeissman/sharko/internal/credsafe"
 	"github.com/MoranWeissman/sharko/internal/gitprovider"
+	"github.com/MoranWeissman/sharko/internal/logging"
 	"github.com/MoranWeissman/sharko/internal/metrics"
 	"github.com/MoranWeissman/sharko/internal/models"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
@@ -205,7 +206,7 @@ func (s *Server) handleGetOrgCatalogAddon(w http.ResponseWriter, r *http.Request
 // handleAddToCatalog godoc
 //
 // @Summary Add addons to your org's catalog
-// @Description Writes one or more full addon entries into catalog.yaml and opens a pull request — the approval step, and the only way anything enters the org. Three shapes, one endpoint: ONE addon (a single-element `addons` list); MANY addons (several elements — still exactly ONE pull request, which is what the first-run wizard needs); and add-AND-enable (`enable_on_cluster` set — one pull request touching catalog.yaml and cluster-addons/<name>.yaml together, so the reviewer sees both halves in one diff and one merge makes both true). The add-and-enable shape REQUIRES `yes: true`, the same confirmation the v4 enable endpoint asks for, because that half changes what runs on a real cluster; a catalog-only add needs no confirmation. Set `from_marketplace: true` on an entry to copy the chart location, default namespace and needed-secrets list out of the curated list; leave `version` empty there and the server fills in the newest version it knows for the chart (the same freshness data the version picker shows), so the resolved pin is visible in the pull-request diff — if Sharko has no version data for that chart you get a 422 with code `version_required` asking you to pick one. Nothing is written unless everything checks out: an unknown cluster, an entry with no chart location, or an addon whose required values are not set all fail before a branch exists.
+// @Description Writes one or more full addon entries into catalog.yaml and opens a pull request — the approval step, and the only way anything enters the org. Three shapes, one endpoint: ONE addon (a single-element `addons` list); MANY addons (several elements — still exactly ONE pull request, which is what the first-run wizard needs); and add-AND-enable (`enable_on_cluster` set — one pull request touching catalog.yaml and cluster-addons/<name>.yaml together, so the reviewer sees both halves in one diff and one merge makes both true). The add-and-enable shape REQUIRES `yes: true`, the same confirmation the v4 enable endpoint asks for, because that half changes what runs on a real cluster; a catalog-only add needs no confirmation. Set `from_marketplace: true` on an entry to copy the chart location, default namespace and needed-secrets list out of the curated list; leave `version` empty there and the server fills in the newest version it knows for the chart (the same freshness data the version picker shows), so the resolved pin is visible in the pull-request diff — if Sharko has no version data for that chart you get a 422 with code `version_required` asking you to pick one. An entry in an add-and-enable request may carry `values`, a map of settings for that cluster: they are written into `values/clusters/<cluster>/<addon>.yaml` in the same pull request (merged onto the file if it exists) and they count when the required values are checked, so an addon that needs a setting (cert-manager needs `installCRDs`) can be added and switched on in one call. `values` without `enable_on_cluster` is refused with 400 `invalid_request`. Nothing is written unless everything checks out: an unknown cluster, an entry with no chart location, or an addon whose required values are not set all fail before a branch exists.
 // @Description Every 4xx body carries a machine-readable `code` next to the plain-English `error`, so a client branches on the code and never on the message text. Codes: `invalid_request` (400); `cluster_not_found` (404); `repo_layout` (409 — the repo is still v3, or carries both layouts at once); and on 422 one of `confirmation_required`, `empty_catalog_file`, `not_in_marketplace`, `version_required`, `incomplete_entry` (with a `problems` array naming each missing piece), `not_in_catalog`, or `validation_failed` (also with `problems`). A 502 means a genuine upstream/Git failure and carries no code.
 // @Tags catalog
 // @Accept json
@@ -297,7 +298,13 @@ func (s *Server) handleAddToCatalog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	orch := s.attachPRTracker(orchestrator.New(&s.gitMu, nil, ac, git, s.gitopsConfig(), s.repoPaths, nil))
+	// The credentials provider and the secrets store are for the enable
+	// half of add-and-enable: it runs the same secret-delivery checks a
+	// plain enable runs (can Sharko reach the cluster, can it read each
+	// `required_for: install` secret's value), so the combined pull request
+	// never promises what the plain enable would refuse.
+	orch := s.attachPRTracker(orchestrator.New(&s.gitMu, s.credProvider(), ac, git, s.gitopsConfig(), s.repoPaths, nil))
+	orch.SetPushSecretSource(s.pushSecretSource())
 	// A Marketplace pick arrives with no version — the curated list ships
 	// none on purpose — so the server fills in the newest version it knows
 	// and that resolved pin is what lands in the pull request diff.
@@ -681,6 +688,19 @@ func (s *Server) handleDeleteOrgCatalogAddon(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	// Switch off, then remove right away: the removal drops the "off" entries
+	// from Git, so the Secrets Sharko delivered for this add-on must be taken
+	// off the clusters BEFORE that commit. Best effort: it never blocks the
+	// removal — a cluster that cannot be reached leaves its Secret as an
+	// ordinary reported leftover.
+	if reqBody.Yes && !reqBody.DryRun {
+		if c, ok := s.secretReconciler.(switchedOffAddonCleaner); ok {
+			if cerr := c.CleanUpSwitchedOffAddon(ctx, name); cerr != nil {
+				logging.LoggerFromContext(ctx).Warn("[catalog] could not remove every Secret of the add-on being removed — those stay as leftovers", "addon", name, "error", cerr)
+			}
+		}
+	}
+
 	orch := s.attachPRTracker(orchestrator.New(&s.gitMu, nil, ac, git, s.gitopsConfig(), s.repoPaths, nil))
 	result, err := orch.DeleteFromCatalog(ctx, orchestrator.DeleteFromCatalogRequest{
 		Name:      name,
@@ -811,4 +831,11 @@ func previewHasValuesFile(result *orchestrator.AddToCatalogResult) bool {
 		}
 	}
 	return false
+}
+
+// switchedOffAddonCleaner is the optional extra the real secrets reconciler
+// offers: delete the Secrets delivered for one add-on that is switched off on
+// its clusters. Asserted at the call site so stand-in reconcilers need nothing.
+type switchedOffAddonCleaner interface {
+	CleanUpSwitchedOffAddon(ctx context.Context, addon string) error
 }

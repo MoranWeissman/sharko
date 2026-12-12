@@ -929,7 +929,9 @@ export async function enableAddonV4(
     const err = await res.json().catch(() => ({ error: res.statusText }))
     throw new Error(err.error || res.statusText)
   }
-  return res.json()
+  // The server sends this through withAttributionWarning (F8): read
+  // either shape, plain or wrapped.
+  return unwrapAttribution<V4GitResult>(await res.json())
 }
 
 /**
@@ -988,7 +990,8 @@ export async function disableAddonV4(
     const err = await res.json().catch(() => ({ error: res.statusText }))
     throw new Error(err.error || res.statusText)
   }
-  return res.json()
+  // Either shape (F8) — see enableAddonV4.
+  return unwrapAttribution<V4GitResult>(await res.json())
 }
 
 export async function fetchAuditLog(filters?: {
@@ -1466,6 +1469,9 @@ export interface InitStatus {
  *   - "connection_error"    — the Git repo could not be reached/verified.
  *   - "git_rate_limited"   — the Git host said Sharko has asked too often.
  *     Nothing is broken; it clears by itself.
+ *   - "git_auth_failed"     — a Git connection is saved; the host did not accept the token.
+ *   - "git_unreachable"     — a Git connection is saved; the host did not answer.
+ *   - "git_error"           — the repo could not be read for another reason.
  *   - "error"               — the HTTP probe itself failed client-side.
  *   - "bootstrap_unreachable" — ArgoCD can't reach/evaluate the Git repo.
  *   - "bootstrap_degraded"  — the engine app is missing or genuinely degraded.
@@ -1479,6 +1485,9 @@ export type RepoStatusReason =
   | 'not_bootstrapped'
   | 'connection_error'
   | 'git_rate_limited'
+  | 'git_auth_failed'
+  | 'git_unreachable'
+  | 'git_error'
   | 'error'
   | 'bootstrap_unreachable'
   | 'bootstrap_degraded'

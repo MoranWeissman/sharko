@@ -97,7 +97,7 @@ The **Version Matrix** view shows an addon × cluster grid, making it easy to se
 
 Before submitting an addon addition (or removal, or configuration change), the UI offers a **"Preview changes"** button. For a new addon the preview shows the real `values/global/<add-on>.yaml` (the chart's values), without its comment lines and with values that look like passwords hidden. A note says so: "Values files are shown here without their comment lines, and values that look like passwords are hidden. The pull request writes the whole file." When AI notes are on, a second note says the pull request will also carry short explanations written by the AI assistant, which the preview leaves out.
 
-Clicking the button works like this. Clicking it shows exactly what the PR would contain: which files would be written or deleted, the actual line-by-line change inside each file (added/removed lines), the PR title, and the names of any secrets it would create. Secret values are redacted (shown as `<redacted>`) while keys and structure remain visible. This dry-run costs nothing (no branch, no commit, no PR) and gives you full transparency before confirming.
+Clicking the button works like this. Clicking it shows exactly what the PR would contain: which files would be written or deleted, the actual line-by-line change inside each file (added/removed lines), the PR title, and, when you turn an add-on on for a cluster, the names of the Kubernetes Secrets Sharko would create on that cluster (only the names, never the values). Secret values are redacted (shown as `<redacted>`) while keys and structure remain visible. This dry-run costs nothing (no branch, no commit, no PR) and gives you full transparency before confirming.
 
 This preview feature works on all addon operations: adding to the catalog, removing an addon, turning addons on or off for a cluster, and saving default addons. See [Preview Changes](clusters.md#preview-changes-before-a-pr-opens) for details, including a diff example and API usage.
 
@@ -126,9 +126,11 @@ Flags:
 | `--repo` | Unless `--from-marketplace` | `https://` or `oci://` address of the chart repository — must be credential-free (see below) |
 | `--namespace` | No | Namespace to install into |
 | `--from-marketplace` | No | Copy chart, repository, namespace and the needed-secrets list from the Marketplace entry of the same name |
-| `--enable-on <cluster>` | No | Also turn the addon on for this cluster, in the same pull request |
+| `--enable-on <cluster>` | No | Also turn the addon on for this cluster, in the same pull request. Needs `--yes` |
+| `--yes`, `-y` | With `--enable-on` | Confirm turning the addon on for a real cluster |
+| `--set key=value` | No | A setting for the `--enable-on` cluster, written to its values file in the same pull request. Repeatable. Some addons need one: cert-manager needs `--set installCRDs=true` |
 
-`sharko add-addon` is the command for the older (v3) layout. On a v4 repo it is refused with a `409`. There is no `--values` flag on either command.
+`sharko add-addon` is the command for the older (v3) layout. On a v4 repo it is refused with a `409`. There is no `--values` flag on either command. To give a cluster a setting, use `--set` on `add-to-catalog` together with `--enable-on`.
 
 ### Via UI
 
@@ -137,7 +139,7 @@ There are two doors, and both end in one pull request.
 - **From the Marketplace:** open **Addons**, then the **Marketplace** tab, pick an addon, choose a version, and use the **Add to catalog** panel. The same panel is on the page of an addon you found through ArtifactHub search.
 - **Your own chart:** on **Addons**, click **Add addon manually**. The dialog is called **Add your own chart**. Fill in the name, the namespace (optional), the chart repository address, the chart and the version. The namespace is checked: "A namespace can only use lowercase letters, digits and hyphens. It must start and end with a letter or digit, and be 63 characters at most." The version must exist in the chart repository; a version that is not there is refused before any pull request opens. An addon that is already in the catalog with the same chart, version and namespace is not added twice, and no pull request is opened.
 
-Both forms have an optional field, **Also enable on a cluster (optional)**. It starts on **Don't enable yet**. Pick a cluster there and the one pull request adds the addon to the catalog **and** turns it on for that cluster, so the reviewer sees the whole change in one place.
+Both forms have an optional field, **Also enable on a cluster (optional)**. It starts on **Don't enable yet**. Pick a cluster there and the one pull request adds the addon to the catalog **and** turns it on for that cluster, so the reviewer sees the whole change in one place. If the addon needs settings before it can be switched on (cert-manager needs `installCRDs`), the form asks for each one once you pick a cluster, and the **Add to catalog** button stays off until they are filled in.
 
 ### The chart repository address must be credential-free
 
@@ -224,6 +226,7 @@ When you switch an addon off on a cluster and the pull request is merged, ArgoCD
 
 - **The namespace.** Sharko asks ArgoCD to create the addon's namespace when the addon is installed. ArgoCD does not delete a namespace it created this way, so the empty namespace stays. Delete it yourself if you no longer want it.
 - **CustomResourceDefinitions (CRDs).** Some charts install CRDs (cert-manager does, for example). ArgoCD may leave these on the cluster, even when the chart's own setting asks for them not to be kept. Check with `kubectl get crd` and delete the ones you no longer need. Deleting a CRD also deletes every object of that type on the cluster, so only do it once nothing uses them.
+- **Secrets the addon made for itself while it ran.** Some addons create Kubernetes Secrets at run time that neither the chart nor Sharko owns. cert-manager, for example, creates `cert-manager-<cluster>-webhook-ca`, which holds its webhook's CA private key. ArgoCD does not know about these Secrets, so they stay. Check the addon's namespace with `kubectl get secrets -n <namespace>` and delete what you no longer need.
 
 ## Addon Secrets
 
@@ -266,6 +269,10 @@ A secret is delivered only when its catalog entry has a **`push:` block**. That 
 
     All three of `secretName`, `namespace` and `keys` are required inside `push:`.
 3. **Open the pull request and merge it.** Sharko reads the catalog from Git, so nothing happens before the merge.
+
+    When you then turn the add-on on for a cluster, the preview lists the Secret under **Secrets**, for example `datadog-keys in namespace datadog on cluster prod-eu`. Sharko also checks, before it opens the pull request, that it can deliver every secret marked `required_for: install` (or with no `required_for`): it must be able to reach the cluster, and it must be able to read each value from your secrets store. If the store says a value is not there, Sharko opens no pull request and says which one, for example: `datadog needs the Kubernetes Secret "datadog-keys" to install, but Sharko cannot read its "api-key" value from "sharko/addons/datadog/api-key" in your secrets store. No pull request was opened. Add the value to your secrets store, or set required_for: runtime on this secret in catalog.yaml if datadog can start without it.` If the store is down or does not let Sharko read that path, Sharko also opens no pull request, and asks you to check that the store is up and that Sharko is allowed to read the path. The preview says the same, so you see it before you confirm. A secret marked `required_for: runtime` is not checked: the add-on is turned on, you get a heads-up, and the Secret arrives once its value is in the store.
+
+    These checks run when you turn an add-on on from the cluster page, with `sharko enable-addon`, through `POST /api/v1/v4/clusters/{name}/addons/{addon}`, and when you add an add-on to the catalog and turn it on for a cluster in the same step. They do not run when you register a cluster with add-ons already chosen, when you adopt a cluster, or through default add-ons. There the add-on is turned on even if a value is missing, and its Secret arrives once the value is in the store and Sharko can reach the cluster.
 4. **Wait for the next run, or ask for one now:** `sharko refresh-secrets`. Sharko writes the Secret on every cluster that has the addon switched on. With the addon switched on for no cluster, nothing is written.
 5. **Check:** `sharko secret-status` shows the last run, or open **Secrets → Addon secrets** in the UI. Each Secret Sharko delivered is listed there, with the cluster it is on. On the cluster, `kubectl get secret datadog-keys -n datadog` shows it. The values are never shown anywhere in Sharko.
 

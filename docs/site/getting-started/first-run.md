@@ -12,7 +12,7 @@ Have these ready:
 
 ## Make the ArgoCD token first
 
-Step 3 of the wizard asks for an ArgoCD token. Make it before you open the wizard. You need the `argocd` command line tool, and ArgoCD must already be installed (see [Install ArgoCD for Sharko](../operator/install-argocd.md)). The commands below use the namespace `argocd`. If yours is different, use yours.
+Step 3 of the wizard asks for an ArgoCD token. Make it before you open the wizard. You need the `argocd` command line tool, and ArgoCD must already be installed (see [Install ArgoCD for Sharko](../operator/install-argocd.md)). The commands below use the namespace `argocd`. If yours is different, use yours. Sharko needs this token to talk to ArgoCD, so the wizard does not let you save step 3 until the ArgoCD test passes with it.
 
 Your computer may have more than one cluster in its kubectl settings, and the default one may not be the cluster where ArgoCD runs. So every `kubectl` line below names the cluster with `--context <argocd-context>`. Replace `<argocd-context>` with the name of the kubectl context of the cluster where ArgoCD runs. `kubectl config get-contexts` lists them. Do not leave the flag out.
 

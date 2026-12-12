@@ -54,6 +54,23 @@ type ParsedValues =
 
 type Phase = 'form' | 'previewing' | 'preview' | 'problems' | 'applying' | 'result' | 'error'
 
+/**
+ * The line at the top of the enable dialog. It says only what the server
+ * really checks before a pull request opens (gap walk C2, finding 1): every
+ * required value, and that each secret the add-on needs to install can be
+ * delivered (Sharko can reach the cluster and read the value from the
+ * secrets store). A secret needed only later is a heads-up, not a check.
+ * The old line said "Every required value and declared secret is checked",
+ * which was not true; a test bans it.
+ */
+export function enableIntroSentence(cluster: string): string {
+  return (
+    'This writes cluster-addons/' + cluster + '.yaml. Before anything is written, Sharko checks every required value, ' +
+    'and checks that it can deliver each secret this add-on needs to install. ' +
+    'A secret the add-on needs only later gets a heads-up and does not stop it.'
+  )
+}
+
 export interface V4EnableAddonDialogProps {
   open: boolean
   cluster: string
@@ -279,7 +296,7 @@ export function V4EnableAddonDialog({
         <div className="min-h-0 space-y-4 overflow-y-auto">
         <p className="text-sm text-[#3a6a8a] dark:text-gray-400">
           {mode === 'enable'
-            ? 'This writes cluster-addons/' + cluster + '.yaml (v4 data-file format). Every required value and declared secret is checked before anything is written.'
+            ? enableIntroSentence(cluster)
             : 'The addon entry stays in cluster-addons/' + cluster + '.yaml with enabled: false — re-enabling later is a one-word change.'}
         </p>
 

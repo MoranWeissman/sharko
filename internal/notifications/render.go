@@ -280,6 +280,15 @@ var messageTemplates = map[Code]messageTemplate{
 			return LeadClusterCredentialCheckFailed + " " + r.sentence()
 		},
 	},
+	CodeClusterConnectionFailed: {
+		typ:   TypeConnection,
+		needs: []paramField{fieldCluster},
+		id:    func(p Params) string { return "cluster-connection-" + p.Cluster },
+		title: func(p Params) string { return "Connection to " + p.Cluster + " failed" },
+		detail: func(_ Params, r Reason) string {
+			return LeadClusterConnectionFailed + " " + r.sentence()
+		},
+	},
 	CodeAddonVersionDrift: {
 		typ:   TypeDrift,
 		needs: []paramField{fieldAddon, fieldCluster, fieldVersion, fieldCatalogVersion},
@@ -293,6 +302,11 @@ var messageTemplates = map[Code]messageTemplate{
 		},
 	},
 }
+
+// LeadClusterConnectionFailed is the first sentence under a
+// CodeClusterConnectionFailed alert. It says what is wrong and where to look.
+const LeadClusterConnectionFailed = "The last connection check for this cluster failed, so changes to it may not roll out. " +
+	"Open the cluster page to see the reason, fix it, then run the connection test again."
 
 // LeadClusterCredentialCheckFailed is the first sentence under a
 // CodeClusterCredentialCheckFailed alert. It says what Sharko could not do

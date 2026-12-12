@@ -94,7 +94,7 @@ var upgradeAddonCmd = &cobra.Command{
 		if !dryRun {
 			fmt.Println("done")
 		}
-		return printUpgradeResponse(respBody)
+		return printGitWriteResponse(respBody)
 	},
 }
 
@@ -136,14 +136,17 @@ var upgradeAddonsCmd = &cobra.Command{
 		}
 
 		fmt.Println("done")
-		return printUpgradeResponse(respBody)
+		return printGitWriteResponse(respBody)
 	},
 }
 
-// printUpgradeResponse prints what an upgrade call answered: the preview or
-// the pull request, then anything the server said the upgrade left on the
-// old chart's values, then the shared-credential note when there is one.
-func printUpgradeResponse(respBody []byte) error {
+// printGitWriteResponse prints what an upgrade, enable or disable call
+// answered: the preview or the pull request, then any warnings (for an
+// upgrade: settings left on the old chart's values), then the
+// shared-credential note when there is one. A wrapped answer
+// ({"result": ..., "attribution_warning": ...}) is read from the inside;
+// reading only the outside loses the pull request link (F8).
+func printGitWriteResponse(respBody []byte) error {
 	unwrapped, note := unwrapAttribution(respBody)
 	var result cliGitResult
 	if err := json.Unmarshal(unwrapped, &result); err != nil {

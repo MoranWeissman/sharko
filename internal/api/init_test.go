@@ -553,7 +553,7 @@ func TestPollPRMerge_ImmediateCheck_ReturnsTrueWithoutTickerWait(t *testing.T) {
 	defer cancel()
 
 	start := time.Now()
-	merged := s.pollPRMerge(ctx, session.ID, gp, "main")
+	merged := s.pollPRMerge(ctx, session.ID, gp, "main", 1) == prWaitMerged
 	elapsed := time.Since(start)
 
 	if !merged {
@@ -623,7 +623,7 @@ func TestPollPRMerge_TickerInterval_Is5Seconds(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
 
-	merged := s.pollPRMerge(ctx, session.ID, gp, "main")
+	merged := s.pollPRMerge(ctx, session.ID, gp, "main", 1) == prWaitMerged
 	if merged {
 		t.Fatalf("expected pollPRMerge to return false (file never present); got true")
 	}
