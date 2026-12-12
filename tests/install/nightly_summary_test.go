@@ -38,7 +38,7 @@ func TestNightlySummaryAllPassed(t *testing.T) {
 		t.Fatalf("all passed must exit 0: %v\n%s", err, out)
 	}
 	for _, want := range []string{
-		"| Install and use (three tests) | passed | - |",
+		"| Install and use (all legs) | passed | - |",
 		"| Upgrade from the last release | passed | - |",
 		"| Setup wizard in a browser | passed | - |",
 	} {

@@ -722,6 +722,86 @@ make test-install-wizard     # about 21 minutes, 1 kind cluster, needs Node 22
 - CI: jobs `upgrade-e2e` and `wizard-e2e` in `e2e.yml`, and `release-gate-upgrade` and `release-gate-wizard`
   in `release.yml` (both part of the release evidence gate).
 
+### Variants
+
+`TestInstallAndUse` also runs in three more shapes. One setting, `INSTALL_VARIANT`, picks the shape. The
+default is `default`. A variant changes only what the table says. Nothing on the user's path is skipped.
+
+| Variant | ArgoCD namespace | ArgoCD version | Git | What it adds |
+|---------|------------------|----------------|-----|--------------|
+| `default` | `argocd` | the docs' (v3.5.3) | Gitea | nothing. This is the run described above. |
+| `gitops-ns` | `gitops` | the docs' | Gitea | Sharko is installed with the one setting the docs name, `argocdNamespace`. `connect` leaves `--argocd-namespace` out. After the first run it checks the saved connection, the engine pin file in Git, the AppProject and every ApplicationSet, the Role and RoleBinding of Sharko, and the cluster Secrets. At the very end it checks that the namespace `argocd` does not exist on the hub, and runs the [Check your install](../getting-started/check-your-install.md) steps against `spoke1`. |
+| `argocd-oldest` | `argocd` | the first version in `ui/src/generated/argocd-tested-range.json` | Gitea | The suite looks up the newest Helm chart that installs exactly that ArgoCD, checks that ArgoCD says that version, and that the System page data shows it inside the tested range. |
+| `github` | `argocd` | the docs' | a private GitHub scratch repo | Sharko is connected to GitHub. ArgoCD reads a private repo. At the end no pull request and no branch but `main` is left. Skipped without a token. |
+
+The other tests (`TestInstallChangeAddons`, `TestInstallClustersAndPeople`, the upgrade test and the wizard
+test) run in the default variant only. Their steps are not specific to a namespace or an ArgoCD version, and
+the upgrade test starts from a release that may not support another ArgoCD namespace. Any other
+`INSTALL_VARIANT` skips them with the reason.
+
+Run one leg at a time on your own computer, because each leg has three kind clusters:
+
+```
+make test-install INSTALL_VARIANT=gitops-ns
+make test-install INSTALL_VARIANT=argocd-oldest
+make test-install INSTALL_VARIANT=github      # only from a network that can reach GitHub
+```
+
+- The cluster names say the leg: `sharko-inst-def-...`, `-ns-`, `-old-`, `-gh-`.
+- The ArgoCD namespace is a per-run setting in the code. `nofakes_test.go` fails when the suite's source spells
+  the default namespace out anywhere but `variants.go`, so a new hard-coded namespace cannot slip back in.
+- The docs block commands are bound for the variant (`tests/install/docsteps/manifest.go`): the namespace of the
+  ArgoCD commands and the ArgoCD chart version are the run's values. For the Sharko install, `gitops-ns` adds
+  `--set argocdNamespace=gitops` and nothing else.
+- `tests/install/docsteps/range_test.go` runs in a plain `go test ./...`. It fails when the sentence "Sharko is
+  tested with ArgoCD vX.Y to vA.B" in `operator/install-argocd.md` does not match the tested range file, or the
+  ArgoCD version the docs install is outside it. When the weekly ArgoCD matrix job moves the range, this fails
+  until the docs move too.
+- If no Helm chart installs the oldest tested ArgoCD, the `argocd-oldest` leg fails with: "no argo-cd chart
+  installs ArgoCD <version>; the tested range file and the Helm repo disagree". That is a finding, not a flake:
+  change the range file or the docs, do not loosen the check.
+
+**GitHub scratch repo, set up once by the owner** (about 10 minutes, with the private account only):
+
+1. Make a **private** repo, for example `MoranWeissman/sharko-install-scratch`, with a file called
+   `.sharko-install-scratch` on `main`. The suite refuses to touch a repo without that file: "this repo is not
+   marked as a scratch repo; the suite would wipe it". On every run it closes the open pull requests, deletes
+   every branch but `main`, and replaces `main` with one fresh commit (a README and the marker).
+2. Make a fine-grained token for that repo only: Contents read and write, Pull requests read and write,
+   Metadata read.
+3. In the Sharko repo, add the secret `INSTALL_GITHUB_TOKEN` and the variable `INSTALL_GITHUB_REPO`
+   (`owner/name`).
+
+Without the token the `github` leg is skipped, and CI says so: "GitHub run skipped: INSTALL_GITHUB_TOKEN is not
+set". A skip is never a pass. A wrong token fails at `connect`. To run it on your own computer, set both
+settings in your shell, and do not do it from a network that blocks the private GitHub account.
+
+ArgoCD reads Git every 3 minutes unless something tells it to refresh, so the `github` leg gets up to 3 minutes
+more for each step that waits for ArgoCD (the table is in `tests/install/variants.go`). If Sharko does not ask
+ArgoCD to refresh after a merge, users wait 3 minutes for every change. That would be a finding.
+
+**In CI.** `install-e2e` in `e2e.yml` is a matrix. A pull request with the `e2e` label runs the default
+variant only (the same three tests as before). A pull request with the `install-variants` label, a manual run
+and the nightly run also run `gitops-ns`, `argocd-oldest` and `github`. The `github` leg has its own
+concurrency group, so two runs never share the scratch repo. `release-gate-install` in `release.yml` runs the
+same legs; the release evidence gate has one line for it, and fails when any leg fails. If someone makes one of
+these jobs a required check, the matrix names ("Install and use (gitops-ns) / TestInstallAndUse") are the
+strings to use, and renaming a leg later breaks that.
+
+### Check your install
+
+`make verify-install` runs the steps of the page [Check your install](../getting-started/check-your-install.md)
+against a Sharko you name. The code is in `tests/verifyinstall`. It reads the commands out of the marked
+blocks of that page, so the page and the check cannot drift apart. Its unit tests run in a plain
+`go test ./...` with a pretend Sharko. The `gitops-ns` leg runs it for real at the end of the suite.
+
+```
+make verify-install SHARKO_URL=https://sharko.example.com VERIFY_CLUSTER=my-cluster \
+  SHARKO_VERIFY_USER=admin SHARKO_VERIFY_PASSWORD=...
+```
+
+Never run it against anything but your own Sharko, or the suite's own kind install.
+
 ### Commands the install suite runs
 
 Every `helm`, `kubectl` and `sharko` command that the install suite runs on the user's path comes from a

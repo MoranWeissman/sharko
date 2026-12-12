@@ -23,7 +23,7 @@ fi
 
 name_of() {
   case "$1" in
-    install-e2e) echo "Install and use (three tests)" ;;
+    install-e2e) echo "Install and use (all legs)" ;;
     upgrade-e2e) echo "Upgrade from the last release" ;;
     wizard-e2e) echo "Setup wizard in a browser" ;;
     *) echo "$1" ;;

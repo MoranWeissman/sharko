@@ -31,6 +31,7 @@ help: ## Show available targets
 	@echo "    make test-e2e-clean        Force-delete every sharko-e2e-* kind cluster (manual recovery)"
 	@echo "    make test-install          Install and use suite: kind + chart + image from this commit (~25 min, docker+kind+helm 3)"
 	@echo "    make test-install INSTALL_TEST=TestInstallChangeAddons|TestInstallClustersAndPeople   One of the other two install tests (~30 min each)"
+	@echo "    make test-install INSTALL_VARIANT=gitops-ns|argocd-oldest|github   The same test in another shape (~35-45 min; one at a time)"
 	@echo "    make test-install-all      All three install tests, one after the other (about 90 min, 3 kind clusters at a time)"
 	@echo "    make test-install-upgrade  Upgrade and rollback from the last published release (2 kind clusters, ~40 min, needs cosign and git tags)"
 	@echo "    make test-install-wizard   The setup wizard in a real browser (1 kind cluster, ~21 min, needs Node 22)"
@@ -415,8 +416,12 @@ test-e2e-clean: ## Force-delete every sharko-e2e-* kind cluster (manual recovery
 # INSTALL_TEST picks the test. The default, TestInstallAndUse, is the core path and
 # keeps its time and meaning. TestInstallChangeAddons and
 # TestInstallClustersAndPeople carry on from two registered clusters (about 30 min each).
+# INSTALL_VARIANT runs TestInstallAndUse in another shape: gitops-ns (ArgoCD in the namespace
+# gitops, and the check-your-install run at the end), argocd-oldest (the oldest tested ArgoCD),
+# github (a private GitHub scratch repo; needs INSTALL_GITHUB_TOKEN and INSTALL_GITHUB_REPO).
+# Run one at a time on a laptop: each one has three kind clusters.
 INSTALL_TEST ?= TestInstallAndUse
-INSTALL_TIMEOUT ?= $(if $(filter TestInstallAndUse,$(INSTALL_TEST)),35m,40m)
+INSTALL_TIMEOUT ?= $(if $(filter gitops-ns github argocd-oldest,$(INSTALL_VARIANT)),50m,$(if $(filter TestInstallAndUse,$(INSTALL_TEST)),35m,40m))
 test-install: ## Install and use suite on kind: image + chart from this commit (~25 min; INSTALL_TEST= picks another test)
 	@mkdir -p _dist/install
 	KUBECONFIG=$(CURDIR)/_dist/install/no-such-kubeconfig \

@@ -386,20 +386,70 @@ jobs:
   # The "install and use" suite: what a new user does, on kind, with the
   # chart and the image built from this commit (tests/install). Same opt-in
   # as the other cluster jobs here: the e2e label, dispatch, the nightly run.
-  install-e2e:
-    name: Install and use (kind + chart + image from this commit) / ${{ matrix.test }}
-    # Three tests, each with its own three kind clusters, side by side. A parallel
-    # leg costs a runner, not wall-clock time, and a failure in one never spoils another.
-    strategy:
-      fail-fast: false
-      matrix:
-        test: [TestInstallAndUse, TestInstallChangeAddons, TestInstallClustersAndPeople]
+  # Which legs of the install suite run. A job-level `if` cannot read the matrix,
+  # so this small job works out the list. A PR with the `e2e` label runs the
+  # default variant only (the three tests, as before). A PR with the
+  # `install-variants` label, a manual run and the nightly run also run the
+  # variants: ArgoCD in the namespace gitops, the oldest ArgoCD the docs
+  # promise, and a private GitHub scratch repo (see developer-guide/e2e-testing.md).
+  install-matrix:
+    name: Install and use, which legs
     if: |
       github.event_name == 'workflow_dispatch' ||
       github.event_name == 'schedule' ||
-      contains(github.event.pull_request.labels.*.name, 'e2e')
+      contains(github.event.pull_request.labels.*.name, 'e2e') ||
+      contains(github.event.pull_request.labels.*.name, 'install-variants')
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        env:
+          EVENT: ${{ github.event_name }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          HAVE_GITHUB_TOKEN: ${{ secrets.INSTALL_GITHUB_TOKEN != '' }}
+        run: |
+          default='{"variant":"default","test":"TestInstallAndUse"},{"variant":"default","test":"TestInstallChangeAddons"},{"variant":"default","test":"TestInstallClustersAndPeople"}'
+          gitopsns='{"variant":"gitops-ns","test":"TestInstallAndUse"}'
+          oldest='{"variant":"argocd-oldest","test":"TestInstallAndUse"}'
+          github='{"variant":"github","test":"TestInstallAndUse"}'
+          include="$default"
+          if [ "$EVENT" != "pull_request" ] || printf '%s' "$LABELS" | grep -q '"install-variants"'; then
+            include="$include,$gitopsns,$oldest"
+            if [ "$HAVE_GITHUB_TOKEN" = "true" ]; then
+              include="$include,$github"
+            else
+              # A skip is never shown as a pass: without the token (a fork PR, or the
+              # owner has not set it up yet) the github leg is left out and this line
+              # goes to the step summary. The suite itself skips with the same line.
+              echo "GitHub run skipped: INSTALL_GITHUB_TOKEN is not set" | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          echo "matrix={\"include\":[$include]}" >> "$GITHUB_OUTPUT"
+
+  install-e2e:
+    name: Install and use (${{ matrix.variant }}) / ${{ matrix.test }}
+    needs: install-matrix
+    # Each leg has its own kind clusters, side by side. A parallel leg costs a
+    # runner, not wall-clock time, and a failure in one never spoils another.
+    # The matrix names are the strings to use if a leg is ever made a required check.
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.install-matrix.outputs.matrix) }}
+    # The github leg uses ONE scratch repo, so two runs must never share it.
+    # Every other leg gets a group of its own and never waits.
+    concurrency:
+      group: ${{ matrix.variant == 'github' && 'install-github' || format('install-{0}-{1}-{2}', matrix.variant, matrix.test, github.run_id) }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    # The gitops-ns leg also runs the user check ("Check your install"), up to 10 minutes.
+    timeout-minutes: ${{ matrix.variant == 'gitops-ns' && 55 || 45 }}
+    env:
+      INSTALL_VARIANT: ${{ matrix.variant }}
+      # Fork PRs get no secret, so the github leg skips there. Without the
+      # secret it skips everywhere and says so in the step summary.
+      INSTALL_GITHUB_TOKEN: ${{ matrix.variant == 'github' && secrets.INSTALL_GITHUB_TOKEN || '' }}
+      INSTALL_GITHUB_REPO: ${{ matrix.variant == 'github' && vars.INSTALL_GITHUB_REPO || '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -471,7 +521,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: install-e2e-diagnostics-${{ github.run_number }}-${{ matrix.test }}
+          name: install-e2e-diagnostics-${{ github.run_number }}-${{ matrix.variant }}-${{ matrix.test }}
           path: _dist/install-diagnostics
           if-no-files-found: ignore
           retention-days: 7
@@ -482,7 +532,7 @@ jobs:
         run: |
           mkdir -p _dist/failed-step
           for f in _dist/install-diagnostics/failed-step-*.txt; do
-            [ -f "$f" ] && cp "$f" "_dist/failed-step/failed-step-install-e2e-$(basename "$f" | sed 's/^failed-step-//')"
+            [ -f "$f" ] && cp "$f" "_dist/failed-step/failed-step-install-e2e-${INSTALL_VARIANT}-$(basename "$f" | sed 's/^failed-step-//')"
           done
           true
 
@@ -490,7 +540,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: failed-step-install-e2e-${{ matrix.test }}
+          name: failed-step-install-e2e-${{ matrix.variant }}-${{ matrix.test }}
           path: _dist/failed-step
           if-no-files-found: ignore
           retention-days: 3
