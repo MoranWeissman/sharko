@@ -53,9 +53,22 @@ carried over. The saved key is only used with the saved address: when you
 change the address of a self-hosted provider and leave the key empty, Sharko
 does not send the saved key to the new address. Save and Test both answer
 "The saved API key is only used with the saved address. This is a different
-address, so type the API key again." To remove a saved key, turn AI off with **Disable**. After
+address, so type the API key again." To remove a saved key, turn AI off with **Disable**. **Disable**
+asks first ("Turn off AI and delete the saved API key?"), because it deletes the key. After
 **Save** or **Disable** the assistant buttons appear or go away without a
 page reload.
+
+**Save** stays greyed until **Test AI** passes, with one exception: when the
+provider took the key but the account has no credit (HTTP 402), the form shows the
+provider's sentence, says the key works, and lets you save. The assistant answers once
+the account has credit. A wrong key keeps **Save** greyed.
+
+Only an admin sees **Test**, **Disable**, **Edit** and the "Annotate values on
+generate" switch. Other users see the provider, the model and the switch's state, read-only.
+
+With no provider set up, `POST /api/v1/agent/chat` answers 503 "AI is not configured.
+An admin can set up a provider in Settings, AI Provider.", the same status as
+`POST /api/v1/ai/test`.
 
 ## Which addresses Sharko will call
 
@@ -105,10 +118,17 @@ openai returned 401: the provider refused the API key. The provider said: "..."
 | Provider answer | Sharko says |
 | --- | --- |
 | 401 or 403 | "the provider refused the API key." (Ollama: "the server refused the request.") |
+| 400 whose own sentence says the key is wrong (Gemini: "API key not valid") | "the provider refused the API key." |
+| 402 | "the provider took the API key, but the account has no credit left. Add credit or billing at the provider." |
 | 404 | "the provider did not find the model or the address." (Ollama: "this address does not answer like an Ollama server, or the model is not there.") |
 | 429 | "the provider's request limit or spending limit was reached." |
 | 500 and above | "the provider had a problem of its own." |
 | Anything else | "the provider did not accept the request." |
+
+When one of the assistant's own steps fails (Git or ArgoCD did not answer, or said no),
+the model is told a plain sentence such as "That step did not complete: ArgoCD did not
+allow Sharko's ArgoCD account to read this. The server log has more detail." The error's
+own words are never passed on, because they can quote an address with an access token in it.
 
 The assistant cannot read values files on the current repo layout. It says:
 "The assistant cannot read values files in this version. They are in your Git
