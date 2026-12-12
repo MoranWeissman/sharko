@@ -77,7 +77,14 @@ func newUp(s *suite) *up {
 	return u
 }
 
-func (u *up) useOldCLI() { u.s.cliPath, u.s.cliDir = u.p.CLIPath, u.oldDir }
+// useOldCLI keeps the candidate's CLI the first time it is called: the build
+// is step 1, so newUp (which runs before any step) cannot know the path yet.
+func (u *up) useOldCLI() {
+	if u.candCLI == "" {
+		u.candCLI = u.s.cliPath
+	}
+	u.s.cliPath, u.s.cliDir = u.p.CLIPath, u.oldDir
+}
 func (u *up) useNewCLI() { u.s.cliPath, u.s.cliDir = u.candCLI, u.newDir }
 
 // ---------------------------------------------------------------------------
