@@ -147,6 +147,25 @@ describe('ConnectedApp connection-error gate (V2-cleanup-50)', () => {
     }
   })
 
+  it('a saved change re-checks the repo at once, without waiting for the poll', async () => {
+    mockState.repoStatus = { initialized: true, bootstrap_synced: false, reason: 'argocd_unreachable' }
+    const view = renderConnectedApp()
+    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument())
+    const calls = vi.mocked(api.getRepoStatus).mock.calls.length
+
+    // The user fixes the token and saves: the connection list is refreshed
+    // (a new array), with no spinner.
+    mockState.repoStatus = { initialized: true, bootstrap_synced: true }
+    mockState.connections = [{ name: 'default' }]
+    view.rerender(
+      <MemoryRouter initialEntries={['/dashboard']}>
+        <ConnectedApp />
+      </MemoryRouter>,
+    )
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+    expect(vi.mocked(api.getRepoStatus).mock.calls.length).toBe(calls + 1)
+  })
+
   // ep3 review G1: the 15 s look-again must stay out of an open wizard.
   describe('the repo-status poll and open wizards (ep3 review G1)', () => {
     const getRepoStatus = api.getRepoStatus as unknown as ReturnType<typeof vi.fn>

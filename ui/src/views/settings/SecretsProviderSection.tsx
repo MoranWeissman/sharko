@@ -409,10 +409,9 @@ export function SecretsProviderSection() {
         existingConn.addon_secret_provider ?? null,
       )
       await api.updateConnection(existingConn.name, connPayload)
-      // Toast first: refreshConnections() flips the shared loading flag,
-      // and feedback rendered inside this section would be swallowed by
-      // the transient re-render. The app-wide toast (ToastContainer in
-      // Layout) survives it.
+      // The app-wide toast (ToastContainer in Layout) is shown as well as
+      // the in-section "Saved" so the confirmation is seen wherever the
+      // user is looking.
       showToast('Secrets provider saved', 'success')
       refreshConnections()
       fetchProviderInfo()
@@ -426,10 +425,10 @@ export function SecretsProviderSection() {
   }
 
   // Only blank the section into a spinner on the INITIAL load (no
-  // connection data yet). refreshConnections() after a successful save
-  // also sets loading=true; replacing the whole form with LoadingState
-  // at that moment was the "click Save and it glitches, nothing happens"
-  // bug — the button and its Saved indicator vanished mid-confirmation.
+  // connection data yet. refreshConnections() after a successful save is a
+  // quiet update (it no longer sets `loading` once a load has worked), but
+  // keep this guard: replacing the form with LoadingState mid-save was the
+  // "click Save and it glitches, nothing happens" bug.
   if (loading && !existingConn) return <LoadingState message="Loading secrets provider..." />
   if (error) return <ErrorState message={error} onRetry={refreshConnections} />
 
