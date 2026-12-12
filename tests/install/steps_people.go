@@ -230,12 +230,16 @@ func (s *suite) stepPeople() {
 		t.Fatalf("a revoked key should answer 401, got %d (err %v)", code, err)
 	}
 	s.sharkoAsRefused(throw, "", time.Minute, s.docCmd("cli-list-clusters", ""))
-	// view1 makes its own key, to check later that it stops with the user.
-	viewKey, viewKeyVal, _ := s.makeKey(view, "view-key", "viewer", "30")
+	// A viewer cannot make a key: creating keys is an operator action
+	// (operator/security.md). The same refusal is how a viewer learns it.
+	s.sharkoAsRefused(view, "", time.Minute, s.docCmd("cli-token-create", "", "name", "view-key", "role", "viewer", "days", "30"),
+		refusalFor("token.create", authz.RoleViewer))
+	// ops1 makes a key instead, to check later that it stops with its owner.
+	opsKey, viewKeyVal, _ := s.makeKey(ops, "view-key", "viewer", "30")
 	if code, _, err := s.apiWith(viewKeyVal).do("GET", "/api/v1/clusters", nil); err != nil || code != 200 {
-		t.Fatalf("view1's key should work, got %d (err %v)", code, err)
+		t.Fatalf("ops1's key should work, got %d (err %v)", code, err)
 	}
-	_ = viewKey
+	_ = opsKey
 
 	// 5. A user who is switched off: login and the user's own key are refused.
 	s.sharkoAsSays(nil, "", time.Minute, "", s.docCmd("cli-user-update", "enabled", "user", "view1", "enabled", "false"),
@@ -244,9 +248,13 @@ func (s *suite) stepPeople() {
 	if st, _ := s.apiLoginAs("view1", view.pass); st == 200 {
 		t.Fatalf("a switched-off user logged in through the API")
 	}
+	s.sharkoAsSays(nil, "", time.Minute, "", s.docCmd("cli-user-update", "enabled", "user", "ops1", "enabled", "false"),
+		"User updated:", "  Enabled:   false")
 	if code, _, err := s.apiWith(viewKeyVal).do("GET", "/api/v1/clusters", nil); err != nil || (code != 401 && code != 403) {
 		t.Fatalf("the key of a switched-off user should be refused (401 or 403), got %d (err %v)", code, err)
 	}
+	s.sharkoAsSays(nil, "", time.Minute, "", s.docCmd("cli-user-update", "enabled", "user", "ops1", "enabled", "true"),
+		"User updated:", "  Enabled:   true")
 	s.sharkoAsSays(nil, "", time.Minute, "", s.docCmd("cli-user-update", "enabled", "user", "view1", "enabled", "true"),
 		"User updated:", "  Enabled:   true")
 	out := s.sharkoAsSays(view, "", time.Minute, "", s.docCmd("cli-login", "user", "username", "view1", "password", view.pass), "Logged in as view1.")
