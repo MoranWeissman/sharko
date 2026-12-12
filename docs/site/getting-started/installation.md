@@ -26,6 +26,68 @@ helm install sharko oci://ghcr.io/moranweissman/sharko/sharko \
     line.
     See [SECURITY.md](https://github.com/MoranWeissman/sharko/blob/main/SECURITY.md#why-v300-is-retired).
 
+!!! warning "Installing Sharko with ArgoCD or another GitOps tool"
+    Sharko locks the Git token, the ArgoCD token, personal tokens and the AI
+    key with one encryption key (`SHARKO_ENCRYPTION_KEY`). If that key changes,
+    Sharko cannot read what it saved, and you have to type all of it in again.
+
+    By default the chart makes a random key when it is installed. That is fine
+    for a plain `helm install` and `helm upgrade`. It goes wrong in two cases:
+
+    - **ArgoCD or another GitOps tool renders the chart.** They cannot look at
+      the cluster, so every sync makes a new key and writes it over the old one.
+    - **`helm uninstall`, then `helm install` again.** Sharko keeps the saved
+      connections, but the old key was deleted with the chart's Secret, so the
+      new install makes a new key and cannot read them.
+
+    **Recommended: bring your own key.** Make a Secret before you install
+    (create the namespace first if it does not exist yet), then name it in your
+    values. The chart then makes no key and keeps none:
+
+    ```bash
+    kubectl create namespace sharko   # only if it does not exist yet
+    kubectl create secret generic sharko-encryption-key -n sharko \
+      --from-literal=SHARKO_ENCRYPTION_KEY="$(openssl rand -base64 24)"
+    ```
+
+    ```yaml
+    encryption:
+      existingSecret:
+        name: sharko-encryption-key
+        key: SHARKO_ENCRYPTION_KEY   # the default
+    ```
+
+    **Or keep the chart's key and tell ArgoCD to leave it alone.** In the
+    ArgoCD Application that installs Sharko, add this. The Secret is named
+    `sharko` when the release is called `sharko`, and `<release>-sharko`
+    otherwise:
+
+    ```yaml
+    spec:
+      ignoreDifferences:
+        - kind: Secret
+          name: sharko
+          jsonPointers:
+            - /data/SHARKO_ENCRYPTION_KEY
+      syncPolicy:
+        syncOptions:
+          - RespectIgnoreDifferences=true
+    ```
+
+    **Keep a copy of the key** somewhere safe, outside the cluster. If the key
+    is lost, there is no way to get the saved values back. To read the chart's
+    key:
+
+    ```bash
+    kubectl get secret sharko -n sharko \
+      -o jsonpath='{.data.SHARKO_ENCRYPTION_KEY}' | base64 -d
+    ```
+
+    If Sharko is already running with the chart's key and you want to move to
+    your own, put the **same** key value in your Secret before you set
+    `encryption.existingSecret`. See also
+    [Sharko's encryption key is missing or changed](../operator/encryption-key-not-configured.md).
+
 Verify the pod is running:
 
 ```bash
@@ -68,6 +130,31 @@ kubectl port-forward svc/sharko 8080:80 -n sharko
 Open [http://localhost:8080](http://localhost:8080).
 
 **Via Ingress:**
+
+!!! warning "Keep `/metrics` off the internet"
+    `/metrics` has no login, and an Ingress for path `/` sends it to everyone
+    who can reach the host name. The metrics carry the name of every cluster
+    and the version of every add-on. That is a list of what to attack. Prometheus
+    reads the Service inside the cluster, not the Ingress, so it does not need
+    `/metrics` here.
+
+    If you use ingress-nginx and it allows snippet annotations, turn this on and
+    nginx answers `404` for `/metrics`:
+
+    ```yaml
+    ingress:
+      blockMetrics: true
+    ```
+
+    This adds the annotation `nginx.ingress.kubernetes.io/server-snippet` with
+    `location = /metrics { return 404; }`. It is off by default, because many
+    ingress-nginx installs refuse snippet annotations, and then they refuse
+    the whole Ingress. If yours does, ask your platform team to block the path
+    `/metrics` on the public host in the controller instead, or open Sharko
+    only on an internal address. After you change it, check from outside:
+    `curl -s -o /dev/null -w '%{http_code}' https://sharko.your-domain.com/metrics`
+    should print `404`, not `200`.
+
 
 ```bash
 helm install sharko oci://ghcr.io/moranweissman/sharko/sharko \
@@ -123,5 +210,16 @@ helm upgrade sharko oci://ghcr.io/moranweissman/sharko/sharko \
 helm uninstall sharko -n sharko
 ```
 
-!!! warning
-    Uninstalling does not delete the `sharko-connections` secret containing your connection credentials. Delete it manually if needed: `kubectl delete secret sharko-connections -n sharko`.
+!!! warning "What stays, and what goes"
+    `helm uninstall` removes what the chart made, **including the chart's Secret
+    that holds the encryption key** (`sharko`, or `<release>-sharko`). It does
+    **not** delete what Sharko made itself: the connections Secret
+    (`sharko-connections`), the login users and password hashes (`sharko-auth`),
+    the API keys (`sharko-api-tokens`), the AI settings (`sharko-ai-config`) and
+    some ConfigMaps. Those can still be read only with the old key. A new
+    install makes a new key, and then Sharko cannot read the connections that
+    stayed behind. To reinstall and keep your connections, bring your own key
+    with `encryption.existingSecret` (see the warning above), or copy the key
+    out before you uninstall. To remove everything, delete those Secrets and
+    ConfigMaps by hand, for example
+    `kubectl delete secret sharko-connections -n sharko`.

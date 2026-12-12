@@ -103,7 +103,8 @@ never see this answer, because there Sharko does not start without the key.
    - Enter the AI settings again, if you use them.
 
 5. **If ArgoCD or another GitOps tool installs Sharko**, stop it from making a new key on every
-   sync. Tell it to leave the `SHARKO_ENCRYPTION_KEY` field of the `sharko` Secret alone (in ArgoCD,
+   sync. The best way is to bring your own key: set `encryption.existingSecret.name` in the chart
+   values (see [Installation](installation.md#helm-installation)). The other way is to tell it to leave the `SHARKO_ENCRYPTION_KEY` field of the `sharko` Secret alone (in ArgoCD,
    an `ignoreDifferences` entry for that field, with the `RespectIgnoreDifferences=true` sync
    option). Otherwise this page will happen again at the next sync.
 
