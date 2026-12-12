@@ -110,6 +110,36 @@ var ErrUpgradeRequestInvalid = errors.New("upgrade request cannot be done as wri
 type UpgradeAddonV4Request struct {
 	Addon   string
 	Version string
+	// AllowDowngrade is the person's confirmation that a version LOWER
+	// than the catalog's is meant. Without it such a request is refused
+	// (ErrUpgradeDowngradeNeedsConfirmation); a dry run only warns.
+	AllowDowngrade bool
+}
+
+// ErrUpgradeDowngradeNeedsConfirmation marks an all-clusters upgrade to a
+// version lower than the catalog's, sent without the downgrade
+// confirmation. A 400-class answer: the caller confirms and sends it again.
+//
+// Why (launch readiness walk R2, D4): the docs' own example
+// (`upgrade-addon cert-manager --version 1.15.0`) is a downgrade on a fresh
+// catalog, and the command just did it, while the UI asks for a typed
+// DOWNGRADE before the same change.
+var ErrUpgradeDowngradeNeedsConfirmation = errors.New("a downgrade needs confirmation")
+
+// UpgradeDowngradeNeedsConfirmationMessage is the sentence for
+// ErrUpgradeDowngradeNeedsConfirmation.
+func UpgradeDowngradeNeedsConfirmationMessage(addon, catalogVersion, version string) string {
+	return fmt.Sprintf(
+		"%s %s is lower than the version in your catalog (%s), so this would move every cluster that follows the catalog down. Sharko did not open a pull request. Helm values may not work with an older chart. To go down on purpose, confirm the downgrade: type DOWNGRADE when Sharko asks, or run sharko upgrade-addon with --allow-downgrade.",
+		addon, version, catalogVersion)
+}
+
+// UpgradeDowngradePreviewWarning is said by a dry run of a downgrade, so the
+// preview does not look like a plain upgrade.
+func UpgradeDowngradePreviewWarning(addon, catalogVersion, version string) string {
+	return fmt.Sprintf(
+		"This is a downgrade: %s goes from %s down to %s on every cluster that follows the catalog. The real run asks you to confirm it.",
+		addon, catalogVersion, version)
 }
 
 // upgradeV4State is the set of files an all-clusters upgrade works on. It is
@@ -132,6 +162,10 @@ type upgradeV4State struct {
 	valuesCurrent  map[string][]byte
 
 	warnings []string
+	// prNotes are sentences only the pull request body carries (the
+	// settings an upgrade removed from a values file). Warnings are added
+	// to the body as well.
+	prNotes []string
 	// perAddon is filled as each addon is planned; used for titles.
 	planned []plannedUpgrade
 }
@@ -177,7 +211,7 @@ func (o *Orchestrator) UpgradeAddonsV4(ctx context.Context, reqs []UpgradeAddonV
 		return nil, err
 	}
 	for _, r := range reqs {
-		if err := o.planUpgradeAddonV4(ctx, state, r.Addon, strings.TrimSpace(r.Version)); err != nil {
+		if err := o.planUpgradeAddonV4(ctx, state, r.Addon, strings.TrimSpace(r.Version), r.AllowDowngrade, dryRun); err != nil {
 			return nil, err
 		}
 	}
@@ -236,8 +270,9 @@ func (o *Orchestrator) UpgradeAddonsV4(ctx context.Context, reqs []UpgradeAddonV
 	if len(state.planned) == 1 {
 		addonForMeta = state.planned[0].addon
 	}
-	gitResult, err := o.commitChangesWithMeta(ctx, files, nil, upgradeAllOperation(state.planned),
-		o.prMeta(autoMerge, "addon-upgrade", title, "", addonForMeta))
+	meta := o.prMeta(autoMerge, "addon-upgrade", title, "", addonForMeta)
+	meta.Notes = append(append([]string{}, state.prNotes...), state.warnings...)
+	gitResult, err := o.commitChangesWithMeta(ctx, files, nil, upgradeAllOperation(state.planned), meta)
 	if err != nil {
 		return nil, fmt.Errorf("committing the upgrade to Git: %w", err)
 	}
@@ -307,7 +342,7 @@ func (o *Orchestrator) loadUpgradeV4State(ctx context.Context, reqs []UpgradeAdd
 }
 
 // planUpgradeAddonV4 applies one addon's all-clusters upgrade to state.
-func (o *Orchestrator) planUpgradeAddonV4(ctx context.Context, state *upgradeV4State, addon, version string) error {
+func (o *Orchestrator) planUpgradeAddonV4(ctx context.Context, state *upgradeV4State, addon, version string, allowDowngrade, dryRun bool) error {
 	entry, ok := state.spec.Addons[addon]
 	if !ok {
 		return fmt.Errorf("%w: %s is not in your catalog — add it first", ErrV4AddonNotInCatalog, addon)
@@ -366,6 +401,17 @@ func (o *Orchestrator) planUpgradeAddonV4(ctx context.Context, state *upgradeV4S
 		return err
 	}
 
+	// Going below the catalog's version is a downgrade for every cluster
+	// that follows the catalog. It needs the same confirmation the UI asks
+	// for (a typed DOWNGRADE). A preview only says so.
+	if cmp, ok := compareChartVersions(version, oldVersion); ok && cmp < 0 {
+		if dryRun {
+			state.warnings = append(state.warnings, UpgradeDowngradePreviewWarning(addon, oldVersion, version))
+		} else if !allowDowngrade {
+			return newUserFacingError(ErrUpgradeDowngradeNeedsConfirmation, UpgradeDowngradeNeedsConfirmationMessage(addon, oldVersion, version))
+		}
+	}
+
 	// 1. catalog.yaml
 	if oldVersion != version {
 		entry.Version = version
@@ -393,9 +439,12 @@ func (o *Orchestrator) planUpgradeAddonV4(ctx context.Context, state *upgradeV4S
 		unpinned = append(unpinned, pin.cluster)
 	}
 
-	// 3. the seeded global values file follows the chart's defaults.
+	// 3. the seeded global values file follows the chart's defaults, and
+	// is checked against the new chart's rules.
 	if oldVersion != version {
-		o.followDefaultsInGlobalValues(ctx, state, addon, entry, oldVersion, version)
+		if err := o.followDefaultsInGlobalValues(ctx, state, addon, entry, oldVersion, version); err != nil {
+			return err
+		}
 	}
 
 	if len(keptAhead) > 0 {
@@ -406,19 +455,26 @@ func (o *Orchestrator) planUpgradeAddonV4(ctx context.Context, state *upgradeV4S
 	return nil
 }
 
-// followDefaultsInGlobalValues is step 3 of an all-clusters upgrade. It never
-// fails the upgrade: when it cannot compare the two chart versions it leaves
-// the file alone and says so.
-func (o *Orchestrator) followDefaultsInGlobalValues(ctx context.Context, state *upgradeV4State, addon string, entry config.AddonCatalogEntry, oldVersion, newVersion string) {
+// followDefaultsInGlobalValues is step 3 of an all-clusters upgrade. In a
+// file Sharko generated it moves the settings nobody changed to the new
+// chart's defaults and removes the settings the new chart no longer has
+// (values_removed_keys.go). It names, in a warning, every setting it leaves
+// on the old chart's value or that the new chart does not have. When it
+// cannot compare the two chart versions it leaves the file alone and says
+// so.
+//
+// The one error it returns is the new chart's values.schema.json refusing
+// the result (values_chart_schema.go): then no pull request is opened.
+func (o *Orchestrator) followDefaultsInGlobalValues(ctx context.Context, state *upgradeV4State, addon string, entry config.AddonCatalogEntry, oldVersion, newVersion string) error {
 	gPath, err := v4GlobalValuesPath(addon)
 	if err != nil {
-		return
+		return nil
 	}
 	current, exists := state.valuesCurrent[gPath]
 	if !exists {
 		data, found, readErr := o.readFileForRewrite(ctx, gPath)
 		if readErr != nil || !found {
-			return
+			return nil
 		}
 		state.valuesOriginal[gPath] = data
 		state.valuesCurrent[gPath] = data
@@ -426,10 +482,10 @@ func (o *Orchestrator) followDefaultsInGlobalValues(ctx context.Context, state *
 	}
 	if yamlDocRoot(current) == nil {
 		// Comments only, or empty: the chart's own defaults already apply.
-		return
+		return nil
 	}
 	if o.chartDefaultsFn == nil {
-		return
+		return nil
 	}
 
 	header := ParseSmartValuesHeader(current)
@@ -438,28 +494,115 @@ func (o *Orchestrator) followDefaultsInGlobalValues(ctx context.Context, state *
 	newDefaults, newErr := o.chartDefaultsFn(ctx, entry.RepoURL, entry.Chart, newVersion)
 	if oldErr != nil || newErr != nil {
 		state.warnings = append(state.warnings, ValuesNotComparedWarning(addon, gPath))
-		return
+		return nil
 	}
 
+	updated := current
 	if !header.Managed {
 		// Not a file Sharko generated. A person wrote it, so nothing in it
-		// is changed — but a setting that pins the old chart's default is
-		// still worth one plain sentence.
+		// is changed — but a setting that pins the old chart's default, or
+		// that the new chart no longer has, is still worth one plain
+		// sentence.
 		if kept := staleDefaultsReport(current, oldDefaults, newDefaults); len(kept) > 0 {
 			state.warnings = append(state.warnings, ValuesKeptOldDefaultsWarning(gPath, kept))
 		}
-		return
+		if gone := removedSettingsReport(current, oldDefaults, newDefaults); len(gone) > 0 {
+			state.warnings = append(state.warnings, ValuesRemovedSettingsKeptWarning(gPath, addon, newVersion, gone, false))
+		}
+	} else {
+		res := followChartDefaults(current, oldDefaults, newDefaults)
+		if len(res.Kept) > 0 {
+			state.warnings = append(state.warnings, ValuesKeptOldDefaultsWarning(gPath, res.Kept))
+		}
+		removed := dropRemovedChartSettings(res.File, oldDefaults, newDefaults)
+		if len(removed.Dropped) > 0 {
+			state.prNotes = append(state.prNotes, ValuesRemovedSettingsNote(gPath, addon, newVersion, removed.Dropped))
+		}
+		if len(removed.Changed) > 0 {
+			state.warnings = append(state.warnings, ValuesRemovedSettingsKeptWarning(gPath, addon, newVersion, removed.Changed, true))
+		}
+		if len(removed.NotDropped) > 0 {
+			state.warnings = append(state.warnings, ValuesRemovedSettingsNotDroppedWarning(gPath, addon, newVersion, removed.NotDropped))
+		}
+		// The header line says which chart version the file's defaults now
+		// match.
+		updated = restampSmartValuesHeaderVersion(removed.File, header, newVersion)
 	}
 
-	res := followChartDefaults(current, oldDefaults, newDefaults)
-	// The header line says which chart version the file's defaults match.
-	updated := restampSmartValuesHeaderVersion(res.File, header, newVersion)
+	if err := o.checkUpgradedValuesSchema(ctx, state, addon, entry, newVersion, gPath, newDefaults, updated); err != nil {
+		return err
+	}
 	if !bytes.Equal(updated, current) {
 		state.valuesCurrent[gPath] = updated
 	}
-	if len(res.Kept) > 0 {
-		state.warnings = append(state.warnings, ValuesKeptOldDefaultsWarning(gPath, res.Kept))
+	return nil
+}
+
+// checkUpgradedValuesSchema checks the upgraded values file against the new
+// chart's values.schema.json, when the chart has one. A refusal stops the
+// upgrade; a schema Sharko could not get or read only adds a warning.
+func (o *Orchestrator) checkUpgradedValuesSchema(ctx context.Context, state *upgradeV4State, addon string, entry config.AddonCatalogEntry, newVersion, gPath string, newDefaults, file []byte) error {
+	if o.chartSchemaFn == nil {
+		return nil
 	}
+	schema, found, err := o.chartSchemaFn(ctx, entry.RepoURL, entry.Chart, newVersion)
+	if err != nil {
+		logging.LoggerFromContext(ctx).Warn("all-clusters upgrade: could not download the chart's values.schema.json", "addon", addon, "version", newVersion, "error", err)
+		state.warnings = append(state.warnings, ValuesSchemaNotCheckedWarning(addon, newVersion, gPath))
+		return nil
+	}
+	if !found || len(bytes.TrimSpace(schema)) == 0 {
+		return nil
+	}
+	problems, err := checkValuesAgainstChartSchema(schema, newDefaults, file)
+	if err != nil {
+		logging.LoggerFromContext(ctx).Warn("all-clusters upgrade: could not check the values against the chart's values.schema.json", "addon", addon, "version", newVersion, "error", err)
+		state.warnings = append(state.warnings, ValuesSchemaNotCheckedWarning(addon, newVersion, gPath))
+		return nil
+	}
+	if len(problems) > 0 {
+		return newUserFacingError(ErrUpgradeValuesRefusedBySchema, UpgradeValuesRefusedBySchemaMessage(addon, newVersion, gPath, problems))
+	}
+	return nil
+}
+
+// ValuesRemovedSettingsNote is the pull request note for the settings an
+// upgrade removed from a generated values file.
+func ValuesRemovedSettingsNote(valuesPath, addon, version string, paths []string) string {
+	return fmt.Sprintf(
+		"Sharko removed these settings from %s because the %s chart %s no longer has them and nobody had changed them: %s.",
+		valuesPath, addon, version, listSettings(paths))
+}
+
+// ValuesRemovedSettingsKeptWarning names the settings the new chart no
+// longer has that the upgrade left in the file. changedByPerson is true for
+// a file Sharko generated (the settings were changed by a person); false for
+// a file a person wrote.
+func ValuesRemovedSettingsKeptWarning(valuesPath, addon, version string, paths []string, changedByPerson bool) string {
+	why := "because someone changed them"
+	if !changedByPerson {
+		why = "because a person wrote this file"
+	}
+	return fmt.Sprintf(
+		"The %s chart %s no longer has these settings, but %s still sets them: %s. Sharko did not remove them %s. Helm may refuse the file or ignore them; remove or move them in that file.",
+		addon, version, valuesPath, listSettings(paths), why)
+}
+
+// ValuesRemovedSettingsNotDroppedWarning names settings nobody changed that
+// the new chart no longer has, which Sharko could not remove safely.
+func ValuesRemovedSettingsNotDroppedWarning(valuesPath, addon, version string, paths []string) string {
+	return fmt.Sprintf(
+		"The %s chart %s no longer has these settings, and Sharko could not remove them from %s by itself: %s. Helm may refuse the file or ignore them; remove them in that file.",
+		addon, version, valuesPath, listSettings(paths))
+}
+
+// listSettings joins setting paths for a sentence, at most ten of them.
+func listSettings(paths []string) string {
+	const maxListed = 10
+	if len(paths) <= maxListed {
+		return strings.Join(paths, ", ")
+	}
+	return strings.Join(paths[:maxListed], ", ") + fmt.Sprintf(" and %d more", len(paths)-maxListed)
 }
 
 // FollowDefaultsBaseVersion is the chart version whose defaults a global

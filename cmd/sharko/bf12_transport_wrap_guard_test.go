@@ -339,6 +339,10 @@ var bf12Sites = map[string]bf12Site{
 	"internal/helm/fetcher.go::Fetcher.FetchValues::Client.Do": {bf12Described, ""},
 	// internal/helm/fetcher.go:293
 	"internal/helm/fetcher.go::Fetcher.FetchValues::NewRequestWithContext": {bf12Described, ""},
+	// internal/helm/fetcher.go:648
+	"internal/helm/fetcher.go::Fetcher.FetchValuesSchema::Client.Do": {bf12Described, ""},
+	// internal/helm/fetcher.go:643
+	"internal/helm/fetcher.go::Fetcher.FetchValuesSchema::NewRequestWithContext": {bf12Described, ""},
 	// internal/helm/fetcher.go:379
 	"internal/helm/fetcher.go::Fetcher.fetchChartYAML::Client.Do": {bf12Described, ""},
 	// internal/helm/fetcher.go:372
@@ -386,8 +390,10 @@ var bf12Sites = map[string]bf12Site{
 // found — so a whole syntactic form could sit outside the guard and every
 // assertion here would still pass. BF13-2 widened the walk to find the call
 // itself wherever it is written, and one more site came into view. VF-1 added
-// the ArgoCD client's plain-http check request, which makes 81.
-const bf12MinimumSites = 81
+// the ArgoCD client's plain-http check request, which makes 81. Launch
+// readiness R2 (D2) added the values.schema.json download in
+// Fetcher.FetchValuesSchema, two sites, which makes 83.
+const bf12MinimumSites = 83
 
 func TestEveryRequestBuildAndSendIsJudged(t *testing.T) {
 	root := bf12RepoRoot(t)

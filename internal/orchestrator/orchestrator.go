@@ -258,6 +258,11 @@ type PRMetadata struct {
 	// tracking; it stops the auto-merge and comes back as
 	// ErrMarkNotWritten.
 	BeforeTrack func(ctx context.Context, res *GitResult) error
+
+	// Notes are plain sentences the pull request body lists under "Please
+	// check" (an upgrade: the settings it removed from a values file, and
+	// its warnings), so a reviewer reads them before merging.
+	Notes []string
 }
 
 // Orchestrator coordinates multi-step operations across providers, ArgoCD,
@@ -355,6 +360,12 @@ type Orchestrator struct {
 	// old chart's defaults (values_follow_defaults.go). Wired via
 	// SetChartDefaultsFetcher; nil means that comparison is skipped.
 	chartDefaultsFn ChartDefaultsFn
+
+	// chartSchemaFn downloads a chart version's values.schema.json so an
+	// all-clusters upgrade can check the values file against the new
+	// chart's rules before the pull request opens (values_chart_schema.go).
+	// Wired via SetChartSchemaFetcher; nil means that check is skipped.
+	chartSchemaFn ChartSchemaFn
 }
 
 // LatestVersionFn resolves the newest version Sharko knows for a chart.

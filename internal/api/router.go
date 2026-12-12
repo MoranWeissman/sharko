@@ -350,6 +350,11 @@ type Server struct {
 	// ones; a test sets them so it never reaches the network.
 	chartVersionCheckFn orchestrator.ChartVersionCheckFn
 	chartDefaultsFn     orchestrator.ChartDefaultsFn
+	// chartSchemaFn is the values.schema.json download an all-clusters
+	// upgrade checks the values file with. nil means the real one — unless
+	// a test set chartDefaultsFn, which then means "no schema", so no test
+	// that stubs the chart reaches the network for its schema.
+	chartSchemaFn orchestrator.ChartSchemaFn
 
 	// Write API dependencies (optional — set via SetWriteAPIDeps).
 	//

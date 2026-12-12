@@ -287,7 +287,14 @@ import (
 // internal/api/ai_fleet.go (the adapter onto ClusterService, AddonService
 // and DashboardService). Neither logs an error text nor searches for
 // credential characters.
-const wantSweptGoFiles = 476
+//
+// 478 since launch readiness R2 (D2) added
+// internal/orchestrator/values_removed_keys.go (removes the settings a new
+// chart no longer has from a generated values file) and
+// internal/orchestrator/values_chart_schema.go (checks that file against the
+// new chart's values.schema.json). Neither logs anything nor searches for
+// credential characters.
+const wantSweptGoFiles = 478
 
 // logGuardSites is THE LIST. Every slog call in the swept directories that
 // touches an error or an opaque payload appears here exactly once, keyed by
@@ -510,6 +517,8 @@ var logGuardSites = []logGuardSite{
 	{file: "internal/orchestrator/upgrade_all_v4.go", fn: "loadUpgradeV4State", msg: "all-clusters upgrade: could not read the catalog from Git", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/orchestrator/upgrade_all_v4.go", fn: "loadUpgradeV4State", msg: "all-clusters upgrade: the catalog does not parse", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/orchestrator/upgrade_all_v4.go", fn: "planUpgradeAddonV4", msg: "all-clusters upgrade: a cluster file is not valid", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/orchestrator/upgrade_all_v4.go", fn: "checkUpgradedValuesSchema", msg: "all-clusters upgrade: could not download the chart's values.schema.json", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/orchestrator/upgrade_all_v4.go", fn: "checkUpgradedValuesSchema", msg: "all-clusters upgrade: could not check the values against the chart's values.schema.json", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/orchestrator/upgrade_v4.go", fn: "UpgradeAddonClustersV4", msg: "cluster upgrade: could not read the catalog", carriers: "ident:entryErr", verdict: "sink"},
 	{file: "internal/orchestrator/upgrade_v4.go", fn: "UpgradeAddonClustersV4", msg: "cluster upgrade: a cluster file is not valid", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/providers/aws_sm.go", fn: "getCredentialsWithRoleARN", msg: "[provider] GetCredentials failed", carriers: "ident:tried", verdict: "safe", reason: "tried holds the Secrets Manager secret NAMES this lookup attempted, built from the cluster name and the operator’s own configured prefix. They are addresses the operator wrote, never secret values, and an operator who cannot see which names were tried cannot fix the path."},

@@ -400,7 +400,7 @@ func TestUpgrade_V4_GoingDown_IsTitledDowngrade(t *testing.T) {
 	orch := seedPodinfoV4Repo(t, git, "6.8.0")
 	seedClusterAddonsEntry(t, git, "spoke-1", "podinfo", models.ClusterAddonsAddon{Enabled: true})
 
-	if _, err := orch.UpgradeAddon(context.Background(), UpgradeAddonRequest{Addon: "podinfo", Version: "6.7.1"}); err != nil {
+	if _, err := orch.UpgradeAddon(context.Background(), UpgradeAddonRequest{Addon: "podinfo", Version: "6.7.1", AllowDowngrade: true}); err != nil {
 		t.Fatalf("UpgradeAddon: %v", err)
 	}
 	if got, want := git.prs[0].Title, "sharko: downgrade addon podinfo to 6.7.1 on all clusters"; got != want {
