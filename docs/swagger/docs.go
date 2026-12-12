@@ -9621,6 +9621,13 @@ const docTemplate = `{
                             "additionalProperties": true
                         }
                     },
+                    "409": {
+                        "description": "The change would leave no admin who can log in",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
                     "500": {
                         "description": "The user could not be saved",
                         "schema": {
@@ -9684,6 +9691,13 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "No user has this name",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "409": {
+                        "description": "The change would leave no admin who can log in",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true

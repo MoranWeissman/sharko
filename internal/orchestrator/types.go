@@ -6,6 +6,13 @@ import (
 	"github.com/MoranWeissman/sharko/internal/verify"
 )
 
+// The PR settings used when the active connection does not set them.
+const (
+	DefaultBaseBranch   = "main"
+	DefaultBranchPrefix = "sharko/"
+	DefaultCommitPrefix = "sharko:"
+)
+
 // GitOpsConfig holds gitops preferences (from server Helm values).
 type GitOpsConfig struct {
 	PRAutoMerge  bool   // true = auto-merge PRs after creation; false = manual approval

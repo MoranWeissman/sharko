@@ -12303,6 +12303,11 @@ paths:
           schema:
             additionalProperties: true
             type: object
+        "409":
+          description: The change would leave no admin who can log in
+          schema:
+            additionalProperties: true
+            type: object
         "500":
           description: The user could not be removed
           schema:
@@ -12355,6 +12360,11 @@ paths:
             type: object
         "404":
           description: No user has this name
+          schema:
+            additionalProperties: true
+            type: object
+        "409":
+          description: The change would leave no admin who can log in
           schema:
             additionalProperties: true
             type: object
