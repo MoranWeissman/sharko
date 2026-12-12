@@ -569,20 +569,15 @@ func (u *up) stepU3() {
 		t.Fatalf("GET /api/v1/prs no longer lists the pull request #%d Sharko was waiting on (it is kept in sharko-pending-prs)", u.mdPR)
 	}
 	s.giteaAPI().call("POST", repoAPI(fmt.Sprintf("/pulls/%d/merge", u.mdPR)), map[string]string{"Do": "merge"}, nil, 200, 204)
-	s.waitFor(2*time.Minute, "Sharko shows the pull request as merged", func() string {
-		var l struct {
-			PRs []struct {
-				PRID   int    `json:"pr_id"`
-				Status string `json:"status"`
-			} `json:"prs"`
+	// Sharko stops tracking a pull request once it has seen it merged and run
+	// its finish step (internal/prtracker, handleTerminal deletes it), so the
+	// merged list never holds it. The sign that Sharko saw the merge is that
+	// the pull request leaves the waiting list.
+	s.waitFor(2*time.Minute, "Sharko no longer lists the pull request as waiting", func() string {
+		if u.listsPR(u.mdPR) {
+			return fmt.Sprintf("#%d is still in the waiting list", u.mdPR)
 		}
-		s.api.call("GET", "/api/v1/prs?status=merged", nil, &l, 200)
-		for _, p := range l.PRs {
-			if p.PRID == u.mdPR {
-				return ""
-			}
-		}
-		return fmt.Sprintf("#%d is not in the merged list yet", u.mdPR)
+		return ""
 	})
 	s.waitAppsGood(8*time.Minute, metricsServer+"-spoke1")
 	s.waitSpokePods(s.spoke1, "kube-system", metricsServer, 3*time.Minute)
