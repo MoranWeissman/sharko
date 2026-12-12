@@ -104,7 +104,9 @@ a complete real example, then a walk through what each part means:
   an IRSA/workload-identity role, ...), plus an optional `required_for`:
   `install` or `runtime`. `install` (the default when you leave it out)
   means the chart needs the secret to deploy — Sharko blocks enabling
-  the addon until a matching secret definition exists. `runtime` means
+  the addon until the secret has a `push:` block in your catalog, Sharko
+  can reach the cluster, and it can read every value of that secret from
+  your secrets store. `runtime` means
   the secret only matters later — usually because it's consumed by a
   CRD you create after the chart installs, not by the chart's own
   values (external-secrets' `SecretStore`/`ClusterSecretStore` is the

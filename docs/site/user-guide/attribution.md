@@ -17,6 +17,8 @@ Sharko classifies every mutating action into one of two tiers:
 
 This means: operational actions always commit as the platform, with a trailer for your name. Configuration changes prefer to commit as you directly, falling back to a co-author trailer if you haven't set up a personal PAT.
 
+Two kinds of commit name no person: the first-time setup of a new repo, and the follow-up work Sharko does on its own after a pull request merges. Both commit as `Sharko Bot`.
+
 ## Setting up your personal GitHub PAT
 
 1. Open **Settings → My Account**.

@@ -78,14 +78,17 @@ function PageLoader() {
  *
  *   - "connection_error" — backend reached the repo step but the fetch failed
  *     (TLS/transport/auth, e.g. a corporate Zscaler proxy x509 error).
- *   - "no_connection"    — backend has no usable active Git provider.
+ *   - "git_auth_failed" / "git_unreachable" / "git_error" — a Git connection
+ *     is saved but the host did not accept the token, did not answer, or the
+ *     repo could not be read for another reason.
+ *   - "no_connection"    — no Git connection is saved.
  *   - "error"            — the HTTP probe itself failed (set by the .catch).
  *
  * V2-cleanup-50: a broken connection must NOT throw the user into the
  * re-bootstrap wizard. It belongs in Settings → Connection, surfaced via a
  * non-blocking banner.
  */
-export const CONNECTION_ERROR_REASONS = ['connection_error', 'git_rate_limited', 'no_connection', 'error'] as const
+export const CONNECTION_ERROR_REASONS = ['connection_error', 'git_rate_limited', 'git_auth_failed', 'git_unreachable', 'git_error', 'no_connection', 'error'] as const
 
 export function isConnectionErrorReason(reason?: string): boolean {
   return reason != null && (CONNECTION_ERROR_REASONS as readonly string[]).includes(reason)

@@ -34,7 +34,32 @@ func emptyGiteaServer() *httptest.Server {
 // Finding 31: an empty Gitea repo must read as "not set up yet" so the wizard
 // opens, not as a connection error with a TLS or proxy hint.
 func TestRepoStatus_EmptyGiteaRepo_IsNotBootstrapped_NotAConnectionError(t *testing.T) {
-	fake := emptyGiteaServer()
+	t.Run("raw answers 200 []", func(t *testing.T) { checkEmptyGiteaRepoStatus(t, emptyGiteaServer()) })
+	// The answer a real Gitea 1.22.6 gives for a repo with no commits.
+	t.Run("raw answers 500 no open git repo", func(t *testing.T) { checkEmptyGiteaRepoStatus(t, emptyGiteaServer500()) })
+}
+
+// emptyGiteaServer500 answers a raw read with 500 "no open git repo", as a
+// real Gitea 1.22.6 does for a repo with no commits.
+func emptyGiteaServer500() *httptest.Server {
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/api/v1/version":
+			w.Write([]byte(`{"version":"1.22.6"}`))
+		case r.URL.Path == "/api/v1/repos/o/r":
+			w.Write([]byte(`{"name":"r","empty":true}`))
+		case strings.HasPrefix(r.URL.Path, "/api/v1/repos/o/r/raw/"):
+			w.WriteHeader(http.StatusInternalServerError)
+			w.Write([]byte(`{"message":"no open git repo"}`))
+		case strings.HasPrefix(r.URL.Path, "/api/v1/repos/o/r/contents/"):
+			w.Write([]byte(`[]`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+}
+
+func checkEmptyGiteaRepoStatus(t *testing.T, fake *httptest.Server) {
 	defer fake.Close()
 	gp, err := gitprovider.NewGiteaProvider(fake.URL, "o", "r", "tok")
 	if err != nil {

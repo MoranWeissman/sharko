@@ -823,9 +823,9 @@ var serveCmd = &cobra.Command{
 		}
 
 		gitopsCfg := orchestrator.GitOpsConfig{
-			BranchPrefix: "sharko/",
-			CommitPrefix: "sharko:",
-			BaseBranch:   "main",
+			BranchPrefix: orchestrator.DefaultBranchPrefix,
+			CommitPrefix: orchestrator.DefaultCommitPrefix,
+			BaseBranch:   orchestrator.DefaultBaseBranch,
 		}
 
 		// Build product config from active connection (connection store is sole authority).
