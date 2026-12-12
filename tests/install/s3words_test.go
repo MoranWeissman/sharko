@@ -59,6 +59,7 @@ type pin struct {
 	suite    string // the suite file that holds a copy ("" = none)
 	// onlyWhen: skip until the code holds this text (a fix that another change brings).
 	onlyWhen string
+	codeText string // what stands where the user name is in the sentence the code holds
 }
 
 func TestS3SentencesAgreeWithCodeAndDocs(t *testing.T) {
@@ -77,10 +78,10 @@ func TestS3SentencesAgreeWithCodeAndDocs(t *testing.T) {
 			code:     "internal/api/tokens.go", suite: "steps_people.go"},
 		{what: "the last admin cannot be demoted",
 			sentence: `Sharko did not change the role of "admin": it is the only admin who can log in. Make another user an admin first, then try again.`,
-			code:     "internal/auth", suite: "steps_people.go", onlyWhen: "only admin who can log in"},
+			code:     "internal/auth", suite: "steps_people.go", onlyWhen: "only admin who can log in", codeText: "%q"},
 		{what: "the last admin cannot be deleted",
 			sentence: `Sharko did not delete "admin": it is the only admin who can log in. Make another user an admin first, then try again.`,
-			code:     "internal/auth", suite: "steps_people.go", onlyWhen: "only admin who can log in"},
+			code:     "internal/auth", suite: "steps_people.go", onlyWhen: "only admin who can log in", codeText: "%q"},
 		{what: "the unregister list's closing sentence",
 			sentence: "Sharko only sees what ArgoCD deploys. Anything that runs on the cluster in some other way is not on this list, and taking the cluster out of Sharko does not touch it.",
 			code:     "internal/api/clusters_takeover.go", docs: "cli/commands.md"},
@@ -150,7 +151,12 @@ func TestS3SentencesAgreeWithCodeAndDocs(t *testing.T) {
 				if p.onlyWhen != "" && !strings.Contains(src, p.onlyWhen) {
 					t.Skipf("%s does not hold %q yet: this base does not have the change that adds it. The suite still checks it on a base that has it", p.code, p.onlyWhen)
 				}
-				if !strings.Contains(src, norm) {
+				want := norm
+				if p.codeText != "" {
+					// The code holds the sentence with a %q where the user name goes.
+					want = strings.Replace(norm, `"admin"`, p.codeText, 1)
+				}
+				if !strings.Contains(src, want) {
 					t.Errorf("%s no longer holds the sentence the S3 tests check:\n  %q\nThe suite copy (tests/install/%s) and the docs must change with it.", p.code, p.sentence, p.suite)
 				}
 			}
