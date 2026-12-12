@@ -695,7 +695,7 @@ make test-install-upgrade    # about 40 minutes, 2 kind clusters, needs cosign, 
 make test-install-wizard     # about 21 minutes, 1 kind cluster, needs Node 22
 ```
 
-- **Which release is "the last one".** The highest plain `vX.Y.Z` git tag that is not the tag being released.
+- **Which release is "the last one".** The highest plain `vX.Y.Z` Git tag that is not the tag being released.
   Fetch the tags first (`git fetch --tags`; CI uses `fetch-depth: 0`). `INSTALL_PREV_VERSION=4.1.0` picks
   another one. If the release cannot be pulled, the test fails in its first minute with: "The last release
   vX.Y.Z cannot be pulled. A user upgrading from it would fail here too."
