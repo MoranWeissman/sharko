@@ -39,6 +39,7 @@ const (
 // suite is the state of one run.
 type suite struct {
 	t       *testing.T
+	opts    suiteOpts
 	root    string // worktree root
 	dist    string // _dist/install
 	runDir  string // _dist/install/run-<id>, for files that may stay after the run

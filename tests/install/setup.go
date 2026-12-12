@@ -261,7 +261,7 @@ func (s *suite) installGitea() {
 	s.giteaPF = s.forward(s.hub, giteaNS, "svc/gitea", 3000)
 	gc := &apiClient{s: s, base: s.giteaPF.URL(), token: s.giteaToken, auth: "token"}
 	s.retrySetup(3, "gitea create repo", func() error {
-		body, _ := json.Marshal(map[string]any{"name": giteaRepo, "private": false, "auto_init": true, "default_branch": "main"})
+		body, _ := json.Marshal(map[string]any{"name": giteaRepo, "private": false, "auto_init": !s.opts.EmptyRepo, "default_branch": "main"})
 		req, _ := http.NewRequest("POST", gc.base+"/api/v1/user/repos", bytes.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Authorization", "token "+s.giteaToken)
@@ -275,6 +275,9 @@ func (s *suite) installGitea() {
 		}
 		return nil
 	})
+	if s.opts.EmptyRepo {
+		return // a new empty repo has no commit and no branch yet
+	}
 	s.waitFor(30*time.Second, "the repo has a main branch", func() string {
 		if ok, _, _, _ := s.giteaGet("README.md"); ok {
 			return ""

@@ -100,12 +100,18 @@ func (s *suite) stepBuild() { s.buildCandidate() }
 func (s *suite) stepClusters() {
 	t := s.t
 	cl := harness.ProvisionTopology(t, harness.ProvisionRequest{
-		NumTargets:    2,
-		NamePrefix:    strings.TrimSuffix(ClusterPrefix, "-"),
+		NumTargets:    s.opts.Spokes,
+		NamePrefix:    strings.TrimSuffix(ClusterPrefix, "-") + "-" + s.opts.NameCode,
 		SentinelLabel: ClusterLabel,
 		KubeconfigDir: s.runDir,
 	})
-	s.hub, s.spoke1, s.spoke2 = cl[0], cl[1], cl[2]
+	s.hub = cl[0]
+	if len(cl) > 1 {
+		s.spoke1 = cl[1]
+	}
+	if len(cl) > 2 {
+		s.spoke2 = cl[2]
+	}
 	s.runID = s.hub.RunID
 	for _, c := range cl {
 		harness.WaitClusterReady(t, c, 2*time.Minute)
@@ -144,7 +150,7 @@ func (s *suite) sharkoPods() (pods []struct {
 				Phase      string
 				Conditions []struct{ Type, Status string }
 				Container  []struct {
-					RestartCount int `json:"restartCount"`
+					RestartCount int    `json:"restartCount"`
 					ImageID      string `json:"imageID"`
 					State        struct {
 						Waiting struct{ Reason, Message string } `json:"waiting"`
