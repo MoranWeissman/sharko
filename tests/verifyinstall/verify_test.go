@@ -28,6 +28,7 @@ type world struct {
 	srvVersion    string
 	failRemove    bool
 	failDisable   bool
+	holdRemove    bool // review mode: the pull request that removes the add-on is opened and never merged
 	log           []string
 	stdins        []string
 	onPoll        func() // called on every cluster read
@@ -138,6 +139,10 @@ func (w *world) exec(_ context.Context, _ time.Duration, stdin string, env []str
 		if w.enabled {
 			// The server refuses while the add-on is on anywhere (HTTP 409).
 			return "Removing addon sharko-verify... failed\n", fmt.Errorf("addon_enabled_on_clusters: HTTP 409")
+		}
+		if w.holdRemove && !w.autoMerge {
+			w.prs++
+			return "Removing addon sharko-verify... done\n" + fmt.Sprintf("\n  PR: https://git.example/pr/%d (open — merge manually)\n", w.prs), nil
 		}
 		extra := w.change(func() { w.inCatalog = false }, "\n  PR: https://git.example/pr/%d (open — merge manually)\n")
 		return "Removing addon sharko-verify... done\nAddon sharko-verify removed from the catalog.\n" + extra, nil
@@ -547,5 +552,53 @@ func TestParseClustersAndPods(t *testing.T) {
 	}
 	if podsReady("NAME READY STATUS\na 1/1 Running\n") != "" {
 		t.Fatal("a ready pod failed")
+	}
+}
+
+// The main run stops while the add-on is still on (it never became healthy),
+// in review mode. Clean-up opens the pull request that switches it off, and
+// must wait for the merge before it removes the add-on: the server answers 409
+// while the add-on is on. Without the wait the add-on stays in the catalog.
+func TestReviewCleanupWaitsForTheMergeAndThenRemoves(t *testing.T) {
+	w := newWorld()
+	w.autoMerge = false
+	w.neverHealthy = true
+	ts := w.server(t)
+	var out bytes.Buffer
+	err := Run(context.Background(), w.config(t, ts), &out)
+	if err == nil || !strings.Contains(err.Error(), "Step 4 (It runs) failed.") {
+		t.Fatalf("wrong error: %v", err)
+	}
+	if w.inCatalog || w.enabled {
+		t.Fatalf("clean-up did not wait for the merge and remove: inCatalog=%v enabled=%v\n%s", w.inCatalog, w.enabled, out.String())
+	}
+	if !strings.Contains(out.String(), "Clean-up: waiting for the pull request that switches sharko-verify off to be merged") {
+		t.Fatalf("clean-up did not say it is waiting for a merge:\n%s", out.String())
+	}
+	if strings.Contains(out.String(), "by hand") {
+		t.Fatalf("clean-up worked, so no by-hand text is expected:\n%s", out.String())
+	}
+}
+
+// When clean-up opened the remove pull request and nobody merged it, the user
+// is told to merge it, not to run the two commands again.
+func TestReviewCleanupWithAnUnmergedRemovePRSaysMergeIt(t *testing.T) {
+	w := newWorld()
+	w.autoMerge = false
+	w.neverHealthy = true
+	w.holdRemove = true
+	ts := w.server(t)
+	var out bytes.Buffer
+	if err := Run(context.Background(), w.config(t, ts), &out); err == nil {
+		t.Fatal("expected a failure")
+	}
+	if !strings.Contains(out.String(), "Merge this pull request: https://git.example/pr/") {
+		t.Fatalf("no merge-this-pull-request line:\n%s", out.String())
+	}
+	if strings.Contains(out.String(), "Run these two commands by hand") {
+		t.Fatalf("the two commands are shown although a pull request waits:\n%s", out.String())
+	}
+	if !strings.Contains(out.String(), "waiting for the pull request that removes sharko-verify to be merged") {
+		t.Fatalf("clean-up did not say it waits for the remove merge:\n%s", out.String())
 	}
 }

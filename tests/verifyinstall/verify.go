@@ -138,6 +138,7 @@ type run struct {
 	added      bool
 	disabled   bool
 	removed    bool
+	removePR   string // the link of the pull request that removes the add-on, when one was opened and shown
 	hidden     []string
 	manualDone bool
 }
@@ -574,6 +575,22 @@ func (r *run) showReview(out string) {
 	}
 }
 
+// prLink returns the link of the pull request named in a CLI answer (the
+// "Review and merge:" line, or "PR: <link> (open — merge manually)"), or "".
+func prLink(out string) string {
+	for _, l := range strings.Split(out, "\n") {
+		if !strings.Contains(l, "Review and merge:") && !strings.Contains(l, "merge manually") && !strings.Contains(l, "waiting for merge") {
+			continue
+		}
+		for _, f := range strings.Fields(l) {
+			if strings.HasPrefix(f, "https://") || strings.HasPrefix(f, "http://") {
+				return strings.TrimRight(f, ".,;)")
+			}
+		}
+	}
+	return ""
+}
+
 // switchedOff waits until the test add-on is no longer switched on for the
 // cluster on the main branch. With a review, the CLI returns when the pull
 // request is opened; the server refuses to remove an add-on from the catalog
@@ -700,6 +717,7 @@ func (r *run) turnOffAndRemove() error {
 	}
 	out, err = r.sharko(r.cfg.Limits.Remove+r.reviewExtra(), "", "check-remove")
 	r.showReview(out)
+	r.removePR = prLink(out)
 	if want := fmt.Sprintf(removingStart, AddonName); err != nil || !strings.Contains(out, want) || !strings.Contains(out, "done") {
 		return &StepError{Expected: fmt.Sprintf("the CLI prints %q and then done", want), Seen: oneLine(out, err), Page: pageAddons}
 	}
@@ -760,11 +778,25 @@ func (r *run) cleanup() {
 		// main, so give this wait its own time.
 		limit := r.cfg.Limits.Remove + r.reviewExtra()
 		r.deadline = time.Now().Add(limit)
+		if !r.autoMerge {
+			fmt.Fprintf(r.out, "Clean-up: waiting for the pull request that switches %s off to be merged (up to %d minutes). Merge it in your Git host.\n", AddonName, int(limit.Minutes()))
+		}
 		_ = r.switchedOff(limit)
 		out, _ := r.sharko(r.cfg.Limits.Remove, "", "check-remove")
 		r.showReview(out)
+		r.removePR = prLink(out)
+		if r.removePR != "" && !r.autoMerge {
+			// The remove pull request is open. Give the person time to merge it.
+			fmt.Fprintf(r.out, "Clean-up: waiting for the pull request that removes %s to be merged (up to %d minutes).\n", AddonName, int(limit.Minutes()))
+			r.deadline = time.Now().Add(limit)
+			_ = r.wait(limit, func() string { return r.addonStillListed() })
+		}
 	}
 	if r.addonStillListed() != "" {
+		if !r.autoMerge && r.removePR != "" {
+			fmt.Fprintf(r.out, "The check could not finish its clean-up, because a pull request is not merged yet. Merge this pull request: %s\n", r.removePR)
+			return
+		}
 		fmt.Fprintf(r.out, "The check could not clean up after itself. Run these two commands by hand:\n  sharko disable-addon %s %s --yes\n  sharko remove-addon %s --confirm\n", r.cfg.Cluster, AddonName, AddonName)
 	}
 }
