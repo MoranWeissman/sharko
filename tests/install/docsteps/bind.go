@@ -55,6 +55,7 @@ var AllowedAdds = map[string]string{
 	"--argocd-token ":         "same: the ArgoCD account token",
 	"--argocd-namespace ":     "same: the namespace ArgoCD runs in",
 	"--auto-merge":            "the docs table lists this flag; kind has nobody to merge the bootstrap pull request",
+	"--set argocdNamespace=":  "configuration.md (Which namespace ArgoCD is in) names this one setting for a Sharko whose ArgoCD is not in the namespace argocd; only the gitops-ns run adds it",
 	"--values-json ":          "kind's kubelet has no certificate metrics-server trusts, so it needs --kubelet-insecure-tls (the playground does the same)",
 }
 

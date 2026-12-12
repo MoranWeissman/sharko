@@ -62,6 +62,21 @@ var sharkoInstall = Pick{
 	},
 }
 
+// sharkoInstallNS is the same install for a Sharko whose ArgoCD is in another
+// namespace: the docs name one setting for it (configuration.md, "Which
+// namespace ArgoCD is in"), and nothing else is added.
+var sharkoInstallNS = func() Pick {
+	p := sharkoInstall
+	p.Name = "argocd-ns"
+	p.Adds = append(append([]Add{}, p.Adds...), Add{Args: []string{"--set", "argocdNamespace={argocd-ns}"}})
+	return p
+}()
+
+// argoNS binds the namespace of an ArgoCD command to the run's ArgoCD
+// namespace. configuration.md and the first-run page tell the user to use
+// their own namespace here.
+func argoNS(flag string) []FlagSub { return []FlagSub{{Flag: flag, Key: "argocd-ns"}} }
+
 func withServer(p Pick) Pick {
 	p.Adds = append(append([]Add{}, p.Adds...), Add{Args: []string{"--server", "{server}"}})
 	return p
@@ -87,37 +102,43 @@ var Manifest = []Entry{
 		Why: "the suite runs `helm repo add` from it, and checks the test-setup install is this install plus one line",
 		Picks: []Pick{
 			{Name: "repo-add", Match: []string{"repo add"}},
-			{Name: "install", Match: []string{"helm install"}},
+			// The namespace is the run's (a user with ArgoCD in another namespace changes it,
+			// as install-argocd.md says); the chart --version is the run's (the user picks one
+			// in the tested range).
+			{Name: "install", Match: []string{"helm install"},
+				Flags: []FlagSub{{Flag: "--namespace", Key: "argocd-ns"}, {Flag: "--version", Key: "argocd-chart-version"}}},
 		}},
 	{ID: "argocd-helm-test-setup", Page: "operator/install-argocd.md", Use: Run,
 		Why: "the suite installs ArgoCD with this command",
-		Picks: []Pick{{Match: []string{"helm install"}, SameAs: &Ref{ID: "argocd-helm", Pick: "install",
-			Plus: []string{"--set", `configs.params.server\.insecure=true`}}}}},
+		Picks: []Pick{{Match: []string{"helm install"},
+			Flags: []FlagSub{{Flag: "--namespace", Key: "argocd-ns"}, {Flag: "--version", Key: "argocd-chart-version"}},
+			SameAs: &Ref{ID: "argocd-helm", Pick: "install",
+				Plus: []string{"--set", `configs.params.server\.insecure=true`}}}}},
 	{ID: "argocd-manifest", Page: "operator/install-argocd.md", Use: Read,
 		Why: "the suite reads the ArgoCD version from the install URL and checks ArgoCD says the same"},
 	{ID: "argocd-wait", Page: "operator/install-argocd.md", Use: Run,
-		Why: "the suite waits for ArgoCD the way the docs say", Picks: []Pick{{}}},
+		Why: "the suite waits for ArgoCD the way the docs say", Picks: []Pick{{Flags: argoNS("-n")}}},
 	{ID: "argocd-pods", Page: "operator/install-argocd.md", Use: Run,
-		Why: "the suite looks at the ArgoCD pods the way the docs say", Picks: []Pick{{}}},
+		Why: "the suite looks at the ArgoCD pods the way the docs say", Picks: []Pick{{Flags: argoNS("-n")}}},
 
 	// ---- getting-started/first-run.md and operator/security.md (step 4) ----
 	{ID: "argocd-account-patch", Page: "getting-started/first-run.md", Use: Run, Text: true,
 		Why: "the suite writes this file to the run folder"},
 	{ID: "argocd-account-apply", Page: "getting-started/first-run.md", Use: Run,
 		Why:   "the suite runs this patch command on the file above",
-		Picks: []Pick{{Flags: []FlagSub{{Flag: "--patch-file", Key: "patchfile"}}}}},
+		Picks: []Pick{{Flags: []FlagSub{{Flag: "--patch-file", Key: "patchfile"}, {Flag: "-n", Key: "argocd-ns"}}}}},
 	{ID: "argocd-token-cli", Page: "getting-started/first-run.md", Use: Read, Text: true,
 		Why: "the suite checks the token commands name the sharko account that the patch makes"},
 	{ID: "argocd-smallest-policy", Page: "operator/security.md", Use: Run, Text: true,
 		Why: "the suite writes this policy patch file to the run folder"},
 	{ID: "argocd-policy-apply", Page: "operator/security.md", Use: Run,
 		Why:   "the suite runs this patch command on the policy file",
-		Picks: []Pick{{Flags: []FlagSub{{Flag: "--patch-file", Key: "patchfile"}}}}},
+		Picks: []Pick{{Flags: []FlagSub{{Flag: "--patch-file", Key: "patchfile"}, {Flag: "-n", Key: "argocd-ns"}}}}},
 
 	// ---- getting-started/installation.md (steps 6 and 7) ----
 	{ID: "install-sharko", Page: "getting-started/installation.md", Use: Run,
 		Why:   "the suite installs Sharko with this command, with the chart from this commit and its image",
-		Picks: []Pick{sharkoInstall}},
+		Picks: []Pick{sharkoInstall, sharkoInstallNS}},
 	{ID: "sharko-pods", Page: "getting-started/installation.md", Use: Run,
 		Why: "the suite looks at the Sharko pod the way the docs say", Picks: []Pick{{}}},
 	{ID: "admin-password", Page: "getting-started/installation.md", Use: Run,
@@ -155,7 +176,7 @@ var Manifest = []Entry{
 	cliPicks("cli-user-passwd", "the suite changes a password with this command, and lists the users with the line next to it",
 		Pick{Match: []string{"user passwd"}},
 		Pick{Name: "list", Match: []string{"user list"}}),
-	cli("cli-connect", "the suite sets up the connection with this command",
+	cliPicks("cli-connect", "the suite sets up the connection with this command; the gitops-ns run leaves the namespace out, as the docs say to, so the server's setting is used",
 		Pick{Flags: []FlagSub{
 			{Flag: "--name", Key: "conn-name"}, {Flag: "--git-provider", Key: "git-provider"},
 			{Flag: "--git-repo", Key: "git-repo"}, {Flag: "--git-token", Key: "git-token"}},
@@ -163,6 +184,13 @@ var Manifest = []Entry{
 				{Args: []string{"--argocd-url", "{argocd-url}"}},
 				{Args: []string{"--argocd-token", "{argocd-token}"}},
 				{Args: []string{"--argocd-namespace", "{argocd-ns}"}},
+			}},
+		Pick{Name: "no-ns", Flags: []FlagSub{
+			{Flag: "--name", Key: "conn-name"}, {Flag: "--git-provider", Key: "git-provider"},
+			{Flag: "--git-repo", Key: "git-repo"}, {Flag: "--git-token", Key: "git-token"}},
+			Adds: []Add{
+				{Args: []string{"--argocd-url", "{argocd-url}"}},
+				{Args: []string{"--argocd-token", "{argocd-token}"}},
 			}}),
 	cli("cli-connect-test", "the suite tests the connection with this command", Pick{}),
 	cli("cli-init", "the suite initializes the repository with this command",

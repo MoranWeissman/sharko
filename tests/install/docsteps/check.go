@@ -279,6 +279,30 @@ func (d *Docs) ArgoCDVersion() (string, error) {
 	return m[1], nil
 }
 
+// ArgoCDChartVersion reads the chart version of the docs' ArgoCD Helm install
+// (the word after --version in the `helm install` line of verify: argocd-helm).
+func (d *Docs) ArgoCDChartVersion() (string, error) {
+	bl, ok := d.blocks["argocd-helm"]
+	if !ok {
+		return "", fmt.Errorf("no block marked `argocd-helm`")
+	}
+	cmds, err := ParseShell(bl.Body)
+	if err != nil {
+		return "", err
+	}
+	for _, c := range cmds {
+		if !strings.Contains(c.Text(), "helm install") {
+			continue
+		}
+		for i, w := range c.Words {
+			if w == "--version" && i+1 < len(c.Words) {
+				return c.Words[i+1], nil
+			}
+		}
+	}
+	return "", fmt.Errorf("docs/site/%s (verify: argocd-helm): the helm install line has no --version", bl.Page)
+}
+
 // CheckTokenBlock checks the token commands name the account the patch makes.
 func (d *Docs) CheckTokenBlock() error {
 	patch, err := d.Text("argocd-account-patch")
