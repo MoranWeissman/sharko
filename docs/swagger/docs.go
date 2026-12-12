@@ -1337,7 +1337,7 @@ const docTemplate = `{
                         }
                     },
                     "503": {
-                        "description": "Service unavailable",
+                        "description": "AI is not configured, or no active Git or ArgoCD connection",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -1594,7 +1594,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Tests an AI provider configuration without saving it (admin only). A part that is left out is taken from the saved configuration when the provider is the one in use, so \"change only the model\" can be tested without typing the key again. The answer of the provider is never passed on word for word.",
+                "description": "Tests an AI provider configuration without saving it (admin only). A part that is left out is taken from the saved configuration when the provider is the one in use, so \"change only the model\" can be tested without typing the key again. The answer of the provider is never passed on word for word. A failed test answers status \"error\" with a message; when the provider took the API key but the account has no credit (HTTP 402), the answer also carries key_accepted true, and the settings may still be saved.",
                 "consumes": [
                     "application/json"
                 ],

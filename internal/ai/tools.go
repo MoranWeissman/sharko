@@ -63,6 +63,7 @@ type ToolExecutor struct {
 	connections         map[string]gitprovider.GitProvider // named connections for multi-repo operations
 	managedClustersPath string                             // path in Git repo to managed-clusters.yaml
 	prTracker           ToolPRTracker                      // optional — surface AI-tool PRs on the dashboard panel
+	fleet               FleetReader                        // the API's read services (clusters, catalog, dashboard); see fleet.go
 
 	// baseBranchFn is the per-instance test seam (matches the identical
 	// convention in internal/service/addon.go) for the configured GitOps
@@ -447,17 +448,18 @@ func (e *ToolExecutor) ExecuteTool(ctx context.Context, name string, args json.R
 			fmt.Sscanf(t, "%d", &tailLines)
 		}
 		return e.getPodLogs(ctx, an, params["namespace"], params["pod_name"], params["container"], tailLines)
-	case "save_memory":
-		if e.memory != nil {
-			e.memory.Add(params["content"], params["category"])
-			return "Memory saved.", nil
+	case "save_memory", "recall_memories":
+		// Whose notes: the signed-in user on ctx (internal/api sets it from
+		// the authenticated request). Never a tool argument, so the model
+		// cannot read or write another user's notes (walk C4, finding 2).
+		owner, ok := memoryOwner(ctx)
+		if e.memory == nil || !ok {
+			return "Notes are not available in this chat.", nil
 		}
-		return "Memory system not available.", nil
-	case "recall_memories":
-		if e.memory != nil {
-			return e.memory.Search(params["query"]), nil
+		if name == "save_memory" {
+			return e.memory.Add(owner, params["content"], params["category"]), nil
 		}
-		return "Memory system not available.", nil
+		return e.memory.Search(owner, params["query"]), nil
 	case "get_argocd_cluster_connection":
 		cn := params["cluster_name"]
 		if cn == "" {
@@ -492,24 +494,44 @@ func (e *ToolExecutor) ExecuteTool(ctx context.Context, name string, args json.R
 }
 
 func (e *ToolExecutor) listClusters(ctx context.Context) (string, error) {
-	data, err := e.gp.GetFileContent(ctx, e.managedClustersPath, "main")
-	if err != nil {
-		return "", err
+	if e.fleet == nil {
+		return fleetUnavailableMessage, nil
 	}
-	clusters, err := e.parser.ParseClusterAddons(data)
+	resp, err := e.fleet.ListClusters(ctx)
 	if err != nil {
 		return "", err
 	}
 
-	var sb strings.Builder
-	for _, c := range clusters {
-		enabledCount := 0
-		for _, v := range c.Labels {
-			if v == "enabled" {
-				enabledCount++
-			}
+	// Same split as the Clusters screen and the dashboard: the clusters in
+	// Git are Sharko's; the rest are only in ArgoCD. The dashboard's cluster
+	// total is the first group, so the assistant says that number too.
+	var managed, argocdOnly strings.Builder
+	nManaged, nArgo, nConnected := 0, 0, 0
+	for _, c := range resp.Clusters {
+		state := clusterStateWord(c.ConnectionStatus)
+		if !c.Managed {
+			nArgo++
+			fmt.Fprintf(&argocdOnly, "- %s: %s\n", c.Name, state)
+			continue
 		}
-		fmt.Fprintf(&sb, "- %s: %d addons enabled\n", c.Name, enabledCount)
+		nManaged++
+		if state == "connected" {
+			nConnected++
+		}
+		fmt.Fprintf(&managed, "- %s: %s, %d addons enabled\n", c.Name, state, enabledAddonCount(c.Labels))
+	}
+
+	var sb strings.Builder
+	fmt.Fprintf(&sb, "Clusters managed by Sharko: %d (%d connected)\n", nManaged, nConnected)
+	if nManaged == 0 {
+		sb.WriteString("(none yet)\n")
+	}
+	sb.WriteString(managed.String())
+	if nArgo > 0 {
+		fmt.Fprintf(&sb, "\nClusters only ArgoCD knows (not managed by Sharko): %d\n%s", nArgo, argocdOnly.String())
+	}
+	if resp.ArgocdUnavailableReason != "" {
+		sb.WriteString("\nArgoCD could not be read just now, so the connection state of every cluster is unknown.\n")
 	}
 	return sb.String(), nil
 }
@@ -518,105 +540,79 @@ func (e *ToolExecutor) findAddonDeployments(ctx context.Context, addonName strin
 	if addonName == "" {
 		return "Please specify an addon name.", nil
 	}
-
-	clusterData, err := e.gp.GetFileContent(ctx, e.managedClustersPath, "main")
+	if e.fleet == nil {
+		return fleetUnavailableMessage, nil
+	}
+	cat, err := e.fleet.GetCatalog(ctx)
 	if err != nil {
 		return "", err
 	}
-	clusters, err := e.parser.ParseClusterAddons(clusterData)
-	if err != nil {
-		return "", err
-	}
-
-	var enabledSB, disabledSB strings.Builder
-	enabledCount, disabledCount := 0, 0
-	for _, c := range clusters {
-		labelVal, has := c.Labels[addonName]
-		if !has {
+	for _, item := range cat.Addons {
+		if item.AddonName != addonName {
 			continue
 		}
-		versionKey := addonName + "-version"
-		version := ""
-		if v, ok := c.Labels[versionKey]; ok {
-			version = " (version: " + v + ")"
+		var sb strings.Builder
+		n := 0
+		for _, d := range item.Applications {
+			if !d.Enabled {
+				continue
+			}
+			n++
+			version := ""
+			if d.ConfiguredVersion != "" {
+				version = " (version: " + d.ConfiguredVersion + ")"
+			}
+			fmt.Fprintf(&sb, "- %s%s, status=%s\n", d.ClusterName, version, deploymentStatusWord(d))
 		}
-		if strings.EqualFold(labelVal, "enabled") {
-			enabledCount++
-			fmt.Fprintf(&enabledSB, "- %s%s\n", c.Name, version)
-		} else {
-			disabledCount++
-			fmt.Fprintf(&disabledSB, "- %s (disabled)\n", c.Name)
+		if n == 0 {
+			return fmt.Sprintf("Addon '%s' is in the catalog but is not enabled on any cluster.", addonName), nil
 		}
+		return fmt.Sprintf("Addon '%s' is ENABLED on %d cluster(s):\n%s", addonName, n, sb.String()), nil
 	}
+	return fmt.Sprintf("Addon '%s' is not in your catalog.", addonName), nil
+}
 
-	if enabledCount == 0 && disabledCount == 0 {
-		return fmt.Sprintf("Addon '%s' is not configured on any cluster.", addonName), nil
+func (e *ToolExecutor) getClusterAddons(ctx context.Context, clusterName string) (string, error) {
+	if clusterName == "" {
+		return "Please specify a cluster name.", nil
 	}
-
+	if e.fleet == nil {
+		return fleetUnavailableMessage, nil
+	}
+	detail, err := e.fleet.GetClusterDetail(ctx, clusterName)
+	if err != nil {
+		return "", err
+	}
+	if detail == nil {
+		return fmt.Sprintf("Cluster '%s' is not one of the clusters Sharko manages.", clusterName), nil
+	}
 	var sb strings.Builder
-	if enabledCount > 0 {
-		fmt.Fprintf(&sb, "Addon '%s' is ENABLED on %d cluster(s):\n%s", addonName, enabledCount, enabledSB.String())
-	} else {
-		fmt.Fprintf(&sb, "Addon '%s' is not enabled on any cluster.\n", addonName)
+	for _, a := range detail.Addons {
+		if !a.Enabled {
+			continue
+		}
+		fmt.Fprintf(&sb, "- %s: version=%s, enabled%s\n", a.AddonName, a.CurrentVersion, argocdStateSuffix(a.ArgocdHealthStatus, a.ArgocdSyncStatus))
 	}
-	if disabledCount > 0 {
-		fmt.Fprintf(&sb, "\nDisabled on %d cluster(s):\n%s", disabledCount, disabledSB.String())
+	if sb.Len() == 0 {
+		return "No addons are enabled on this cluster.", nil
 	}
 	return sb.String(), nil
 }
 
-func (e *ToolExecutor) getClusterAddons(ctx context.Context, clusterName string) (string, error) {
-	clusterData, err := e.gp.GetFileContent(ctx, e.managedClustersPath, "main")
-	if err != nil {
-		return "", err
-	}
-	catalogData, err := e.gp.GetFileContent(ctx, "configuration/addons-catalog.yaml", "main")
-	if err != nil {
-		return "", err
-	}
-
-	repoCfg, err := e.parser.ParseAll(clusterData, catalogData)
-	if err != nil {
-		return "", err
-	}
-
-	for _, cluster := range repoCfg.Clusters {
-		if cluster.Name == clusterName {
-			addons := e.parser.GetEnabledAddons(cluster, repoCfg.Addons)
-			var sb strings.Builder
-			for _, a := range addons {
-				status := "enabled"
-				if !a.Enabled {
-					status = "disabled"
-				}
-				fmt.Fprintf(&sb, "- %s: version=%s, %s\n", a.AddonName, a.CurrentVersion, status)
-			}
-			if sb.Len() == 0 {
-				return "No addons configured on this cluster.", nil
-			}
-			return sb.String(), nil
-		}
-	}
-	return "Cluster not found.", nil
-}
-
 func (e *ToolExecutor) listAddons(ctx context.Context) (string, error) {
-	data, err := e.gp.GetFileContent(ctx, "configuration/addons-catalog.yaml", "main")
+	if e.fleet == nil {
+		return fleetUnavailableMessage, nil
+	}
+	cat, err := e.fleet.GetCatalog(ctx)
 	if err != nil {
 		return "", err
 	}
-	addons, err := e.parser.ParseAddonsCatalog(data)
-	if err != nil {
-		return "", err
+	if len(cat.Addons) == 0 {
+		return "Your catalog has no addons yet.", nil
 	}
-
 	var sb strings.Builder
-	for _, a := range addons {
-		// B11: the catalog's repoURL is routinely written with the access
-		// token inside it, and this string is handed to the AI provider and
-		// shown in the assistant's answer.
-		fmt.Fprintf(&sb, "- %s: chart=%s, version=%s, repo=%s\n",
-			a.Name, a.Chart, a.Version, credsafe.SafeRepoURL(a.RepoURL))
+	for _, a := range cat.Addons {
+		sb.WriteString(catalogLine(a))
 	}
 	return sb.String(), nil
 }
@@ -677,34 +673,21 @@ func (e *ToolExecutor) getArgocdHealth(ctx context.Context, clusterName string) 
 }
 
 func (e *ToolExecutor) compareVersions(ctx context.Context, addonName, currentVersion, targetVersion string) (string, error) {
-	catalogData, err := e.gp.GetFileContent(ctx, "configuration/addons-catalog.yaml", "main")
+	repoURL, chart, found, err := e.chartFor(ctx, addonName)
 	if err != nil {
 		return "", err
 	}
-	addons, err := e.parser.ParseAddonsCatalog(catalogData)
-	if err != nil {
-		return "", err
-	}
-
-	var repoURL, chart string
-	for _, a := range addons {
-		if a.Name == addonName {
-			repoURL = a.RepoURL
-			chart = a.Chart
-			break
-		}
-	}
-	if repoURL == "" {
+	if !found {
 		return "Addon not found in catalog.", nil
 	}
 
 	oldValues, err := e.fetcher.FetchValues(ctx, repoURL, chart, currentVersion)
 	if err != nil {
-		return fmt.Sprintf("Could not fetch version %s: %v", currentVersion, err), nil
+		return fmt.Sprintf("Could not fetch version %s: %s.", currentVersion, toolFailureReason(err)), nil
 	}
 	newValues, err := e.fetcher.FetchValues(ctx, repoURL, chart, targetVersion)
 	if err != nil {
-		return fmt.Sprintf("Could not fetch version %s: %v", targetVersion, err), nil
+		return fmt.Sprintf("Could not fetch version %s: %s.", targetVersion, toolFailureReason(err)), nil
 	}
 
 	added, removed, changed, err := helm.DiffValues(oldValues, newValues)
@@ -730,24 +713,11 @@ func (e *ToolExecutor) compareVersions(ctx context.Context, addonName, currentVe
 }
 
 func (e *ToolExecutor) listChartVersions(ctx context.Context, addonName string) (string, error) {
-	catalogData, err := e.gp.GetFileContent(ctx, "configuration/addons-catalog.yaml", "main")
+	repoURL, chart, found, err := e.chartFor(ctx, addonName)
 	if err != nil {
 		return "", err
 	}
-	addons, err := e.parser.ParseAddonsCatalog(catalogData)
-	if err != nil {
-		return "", err
-	}
-
-	var repoURL, chart string
-	for _, a := range addons {
-		if a.Name == addonName {
-			repoURL = a.RepoURL
-			chart = a.Chart
-			break
-		}
-	}
-	if repoURL == "" {
+	if !found {
 		return "Addon not found.", nil
 	}
 
@@ -777,88 +747,54 @@ func (e *ToolExecutor) getAddonOnCluster(ctx context.Context, addonName, cluster
 	if clusterName == "" {
 		return "Please specify a cluster name.", nil
 	}
-
-	clusterData, err := e.gp.GetFileContent(ctx, e.managedClustersPath, "main")
+	if e.fleet == nil {
+		return fleetUnavailableMessage, nil
+	}
+	detail, err := e.fleet.GetClusterDetail(ctx, clusterName)
 	if err != nil {
 		return "", err
 	}
-	catalogData, err := e.gp.GetFileContent(ctx, "configuration/addons-catalog.yaml", "main")
-	if err != nil {
-		return "", err
+	if detail == nil {
+		return fmt.Sprintf("Cluster '%s' not found.", clusterName), nil
 	}
 
-	repoCfg, err := e.parser.ParseAll(clusterData, catalogData)
-	if err != nil {
-		return "", err
-	}
-
-	// Find the cluster
-	var found bool
-	for _, cluster := range repoCfg.Clusters {
-		if cluster.Name != clusterName {
+	for _, a := range detail.Addons {
+		if a.AddonName != addonName {
 			continue
 		}
-		found = true
-
-		labelVal, hasLabel := cluster.Labels[addonName]
-		if !hasLabel {
-			return fmt.Sprintf("Addon '%s' is not configured on cluster '%s'.", addonName, clusterName), nil
-		}
-
-		enabled := strings.EqualFold(labelVal, "enabled")
-
-		// Get catalog version
-		catalogVersion := "unknown"
-		for _, a := range repoCfg.Addons {
-			if a.Name == addonName {
-				catalogVersion = a.Version
-				break
-			}
-		}
-
-		// Check for version override
-		versionKey := addonName + "-version"
-		effectiveVersion := catalogVersion
-		overrideNote := ""
-		if v, ok := cluster.Labels[versionKey]; ok && v != "" {
-			effectiveVersion = v
-			overrideNote = fmt.Sprintf(" (override from catalog %s)", catalogVersion)
-		}
-
 		var sb strings.Builder
 		fmt.Fprintf(&sb, "Addon: %s\n", addonName)
 		fmt.Fprintf(&sb, "Cluster: %s\n", clusterName)
-		fmt.Fprintf(&sb, "Enabled: %v\n", enabled)
-		fmt.Fprintf(&sb, "Version: %s%s\n", effectiveVersion, overrideNote)
+		fmt.Fprintf(&sb, "Enabled: %v\n", a.Enabled)
+		overrideNote := ""
+		if a.HasVersionOverride && a.CustomVersion != "" {
+			overrideNote = " (pinned on this cluster)"
+		}
+		fmt.Fprintf(&sb, "Version: %s%s\n", a.CurrentVersion, overrideNote)
 
-		// Try to get ArgoCD health
-		if enabled {
-			appName := addonName + "-" + clusterName
-			app, appErr := e.ac.GetApplication(ctx, appName)
-			if appErr == nil && app != nil {
-				fmt.Fprintf(&sb, "ArgoCD Health: %s\n", app.HealthStatus)
-				fmt.Fprintf(&sb, "ArgoCD Sync: %s\n", app.SyncStatus)
-				if app.ReconciledAt != "" {
-					fmt.Fprintf(&sb, "Last Reconciled: %s\n", app.ReconciledAt)
-				}
-				if app.OperationMessage != "" {
-					// Never ArgoCD's own words: that message quotes the
-					// repository it was syncing from, token and all, and this
-					// text becomes the assistant's context (B8).
-					fmt.Fprintf(&sb, "Operation Message: %s\n", safeOperationMessage(app))
-				}
+		if a.Enabled {
+			if a.ArgocdHealthStatus != "" || a.ArgocdSyncStatus != "" {
+				fmt.Fprintf(&sb, "ArgoCD Health: %s\n", credsafe.SafeHealthStatus(a.ArgocdHealthStatus))
+				fmt.Fprintf(&sb, "ArgoCD Sync: %s\n", credsafe.SafeSyncStatus(a.ArgocdSyncStatus))
 			} else {
-				fmt.Fprintf(&sb, "ArgoCD Health: unable to fetch (app name tried: %s)\n", appName)
+				sb.WriteString("ArgoCD: no application for it yet\n")
+			}
+			if e.ac != nil {
+				appName := addonName + "-" + clusterName
+				if app, appErr := e.ac.GetApplication(ctx, appName); appErr == nil && app != nil {
+					if app.ReconciledAt != "" {
+						fmt.Fprintf(&sb, "Last Reconciled: %s\n", app.ReconciledAt)
+					}
+					if app.OperationMessage != "" {
+						// Never ArgoCD's own words (B8).
+						fmt.Fprintf(&sb, "Operation Message: %s\n", safeOperationMessage(app))
+					}
+				}
 			}
 		}
-
 		return sb.String(), nil
 	}
-
-	if !found {
-		return fmt.Sprintf("Cluster '%s' not found.", clusterName), nil
-	}
-	return "", nil
+	return fmt.Sprintf("Addon '%s' is not configured on cluster '%s'.", addonName, clusterName), nil
 }
 
 func (e *ToolExecutor) getUnhealthyAddons(ctx context.Context) (string, error) {
@@ -898,13 +834,19 @@ func (e *ToolExecutor) getClusterStatus(ctx context.Context) (string, error) {
 		if state == "" {
 			state = "Unknown"
 		}
-		fmt.Fprintf(&sb, "- %s: %s (server: %s)\n", c.Name, state, c.Server)
+		note := ""
+		if c.Name == "in-cluster" || strings.HasPrefix(c.Server, "https://kubernetes.default") {
+			// ArgoCD's entry for the cluster it runs in. The dashboard does
+			// not count it as a Sharko cluster, so say so.
+			note = " — ArgoCD's own cluster, not one Sharko manages"
+		}
+		fmt.Fprintf(&sb, "- %s: %s (server: %s)%s\n", c.Name, credsafe.SafeConnectionState(state), c.Server, note)
 	}
 
 	if sb.Len() == 0 {
 		return "No clusters found.", nil
 	}
-	return fmt.Sprintf("Cluster connection status (%d clusters):\n%s", len(clusters), sb.String()), nil
+	return fmt.Sprintf("ArgoCD cluster connections (%d entries in ArgoCD):\n%s", len(clusters), sb.String()), nil
 }
 
 func (e *ToolExecutor) getArgoCDClusterConnection(ctx context.Context, clusterName string) (string, error) {
@@ -966,7 +908,7 @@ func (e *ToolExecutor) getPlatformInfo(ctx context.Context) (string, error) {
 	// ArgoCD version
 	version, err := e.ac.GetVersion(ctx)
 	if err != nil {
-		fmt.Fprintf(&sb, "ArgoCD Version: unable to fetch (%v)\n", err)
+		fmt.Fprintf(&sb, "ArgoCD Version: unable to fetch (%s)\n", toolFailureReason(err))
 	} else {
 		v := version["Version"]
 		if v == "" {
@@ -975,51 +917,38 @@ func (e *ToolExecutor) getPlatformInfo(ctx context.Context) (string, error) {
 		fmt.Fprintf(&sb, "ArgoCD Version: %s\n", v)
 	}
 
-	// Clusters
-	clusters, err := e.ac.ListClusters(ctx)
-	if err != nil {
-		fmt.Fprintf(&sb, "Clusters: unable to fetch (%v)\n", err)
-	} else {
-		connected := 0
-		for _, c := range clusters {
-			if strings.EqualFold(c.ConnectionState, "Successful") {
-				connected++
-			}
-		}
-		fmt.Fprintf(&sb, "Total Clusters: %d (%d connected)\n", len(clusters), connected)
+	// The numbers below are the dashboard's own (walk C4: the assistant
+	// said 4 clusters / 1 connected / 1 application while the dashboard
+	// said 3 / 0 / 0, because it counted ArgoCD's in-cluster entry and
+	// Sharko's own engine application).
+	if e.fleet == nil {
+		sb.WriteString(fleetUnavailableMessage + "\n")
+		return sb.String(), nil
 	}
-
-	// Applications
-	apps, err := e.ac.ListApplications(ctx)
+	stats, err := e.fleet.DashboardStats(ctx)
 	if err != nil {
-		fmt.Fprintf(&sb, "Applications: unable to fetch (%v)\n", err)
-	} else {
-		healthy, degraded, progressing, unknown := 0, 0, 0, 0
-		synced, outOfSync := 0, 0
-		for _, app := range apps {
-			switch app.HealthStatus {
-			case "Healthy":
-				healthy++
-			case "Degraded":
-				degraded++
-			case "Progressing":
-				progressing++
-			default:
-				unknown++
-			}
-			switch app.SyncStatus {
-			case "Synced":
-				synced++
-			default:
-				outOfSync++
-			}
-		}
-		fmt.Fprintf(&sb, "Total Applications: %d\n", len(apps))
-		fmt.Fprintf(&sb, "Health: %d healthy, %d degraded, %d progressing, %d unknown\n",
-			healthy, degraded, progressing, unknown)
-		fmt.Fprintf(&sb, "Sync: %d synced, %d out-of-sync\n", synced, outOfSync)
+		fmt.Fprintf(&sb, "Dashboard numbers: unable to fetch (%s)\n", toolFailureReason(err))
+		return sb.String(), nil
 	}
-
+	c := stats.Clusters
+	fmt.Fprintf(&sb, "Clusters managed by Sharko: %d (%d connected, %d pending, %d not tested yet, %d failed, %d missing from ArgoCD",
+		c.Total, c.Connected, c.Pending, c.Untested, c.Failed, c.Missing)
+	if c.Unknown > 0 {
+		fmt.Fprintf(&sb, ", %d unknown because ArgoCD could not be read", c.Unknown)
+	}
+	sb.WriteString(")\n")
+	if c.ArgocdOnly > 0 {
+		fmt.Fprintf(&sb, "Clusters only ArgoCD knows (not managed by Sharko): %d\n", c.ArgocdOnly)
+	}
+	a := stats.Applications
+	fmt.Fprintf(&sb, "Addon applications: %d\n", a.Total)
+	fmt.Fprintf(&sb, "Health: %d healthy, %d degraded, %d progressing, %d unknown\n",
+		a.ByHealthStatus.Healthy, a.ByHealthStatus.Degraded, a.ByHealthStatus.Progressing, a.ByHealthStatus.Unknown)
+	fmt.Fprintf(&sb, "Sync: %d synced, %d out-of-sync, %d unknown\n",
+		a.BySyncStatus.Synced, a.BySyncStatus.OutOfSync, a.BySyncStatus.Unknown)
+	fmt.Fprintf(&sb, "Addons in the catalog: %d (%d enabled on a cluster)\n", stats.Addons.TotalAvailable, stats.Addons.EnabledDeployments)
+	fmt.Fprintf(&sb, "Sharko engine application: health=%s, sync=%s\n",
+		credsafe.SafeHealthStatus(stats.BootstrapAppHealth), credsafe.SafeSyncStatus(stats.BootstrapAppSync))
 	return sb.String(), nil
 }
 
@@ -1100,12 +1029,10 @@ func (e *ToolExecutor) searchAddons(ctx context.Context, query string) (string, 
 	if query == "" {
 		return "Please specify a search query.", nil
 	}
-
-	data, err := e.gp.GetFileContent(ctx, "configuration/addons-catalog.yaml", "main")
-	if err != nil {
-		return "", err
+	if e.fleet == nil {
+		return fleetUnavailableMessage, nil
 	}
-	addons, err := e.parser.ParseAddonsCatalog(data)
+	cat, err := e.fleet.GetCatalog(ctx)
 	if err != nil {
 		return "", err
 	}
@@ -1113,12 +1040,10 @@ func (e *ToolExecutor) searchAddons(ctx context.Context, query string) (string, 
 	queryLower := strings.ToLower(query)
 	var sb strings.Builder
 	count := 0
-	for _, a := range addons {
-		if strings.Contains(strings.ToLower(a.Name), queryLower) {
+	for _, a := range cat.Addons {
+		if strings.Contains(strings.ToLower(a.AddonName), queryLower) {
 			count++
-			// B11 — same as listAddons above.
-			fmt.Fprintf(&sb, "- %s: chart=%s, version=%s, repo=%s\n",
-				a.Name, a.Chart, a.Version, credsafe.SafeRepoURL(a.RepoURL))
+			sb.WriteString(catalogLine(a))
 		}
 	}
 
@@ -1370,30 +1295,17 @@ func (e *ToolExecutor) getReleaseNotes(ctx context.Context, addonName, version s
 		return "Please specify a version.", nil
 	}
 
-	catalogData, err := e.gp.GetFileContent(ctx, "configuration/addons-catalog.yaml", "main")
+	repoURL, chart, found, err := e.chartFor(ctx, addonName)
 	if err != nil {
 		return "", err
 	}
-	addons, err := e.parser.ParseAddonsCatalog(catalogData)
-	if err != nil {
-		return "", err
-	}
-
-	var repoURL, chart string
-	for _, a := range addons {
-		if a.Name == addonName {
-			repoURL = a.RepoURL
-			chart = a.Chart
-			break
-		}
-	}
-	if repoURL == "" {
+	if !found {
 		return "Addon not found in catalog.", nil
 	}
 
 	notes, err := e.fetcher.FetchReleaseNotes(ctx, repoURL, chart, version)
 	if err != nil {
-		return fmt.Sprintf("Could not fetch release notes: %v", err), nil
+		return fmt.Sprintf("Could not fetch release notes: %s.", toolFailureReason(err)), nil
 	}
 	return notes, nil
 }

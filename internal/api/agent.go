@@ -44,6 +44,10 @@ const (
 )
 
 // agentSessions stores per-session agents (in-memory, simple approach).
+// The key is agentSessionKey(user, session_id): a chat belongs to the user
+// who started it. Keyed by session_id alone, a second user who sent the
+// same id got the first user's chat — its history and, before walk C4,
+// its notes.
 var (
 	agentSessions = make(map[string]*agentSession)
 	agentMu       sync.Mutex
@@ -61,7 +65,7 @@ var (
 // @Success 200 {object} map[string]interface{} "Agent response with session_id"
 // @Failure 400 {object} map[string]interface{} "Bad request"
 // @Failure 500 {object} map[string]interface{} "Internal error"
-// @Failure 503 {object} map[string]interface{} "Service unavailable"
+// @Failure 503 {object} map[string]interface{} "AI is not configured, or no active Git or ArgoCD connection"
 // @Router /agent/chat [post]
 func (s *Server) handleAgentChat(w http.ResponseWriter, r *http.Request) {
 	var req struct {
@@ -79,6 +83,11 @@ func (s *Server) handleAgentChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Whose chat, and whose notes: the signed-in user the auth middleware
+	// stamped on the request. Never anything from the body.
+	user := r.Header.Get("X-Sharko-User")
+	ctx := ai.WithMemoryOwner(r.Context(), user)
+
 	// Named for what it is. With no name the audit log made one up from the
 	// address and wrote every chat message down as "Agent created". The
 	// message itself is not kept.
@@ -86,6 +95,13 @@ func (s *Server) handleAgentChat(w http.ResponseWriter, r *http.Request) {
 		Event:   "ai_chat_message",
 		Changes: audit.ChangesNotApplicable,
 	})
+
+	// Same answer as POST /ai/test with no provider: 503, not a 500 from
+	// deep inside the chat loop (walk C4).
+	if !s.aiClient.IsEnabled() {
+		writeError(w, http.StatusServiceUnavailable, AINotConfiguredChatSentence)
+		return
+	}
 
 	// Prepend page context to help the agent understand where the user is
 	message := req.Message
@@ -99,7 +115,7 @@ func (s *Server) handleAgentChat(w http.ResponseWriter, r *http.Request) {
 	// Prune expired sessions and enforce max count
 	pruneAgentSessions()
 
-	sess, exists := agentSessions[req.SessionID]
+	sess, exists := agentSessions[agentSessionKey(user, req.SessionID)]
 	if !exists || req.SessionID == "" {
 		// Create new agent with active connection's providers
 		gp, err := s.connSvc.GetActiveGitProvider()
@@ -124,17 +140,19 @@ func (s *Server) handleAgentChat(w http.ResponseWriter, r *http.Request) {
 		// instead of a hardcoded "main" (v4-wave2 review H-3), same seam
 		// AddonService uses via SetBaseBranchFn.
 		executor.SetBaseBranchFn(s.GitopsBaseBranch)
-		agent := ai.NewAgent(s.aiClient, executor, s.agentMemory)
+		// The read tools answer from the same services as the screens.
+		executor.SetFleetReader(&aiFleetReader{s: s, gp: gp, ac: ac})
+		agent := ai.NewAgent(s.aiClient, executor, s.agentMemory, user)
 
 		if req.SessionID == "" {
 			req.SessionID = fmt.Sprintf("session-%d", time.Now().UnixNano())
 		}
 		sess = &agentSession{agent: agent, createdAt: time.Now()}
-		agentSessions[req.SessionID] = sess
+		agentSessions[agentSessionKey(user, req.SessionID)] = sess
 	}
 	agentMu.Unlock()
 
-	response, err := sess.agent.Chat(r.Context(), message, callerRole(r))
+	response, err := sess.agent.Chat(ctx, message, callerRole(r))
 	if err != nil {
 		writeStepFailure(w, r, http.StatusInternalServerError, "ai_chat", ai.FailureSentence(err), err)
 		return
@@ -168,7 +186,7 @@ func (s *Server) handleAgentReset(w http.ResponseWriter, r *http.Request) {
 	}
 
 	agentMu.Lock()
-	if sess, exists := agentSessions[req.SessionID]; exists {
+	if sess, exists := agentSessions[agentSessionKey(r.Header.Get("X-Sharko-User"), req.SessionID)]; exists {
 		sess.agent.Reset()
 	}
 	agentMu.Unlock()
@@ -177,6 +195,16 @@ func (s *Server) handleAgentReset(w http.ResponseWriter, r *http.Request) {
 		Event: "ai_chat_reset",
 	})
 	writeJSON(w, http.StatusOK, map[string]string{"status": "reset"})
+}
+
+// AINotConfiguredChatSentence is the 503 answer of POST /agent/chat when no
+// AI provider is set up.
+const AINotConfiguredChatSentence = "AI is not configured. An admin can set up a provider in Settings, AI Provider."
+
+// agentSessionKey is the agentSessions key: the user and the session id
+// together, so one user can never reach another user's chat.
+func agentSessionKey(user, sessionID string) string {
+	return user + "\x00" + sessionID
 }
 
 // pruneAgentSessions removes expired sessions and evicts oldest if over cap.

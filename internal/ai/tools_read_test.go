@@ -11,6 +11,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/argocd"
 	"github.com/MoranWeissman/sharko/internal/config"
 	"github.com/MoranWeissman/sharko/internal/gitprovider"
+	"github.com/MoranWeissman/sharko/internal/models"
 )
 
 // fakeGPWithClusters is a GitProvider that returns fixed YAML for the two
@@ -153,6 +154,17 @@ func newToolExecutorWithArgocd(srv *httptest.Server, gp gitprovider.GitProvider)
 		gp:                  gp,
 		ac:                  ac,
 		managedClustersPath: "configuration/managed-clusters.yaml",
+		// prod-eu with keda on at the catalog's 2.13.0, as the cluster page
+		// would show it.
+		fleet: &fakeFleet{details: map[string]*models.ClusterDetailResponse{
+			"prod-eu": {
+				Cluster: models.Cluster{Name: "prod-eu", Managed: true},
+				Addons: []models.ClusterAddonInfo{{
+					AddonName: "keda", Chart: "keda", CurrentVersion: "2.13.0", Enabled: true,
+					ArgocdHealthStatus: "Healthy", ArgocdSyncStatus: "OutOfSync",
+				}},
+			},
+		}},
 	}
 }
 
