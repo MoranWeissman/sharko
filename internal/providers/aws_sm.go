@@ -111,7 +111,17 @@ func (p *AWSSecretsManagerProvider) GetSecretValue(ctx context.Context, path str
 		// hands out. The refusals above are deliberately NOT marked: they
 		// are Sharko-authored, name only the path and the configured
 		// prefix, and are shown verbatim at every door on purpose.
-		return nil, credsafe.MarkSecretValue(fmt.Errorf("getting secret %q from AWS Secrets Manager: %w", path, err))
+		wrapped := fmt.Errorf("getting secret %q from AWS Secrets Manager: %w", path, err)
+		// "The value is not there" is KNOWN only from the SDK's own type,
+		// and it is recorded as a marker the caller reads with
+		// credsafe.IsNotFound (the addon-enable gate tells "add the value"
+		// apart from "check the store and Sharko's access to it" with it).
+		// An AccessDenied, a throttle or a network failure stays unmarked.
+		var missing *types.ResourceNotFoundException
+		if errors.As(err, &missing) {
+			wrapped = credsafe.MarkNotFound(wrapped)
+		}
+		return nil, credsafe.MarkSecretValue(wrapped)
 	}
 	if output.SecretString != nil {
 		value := []byte(*output.SecretString)
@@ -122,7 +132,9 @@ func (p *AWSSecretsManagerProvider) GetSecretValue(ctx context.Context, path str
 		slog.Debug("[provider] GetSecretValue success", "path", path)
 		return output.SecretBinary, nil
 	}
-	return nil, fmt.Errorf("secret %q has no value", path)
+	// The secret exists but holds no value: for a reader, the value is not
+	// there.
+	return nil, credsafe.MarkNotFound(fmt.Errorf("secret %q has no value", path))
 }
 
 // checkAddonSecretPathAllowed is the addon-secret read boundary (task

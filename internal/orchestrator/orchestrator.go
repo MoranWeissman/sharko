@@ -263,23 +263,27 @@ type PRMetadata struct {
 // Orchestrator coordinates multi-step operations across providers, ArgoCD,
 // and Git to execute cluster and addon management workflows.
 type Orchestrator struct {
-	gitMu             *sync.Mutex // shared across all orchestrator instances — serializes Git operations
-	credProvider      providers.ClusterCredentialsProvider
-	argocd            ArgocdClient
-	git               gitprovider.GitProvider
-	gitops            GitOpsConfig
-	paths             RepoPathsConfig
-	templateFS        fs.FS
-	secretDefs        map[string]AddonSecretDefinition // addon name → definition
-	secretFetcher     SecretValueFetcher
-	remoteClientFn    RemoteClientFactory
-	defaultAddons     map[string]bool   // addon name → enabled (merged into RegisterCluster when req.Addons is empty)
-	drainSleep        time.Duration     // wait after label removal in DeregisterCluster; overridable in tests
-	argoSecretManager ArgoSecretManager // optional — adopt/unadopt ArgoCD cluster-secret metadata only (reconciler owns Secret lifecycle)
-	defaultRoleARN    string            // connection-level default RoleARN, held for SetArgoSecretManager back-compat
-	prTracker         PRTracker         // optional — tracks every commitChanges-created PR
-	triggerFn         func()            // optional — invoked after Sharko writes managed-clusters.yaml to nudge the reconciler; nil disables
-	eventEmitter      EventEmitter      // optional — emits k8s Warning events on genuine failures (V3 E1); nil is a silent no-op
+	gitMu         *sync.Mutex // shared across all orchestrator instances — serializes Git operations
+	credProvider  providers.ClusterCredentialsProvider
+	argocd        ArgocdClient
+	git           gitprovider.GitProvider
+	gitops        GitOpsConfig
+	paths         RepoPathsConfig
+	templateFS    fs.FS
+	secretDefs    map[string]AddonSecretDefinition // addon name → definition
+	secretFetcher SecretValueFetcher
+	// pushSecretSourceFn opens the secrets store addon secrets come from,
+	// for the enable gate's "can this value be read?" check
+	// (push_source_gate.go). nil = no store set up.
+	pushSecretSourceFn PushSecretSourceFn
+	remoteClientFn     RemoteClientFactory
+	defaultAddons      map[string]bool   // addon name → enabled (merged into RegisterCluster when req.Addons is empty)
+	drainSleep         time.Duration     // wait after label removal in DeregisterCluster; overridable in tests
+	argoSecretManager  ArgoSecretManager // optional — adopt/unadopt ArgoCD cluster-secret metadata only (reconciler owns Secret lifecycle)
+	defaultRoleARN     string            // connection-level default RoleARN, held for SetArgoSecretManager back-compat
+	prTracker          PRTracker         // optional — tracks every commitChanges-created PR
+	triggerFn          func()            // optional — invoked after Sharko writes managed-clusters.yaml to nudge the reconciler; nil disables
+	eventEmitter       EventEmitter      // optional — emits k8s Warning events on genuine failures (V3 E1); nil is a silent no-op
 
 	// credsRouter routes per-cluster credential fetches by the cluster's
 	// stored creds source (V2-cleanup-60.4): inline-registered clusters are

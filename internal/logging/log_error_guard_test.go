@@ -265,7 +265,14 @@ import (
 // users store Sharko owns and copies an existing install's users into it
 // once. Its log lines carry Secret and ConfigMap names and a key count, never
 // a hash or a password, and it does not search for credential characters.
-const wantSweptGoFiles = 471
+//
+// 472 since gap walk C2 finding 1 added
+// internal/orchestrator/push_source_gate.go. It checks, before an addon is
+// turned on, that each `required_for: install` secret's value can be read
+// from the secrets store. Its one log line carries the addon, Secret, key
+// and store path names — never the value and no error text at all — and it
+// does not search for credential characters.
+const wantSweptGoFiles = 472
 
 // logGuardSites is THE LIST. Every slog call in the swept directories that
 // touches an error or an opaque payload appears here exactly once, keyed by
@@ -289,6 +296,7 @@ var logGuardSites = []logGuardSite{
 	{file: "internal/ai/memory.go", fn: "load", msg: "failed to parse agent memory", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/ai/memory.go", fn: "save", msg: "failed to marshal agent memory", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/ai/memory.go", fn: "save", msg: "failed to save agent memory", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/api/addon_ops_v4.go", fn: "pushSecretSource", msg: "[secrets] could not open the secrets store to check an addon's secret", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/adopt_finish.go", fn: "finishAdoptCluster", msg: "adopt finish: adopted, but the waiting mark could not be taken off", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/adopt_finish.go", fn: "finishAdoptCluster", msg: "adopt finish: could not read the cluster's ArgoCD connection", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/adopt_finish.go", fn: "finishAdoptCluster", msg: "adopt finish: pull request closed, but the waiting mark could not be taken off", carriers: "ident:err", verdict: "sink"},
