@@ -32,7 +32,7 @@ export function personalTokenName(hostLabel: string | null): string {
 
 /**
  * The Git provider the user picks next to the repository address. '' means
- * "work it out from the address" (github.com, GitHub Enterprise, Azure
+ * "work it out from the address" (github.com, Azure
  * DevOps). The first-run wizard and Settings, Connection both use this, so
  * the two fields can never offer different choices (LO-128: Settings had no
  * field at all, so a Gitea address could not be saved there).
@@ -42,19 +42,18 @@ export type GitProviderChoice = '' | 'github' | 'gitea'
 /** The choices, in order, with the words the field shows. */
 export const GIT_PROVIDER_CHOICES: ReadonlyArray<{ value: GitProviderChoice; label: string }> = [
   { value: '', label: 'Work it out from the address' },
-  { value: 'github', label: 'GitHub (including GitHub Enterprise)' },
+  { value: 'github', label: 'GitHub (github.com)' },
   { value: 'gitea', label: 'Gitea' },
 ]
 
 /** The help line under the Git provider field. Pinned word for word. */
 export const GIT_PROVIDER_HELP =
-  'GitHub, GitHub Enterprise and Azure DevOps are picked from the address. For Gitea or a server you run yourself, choose the provider here.'
+  'GitHub (github.com) and Azure DevOps are picked from the address. For a Gitea server, choose the provider here. GitHub Enterprise Server is not supported yet.'
 
 /**
  * The field's value for a saved connection: its own provider when the field
  * offers it, else "work it out from the address". A saved GitHub choice is
- * kept, because a GitHub Enterprise address cannot be worked out from the
- * address alone.
+ * kept, so the choice the user made is not lost.
  */
 export function savedGitProviderChoice(provider: string | null | undefined): GitProviderChoice {
   return provider === 'gitea' || provider === 'github' ? provider : ''

@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Questions and design discussion
-    url: https://github.com/MoranWeissman/sharko/issues/new/choose
-    about: GitHub Discussions is not enabled on this repo yet. For now, Q&A, design discussion, and roadmap input go through the issue tracker like everything else.
+    url: https://github.com/MoranWeissman/sharko/discussions
+    about: Ask questions, share ideas and talk about design in GitHub Discussions. Use an issue for a bug or a feature request.
   - name: Security disclosure (SECURITY.md)
     url: https://github.com/MoranWeissman/sharko/blob/main/SECURITY.md
     about: Found a security vulnerability? Please do NOT file a public issue. Follow the responsible disclosure process in SECURITY.md instead.

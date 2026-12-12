@@ -26,7 +26,7 @@ Sharko maintains one active ArgoCD connection and one active Git connection. You
 
 | Field | Description |
 |-------|-------------|
-| **Provider** | GitHub, Azure DevOps, or Gitea (see [Gitea Provider reference](../operator/gitea-provider.md) for Gitea-specific fields and limits). You pick it in the first-run wizard, and later in **Settings → Connection**, in the **Git provider** field. The field offers **Work it out from the address**, **GitHub (including GitHub Enterprise)** and **Gitea**. |
+| **Provider** | GitHub, Azure DevOps, or Gitea (see [Gitea Provider reference](../operator/gitea-provider.md) for Gitea-specific fields and limits). You pick it in the first-run wizard, and later in **Settings → Connection**, in the **Git provider** field. The field offers **Work it out from the address**, **GitHub (github.com)** and **Gitea**. GitHub Enterprise Server is not supported yet. |
 | **Repository URL** | The addons repo URL (e.g., `https://github.com/your-org/addons-repo`) |
 | **Personal Access Token** | PAT with `repo` read/write (GitHub), `Code (Read & Write)` (Azure DevOps), or an access token with repo read/write (Gitea) |
 

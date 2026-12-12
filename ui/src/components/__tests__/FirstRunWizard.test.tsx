@@ -2696,9 +2696,11 @@ describe('FirstRunWizard - Git provider for Gitea and self-hosted servers', () =
     renderWizard()
     fireEvent.click(screen.getByRole('button', { name: /Get Started/i }))
     expect(GIT_PROVIDER_HELP).toBe(
-      'GitHub, GitHub Enterprise and Azure DevOps are picked from the address. For Gitea or a server you run yourself, choose the provider here.',
+      'GitHub (github.com) and Azure DevOps are picked from the address. For a Gitea server, choose the provider here. GitHub Enterprise Server is not supported yet.',
     )
     expect(screen.getByText(GIT_PROVIDER_HELP)).toBeInTheDocument()
     expect(document.body.textContent).not.toContain('(auto-detected from URL)')
+    expect(document.body.textContent).not.toContain('including GitHub Enterprise')
+    expect(document.body.textContent).not.toContain('a server you run yourself')
   })
 })

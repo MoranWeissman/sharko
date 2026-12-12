@@ -295,7 +295,17 @@ func TestCheckStatus_StartMarksScheduledBeforeTheFirstPass(t *testing.T) {
 	sl.loop.Start(context.Background())
 	sl.waitForCalls(t, 1)
 
-	got := sl.loop.srv.connCheckStatus.snapshot()
+	// callCount goes up when the pass is called, but the status is written
+	// just after the pass returns. Wait for the status, not for a moment.
+	var got connectionCheckStatusView
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		got = sl.loop.srv.connCheckStatus.snapshot()
+		if got.Running || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
 	if !got.Running {
 		t.Errorf("after a ready pass the status reads %+v, want running", got)
 	}

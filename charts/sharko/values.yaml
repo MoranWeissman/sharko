@@ -205,6 +205,35 @@ secrets:
   webhookSecret: ""
 
 # ---------------------------------------------------------------------------
+# Encryption key
+# ---------------------------------------------------------------------------
+# Sharko uses one key (SHARKO_ENCRYPTION_KEY) to lock the Git token, the
+# ArgoCD token, personal tokens and the AI key it saves. If the key is lost,
+# those saved values cannot be read again and you have to type them in again.
+#
+# EMPTY (the default): the chart makes a random key on first install and keeps
+# it in the Secret named after the release. That works with plain `helm install`
+# and `helm upgrade`. It does NOT survive:
+#   - Installing Sharko with ArgoCD or another GitOps tool (they render the
+#     chart without the live cluster, so every sync makes a new key).
+#   - `helm uninstall` followed by `helm install` (the saved connections stay,
+#     but the old key is gone).
+# In both cases, bring your own key as below.
+#
+# BRING YOUR OWN KEY (recommended with GitOps): make a Secret in the same
+# namespace, then name it here. The chart then makes no key and keeps none.
+# The pod reads SHARKO_ENCRYPTION_KEY from your Secret.
+#   kubectl create secret generic sharko-encryption-key -n <namespace> \
+#     --from-literal=SHARKO_ENCRYPTION_KEY="$(openssl rand -base64 24)"
+# Keep a copy of the key somewhere safe. Any long random string works.
+# To move an install that already has a key, put the SAME key value in your
+# Secret before you set this, or the saved values are lost.
+encryption:
+  existingSecret:
+    name: ""                       # Secret name in the release namespace. "" = the chart makes the key
+    key: "SHARKO_ENCRYPTION_KEY"   # Key within that Secret
+
+# ---------------------------------------------------------------------------
 # Authentication
 # ---------------------------------------------------------------------------
 # Authentication is managed via K8s-native resources:
@@ -452,6 +481,15 @@ ingress:
   className: ""
   annotations: {}
     # nginx.ingress.kubernetes.io/ssl-redirect: "false"
+  # /metrics has NO login, and it lists every cluster name and add-on version.
+  # An Ingress for path "/" sends /metrics to the internet as well. Prometheus
+  # reads the Service, not the Ingress, so nothing you scrape needs it here.
+  # Set true to make ingress-nginx answer 404 for /metrics (it adds a
+  # server-snippet annotation). Default false, because many ingress-nginx
+  # installs refuse snippet annotations and would then refuse this Ingress.
+  # If yours does, block /metrics another way: see
+  # docs/site/operator/installation.md, "Keep /metrics off the internet".
+  blockMetrics: false
   hosts:
     - host: sharko.example.com
       paths:

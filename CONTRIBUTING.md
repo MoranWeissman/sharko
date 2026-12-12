@@ -162,8 +162,8 @@ tests/               Integration and e2e tests (in addition to package _test.go 
 
 ### Prerequisites
 
-- Go **1.25** or later
-- Node.js **20+** for the UI (`ui/`)
+- Go **1.26** or later
+- Node.js **22** for the UI (`ui/`). 20.19 or newer also works.
 - `make` for the convenience targets
 - `kubectl` and `helm` for the full e2e suite
 
@@ -444,10 +444,10 @@ Releases are cut by maintainers. The process is documented in
 
 ## Response Cadence
 
-GitHub Discussions is not enabled on this repository yet. Until it
-is, project Q&A, design discussion, and roadmap input all go through
-the [issue tracker](https://github.com/MoranWeissman/sharko/issues/new/choose),
-the same as bug reports and feature requests.
+Questions, ideas, design discussion and roadmap input go to
+[GitHub Discussions](https://github.com/MoranWeissman/sharko/discussions).
+Bug reports and feature requests go to the
+[issue tracker](https://github.com/MoranWeissman/sharko/issues/new/choose).
 
 **Response cadence:**
 

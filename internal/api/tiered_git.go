@@ -157,6 +157,9 @@ func (s *Server) providerFromConnectionWithToken(conn *models.Connection, token 
 	}
 	switch conn.Git.Provider {
 	case models.GitProviderGitHub:
+		if err := service.CheckGitHubHost(conn.Git); err != nil {
+			return nil, err
+		}
 		if token == "" {
 			// Reuse the original error so callers get a stable message.
 			return s.connSvc.GetActiveGitProvider()
