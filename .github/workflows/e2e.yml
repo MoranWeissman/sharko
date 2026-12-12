@@ -392,6 +392,11 @@ jobs:
   # `install-variants` label, a manual run and the nightly run also run the
   # variants: ArgoCD in the namespace gitops, the oldest ArgoCD the docs
   # promise, and a private GitHub scratch repo (see developer-guide/e2e-testing.md).
+  #
+  # The variant legs are REPORT-ONLY for now: they show red or green here, and
+  # release.yml does not wait for them (they are not in the needs of
+  # release-evidence-gate). After three green nightly runs in a row they become
+  # hard gates: add them to the matrix of release-gate-install in release.yml.
   install-matrix:
     name: Install and use, which legs
     if: |

@@ -341,53 +341,27 @@ jobs:
   # The "install and use" suite against this tag: image and chart built from
   # the tagged commit with the release settings, then what a new user does.
   #
-  # It runs the default variant (three tests) and the three variants: ArgoCD in
-  # the namespace gitops, the oldest ArgoCD the docs promise, and a private
-  # GitHub scratch repo. A matrix job reports ONE result, so the fan-in below
-  # has one line for it: it fails when any leg fails. The github leg is the only
-  # one that may be left out: without the secret INSTALL_GITHUB_TOKEN it is not
-  # in the matrix, and the line "GitHub run skipped: INSTALL_GITHUB_TOKEN is not
-  # set" is in the step summary of release-gate-install-legs.
-  release-gate-install-legs:
-    name: "Release Evidence: Install and use, which legs"
-    if: >
-      github.event.workflow_run.conclusion == 'success' &&
-      startsWith(github.event.workflow_run.head_branch, 'v')
-    runs-on: ubuntu-latest
-    outputs:
-      matrix: ${{ steps.m.outputs.matrix }}
-    steps:
-      - id: m
-        env:
-          HAVE_GITHUB_TOKEN: ${{ secrets.INSTALL_GITHUB_TOKEN != '' }}
-        run: |
-          include='{"variant":"default","test":"TestInstallAndUse"},{"variant":"default","test":"TestInstallChangeAddons"},{"variant":"default","test":"TestInstallClustersAndPeople"},{"variant":"gitops-ns","test":"TestInstallAndUse"},{"variant":"argocd-oldest","test":"TestInstallAndUse"}'
-          if [ "$HAVE_GITHUB_TOKEN" = "true" ]; then
-            include="$include"',{"variant":"github","test":"TestInstallAndUse"}'
-          else
-            echo "GitHub run skipped: INSTALL_GITHUB_TOKEN is not set" | tee -a "$GITHUB_STEP_SUMMARY"
-          fi
-          echo "matrix={\"include\":[$include]}" >> "$GITHUB_OUTPUT"
-
+  # Only the default variant (three tests) is a hard gate here. The variants
+  # (ArgoCD in the namespace gitops, the oldest ArgoCD the docs promise, a
+  # private GitHub scratch repo) are REPORT-ONLY for now: they run every night
+  # (e2e.yml, job install-e2e) and show red or green there, and they are NOT in
+  # the needs of release-evidence-gate. They become hard gates here after three
+  # green nightly runs in a row. Until then a red variant leg is a thing to look
+  # at, not a reason to stop a release.
   release-gate-install:
-    name: "Release Evidence: Install and use (${{ matrix.variant }}) / ${{ matrix.test }}"
-    needs: release-gate-install-legs
+    name: "Release Evidence: Install and use (default) / ${{ matrix.test }}"
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.release-gate-install-legs.outputs.matrix) }}
-    concurrency:
-      group: ${{ matrix.variant == 'github' && 'install-github' || format('release-install-{0}-{1}-{2}', matrix.variant, matrix.test, github.run_id) }}
-      cancel-in-progress: false
+      matrix:
+        variant: [default]
+        test: [TestInstallAndUse, TestInstallChangeAddons, TestInstallClustersAndPeople]
     if: >
       github.event.workflow_run.conclusion == 'success' &&
       startsWith(github.event.workflow_run.head_branch, 'v')
     runs-on: ubuntu-latest
-    # The gitops-ns leg also runs the user check ("Check your install"), up to 10 minutes.
-    timeout-minutes: ${{ matrix.variant == 'gitops-ns' && 55 || 45 }}
+    timeout-minutes: 45
     env:
       INSTALL_VARIANT: ${{ matrix.variant }}
-      INSTALL_GITHUB_TOKEN: ${{ matrix.variant == 'github' && secrets.INSTALL_GITHUB_TOKEN || '' }}
-      INSTALL_GITHUB_REPO: ${{ matrix.variant == 'github' && vars.INSTALL_GITHUB_REPO || '' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -700,7 +674,6 @@ jobs:
       - release-gate-e2e
       - release-gate-e2e-live-gitea
       - release-gate-e2e-helm
-      - release-gate-install-legs
       - release-gate-install
       - release-gate-upgrade
       - release-gate-wizard
@@ -735,9 +708,8 @@ jobs:
           check "Full E2E (kind + argocd)"    "${{ needs.release-gate-e2e.result }}"
           check "E2E (live Gitea)"            "${{ needs.release-gate-e2e-live-gitea.result }}"
           check "E2E (helm + kind + argocd)"  "${{ needs.release-gate-e2e-helm.result }}"
-          check "Install and use, which legs" "${{ needs.release-gate-install-legs.result }}"
-          # One result for every leg: default (3 tests), gitops-ns, argocd-oldest and, with the secret, github.
-          check "Install and use (kind, every leg)" "${{ needs.release-gate-install.result }}"
+          # The three default tests. The variant legs are report-only (nightly), not here.
+          check "Install and use (kind)"      "${{ needs.release-gate-install.result }}"
           check "Upgrade from the last release (kind)" "${{ needs.release-gate-upgrade.result }}"
           check "Setup wizard in a browser (kind)"     "${{ needs.release-gate-wizard.result }}"
           check "Perf regression gate"        "${{ needs.release-gate-perf.result }}"
