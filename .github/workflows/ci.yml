@@ -44,7 +44,9 @@ jobs:
       # The install-and-use suite only runs with the e2e label, so this
       # keeps it from quietly stopping to compile in between.
       - name: Vet the install suite
-        run: go vet -tags=e2e,install ./tests/install/...
+        run: |
+          go vet -tags=e2e,install ./tests/install/...
+          go vet -tags=verify ./tests/verifyinstall/...
 
       # -race is on by default now (story 152.H) — needs -covermode=atomic,
       # which this step already used. Verified locally: same 51/51 packages
