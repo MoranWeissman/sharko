@@ -450,8 +450,19 @@ func (s *Server) runInitOperation(
 		s.opsStore.SetWaiting(sessionID, "Waiting for PR to be merged", gitResult.PRUrl)
 
 		// Poll in background until merged or abandoned.
-		merged := s.pollPRMerge(ctx, sessionID, gp, gitopsCfg.BaseBranch)
-		if !merged {
+		outcome := s.pollPRMerge(ctx, sessionID, gp, gitopsCfg.BaseBranch, gitResult.PRID)
+		if outcome == prWaitClosed {
+			// Someone closed the setup pull request without merging it.
+			// Say so, tidy the branch, and let the next Set Up open a new
+			// pull request (the operation is no longer waiting).
+			if delErr := gp.DeleteBranch(ctx, branch); delErr != nil && !gitprovider.BranchAlreadyGone(delErr) {
+				slog.Warn("failed to delete branch after the setup pull request was closed", "branch", branch, "error", delErr)
+			}
+			s.opsStore.UpdateStep(sessionID, operations.StatusFailed, SetupPRClosedSentence)
+			s.opsStore.Fail(sessionID, SetupPRClosedSentence)
+			return
+		}
+		if outcome != prWaitMerged {
 			// Check if session was cancelled.
 			sess, _ := s.opsStore.Get(sessionID)
 			if sess != nil && sess.Status == operations.StatusCancelled {
@@ -605,9 +616,40 @@ func isPRMerged(ctx context.Context, gp gitprovider.GitProvider, baseBranch stri
 	return err == nil
 }
 
+// SetupPRClosedSentence is what the user reads when the setup pull request is
+// closed without being merged.
+const SetupPRClosedSentence = "The setup pull request was closed without being merged, so nothing was set up. Press Retry to open a new one."
+
+// prWaitOutcome is how pollPRMerge ended.
+type prWaitOutcome int
+
+const (
+	// prWaitStopped: timed out, cancelled, abandoned, or the context ended.
+	prWaitStopped prWaitOutcome = iota
+	// prWaitMerged: the bootstrap file is on the base branch.
+	prWaitMerged
+	// prWaitClosed: the pull request was closed without being merged.
+	prWaitClosed
+)
+
+// prClosedWithoutMerge asks the Git host about the pull request itself. Only a
+// clear "closed" (or "this pull request does not exist") counts; any other
+// answer or error means keep waiting.
+func prClosedWithoutMerge(ctx context.Context, gp gitprovider.GitProvider, prID int) bool {
+	if prID <= 0 {
+		return false
+	}
+	status, err := gp.GetPullRequestStatus(ctx, prID)
+	if err != nil {
+		return errors.Is(err, gitprovider.ErrPullRequestNotFound)
+	}
+	return status == "closed"
+}
+
 // pollPRMerge polls for the PR to be merged by checking whether the bootstrap
-// file appears on the base branch. Returns true if merged, false if timed out
-// or the session was abandoned/cancelled.
+// file appears on the base branch. The file is the merge signal and is checked
+// first; only when it is missing is the pull request's own state read, so a
+// pull request closed without merging ends the wait.
 //
 // We do an immediate file-presence check before entering the ticker
 // loop. If the user merged the PR before pollPRMerge even started — or
@@ -615,7 +657,7 @@ func isPRMerged(ctx context.Context, gp gitprovider.GitProvider, baseBranch stri
 // ticker wait. The ticker (5s, see pollPRMergeInterval) drives
 // subsequent checks plus the heartbeat / cancellation / deadline
 // guards.
-func (s *Server) pollPRMerge(ctx context.Context, sessionID string, gp gitprovider.GitProvider, baseBranch string) bool {
+func (s *Server) pollPRMerge(ctx context.Context, sessionID string, gp gitprovider.GitProvider, baseBranch string, prID int) prWaitOutcome {
 	// Immediate first probe — skip the ticker wait if the file is already
 	// on the base branch. Most-common paths this protects:
 	//   - User merged the PR in their browser before the wizard's polling
@@ -623,7 +665,7 @@ func (s *Server) pollPRMerge(ctx context.Context, sessionID string, gp gitprovid
 	//   - A previous init crashed/restarted between PR-merge and the next
 	//     step; on retry, the file is already there.
 	if isPRMerged(ctx, gp, baseBranch) {
-		return true
+		return prWaitMerged
 	}
 
 	// Allow up to 24 hours for a human to merge the PR.
@@ -635,30 +677,33 @@ func (s *Server) pollPRMerge(ctx context.Context, sessionID string, gp gitprovid
 		select {
 		case <-ticker.C:
 			if time.Now().After(deadline) {
-				return false
+				return prWaitStopped
 			}
 
 			// Check if session is still alive (client must send heartbeats).
 			sess, ok := s.opsStore.Get(sessionID)
 			if !ok {
-				return false
+				return prWaitStopped
 			}
 			if sess.Status == operations.StatusCancelled {
-				return false
+				return prWaitStopped
 			}
 			if !sess.IsAlive(2 * time.Minute) {
 				slog.Info("init operation abandoned — no heartbeat from client", "session_id", sessionID)
-				return false
+				return prWaitStopped
 			}
 
 			// Check if PR is merged by seeing if the bootstrap root-app YAML
 			// (orchestrator.BootstrapRootAppPath) exists on the base branch.
 			if isPRMerged(ctx, gp, baseBranch) {
-				return true // file exists on base branch — PR was merged
+				return prWaitMerged // file exists on base branch — PR was merged
+			}
+			if prClosedWithoutMerge(ctx, gp, prID) {
+				return prWaitClosed
 			}
 
 		case <-ctx.Done():
-			return false
+			return prWaitStopped
 		}
 	}
 }

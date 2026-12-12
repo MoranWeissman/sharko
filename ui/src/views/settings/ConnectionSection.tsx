@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { ARGOCD_NAMESPACE_HELP, ARGOCD_NAMESPACE_PLACEHOLDER, argocdNamespaceToSend } from '@/lib/argocdNamespace'
 import type { FormEvent } from 'react'
 import {
   GitBranch,
@@ -94,7 +95,7 @@ export function ConnectionSection() {
     git_token: '',
     argocd_server_url: '',
     argocd_token: '',
-    argocd_namespace: 'argocd',
+    argocd_namespace: '',
     argocd_insecure: false,
   })
 
@@ -138,7 +139,7 @@ export function ConnectionSection() {
         git_token: '',
         argocd_server_url: existingConn.argocd_server_url,
         argocd_token: '',
-        argocd_namespace: existingConn.argocd_namespace,
+        argocd_namespace: existingConn.argocd_namespace || '',
         argocd_insecure: existingConn.argocd_insecure ?? false,
       })
     }
@@ -593,9 +594,9 @@ export function ConnectionSection() {
                   className={inputCls}
                   value={form.argocd_namespace}
                   onChange={(e) => { setForm(prev => ({ ...prev, argocd_namespace: e.target.value })); setTestStatus({ git: 'idle', argocd: 'idle' }) }}
-                  placeholder="argocd"
-                  required
+                  placeholder={ARGOCD_NAMESPACE_PLACEHOLDER}
                 />
+                <p className="mt-1 text-xs text-[#3a6a8a] dark:text-gray-500">{ARGOCD_NAMESPACE_HELP}</p>
               </div>
               <div className="flex items-start gap-2 sm:col-span-2">
                 <input
@@ -844,7 +845,7 @@ function buildPayload(form: ConnectionFormData, name?: string) {
     argocd: {
       server_url: form.argocd_server_url || '',
       token: form.argocd_token || undefined,
-      namespace: form.argocd_namespace || 'argocd',
+      namespace: argocdNamespaceToSend(form.argocd_namespace),
       // Verification is on unless the operator explicitly ticked the
       // skip-verification checkbox. This used to be hardcoded `true`,
       // which silently turned verification off for every connection

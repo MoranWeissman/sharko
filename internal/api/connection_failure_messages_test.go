@@ -20,6 +20,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"github.com/MoranWeissman/sharko/internal/gitprovider"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -63,8 +65,8 @@ func TestConnectionFailure_EveryVariantRendersItsSentence(t *testing.T) {
 		// ── argocd ───────────────────────────────────────────────────────
 		{connectionKindArgoCD, verify.ERR_NETWORK, "Sharko can't reach ArgoCD — the host could not be reached. Check the URL and network access."},
 		{connectionKindArgoCD, verify.ERR_TLS, "ArgoCD uses a certificate Sharko does not trust. Give ArgoCD a trusted certificate, or, for a test setup only, tick Skip TLS certificate verification."},
-		{connectionKindArgoCD, verify.ERR_AUTH, "Sharko can't reach ArgoCD — the cluster rejected the credentials (HTTP 401) — the token may be expired or invalid; regenerate the kubeconfig/token and try again."},
-		{connectionKindArgoCD, verify.ERR_RBAC, "Sharko can't reach ArgoCD — the cluster accepted the credentials but denied the action (HTTP 403) — grant the service account the required RBAC permissions and try again."},
+		{connectionKindArgoCD, verify.ERR_AUTH, "ArgoCD did not accept Sharko's token. Make a new token for the sharko account in ArgoCD and paste it here."},
+		{connectionKindArgoCD, verify.ERR_RBAC, "ArgoCD accepted the token, but the sharko account is not allowed to do this. Check the account's permissions in ArgoCD."},
 		{connectionKindArgoCD, verify.ERR_AWS_STS, "Sharko can't reach ArgoCD — AWS STS token minting failed — check that Sharko's identity has permission to mint tokens for this cluster and that the cluster region is correctly configured."},
 		{connectionKindArgoCD, verify.ERR_AWS_ASSUME, "Sharko can't reach ArgoCD — the assume-role attempt failed — check the role's trust policy, ensure Sharko's identity has sts:AssumeRole permission on it, and verify sts:TagSession is granted if using EKS Pod Identity."},
 		{connectionKindArgoCD, verify.ERR_QUOTA, "Sharko can't reach ArgoCD. Check the connection settings and try again."},
@@ -221,6 +223,9 @@ func TestConnectionFailure_JoinPunctuation(t *testing.T) {
 	wholeSentenceVariants := []connectionFailureKey{
 		{kind: connectionKindGit, code: verify.ERR_RBAC},
 		{kind: connectionKindArgoCD, code: verify.ERR_TLS},
+		// F2 C: a bad ArgoCD token is not a kubeconfig problem.
+		{kind: connectionKindArgoCD, code: verify.ERR_AUTH},
+		{kind: connectionKindArgoCD, code: verify.ERR_RBAC},
 		{kind: connectionKindArgoCD, code: connectionFailureCodeNeedsHTTPS},
 		{kind: connectionKindArgoCD, code: connectionFailureCodeRedirectToHTTP},
 		{kind: connectionKindArgoCD, code: connectionFailureCodeAnsweredWithError},
@@ -453,7 +458,6 @@ func TestConnectionFailure_OtherKindsKeepTheirPermissionWording(t *testing.T) {
 		kind connectionKind
 		want string
 	}{
-		{connectionKindArgoCD, "Sharko can't reach ArgoCD — the cluster accepted the credentials but denied the action (HTTP 403) — grant the service account the required RBAC permissions and try again."},
 		{connectionKindVault, "Sharko can't reach your secrets store — the cluster accepted the credentials but denied the action (HTTP 403) — grant the service account the required RBAC permissions and try again."},
 		{connectionKindSecrets, "Sharko can't reach your secrets store — the cluster accepted the credentials but denied the action (HTTP 403) — grant the service account the required RBAC permissions and try again."},
 		{connectionKindOther, "Sharko can't reach this connection — the cluster accepted the credentials but denied the action (HTTP 403) — grant the service account the required RBAC permissions and try again."},
@@ -485,7 +489,7 @@ func TestConnectionFailure_OtherKindsKeepTheirPermissionWording(t *testing.T) {
 		names = append(names, string(key.kind)+"/"+string(key.code))
 	}
 	sort.Strings(names)
-	if strings.Join(names, ",") != "argocd/ERR_ANSWERED_WITH_ERROR,argocd/ERR_NEEDS_HTTPS,argocd/ERR_REDIRECT_TO_HTTP,argocd/ERR_TLS,argocd/ERR_UPSTREAM_RATE_LIMIT,git/ERR_RBAC,git/ERR_UPSTREAM_RATE_LIMIT,"+
+	if strings.Join(names, ",") != "argocd/ERR_ANSWERED_WITH_ERROR,argocd/ERR_AUTH,argocd/ERR_NEEDS_HTTPS,argocd/ERR_RBAC,argocd/ERR_REDIRECT_TO_HTTP,argocd/ERR_TLS,argocd/ERR_UPSTREAM_RATE_LIMIT,git/ERR_RBAC,git/ERR_UPSTREAM_RATE_LIMIT,"+
 		"secrets/ERR_AWS_LOGIN_REFUSED,secrets/ERR_AWS_NO_LOGIN,secrets/ERR_AWS_UNREACHABLE,"+
 		"vault/ERR_AWS_LOGIN_REFUSED,vault/ERR_AWS_NO_LOGIN,vault/ERR_AWS_UNREACHABLE" {
 		t.Errorf("whole-sentence variants: %v — only argocd/ERR_ANSWERED_WITH_ERROR (SERVER-10), argocd/ERR_NEEDS_HTTPS, argocd/ERR_REDIRECT_TO_HTTP, argocd/ERR_TLS, git/ERR_RBAC, git and argocd ERR_UPSTREAM_RATE_LIMIT (LO-88) "+
@@ -973,5 +977,42 @@ func TestConnectionFailure_ArgoCDCertificateSentence(t *testing.T) {
 	// The other kinds keep the generic wording — only the ArgoCD pair moved.
 	if got := renderConnectionFailure(connectionKindGit, verify.ERR_TLS); !strings.HasSuffix(got, oldGeneric) {
 		t.Errorf("the Git certificate sentence changed: %q", got)
+	}
+}
+
+// A Gitea 401 or 403 carries its HTTP status; the Git host answer must be
+// sorted by it, so a wrong token is not told as "can't reach".
+func TestConnectionFailureCodeFor_GiteaStatus(t *testing.T) {
+	err401 := errors.Join(errors.New("get repo"), &gitprovider.HTTPStatusError{Status: 401, Err: errors.New("x")})
+	err403 := errors.Join(errors.New("get repo"), &gitprovider.HTTPStatusError{Status: 403, Err: errors.New("x")})
+	if got := connectionFailureCodeFor(connectionKindGit, err401); got != verify.ERR_AUTH {
+		t.Fatalf("401: got %v", got)
+	}
+	if got := connectionFailureCodeFor(connectionKindGit, err403); got != verify.ERR_RBAC {
+		t.Fatalf("403: got %v", got)
+	}
+}
+
+// F2 C: an ArgoCD token ArgoCD refuses gets its own plain sentence, picked by
+// error type, and the old kubeconfig wording is banned for ArgoCD.
+func TestConnectionFailure_ArgoCDBadTokenSentences(t *testing.T) {
+	cases := []struct {
+		err  error
+		want string
+	}{
+		{fmt.Errorf("list apps: %w", argocd.ErrTokenInvalid), "ArgoCD did not accept Sharko's token. Make a new token for the sharko account in ArgoCD and paste it here."},
+		{fmt.Errorf("list apps: %w", argocd.ErrPermissionDenied), "ArgoCD accepted the token, but the sharko account is not allowed to do this. Check the account's permissions in ArgoCD."},
+	}
+	for _, c := range cases {
+		code := connectionFailureCodeFor(connectionKindArgoCD, c.err)
+		got := renderConnectionFailure(connectionKindArgoCD, code)
+		if got != c.want {
+			t.Errorf("got %q want %q", got, c.want)
+		}
+		for _, banned := range []string{"kubeconfig", "can't reach ArgoCD", "cluster rejected"} {
+			if strings.Contains(got, banned) {
+				t.Errorf("sentence still carries %q: %q", banned, got)
+			}
+		}
 	}
 }
