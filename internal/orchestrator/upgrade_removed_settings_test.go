@@ -433,6 +433,14 @@ func TestDropRemovedChartSettings_FlowStyleIsReportedNotEdited(t *testing.T) {
 	if strings.Join(res.NotDropped, ",") != "a.x" {
 		t.Errorf("not dropped = %v", res.NotDropped)
 	}
+
+	// The same block written over several lines: the key line starts with
+	// spaces only, so only the flow-style check keeps it from being edited.
+	multi := []byte("a: {\n  x: 1,\n  y: 2\n}\n")
+	res = dropRemovedChartSettings(multi, oldD, newD)
+	if string(res.File) != string(multi) || strings.Join(res.NotDropped, ",") != "a.x" {
+		t.Errorf("a multi-line flow block must not be edited: file=%q notDropped=%v", res.File, res.NotDropped)
+	}
 }
 
 func TestDropRemovedChartSettings_ListAtKeyIndent(t *testing.T) {
@@ -456,5 +464,21 @@ func TestCheckValuesAgainstChartSchema_NullRemovesADefault(t *testing.T) {
 	problems, err = checkValuesAgainstChartSchema(schema, []byte("a: x\n"), []byte("a: 3\n"))
 	if err != nil || len(problems) != 1 || !strings.HasPrefix(problems[0], "a: ") {
 		t.Errorf("problems=%v err=%v", problems, err)
+	}
+}
+
+// The self-check: an edit that would not give exactly "the file minus these
+// settings" is thrown away. Here the removed setting carries an anchor that
+// another setting points at, so removing its line would break the file.
+func TestDropRemovedChartSettings_EditThatBreaksTheFileIsThrownAway(t *testing.T) {
+	oldD := []byte("a:\n  x: 1\n  y: 2\nb: 1\n")
+	newD := []byte("a:\n  y: 2\nb: 1\n")
+	file := []byte("a:\n  x: &v 1\n  y: 2\nb: *v\n")
+	res := dropRemovedChartSettings(file, oldD, newD)
+	if string(res.File) != string(file) {
+		t.Errorf("the file must stay as it is:\n%s", res.File)
+	}
+	if strings.Join(res.NotDropped, ",") != "a.x" || len(res.Dropped) != 0 {
+		t.Errorf("dropped=%v notDropped=%v", res.Dropped, res.NotDropped)
 	}
 }
