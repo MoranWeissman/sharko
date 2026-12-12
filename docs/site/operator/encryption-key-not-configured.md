@@ -69,9 +69,9 @@ never see this answer, because there Sharko does not start without the key.
    this page; this finds it by the release name). This shows only the key names, not the values:
 
    ```sh
-   SHARKO_SECRET=$(kubectl -n "$SHARKO_NS" get secret -l app.kubernetes.io/instance=<release> \
+   SECRET_NAME=$(kubectl -n "$SHARKO_NS" get secret -l app.kubernetes.io/instance=<release> \
      -o name | grep -v -e connections -e auth -e api-tokens -e ai-config | head -1 | cut -d/ -f2)
-   kubectl -n "$SHARKO_NS" get secret "$SHARKO_SECRET" -o json | jq '.data | keys'
+   kubectl -n "$SHARKO_NS" get secret "$SECRET_NAME" -o json | jq '.data | keys'
    ```
 
    You should see `SHARKO_ENCRYPTION_KEY` in the list.
@@ -88,7 +88,7 @@ never see this answer, because there Sharko does not start without the key.
    from your Git history if you keep the rendered Secret there), put it back and restart:
 
    ```sh
-   kubectl -n "$SHARKO_NS" patch secret "$SHARKO_SECRET" --type merge \
+   kubectl -n "$SHARKO_NS" patch secret "$SECRET_NAME" --type merge \
      -p '{"stringData":{"SHARKO_ENCRYPTION_KEY":"<the old key>"}}'
    kubectl -n "$SHARKO_NS" rollout restart deploy/sharko
    ```

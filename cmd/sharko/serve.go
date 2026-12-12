@@ -1889,11 +1889,12 @@ func checkStaticDir(dir string) error {
 	if dir == "" {
 		return nil
 	}
-	info, err := os.Stat(dir)
+	clean := filepath.Clean(dir)
+	info, err := os.Stat(clean) // #nosec G703 -- the folder is the operator's own --static flag, read only to check it exists; nothing is read from it or served from a request path
 	if err != nil || !info.IsDir() {
 		return errors.New(staticDirMissingSentence(dir))
 	}
-	if idx, err := os.Stat(filepath.Join(dir, "index.html")); err != nil || idx.IsDir() {
+	if idx, err := os.Stat(filepath.Join(clean, "index.html")); err != nil || idx.IsDir() { // #nosec G703 -- same as above
 		return errors.New(staticDirNoIndexSentence(dir))
 	}
 	return nil
