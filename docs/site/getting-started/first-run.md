@@ -8,7 +8,7 @@ Have these ready:
 
 - **Git personal access token** — GitHub PAT with `repo` scope, or Azure DevOps PAT with `Code (Read & Write)` permissions
 - **Addons repo URL** — the Git repository where Sharko will store cluster configuration and addon assignments (can be an existing repo or a new empty one)
-- **ArgoCD account token** — an ArgoCD account token with at minimum `applications:get` and `projects:get` permissions
+- **ArgoCD account token** — an ArgoCD account token. Read-only permissions are not enough: Sharko also creates repositories and applications and updates and deletes clusters. The smallest policy that works is in [Smallest ArgoCD policy for Sharko](../operator/security.md#smallest-argocd-policy-for-sharko)
 
 ## Make the ArgoCD token first
 
@@ -114,7 +114,7 @@ Sharko needs a Git repo to store your fleet configuration (the engine pin, your 
 | Field | What to enter |
 |-------|--------------|
 | **Repository URL** | e.g., `https://github.com/your-org/addons-repo` |
-| **Git provider** | Leave it on **Work it out from the address** for GitHub, GitHub Enterprise and Azure DevOps. Choose **GitHub (including GitHub Enterprise)** or **Gitea** yourself when the address does not show which one it is, for example a Gitea server or a server you run yourself. |
+| **Git provider** | Leave it on **Work it out from the address** for GitHub (github.com) and Azure DevOps. Choose **Gitea** yourself when the address does not show which one it is, for example a Gitea server. GitHub Enterprise Server is not supported yet. If you pick **GitHub (github.com)** with an address that is not on github.com, Sharko refuses it and does not send your token anywhere. |
 | **Personal Access Token** | PAT with read/write access to the repo |
 
 Sharko validates the connection before letting you proceed. If validation fails, check that the token has not expired and the repo URL is correct.
