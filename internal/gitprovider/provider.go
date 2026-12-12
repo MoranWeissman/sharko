@@ -123,3 +123,33 @@ func IsRateLimited(err error) bool {
 	low := strings.ToLower(err.Error())
 	return strings.Contains(low, "rate limit exceeded") || strings.Contains(low, "429 too many requests")
 }
+
+// HTTPStatusError carries the HTTP status a Git host answered with, for hosts
+// whose client library does not give a typed error (Gitea). Callers sort it
+// by Status, never by the words of the error.
+type HTTPStatusError struct {
+	Status int
+	Err    error
+}
+
+func (e *HTTPStatusError) Error() string { return e.Err.Error() }
+func (e *HTTPStatusError) Unwrap() error { return e.Err }
+
+// withStatus wraps err with the HTTP status of resp, when there is one and it
+// is not a success. A nil err stays nil.
+func withStatus(resp *http.Response, err error) error {
+	if err == nil || resp == nil || (resp.StatusCode >= 200 && resp.StatusCode < 300) {
+		return err
+	}
+	return &HTTPStatusError{Status: resp.StatusCode, Err: err}
+}
+
+// HTTPStatusOf gives the HTTP status an error carries (see HTTPStatusError),
+// or 0 when it carries none.
+func HTTPStatusOf(err error) int {
+	var se *HTTPStatusError
+	if errors.As(err, &se) {
+		return se.Status
+	}
+	return 0
+}

@@ -7,6 +7,7 @@ import (
 
 	"github.com/MoranWeissman/sharko/internal/gitprovider"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
+	"github.com/MoranWeissman/sharko/internal/verify"
 )
 
 // RepoStatusResponse is the body returned by GET /api/v1/repo/status.
@@ -34,10 +35,15 @@ import (
 //     genuinely absent (a real "never set up" state — the wizard should fire).
 //   - "git_rate_limited" — the Git host answered that Sharko has asked too
 //     often (GitHub's hourly limit). Nothing is broken; it clears by itself.
-//   - "connection_error" — the repo could NOT be reached or verified (e.g. a
-//     TLS/transport/auth failure). This is an environment problem, NOT a setup
-//     problem, so the UI must KEEP the user in their working app and surface
-//     the broken connection rather than forcing a re-bootstrap.
+//   - "git_auth_failed"  — a Git connection is saved but the Git host did not
+//     accept Sharko's Git token.
+//   - "git_unreachable"  — a Git connection is saved but the Git host did not
+//     answer (network or timeout).
+//   - "connection_error" — a certificate (TLS) problem reaching the repo.
+//   - "git_error"        — the repo could NOT be read for another reason.
+//     Every one of these is an environment problem, NOT a setup problem, so
+//     the UI must KEEP the user in their working app and surface the broken
+//     connection rather than forcing a re-bootstrap.
 //
 // When Initialized=true but BootstrapSynced=false (repo files present, but the
 // ArgoCD bootstrap app is not Synced+Healthy), Reason distinguishes (V2-cleanup-51):
@@ -89,7 +95,7 @@ type RepoStatusResponse struct {
 // handleRepoStatus godoc
 //
 // @Summary Get repo initialization status
-// @Description Checks whether the GitOps repository has been bootstrapped (the engine pin at sharko-engine.yaml exists on the base branch) AND whether the ArgoCD bootstrap Application is Synced + Healthy. The wizard gate in the UI uses bootstrap_synced to auto-open the recovery wizard when the cluster-side bootstrap is missing or degraded even though the repo files are present — except for reason "argocd_auth_failed" (ArgoCD refused Sharko's token), "argocd_forbidden" (ArgoCD refused Sharko's token with a 403 — the token is valid but lacks permission to read applications), or "argocd_unreachable" (Sharko could not get a usable answer from ArgoCD), which are credential/permission/connectivity problems the wizard cannot fix, so the UI surfaces those as a banner instead of re-opening setup.
+// @Description Checks whether the GitOps repository has been bootstrapped (the engine pin at sharko-engine.yaml exists on the base branch) AND whether the ArgoCD bootstrap Application is Synced + Healthy. The wizard gate in the UI uses bootstrap_synced to auto-open the recovery wizard when the cluster-side bootstrap is missing or degraded even though the repo files are present — except for reasons "git_auth_failed" (the Git host did not accept Sharko's Git token), "git_unreachable" (the Git host did not answer), "git_error" (the repo could not be read for another reason), "argocd_auth_failed" (ArgoCD refused Sharko's token), "argocd_forbidden" (ArgoCD refused Sharko's token with a 403 — the token is valid but lacks permission to read applications), or "argocd_unreachable" (Sharko could not get a usable answer from ArgoCD), which are credential/permission/connectivity problems the wizard cannot fix, so the UI surfaces those as a banner instead of re-opening setup.
 // @Tags system
 // @Produce json
 // @Security BearerAuth
@@ -100,10 +106,18 @@ type RepoStatusResponse struct {
 func (s *Server) handleRepoStatus(w http.ResponseWriter, r *http.Request) {
 	gp, err := s.connSvc.GetActiveGitProvider()
 	if err != nil {
+		// "no_connection" means nothing is saved. A saved connection whose
+		// provider could not be built (a bad token, a host that does not
+		// answer) is a different thing and is sorted by what went wrong.
+		conn, connErr := s.connSvc.GetActiveConnectionInfo()
+		reason := "no_connection"
+		if connErr == nil && conn != nil {
+			reason = gitReadFailureReason(err)
+		}
 		writeJSON(w, http.StatusOK, RepoStatusResponse{
 			Initialized:     false,
 			BootstrapSynced: false,
-			Reason:          "no_connection",
+			Reason:          reason,
 		})
 		return
 	}
@@ -122,13 +136,8 @@ func (s *Server) handleRepoStatus(w http.ResponseWriter, r *http.Request) {
 		// Detect via errors.Is (provider-agnostic — GitHub and Azure DevOps
 		// both wrap the sentinel) so we DON'T mistake a broken connection for
 		// "the repo was never set up".
-		reason := "connection_error"
-		if gitprovider.IsRateLimited(err) {
-			// The host answered, and said "too many requests". That is not a
-			// broken connection and not a certificate problem: it clears by
-			// itself, so the UI says exactly that.
-			reason = "git_rate_limited"
-		} else if errors.Is(err, gitprovider.ErrFileNotFound) {
+		reason := gitReadFailureReason(err)
+		if errors.Is(err, gitprovider.ErrFileNotFound) {
 			// The repo is reachable and the engine pin is genuinely absent.
 			// That is NOT the same as "never bootstrapped" — a v3 repo has
 			// no engine pin either. Check the v3 markers before telling the
@@ -161,6 +170,30 @@ func (s *Server) handleRepoStatus(w http.ResponseWriter, r *http.Request) {
 		Reason:          reason,
 		Format:          orchestrator.RepoFormatV4,
 	})
+}
+
+// gitReadFailureReason sorts a failed Git read by what went wrong, by error
+// type and HTTP status, never by the words. connection_error is kept for
+// certificate problems only, so its TLS wording is never shown for anything
+// else.
+//   - git_rate_limited: the host said Sharko asked too often; it clears itself.
+//   - git_auth_failed:  the host did not accept Sharko's Git token.
+//   - git_unreachable:  the host did not answer (network or timeout).
+//   - connection_error: a certificate (TLS) problem.
+//   - git_error:        anything else; no guess about the cause.
+func gitReadFailureReason(err error) string {
+	if gitprovider.IsRateLimited(err) {
+		return "git_rate_limited"
+	}
+	switch connectionFailureCodeFor(connectionKindGit, err) {
+	case verify.ERR_AUTH:
+		return "git_auth_failed"
+	case verify.ERR_NETWORK, verify.ERR_TIMEOUT:
+		return "git_unreachable"
+	case verify.ERR_TLS:
+		return "connection_error"
+	}
+	return "git_error"
 }
 
 // probeBootstrapSynced asks ArgoCD whether the bootstrap application is

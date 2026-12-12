@@ -3,6 +3,7 @@ package gitprovider
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -160,4 +161,21 @@ func TestGiteaCreateBranchOnEmptyRepoLive(t *testing.T) {
 		t.Fatalf("CreatePullRequest: %v", err)
 	}
 	t.Logf("opened PR %d", pr.ID)
+}
+
+// Live check: a raw read on a REAL empty Gitea repo (Gitea 1.22 answers 500
+// "no open git repo") must come back as "file not found". The fake-only tests
+// never saw this answer. Same SHARKO_T1_GITEA_* settings as the test above.
+func TestGiteaGetFileContentOnEmptyRepoLive(t *testing.T) {
+	url := os.Getenv("SHARKO_T1_GITEA_URL")
+	if url == "" {
+		t.Skip("SHARKO_T1_GITEA_URL not set")
+	}
+	p, err := NewGiteaProvider(url, os.Getenv("SHARKO_T1_GITEA_OWNER"), os.Getenv("SHARKO_T1_GITEA_REPO"), os.Getenv("SHARKO_T1_GITEA_TOKEN"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.GetFileContent(context.Background(), "sharko-engine.yaml", "main"); !errors.Is(err, ErrFileNotFound) {
+		t.Fatalf("an empty repo has no file; got %v", err)
+	}
 }

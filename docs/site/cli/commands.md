@@ -738,7 +738,9 @@ Exits 0 on valid, 1 on validation errors (printed to stderr).
 
 ### `sharko connect`
 
-Configure the active Git connection. Replaces the current connection.
+Adds a connection and makes it the active one. A connection with the same name is replaced.
+
+Before it saves anything, the command checks the Git details with the server. If Git turns them down, the command shows the server's reason and saves nothing.
 
 ```bash
 sharko connect \
@@ -751,7 +753,7 @@ sharko connect \
 | Flag | Description |
 |------|-------------|
 | `--name <name>` | Connection name (required) |
-| `--git-provider <provider>` | `github` or `azuredevops` (required) |
+| `--git-provider <provider>` | `github`, `azuredevops` or `gitea` (required) |
 | `--git-repo <url>` | Addons repository URL (required) |
 | `--git-token <token>` | PAT or access token. The command does not require this flag. |
 | `--argocd-url <url>` | ArgoCD server URL |
@@ -768,10 +770,17 @@ sharko connect list
 
 ### `sharko connect test`
 
-Test the current active connection (validates credentials and repo access).
+Test the active connection. It prints one line for Git and one for ArgoCD: `ok`, `failed` with the server's reason, or `not tested`. The command exits with code 1 when Git or ArgoCD failed.
 
 ```bash
 sharko connect test
+```
+
+```text
+Testing active connection...
+  Git:    ok
+  ArgoCD: failed. <the server's reason>
+Error: the connection test found a problem with ArgoCD. Fix it, then run sharko connect again with the same name.
 ```
 
 ### `sharko repair-connection`
@@ -917,10 +926,16 @@ sharko reset-admin
 | Flag | Description |
 |------|-------------|
 | `--kubeconfig <path>` | Path to kubeconfig file (defaults to `KUBECONFIG` env or `~/.kube/config`) |
-| `--namespace <ns>` | Kubernetes namespace where Sharko is installed |
-| `--secret <name>` | Name of the Sharko credentials Secret |
+| `--namespace <ns>` | The namespace Sharko runs in. Default: inside the Sharko pod, the pod's own namespace; elsewhere `SHARKO_NAMESPACE`, or `sharko` |
+| `--secret <name>` | The Secret Sharko keeps passwords in: your release name plus `-auth`. Default: inside the Sharko pod, the right name for your release; elsewhere `sharko-auth` (the name for a release called `sharko`) |
 
-Use this when you have lost access to the admin account and need to recover it. The command generates a new random password and prints it. Sharko then logs `admin` out everywhere, so a login made with the old password stops working. The next time you log in as `admin`, Sharko asks you to pick a new password.
+If your release is not called `sharko`, find the Secret with:
+
+```bash
+kubectl get secret -n <namespace> -l app.kubernetes.io/managed-by=sharko,app.kubernetes.io/component=auth
+```
+
+Use this when you have lost access to the admin account and need to recover it. If the `admin` user was deleted, switched off or is no longer an admin, the command puts it back as an admin that can log in, and keeps every other user. The command generates a new random password and prints it. Sharko then logs `admin` out everywhere, so a login made with the old password stops working. The next time you log in as `admin`, Sharko asks you to pick a new password.
 
 The command also writes the new password into the `sharko-initial-admin-secret` Secret, so you can read it with `kubectl`. If you made a Secret with that name yourself, the command leaves it as it is, and the new password is not in it.
 

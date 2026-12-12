@@ -199,3 +199,12 @@ describe('shouldShowConnectionErrorBanner', () => {
     ).toBe(false)
   })
 })
+
+describe('the new Git reasons keep the wizard shut and show the banner', () => {
+  for (const reason of ['git_auth_failed', 'git_unreachable', 'git_error'] as const) {
+    it(`${reason} does not open the wizard`, () => {
+      expect(shouldShowSetupWizard({ initialized: false, reason }, false)).toBe(false)
+      expect(shouldShowConnectionErrorBanner({ initialized: false, reason })).toBe(true)
+    })
+  }
+})

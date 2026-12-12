@@ -17,12 +17,14 @@ var refreshSecretsCmd = &cobra.Command{
 	Short: "Trigger secret reconciliation (every cluster, every add-on)",
 	Args:  refreshSecretsArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		_, status, err := apiPost("/api/v1/secrets/reconcile", nil)
+		body, status, err := apiPost("/api/v1/secrets/reconcile", nil)
 		if err != nil {
 			return err
 		}
 		if status != 202 {
-			return fmt.Errorf("unexpected status %d", status)
+			// The server's own sentence says why (a viewer, or the
+			// secrets part not running), so it is shown as is.
+			return printAPIError(body, status)
 		}
 		fmt.Println("Secret reconciliation triggered.")
 		return nil
