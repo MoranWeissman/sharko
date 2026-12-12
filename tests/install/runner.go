@@ -139,6 +139,7 @@ func newSuite(t *testing.T, opts suiteOpts) (*suite, runOpts) {
 		failed := t.Failed()
 		if failed {
 			s.saveDiagnostics()
+			s.writeFailedStep()
 		}
 		if s.hub.Name != "" {
 			if keep && (failed || stopAfter > 0) {
@@ -211,6 +212,7 @@ func runSteps(s *suite, o runOpts, steps []stepDef) {
 			s.reconnect(st.n)
 		}
 		t.Logf("=== STEP %d: %s (limit %s) ===", st.n, st.name, st.limit)
+		s.curStep = fmt.Sprintf("STEP %d (%s)", st.n, st.name)
 		start := time.Now()
 		st.fn()
 		took := time.Since(start)

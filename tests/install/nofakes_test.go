@@ -100,3 +100,43 @@ func TestNoCopiesOfDocsCommands(t *testing.T) {
 		}
 	}
 }
+
+// TestWizardSpecCannotFakeTheNetwork reads the browser test and fails if it
+// replaces a request or calls Sharko's own API. The browser may only do what a
+// person does on the screen, and call Gitea's API (a person closing or
+// merging a pull request in Gitea). Gitea's paths start with /api/v1/repos/;
+// Sharko has no such path.
+func TestWizardSpecCannotFakeTheNetwork(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join("wizard", "*.ts"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no wizard/*.ts files found (err=%v)", err)
+	}
+	bad := []string{"page." + "route(", "context." + "route(", "route." + "fulfill", "route." + "continue", "route." + "abort", "routeFrom" + "HAR"}
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(b)
+		for _, w := range bad {
+			if strings.Contains(text, w) {
+				t.Errorf("%s uses %s. The browser test must not replace what the browser sends or receives.", f, w)
+			}
+		}
+		for i, line := range strings.Split(text, "\n") {
+			rest := line
+			for {
+				k := strings.Index(rest, "/api/v1/")
+				if k < 0 {
+					break
+				}
+				after := rest[k+len("/api/v1/"):]
+				if !strings.HasPrefix(after, "repos/") {
+					t.Errorf("%s line %d names Sharko's API (%s...). The browser test may only use the screen, and Gitea's /api/v1/repos/ paths.", f, i+1, "/api/v1/")
+					break
+				}
+				rest = after
+			}
+		}
+	}
+}

@@ -4,7 +4,7 @@
 # Usage: install-nightly-summary.sh NEEDS_JSON [FAILED_STEP_DIR]
 #   NEEDS_JSON       a file with the `needs` object of the workflow (`${{ toJSON(needs) }}`),
 #                    or - to read it from stdin
-#   FAILED_STEP_DIR  optional folder with one failed-step-<job>.txt per failed job:
+#   FAILED_STEP_DIR  optional folder with failed-step-<job>*.txt files, one per failed leg:
 #                    the first "STEP n" line that failed
 # The table goes to $GITHUB_STEP_SUMMARY when it is set, and always to stdout.
 set -euo pipefail
@@ -55,11 +55,16 @@ for job in $jobs; do
     *)
       shown="FAILED"
       failed=1
-      if [ -n "$steps_dir" ] && [ -f "$steps_dir/failed-step-$job.txt" ]; then
-        step="$(head -n 1 "$steps_dir/failed-step-$job.txt" | tr '|' '/')"
-      else
-        step="not recorded"
+      step=""
+      if [ -n "$steps_dir" ]; then
+        # One file per failed leg (a matrix job has several): failed-step-<job>*.txt
+        for f in "$steps_dir"/failed-step-"$job"*.txt; do
+          [ -f "$f" ] || continue
+          line="$(head -n 1 "$f" | tr '|' '/')"
+          step="${step:+$step ; }$line"
+        done
       fi
+      [ -n "$step" ] || step="not recorded"
       ;;
   esac
   echo "| $(name_of "$job") | $shown | $step |" >>"$out"

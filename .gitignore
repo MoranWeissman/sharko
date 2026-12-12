@@ -82,3 +82,4 @@ docs/superpowers/
 .clone/
 
 .workflow-playbook/
+tests/install/wizard/node_modules/

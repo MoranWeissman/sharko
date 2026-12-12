@@ -110,6 +110,9 @@ func (s *suite) saveDiagnostics() {
 			w("gitea-clone-failed.txt", r.Out)
 		}
 	}
+	if s.t.Name() == "TestSetupWizard" {
+		s.copyWizardOutput(dir)
+	}
 	for _, f := range []string{"cli-transcript.txt", "api-calls.txt", "timings.txt"} {
 		if b, err := os.ReadFile(filepath.Join(s.runDir, f)); err == nil {
 			w(f, string(b))

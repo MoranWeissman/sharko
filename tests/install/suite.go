@@ -79,6 +79,8 @@ type suite struct {
 	httpc      *http.Client
 	api        *apiClient
 	stepLog    []stepResult
+	curStep    string         // "STEP n (name)" of the step that is running
+	failNote   string         // one more line for failed-step-<test>.txt
 	docs       *docsteps.Docs // the marked blocks of docs/site, read once in step 0
 }
 
