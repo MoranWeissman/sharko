@@ -731,7 +731,7 @@ default is `default`. A variant changes only what the table says. Nothing on the
 |---------|------------------|----------------|-----|--------------|
 | `default` | `argocd` | the docs' (v3.5.3) | Gitea | nothing. This is the run described above. |
 | `gitops-ns` | `gitops` | the docs' | Gitea | Sharko is installed with the one setting the docs name, `argocdNamespace`. `connect` leaves `--argocd-namespace` out. After the first run it checks the saved connection, the engine pin file in Git, the AppProject and every ApplicationSet, the Role and RoleBinding of Sharko, and the cluster Secrets. At the very end it checks that the namespace `argocd` does not exist on the hub, and runs the [Check your install](../getting-started/check-your-install.md) steps against `spoke1`. |
-| `argocd-oldest` | `argocd` | the first version in `ui/src/generated/argocd-tested-range.json` | Gitea | The suite looks up the newest Helm chart that installs exactly that ArgoCD, checks that ArgoCD says that version, and that the System page data shows it inside the tested range. |
+| `argocd-oldest` | `argocd` | the newest ArgoCD that a Helm chart installs in the same minor line as the first version in `ui/src/generated/argocd-tested-range.json` | Gitea | The suite looks up the newest Helm chart whose ArgoCD is in the oldest tested minor line (for example v3.3), installs it, checks that `/api/version` says that chart's ArgoCD version, that this version is inside the tested range, and that the System page data shows the same version. |
 | `github` | `argocd` | the docs' | a private GitHub scratch repo | Sharko is connected to GitHub. ArgoCD reads a private repo. At the end no pull request and no branch but `main` is left. Skipped without a token. |
 
 The other tests (`TestInstallChangeAddons`, `TestInstallClustersAndPeople`, the upgrade test and the wizard
@@ -757,9 +757,12 @@ make test-install INSTALL_VARIANT=github      # only from a network that can rea
   tested with ArgoCD vX.Y to vA.B" in `operator/install-argocd.md` does not match the tested range file, or the
   ArgoCD version the docs install is outside it. When the weekly ArgoCD matrix job moves the range, this fails
   until the docs move too.
-- If no Helm chart installs the oldest tested ArgoCD, the `argocd-oldest` leg fails with: "no argo-cd chart
-  installs ArgoCD <version>; the tested range file and the Helm repo disagree". That is a finding, not a flake:
-  change the range file or the docs, do not loosen the check.
+- The first tested version is an exact patch version (for example v3.3.14), and the Helm repo may have no
+  chart for it. So the `argocd-oldest` leg takes the newest chart whose ArgoCD is in the same minor line (v3.3).
+  That changes what "the oldest" means: it is the oldest tested minor line, at the newest patch a chart
+  installs, not the exact first tested patch. If no chart has an ArgoCD in that line, the leg fails with: "no
+  argo-cd chart installs an ArgoCD in the v3.3 line; the tested range file and the Helm repo disagree". That is
+  a finding, not a flake: change the range file or the docs, do not loosen the check.
 
 **GitHub scratch repo, set up once by the owner** (about 10 minutes, with the private account only):
 
@@ -784,7 +787,9 @@ ArgoCD to refresh after a merge, users wait 3 minutes for every change. That wou
 variant only (the same three tests as before). A pull request with the `install-variants` label, a manual run
 and the nightly run also run `gitops-ns`, `argocd-oldest` and `github`. The `github` leg has its own
 concurrency group, so two runs never share the scratch repo. `release-gate-install` in `release.yml` runs the
-same legs; the release evidence gate has one line for it, and fails when any leg fails. If someone makes one of
+default variant only (the three tests), and the release evidence gate fails when one of them fails. The three
+variant legs are **report-only for now**: they run every night and show red or green there, and they are not
+in the release gate. They become hard gates after three green nightly runs in a row. If someone makes one of
 these jobs a required check, the matrix names ("Install and use (gitops-ns) / TestInstallAndUse") are the
 strings to use, and renaming a leg later breaks that.
 
@@ -796,9 +801,18 @@ blocks of that page, so the page and the check cannot drift apart. Its unit test
 `go test ./...` with a pretend Sharko. The `gitops-ns` leg runs it for real at the end of the suite.
 
 ```
-make verify-install SHARKO_URL=https://sharko.example.com VERIFY_CLUSTER=my-cluster \
-  SHARKO_VERIFY_USER=admin SHARKO_VERIFY_PASSWORD=...
+export SHARKO_URL=https://sharko.example.com
+export VERIFY_CLUSTER=my-cluster
+export SHARKO_VERIFY_USER=admin
+export SHARKO_VERIFY_PASSWORD='...'   # export it, so it is not on a command line or in `ps`
+make verify-install
 ```
+
+The check has no go test time limit (`-timeout 0`). Every wait stops at its own deadline and the clean-up
+runs after that, so a time limit from outside would only kill it before the clean-up. When your Sharko asks
+for a review, the check prints the link of each pull request it opens (the `Review and merge:` line) and
+waits for you to merge it. It waits for the merge that switches the add-on off before it removes the
+add-on, because the server refuses to remove an add-on that is still on.
 
 Never run it against anything but your own Sharko, or the suite's own kind install.
 

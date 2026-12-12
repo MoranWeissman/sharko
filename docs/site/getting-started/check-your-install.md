@@ -14,7 +14,7 @@ The check adds one small test add-on to a cluster, waits until it runs, and then
 
 ## What it leaves behind
 
-The check opens pull requests in your Git repository: one to add the test add-on and turn it on, one to turn it off, and one to remove it. If your Sharko merges pull requests by itself, that is 3 merged pull requests (2 to 4 with the branches Sharko cleans up). If your Sharko asks for a review of every change, you merge each pull request yourself in your Git host. The check waits for you.
+The check opens pull requests in your Git repository: one to add the test add-on and turn it on, one to turn it off, and one to remove it. If your Sharko merges pull requests by itself, that is 3 pull requests. If your Sharko asks for a review of every change, you merge each pull request yourself in your Git host. The check waits for you.
 
 Nothing else stays. The namespace `sharko-verify` may stay on the cluster. An empty namespace is harmless, and you can delete it by hand.
 
@@ -99,7 +99,7 @@ You should see `Removing addon sharko-verify... done`. Merge the pull request if
 
 ## Run the same steps with one command
 
-If you have a copy of the Sharko source code, one command runs all of the steps above. It reads the commands out of this page, so the page and the check cannot drift apart.
+If you have a copy of the Sharko source code, one command runs all of the steps above. It reads the commands out of this page, so the page and the check cannot drift apart. The command needs Go installed on your computer, and the copy of the source code must be at the same version as your Sharko (check out the tag of your version, for example `git checkout v4.1.0`). A copy at another version can have different steps on this page.
 
 ```bash
 export SHARKO_URL=https://sharko.your-domain.com
