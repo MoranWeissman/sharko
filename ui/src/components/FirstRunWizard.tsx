@@ -2114,6 +2114,11 @@ export function FirstRunWizard({
       // Clear any local state derived from the deleted connection.
       setForm({ ...emptyForm })
       setLoadedConnectionName(null)
+      // The saved settings and the "fields I touched" memory belong to the
+      // deleted connection. The wizard now stays mounted through the refresh
+      // (no app-wide spinner), so they must not reach the new connection.
+      setSavedSettings({})
+      touchedFieldsRef.current.clear()
       setTestStatus({ git: 'idle', argocd: 'idle' })
       // App.tsx watches connections.length — refresh + jump to step 1.
       refreshConnections()

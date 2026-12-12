@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useCallback } from 'react'
+import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { api } from '@/services/api'
 import type { ConnectionResponse } from '@/services/models'
@@ -20,11 +20,20 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
+  // True once a load has succeeded. After that, a refresh is a quiet
+  // background update: it must NOT set `loading`, because App.tsx swaps the
+  // whole app for a spinner while `loading` is true, which unmounts the page
+  // the user is on and throws away its state (the green "Saved" message after
+  // saving Settings). The spinner is for the first load, and for a retry
+  // after a failed load, only.
+  const loadedOnce = useRef(false)
+
   const fetchConnections = useCallback(() => {
-    setLoading(true)
+    if (!loadedOnce.current) setLoading(true)
     setError(null)
     api.getConnections()
       .then(res => {
+        loadedOnce.current = true
         setConnections(res.connections)
         setActive(res.active_connection || (res.connections.length > 0 ? res.connections[0].name : null))
       })
