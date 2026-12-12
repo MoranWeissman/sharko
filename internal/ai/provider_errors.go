@@ -113,6 +113,18 @@ func FailureSentence(err error) string {
 	return FailedSeeLogSentence
 }
 
+// ProviderRefused reports whether err is an AI provider's answer that a second
+// try cannot change: the provider said no to the request, the key or the
+// credit (a 4xx other than 429). A limit that clears (429), a provider with a
+// problem of its own (5xx) and a call that never got an answer are not.
+func ProviderRefused(err error) bool {
+	var own *ownWordsError
+	if !errors.As(err, &own) {
+		return false
+	}
+	return own.status >= 400 && own.status < 500 && own.status != 429
+}
+
 // statusMeaning is Sharko's plain sentence for a status code.
 func statusMeaning(provider string, status int) string {
 	selfHosted := provider == string(ProviderOllama)

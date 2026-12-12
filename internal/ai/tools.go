@@ -1269,7 +1269,7 @@ func (e *ToolExecutor) getPodLogs(ctx context.Context, appName, namespace, podNa
 
 	logs, err := e.ac.GetPodLogs(ctx, appName, namespace, podName, container, tailLines)
 	if err != nil {
-		return fmt.Sprintf("Could not fetch logs for pod %s: %v", podName, err), nil
+		return fmt.Sprintf("Could not fetch logs for pod %s: %s.", podName, toolFailureReason(err)), nil
 	}
 
 	// Truncate to 3000 chars to keep context manageable

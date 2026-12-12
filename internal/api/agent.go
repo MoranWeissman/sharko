@@ -65,6 +65,7 @@ var (
 // @Success 200 {object} map[string]interface{} "Agent response with session_id"
 // @Failure 400 {object} map[string]interface{} "Bad request"
 // @Failure 500 {object} map[string]interface{} "Internal error"
+// @Failure 502 {object} map[string]interface{} "The AI provider refused the request, the key or the credit; trying again will not help"
 // @Failure 503 {object} map[string]interface{} "AI is not configured, or no active Git or ArgoCD connection"
 // @Router /agent/chat [post]
 func (s *Server) handleAgentChat(w http.ResponseWriter, r *http.Request) {
@@ -154,7 +155,13 @@ func (s *Server) handleAgentChat(w http.ResponseWriter, r *http.Request) {
 
 	response, err := sess.agent.Chat(ctx, message, callerRole(r))
 	if err != nil {
-		writeStepFailure(w, r, http.StatusInternalServerError, "ai_chat", ai.FailureSentence(err), err)
+		// A provider that said no to the key, the credit or the request is not
+		// Sharko's own fault and a second try changes nothing: 502, not 500.
+		status := http.StatusInternalServerError
+		if ai.ProviderRefused(err) {
+			status = http.StatusBadGateway
+		}
+		writeStepFailure(w, r, status, "ai_chat", ai.FailureSentence(err), err)
 		return
 	}
 

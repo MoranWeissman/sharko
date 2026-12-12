@@ -1336,6 +1336,13 @@ const docTemplate = `{
                             "additionalProperties": true
                         }
                     },
+                    "502": {
+                        "description": "The AI provider refused the request, the key or the credit; trying again will not help",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
                     "503": {
                         "description": "AI is not configured, or no active Git or ArgoCD connection",
                         "schema": {

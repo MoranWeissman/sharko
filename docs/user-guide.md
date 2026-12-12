@@ -828,6 +828,8 @@ There is no dedicated AI page. The AI is always available as a side panel from a
 
 **Investigation-first protocol:** The AI uses a tool-first approach — it queries live cluster and ArgoCD data before providing advice, rather than speculating based on the error message alone. For example, when investigating an upgrade error, the AI checks the actual ArgoCD application events and pod logs before suggesting a fix.
 
+**Roles:** The tools that change things (enable or disable an addon, sync or refresh an app, update a catalog version) and the pod log tool (`get_pod_logs`, because logs can hold secrets) need the operator role. A viewer who asks for them is told which role is needed.
+
 **AI tools include** (as of v1.16.0): list clusters, get cluster detail, get addon status, query ArgoCD app health/events/logs, compare Helm versions, fetch changelog, get ArgoCD cluster connection status (`get_argocd_cluster_connection`), enable/disable addons, sync/refresh ArgoCD apps.
 
 ### Observability
