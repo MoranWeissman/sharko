@@ -131,6 +131,7 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 403 {object} map[string]interface{} "Forbidden"
 // @Failure 404 {object} map[string]interface{} "No user has this name"
+// @Failure 409 {object} map[string]interface{} "The change would leave no admin who can log in"
 // @Failure 500 {object} map[string]interface{} "The user could not be saved"
 // @Router /users/{username} [put]
 func (s *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
@@ -197,6 +198,7 @@ func (s *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 403 {object} map[string]interface{} "Forbidden"
 // @Failure 404 {object} map[string]interface{} "No user has this name"
+// @Failure 409 {object} map[string]interface{} "The change would leave no admin who can log in"
 // @Failure 500 {object} map[string]interface{} "The user could not be removed"
 // @Router /users/{username} [delete]
 func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
@@ -212,6 +214,15 @@ func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 
 	if s.authStore.GetUser(username) == nil {
 		writeError(w, http.StatusNotFound, fmt.Sprintf("user %q not found", username))
+		return
+	}
+
+	// A delete that would leave no admin who can log in is refused here,
+	// before any key is revoked, so a refused delete keeps the user's keys.
+	// DeleteUser checks again on the list it writes, for two changes at the
+	// same time.
+	if err := s.authStore.CheckNotLastAdmin(username); err != nil {
+		writeUserStoreError(w, r, "delete_user", "check the user list", err)
 		return
 	}
 
@@ -239,7 +250,7 @@ func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 			sentence = fmt.Sprintf(UserNotDeletedKeysRevokedSentence, username)
 		}
 		switch {
-		case auth.IsNotFoundError(err):
+		case auth.IsNotFoundError(err), auth.IsLastAdminError(err):
 			sentence = err.Error()
 		case s.authStore.GetUser(username) == nil:
 			// The user is already out of the user list (see DeleteUser),
@@ -472,11 +483,14 @@ func writeUserStoreError(w http.ResponseWriter, r *http.Request, step, what stri
 
 // userErrorStatus picks the status for an error from CreateUser,
 // UpdateUser, DeleteUser or ResetPassword: 404 when the user does not exist,
-// 400 when anything else the caller asked for was wrong, 500 when saving to
+// 409 when the change would leave no enabled admin, 400 when anything else the caller asked for was wrong, 500 when saving to
 // storage failed.
 func userErrorStatus(err error) int {
 	if auth.IsNotFoundError(err) {
 		return http.StatusNotFound
+	}
+	if auth.IsLastAdminError(err) {
+		return http.StatusConflict
 	}
 	if auth.IsInputError(err) {
 		return http.StatusBadRequest

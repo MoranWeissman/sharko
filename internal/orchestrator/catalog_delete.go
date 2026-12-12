@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/MoranWeissman/sharko/internal/config"
+	"github.com/MoranWeissman/sharko/internal/gitops"
 	"github.com/MoranWeissman/sharko/internal/gitprovider"
 	"github.com/MoranWeissman/sharko/internal/logging"
 	"github.com/MoranWeissman/sharko/internal/models"
@@ -184,9 +185,40 @@ func (o *Orchestrator) v4ClusterFootprintForAddon(ctx context.Context, addonName
 	return enabledOn, strayValues, nil
 }
 
+// v4ClusterFileEditsForAddon returns, per cluster-addons/<cluster>.yaml path,
+// the new file body with addonName's entry dropped. Files without an entry
+// for the add-on are left out. Call it only after the add-on is known to be
+// enabled nowhere.
+func (o *Orchestrator) v4ClusterFileEditsForAddon(ctx context.Context, addonName string) (map[string][]byte, error) {
+	specs, err := o.v4AllClusterAddonsSpecs(ctx, addonName)
+	if err != nil {
+		return nil, err
+	}
+	edits := map[string][]byte{}
+	for _, spec := range specs {
+		if _, ok := spec.Addons[addonName]; !ok {
+			continue
+		}
+		p, err := v4ClusterAddonsPath(spec.Cluster)
+		if err != nil {
+			continue
+		}
+		data, exists := o.readFileIfExists(ctx, p)
+		if !exists {
+			continue
+		}
+		body, err := gitops.RemoveClusterAddonsAddon(data, spec.Cluster, addonName)
+		if err != nil {
+			return nil, fmt.Errorf("removing %s from %s: %w", addonName, p, err)
+		}
+		edits[p] = body
+	}
+	return edits, nil
+}
+
 // DeleteFromCatalog removes one addon's entry from catalog.yaml — and any
-// values/global/<addon>.yaml and stray values/clusters/*/<addon>.yaml
-// alongside it — and commits the lot as one pull request.
+// values/global/<addon>.yaml, stray values/clusters/*/<addon>.yaml and the
+// add-on's entries in cluster-addons/*.yaml alongside it — and commits the lot as one pull request.
 func (o *Orchestrator) DeleteFromCatalog(ctx context.Context, req DeleteFromCatalogRequest) (*GitResult, error) {
 	if req.Name == "" {
 		return nil, fmt.Errorf("%w: addon name is required", ErrCatalogRequestInvalid)
@@ -243,6 +275,20 @@ func (o *Orchestrator) DeleteFromCatalog(ctx context.Context, req DeleteFromCata
 	}
 	existingDeletePaths = append(existingDeletePaths, strayValues...)
 
+	// A cluster that switched the add-on off still has an "enabled: false"
+	// entry for it in cluster-addons/<cluster>.yaml. Drop those entries in
+	// the same pull request so no entry is left behind. Only this add-on's
+	// block goes; the rest of each file is kept as it is.
+	clusterFileEdits, err := o.v4ClusterFileEditsForAddon(ctx, req.Name)
+	if err != nil {
+		return nil, err
+	}
+	clusterFilePaths := make([]string, 0, len(clusterFileEdits))
+	for p := range clusterFileEdits {
+		clusterFilePaths = append(clusterFilePaths, p)
+	}
+	sort.Strings(clusterFilePaths)
+
 	// Story A of epic NO-LEFTOVERS-2026-11-29, LO-09: two removals opened
 	// at the same time both edit catalog.yaml, and once one was merged Git
 	// could not merge the other, with nothing said before. Look for open
@@ -258,7 +304,7 @@ func (o *Orchestrator) DeleteFromCatalog(ctx context.Context, req DeleteFromCata
 	if !req.Yes && !req.DryRun {
 		return nil, &CatalogDeleteConfirmationError{
 			Addon:        req.Name,
-			FilesRemoved: append([]string{config.AddonCatalogPath}, existingDeletePaths...),
+			FilesRemoved: append(append([]string{config.AddonCatalogPath}, existingDeletePaths...), clusterFilePaths...),
 			Warnings:     warnings,
 		}
 	}
@@ -288,6 +334,14 @@ func (o *Orchestrator) DeleteFromCatalog(ctx context.Context, req DeleteFromCata
 				Diff:   o.buildFileDiff(p, old, nil, "delete"),
 			})
 		}
+		for _, p := range clusterFilePaths {
+			old, _ := o.readFileIfExists(ctx, p)
+			previews = append(previews, FilePreview{
+				Path:   p,
+				Action: "update",
+				Diff:   o.buildFileDiff(p, old, clusterFileEdits[p], "update"),
+			})
+		}
 		return &GitResult{
 			DryRun: &DryRunResult{
 				EffectiveAddons: []string{},
@@ -300,6 +354,9 @@ func (o *Orchestrator) DeleteFromCatalog(ctx context.Context, req DeleteFromCata
 	}
 
 	files := map[string][]byte{config.AddonCatalogPath: catalogBody}
+	for p, body := range clusterFileEdits {
+		files[p] = body
+	}
 	gitResult, err := o.commitChangesWithMeta(ctx, files, existingDeletePaths, strings.ToLower(title),
 		o.prMeta(req.AutoMerge, OpCodeCatalogDelete, title, "", req.Name))
 	if err != nil {

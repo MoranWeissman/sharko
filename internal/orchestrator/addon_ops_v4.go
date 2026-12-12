@@ -396,7 +396,7 @@ func (o *Orchestrator) EnableAddonV4(ctx context.Context, req EnableAddonV4Reque
 	// a request that is already going to be refused should not also go
 	// out to the secrets backend.
 	if len(problems) == 0 {
-		problems = o.v4PushCredentialProblems(ctx, merged, req.Cluster)
+		problems = o.v4SecretDeliveryProblems(ctx, merged, req.Cluster)
 	}
 	if len(problems) > 0 {
 		return nil, &V4SemanticValidationError{Cluster: req.Cluster, Addon: req.Addon, Problems: problems}
@@ -458,7 +458,7 @@ func (o *Orchestrator) EnableAddonV4(ctx context.Context, req EnableAddonV4Reque
 				EffectiveAddons: []string{req.Addon},
 				FilesToWrite:    previews,
 				PRTitle:         fmt.Sprintf("%s enable addon %s on cluster %s", o.gitops.CommitPrefix, req.Addon, req.Cluster),
-				SecretsToCreate: []string{},
+				SecretsToCreate: v4PushSecretsToCreate(merged, req.Cluster),
 			},
 			Warnings: warnings,
 		}, nil

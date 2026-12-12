@@ -432,6 +432,9 @@ func (o *Orchestrator) AddToCatalog(ctx context.Context, req AddToCatalogRequest
 
 	var existingClusterAddons, updatedClusterAddons []byte
 	var clusterValuesScaffolds []valuesScaffold
+	// The Secrets Sharko would create on the cluster for the enable half
+	// (names only). Stays [] for a catalog-only add: nothing runs anywhere.
+	secretsToCreate := []string{}
 	if req.EnableOnCluster != "" {
 		// The assignment file is rewritten whole, so a swallowed read
 		// error would open a pull request wiping every other addon on this
@@ -450,6 +453,7 @@ func (o *Orchestrator) AddToCatalog(ctx context.Context, req AddToCatalogRequest
 				return nil, err
 			}
 			warnings = append(warnings, addonWarnings...)
+			secretsToCreate = append(secretsToCreate, v4PushSecretsToCreate(view[name], req.EnableOnCluster)...)
 
 			updatedClusterAddons, err = gitops.SetClusterAddonsAddon(
 				updatedClusterAddons, req.EnableOnCluster, name, true, nil, nil)
@@ -545,7 +549,7 @@ func (o *Orchestrator) AddToCatalog(ctx context.Context, req AddToCatalogRequest
 					EffectiveAddons: names,
 					FilesToWrite:    previews,
 					PRTitle:         o.gitops.CommitPrefix + " " + strings.ToLower(title),
-					SecretsToCreate: []string{},
+					SecretsToCreate: secretsToCreate,
 				},
 				Warnings: warnings,
 			},
@@ -760,6 +764,11 @@ func (o *Orchestrator) checkEnableReady(ctx context.Context, clusterName, addonN
 	deepMergeYAMLMaps(mergedValues, clusterValues)
 
 	problems, warnings := o.validateV4AddonInputs(entry, mergedValues)
+	// Same order as EnableAddonV4: the secret-delivery checks only run when
+	// nothing else is wrong.
+	if len(problems) == 0 {
+		problems = o.v4SecretDeliveryProblems(ctx, entry, clusterName)
+	}
 	if len(problems) > 0 {
 		return nil, &V4SemanticValidationError{Cluster: clusterName, Addon: addonName, Problems: problems}
 	}

@@ -87,6 +87,9 @@ Sharko's labels) is left as it is in both modes.`,
 			fmt.Printf("Deleted stale %s/%s (writeInitialSecret=false; not recreated).\n", namespace, initialAdminSecretName)
 		}
 
+		if result.RestoredAdminAccount {
+			fmt.Println(auth.AdminRestoredSentence)
+		}
 		fmt.Printf("Admin password has been reset.\n")
 		fmt.Printf("New password: %s\n", result.NewPassword)
 		fmt.Println()
@@ -112,6 +115,9 @@ type resetAdminResult struct {
 	// LeftHandMadeInitialAdminSecret: sharko-initial-admin-secret is there
 	// but Sharko did not make it, so it was not deleted or changed.
 	LeftHandMadeInitialAdminSecret bool
+	// RestoredAdminAccount: "admin" was missing from the user list, switched
+	// off, or not an admin, and was put back as an enabled admin.
+	RestoredAdminAccount bool
 }
 
 // runResetAdmin is the testable core of `sharko reset-admin`. It updates the
@@ -150,6 +156,16 @@ func runResetAdmin(ctx context.Context, clientset kubernetes.Interface, namespac
 		return result, fmt.Errorf("failed to read Secret %s/%s: %w", namespace, initialAdminSecretName, err)
 	}
 	handMade := initial != nil && !auth.IsSharkoMadeInitialAdminSecret(initial)
+
+	// A login needs "admin" in the user list and switched on, with the
+	// admin role. Put it back first, so the password printed below works.
+	// When this fails nothing else has changed: the old password still
+	// works where it did.
+	restored, err := auth.RestoreAdminAccount(ctx, clientset, namespace, secretName)
+	if err != nil {
+		return result, fmt.Errorf("could not put the admin account back in the user list: %w", err)
+	}
+	result.RestoredAdminAccount = restored
 
 	// Generate a new 32-char password and bcrypt-hash it.
 	password := resetGeneratePassword(32)
@@ -365,10 +381,25 @@ func resetDetectNamespace() string {
 	return "sharko"
 }
 
+// resetDefaultSecretName is the default of --secret: the Secret the server
+// keeps passwords in. Inside the Sharko pod the chart sets
+// SHARKO_AUTH_SECRET_NAME (and SHARKO_SECRET_NAME), so the default is right
+// for any release name. Elsewhere it is "sharko-auth", the name for the
+// release "sharko". Same rule as the server (internal/auth/store.go).
+func resetDefaultSecretName() string {
+	if name := strings.TrimSpace(os.Getenv("SHARKO_AUTH_SECRET_NAME")); name != "" {
+		return name
+	}
+	if name := strings.TrimSpace(os.Getenv("SHARKO_SECRET_NAME")); name != "" {
+		return name + "-auth"
+	}
+	return "sharko-auth"
+}
+
 func init() {
 	resetAdminCmd.Flags().String("kubeconfig", "", "Path to kubeconfig file (defaults to KUBECONFIG env or ~/.kube/config)")
 	resetAdminCmd.Flags().String("namespace", resetDetectNamespace(), "Kubernetes namespace where Sharko is installed")
-	resetAdminCmd.Flags().String("secret", "sharko-auth", "Name of the Secret Sharko keeps passwords in (<release>-auth)")
+	resetAdminCmd.Flags().String("secret", resetDefaultSecretName(), "Name of the Secret Sharko keeps passwords in: your release name plus -auth (inside the Sharko pod the default is already right)")
 
 	rootCmd.AddCommand(resetAdminCmd)
 }

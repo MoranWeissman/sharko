@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"reflect"
 	"strings"
@@ -20,6 +21,7 @@ import (
 	"github.com/MoranWeissman/sharko/internal/authz"
 	"github.com/MoranWeissman/sharko/internal/models"
 	"github.com/MoranWeissman/sharko/internal/orchestrator"
+	"github.com/MoranWeissman/sharko/internal/providers"
 	"github.com/MoranWeissman/sharko/internal/remoteclient"
 )
 
@@ -242,6 +244,9 @@ func (s *Server) handleEnableAddonV4(w http.ResponseWriter, r *http.Request) {
 	orch := orchestrator.New(&s.gitMu, s.credProvider(), ac, git, s.gitopsConfig(), s.repoPaths, nil)
 	s.attachPRTracker(orch)
 	orch.SetSecretManagement(s.addonSecretDefs, s.secretFetcher, remoteclient.NewClientFromKubeconfig)
+	// A `required_for: install` secret whose value is not in the secrets
+	// store refuses the enable (gap walk C2, finding 1).
+	orch.SetPushSecretSource(s.pushSecretSource())
 
 	result, orchErr := orch.EnableAddonV4(ctx, req)
 	if orchErr != nil {
@@ -357,4 +362,34 @@ func (s *Server) handleDisableAddonV4(w http.ResponseWriter, r *http.Request) {
 		Resource: fmt.Sprintf("cluster:%s addon:%s", clusterName, addonName),
 	})
 	writeJSON(w, http.StatusOK, withAttributionWarning(result, tokRes))
+}
+
+// newAddonSecretProvider is the factory pushSecretSource opens the store
+// with. A seam for tests; production is providers.NewAddonSecretProvider,
+// the same factory cmd/sharko/serve.go builds the secrets reconciler's
+// reader with, so the enable gate reads exactly where the delivery reads.
+var newAddonSecretProvider = providers.NewAddonSecretProvider
+
+// pushSecretSource returns the reader the addon-enable gate uses to check
+// that a `required_for: install` secret's value is really in the secrets
+// store (orchestrator/push_source_gate.go). The store is opened only when
+// the gate calls it — an addon with no such secret never touches it.
+//
+// (nil, nil) means no secrets store is set up; an error means one is set
+// up but could not be opened. The error goes to the log as a value (the
+// log sink replaces its words with their kind) and never into the answer.
+func (s *Server) pushSecretSource() orchestrator.PushSecretSourceFn {
+	return func() (orchestrator.SecretValueFetcher, error) {
+		cfg := s.addonSecretCfg()
+		if cfg == nil || cfg.Type == "" {
+			return nil, nil
+		}
+		p, err := newAddonSecretProvider(*cfg)
+		if err != nil {
+			slog.Warn("[secrets] could not open the secrets store to check an addon's secret",
+				"type", cfg.Type, "error", err)
+			return nil, err
+		}
+		return p, nil
+	}
 }

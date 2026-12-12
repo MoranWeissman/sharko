@@ -1522,3 +1522,103 @@ func TestGiteaProviderGetFileContent_EmptyList_CancelledCheckIsAnError(t *testin
 		t.Fatalf("want context.Canceled, got content %q err %v", got, err)
 	}
 }
+
+// giteaRaw500Fake answers like Gitea 1.22 does for a repo with no commits: the
+// raw endpoint says 500 "no open git repo". repoStatus/repoBody decide what the
+// repo endpoint says.
+func giteaRaw500Fake(t *testing.T, repoStatus int, repoBody string) *httptest.Server {
+	t.Helper()
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/api/v1/version":
+			w.Write([]byte(`{"version":"1.22.6"}`))
+		case r.URL.Path == "/api/v1/repos/o/r":
+			w.WriteHeader(repoStatus)
+			w.Write([]byte(repoBody))
+		case strings.HasPrefix(r.URL.Path, "/api/v1/repos/o/r/raw/"):
+			w.WriteHeader(500)
+			w.Write([]byte(`{"message":"no open git repo"}`))
+		default:
+			t.Errorf("unexpected path: %s", r.URL.Path)
+			w.WriteHeader(404)
+		}
+	}))
+}
+
+func TestGiteaGetFileContent_Raw500OnEmptyRepoIsNotFound(t *testing.T) {
+	srv := giteaRaw500Fake(t, 200, `{"name":"r","empty":true}`)
+	defer srv.Close()
+	p, err := NewGiteaProvider(srv.URL, "o", "r", "tok")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = p.GetFileContent(context.Background(), "sharko-engine.yaml", "main")
+	if !errors.Is(err, ErrFileNotFound) {
+		t.Fatalf("500 on an empty repo must be ErrFileNotFound, got %v", err)
+	}
+}
+
+func TestGiteaGetFileContent_Raw500OnPopulatedRepoStaysBroken(t *testing.T) {
+	srv := giteaRaw500Fake(t, 200, `{"name":"r","empty":false}`)
+	defer srv.Close()
+	p, _ := NewGiteaProvider(srv.URL, "o", "r", "tok")
+	_, err := p.GetFileContent(context.Background(), "sharko-engine.yaml", "main")
+	if err == nil || errors.Is(err, ErrFileNotFound) {
+		t.Fatalf("a real 500 must stay an error, got %v", err)
+	}
+}
+
+func TestGiteaGetFileContent_Raw500AndRepoReadFailsStaysBroken(t *testing.T) {
+	srv := giteaRaw500Fake(t, 500, `{"message":"boom"}`)
+	defer srv.Close()
+	p, _ := NewGiteaProvider(srv.URL, "o", "r", "tok")
+	_, err := p.GetFileContent(context.Background(), "sharko-engine.yaml", "main")
+	if err == nil || errors.Is(err, ErrFileNotFound) {
+		t.Fatalf("when the repo cannot be read either, keep the error, got %v", err)
+	}
+}
+
+// A wrong token answers 401 on every call, /version included. Building the
+// provider must not make that call, so the caller can tell "no connection"
+// from "the Git host said no".
+func TestGiteaProvider_BuildingItDoesNotCallTheHost(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.WriteHeader(401)
+		w.Write([]byte(`{"message":"user does not exist [uid: 0, name: ]"}`))
+	}))
+	defer srv.Close()
+	p, err := NewGiteaProvider(srv.URL, "o", "r", "bad")
+	if err != nil {
+		t.Fatalf("building must not fail on a bad token: %v", err)
+	}
+	if calls != 0 {
+		t.Fatalf("building made %d calls to the host", calls)
+	}
+	// The first real call keeps the HTTP status.
+	err = p.TestConnection(context.Background())
+	if got := HTTPStatusOf(err); got != 401 {
+		t.Fatalf("want status 401 on the error, got %d (%v)", got, err)
+	}
+}
+
+func TestGiteaProvider_EveryWriteKeepsTheHTTPStatus(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(403)
+		w.Write([]byte(`{"message":"nope"}`))
+	}))
+	defer srv.Close()
+	p, _ := NewGiteaProvider(srv.URL, "o", "r", "tok")
+	ctx := context.Background()
+	for name, err := range map[string]error{
+		"CreateBranch":     p.CreateBranch(ctx, "b", "main"),
+		"CreateFile":       p.CreateOrUpdateFile(ctx, "f", []byte("x"), "b", "m"),
+		"DeleteBranch":     p.DeleteBranch(ctx, "b"),
+		"GetBranchHeadSHA": func() error { _, e := p.GetBranchHeadSHA(ctx, "b"); return e }(),
+	} {
+		if got := HTTPStatusOf(err); got != 403 {
+			t.Errorf("%s: want status 403, got %d (%v)", name, got, err)
+		}
+	}
+}

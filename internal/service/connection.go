@@ -371,6 +371,10 @@ func (s *ConnectionService) Create(req models.CreateConnectionRequest) error {
 	if conn.Name == "" || conn.Name == "default" {
 		conn.Name = deriveConnectionName(conn.Git)
 	}
+	// Values declared in Git (SHARKO_CONN_* settings) win, the same rule the
+	// background sync uses. Applying them here means a Set Up pressed right
+	// after saving never runs on a value the sync was about to replace.
+	config.MergeConnectionFromEnv(&conn)
 	if err := s.store.SaveConnection(conn); err != nil {
 		return err
 	}
