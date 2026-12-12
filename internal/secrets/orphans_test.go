@@ -77,7 +77,7 @@ func planAndScan(t *testing.T, r *Reconciler) {
 	if err != nil {
 		t.Fatalf("planPushes: %v", err)
 	}
-	r.scanOrphans(ctx, plan)
+	r.scanOrphans(ctx, plan, true)
 }
 
 // TestScanOrphans_ReportsUnclaimedLabeledAndAnnotatedSecret is locked
@@ -158,7 +158,7 @@ func TestScanOrphans_ZeroPushDefinitions_StillScansAndFindsOrphans(t *testing.T)
 		t.Fatal("plan.clusters is empty — the cluster list must be read even with zero push definitions")
 	}
 
-	r.scanOrphans(ctx, plan)
+	r.scanOrphans(ctx, plan, true)
 
 	got := r.OrphanedSecrets()
 	if len(got) != 1 || got[0].Name != "old-redis-secret" {
