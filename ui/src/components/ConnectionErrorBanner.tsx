@@ -37,6 +37,17 @@ export const GIT_LIMIT_BANNER_HEADING = "Your Git host is limiting Sharko's requ
 export const GIT_LIMIT_BANNER_BODY =
   'GitHub, or the Git host you use, says Sharko has asked too often. Nothing is broken, and nothing in Settings needs changing. It clears by itself. Try again in a moment.'
 
+/** Words of the bars for a saved Git connection that does not work. Pinned by exact text. */
+export const GIT_AUTH_BANNER_HEADING = "Your Git host did not accept Sharko's Git token."
+export const GIT_AUTH_BANNER_BODY =
+  'The token may have expired or been deleted. Replace it in Settings → Connection.'
+export const GIT_UNREACHABLE_BANNER_HEADING = "Sharko can't reach your Git host right now."
+export const GIT_UNREACHABLE_BANNER_BODY =
+  'Check the repository address in Settings → Connection, and that the Git host is up.'
+export const GIT_ERROR_BANNER_HEADING = "Sharko couldn't read your Git repository."
+export const GIT_ERROR_BANNER_BODY =
+  'Check the repository address and the Git token in Settings → Connection.'
+
 type BannerAction = 'settings' | 'repair' | 'none'
 
 interface BannerContent {
@@ -51,7 +62,25 @@ function bannerContent(reason?: RepoStatusReason): BannerContent {
     case 'connection_error':
       return {
         heading: "Sharko can't reach your Git connection right now.",
-        body: "Sharko reached your Git host but couldn't verify it — often a TLS or certificate problem (for example a corporate proxy that inspects traffic).",
+        body: "Sharko reached your Git host but couldn't verify it. This is a TLS or certificate problem (for example a corporate proxy that inspects traffic).",
+        action: 'settings',
+      }
+    case 'git_auth_failed':
+      return {
+        heading: GIT_AUTH_BANNER_HEADING,
+        body: GIT_AUTH_BANNER_BODY,
+        action: 'settings',
+      }
+    case 'git_unreachable':
+      return {
+        heading: GIT_UNREACHABLE_BANNER_HEADING,
+        body: GIT_UNREACHABLE_BANNER_BODY,
+        action: 'settings',
+      }
+    case 'git_error':
+      return {
+        heading: GIT_ERROR_BANNER_HEADING,
+        body: GIT_ERROR_BANNER_BODY,
         action: 'settings',
       }
     case 'git_rate_limited':

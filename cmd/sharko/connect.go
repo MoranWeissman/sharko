@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
@@ -68,8 +69,31 @@ Examples:
 			"set_as_default": false,
 		}
 
+		// Check the Git details first, the same way the UI does, so a
+		// wrong token or address is not saved and made active.
+		fmt.Print("Checking the Git details... ")
+		respBody, status, err := apiPost("/api/v1/connections/test-credentials", body)
+		if err != nil {
+			fmt.Println("failed")
+			return err
+		}
+		if status != 200 {
+			fmt.Println("failed")
+			return printAPIError(respBody, status)
+		}
+		var check connectionTestResult
+		if err := json.Unmarshal(respBody, &check); err != nil {
+			fmt.Println("failed")
+			return fmt.Errorf("invalid response: %w", err)
+		}
+		if check.Git.Status == connectionTestError {
+			fmt.Println("failed")
+			return fmt.Errorf(connectGitRefusedSentence, strings.TrimSuffix(strings.TrimSpace(check.Git.Message), "."))
+		}
+		fmt.Println("ok")
+
 		fmt.Printf("Creating connection %q... ", name)
-		respBody, status, err := apiPost("/api/v1/connections/", body)
+		respBody, status, err = apiPost("/api/v1/connections/", body)
 		if err != nil {
 			fmt.Println("failed")
 			return err
@@ -159,25 +183,92 @@ var connectTestCmd = &cobra.Command{
 	Use:   "test",
 	Short: "Test the active connection",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		fmt.Print("Testing active connection... ")
+		fmt.Println("Testing active connection...")
 		respBody, status, err := apiPost("/api/v1/connections/test", nil)
 		if err != nil {
-			fmt.Println("failed")
 			return err
 		}
 		if status != 200 {
-			fmt.Println("failed")
 			return printAPIError(respBody, status)
 		}
-		fmt.Println("ok")
 
-		var result struct {
-			Status  string `json:"status"`
-			Message string `json:"message"`
+		// The server answers 200 whatever the result. The result of each
+		// part is in git.status and argocd.status: ok, error or not_tested.
+		var result connectionTestResult
+		if err := json.Unmarshal(respBody, &result); err != nil {
+			return fmt.Errorf("invalid response: %w", err)
 		}
-		if err := json.Unmarshal(respBody, &result); err == nil && result.Message != "" {
-			fmt.Printf("  %s\n", result.Message)
+		printConnectionTestPart("Git:   ", result.Git)
+		printConnectionTestPart("ArgoCD:", result.Argocd)
+
+		gitFailed := result.Git.Status == connectionTestError
+		argocdFailed := result.Argocd.Status == connectionTestError
+		switch {
+		case gitFailed && argocdFailed:
+			return fmt.Errorf(connectTestFailedSentence, "Git and ArgoCD")
+		case gitFailed:
+			return fmt.Errorf(connectTestFailedSentence, "Git")
+		case argocdFailed:
+			return fmt.Errorf(connectTestFailedSentence, "ArgoCD")
 		}
 		return nil
 	},
+}
+
+// connectionTestError is the status of a part of a connection test that
+// failed. "not_tested" is neither a pass nor a failure.
+const (
+	connectionTestError     = "error"
+	connectionTestOK        = "ok"
+	connectionTestNotTested = "not_tested"
+)
+
+// connectTestFailedSentence is the error of `sharko connect test` when a
+// part failed. %s is "Git", "ArgoCD" or "Git and ArgoCD".
+const connectTestFailedSentence = "the connection test found a problem with %s. Fix it, then run sharko connect again with the same name."
+
+// connectGitRefusedSentence is the error of `sharko connect` when the Git
+// check before saving failed. %s is the server's own sentence.
+const connectGitRefusedSentence = "Sharko checked the Git details first and Git turned them down: %s. Nothing was saved."
+
+// connectionTestPart is one part (git or argocd) of the answer of
+// POST /connections/test and POST /connections/test-credentials.
+type connectionTestPart struct {
+	Status    string `json:"status"`
+	Message   string `json:"message"`
+	Hint      string `json:"hint"`
+	RequestID string `json:"request_id"`
+}
+
+type connectionTestResult struct {
+	Git    connectionTestPart `json:"git"`
+	Argocd connectionTestPart `json:"argocd"`
+}
+
+// printConnectionTestPart prints one line for a part of a connection test,
+// with the server's own sentence when it sent one.
+func printConnectionTestPart(label string, p connectionTestPart) {
+	var line string
+	switch p.Status {
+	case connectionTestOK:
+		line = "ok"
+	case connectionTestError:
+		line = "failed"
+	case connectionTestNotTested:
+		line = "not tested"
+	case "":
+		line = "no answer"
+	default:
+		line = p.Status
+	}
+	if msg := strings.TrimSpace(p.Message); msg != "" {
+		line += ". " + msg
+	}
+	fmt.Printf("  %s %s\n", label, line)
+	if hint := strings.TrimSpace(p.Hint); hint != "" {
+		fmt.Printf("          %s\n", hint)
+	}
+	if p.RequestID != "" && p.Status == connectionTestError {
+		fmt.Printf("          Request id: %s\n", p.RequestID)
+	}
 }

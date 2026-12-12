@@ -52,7 +52,7 @@ func TestPlainConnectionError(t *testing.T) {
 			if strings.Contains(got, tt.err.Error()) {
 				t.Fatalf("plain message leaked the raw error text: %q", got)
 			}
-			if !strings.HasPrefix(got, "Sharko can't reach") && !strings.HasPrefix(got, "Sharko can") {
+			if !strings.HasPrefix(got, "Sharko can't reach") && !strings.HasPrefix(got, "Sharko can") && !strings.HasPrefix(got, "ArgoCD ") {
 				t.Fatalf("expected message to open in plain first-person Sharko voice, got %q", got)
 			}
 		})
@@ -110,19 +110,23 @@ func TestConnectionErrorFields_KindAwareAuthHint(t *testing.T) {
 	}
 }
 
-// TestConnectionErrorFields_ArgocdAuthFailure_KeepsSentinelHint — the "cluster
-// → current text" half of M9: kinds other than git/vault (here, argocd via
-// its own argocd.ErrTokenInvalid sentinel) must keep shapeError's existing,
-// already-correct hint untouched by the git/vault override.
-func TestConnectionErrorFields_ArgocdAuthFailure_KeepsSentinelHint(t *testing.T) {
+// TestConnectionErrorFields_ArgocdAuthFailure_OwnSentence — F2 C: an ArgoCD
+// token ArgoCD refuses is told in one whole sentence (so no hint half) and
+// never in the cluster's kubeconfig words.
+func TestConnectionErrorFields_ArgocdAuthFailure_OwnSentence(t *testing.T) {
 	err := fmt.Errorf("checking token: %w", argocd.ErrTokenInvalid)
 	body := connectionErrorFields(connectionKindArgoCD, err)
-	hint, _ := body["hint"].(string)
-	const wantHint = "check the ArgoCD token in Settings → Connection and replace it if it's expired."
-	if hint != wantHint {
-		t.Errorf("hint = %q, want exactly %q (the Settings page is named Connection)", hint, wantHint)
+	const want = "ArgoCD did not accept Sharko's token. Make a new token for the sharko account in ArgoCD and paste it here."
+	if got, _ := body["message"].(string); got != want {
+		t.Errorf("message = %q, want exactly %q", got, want)
 	}
-	if strings.Contains(hint, "Git token") || strings.Contains(hint, "secrets-provider") {
-		t.Errorf("argocd kind must not get the git/vault override, got %q", hint)
+	if hint, _ := body["hint"].(string); hint != "" {
+		t.Errorf("a whole sentence has no hint half, got %q", hint)
+	}
+	if body["code"] != "ERR_AUTH" {
+		t.Errorf("code = %v, want ERR_AUTH", body["code"])
+	}
+	if strings.Contains(fmt.Sprint(body), "kubeconfig") {
+		t.Errorf("ArgoCD answer must not talk about a kubeconfig: %v", body)
 	}
 }

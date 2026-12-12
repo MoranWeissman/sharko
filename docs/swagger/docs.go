@@ -8081,7 +8081,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Checks whether the GitOps repository has been bootstrapped (the engine pin at sharko-engine.yaml exists on the base branch) AND whether the ArgoCD bootstrap Application is Synced + Healthy. The wizard gate in the UI uses bootstrap_synced to auto-open the recovery wizard when the cluster-side bootstrap is missing or degraded even though the repo files are present — except for reason \"argocd_auth_failed\" (ArgoCD refused Sharko's token), \"argocd_forbidden\" (ArgoCD refused Sharko's token with a 403 — the token is valid but lacks permission to read applications), or \"argocd_unreachable\" (Sharko could not get a usable answer from ArgoCD), which are credential/permission/connectivity problems the wizard cannot fix, so the UI surfaces those as a banner instead of re-opening setup.",
+                "description": "Checks whether the GitOps repository has been bootstrapped (the engine pin at sharko-engine.yaml exists on the base branch) AND whether the ArgoCD bootstrap Application is Synced + Healthy. The wizard gate in the UI uses bootstrap_synced to auto-open the recovery wizard when the cluster-side bootstrap is missing or degraded even though the repo files are present — except for reasons \"git_auth_failed\" (the Git host did not accept Sharko's Git token), \"git_unreachable\" (the Git host did not answer), \"git_error\" (the repo could not be read for another reason), \"argocd_auth_failed\" (ArgoCD refused Sharko's token), \"argocd_forbidden\" (ArgoCD refused Sharko's token with a 403 — the token is valid but lacks permission to read applications), or \"argocd_unreachable\" (Sharko could not get a usable answer from ArgoCD), which are credential/permission/connectivity problems the wizard cannot fix, so the UI surfaces those as a banner instead of re-opening setup.",
                 "produces": [
                     "application/json"
                 ],
@@ -9621,6 +9621,13 @@ const docTemplate = `{
                             "additionalProperties": true
                         }
                     },
+                    "409": {
+                        "description": "The change would leave no admin who can log in",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
                     "500": {
                         "description": "The user could not be saved",
                         "schema": {
@@ -9684,6 +9691,13 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "No user has this name",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "409": {
+                        "description": "The change would leave no admin who can log in",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true

@@ -265,7 +265,19 @@ import (
 // users store Sharko owns and copies an existing install's users into it
 // once. Its log lines carry Secret and ConfigMap names and a key count, never
 // a hash or a password, and it does not search for credential characters.
-const wantSweptGoFiles = 472
+//
+// 472 since gap walk C2 finding 1 added
+// internal/orchestrator/push_source_gate.go. It checks, before an addon is
+// turned on, that each `required_for: install` secret's value can be read
+// from the secrets store. Its one log line carries the addon, Secret, key
+// and store path names — never the value and no error text at all — and it
+// does not search for credential characters.
+//
+// 473 since the cluster connection check (F9) added
+// internal/api/cluster_connection_probe.go. It runs the read-only check of a
+// registered cluster's connection. It makes no log call that carries an error
+// text and does not search for credential characters.
+const wantSweptGoFiles = 473
 
 // logGuardSites is THE LIST. Every slog call in the swept directories that
 // touches an error or an opaque payload appears here exactly once, keyed by
@@ -289,19 +301,20 @@ var logGuardSites = []logGuardSite{
 	{file: "internal/ai/memory.go", fn: "load", msg: "failed to parse agent memory", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/ai/memory.go", fn: "save", msg: "failed to marshal agent memory", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/ai/memory.go", fn: "save", msg: "failed to save agent memory", carriers: "ident:err", verdict: "sink"},
-	{file: "internal/api/adopt_finish.go", fn: "FinishAdoptOnPRComplete", msg: "adopt finish: adopted, but the waiting mark could not be taken off", carriers: "ident:err", verdict: "sink"},
-	{file: "internal/api/adopt_finish.go", fn: "FinishAdoptOnPRComplete", msg: "adopt finish: could not read the cluster's ArgoCD connection", carriers: "ident:err", verdict: "sink"},
-	{file: "internal/api/adopt_finish.go", fn: "FinishAdoptOnPRComplete", msg: "adopt finish: pull request closed, but the waiting mark could not be taken off", carriers: "ident:err", verdict: "sink"},
-	{file: "internal/api/adopt_finish.go", fn: "FinishAdoptOnPRComplete", msg: "adopt finish: pull request merged, but Sharko could not take ownership of the ArgoCD connection — Sharko tries again", carriers: "ident:err", verdict: "sink"},
-	{file: "internal/api/adopt_finish.go", fn: "FinishAdoptOnPRComplete", msg: "adopt finish: took ownership, but could not mark the connection adopted", carriers: "ident:err", verdict: "sink"},
-	{file: "internal/api/adopt_finish.go", fn: "FinishAdoptOnPRComplete", msg: "adopt finish: adopted, but could not record when on the connection", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/api/addon_ops_v4.go", fn: "pushSecretSource", msg: "[secrets] could not open the secrets store to check an addon's secret", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/api/adopt_finish.go", fn: "finishAdoptCluster", msg: "adopt finish: adopted, but the waiting mark could not be taken off", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/api/adopt_finish.go", fn: "finishAdoptCluster", msg: "adopt finish: could not read the cluster's ArgoCD connection", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/api/adopt_finish.go", fn: "finishAdoptCluster", msg: "adopt finish: pull request closed, but the waiting mark could not be taken off", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/api/adopt_finish.go", fn: "finishAdoptCluster", msg: "adopt finish: pull request merged, but Sharko could not take ownership of the ArgoCD connection — Sharko tries again", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/api/adopt_finish.go", fn: "finishAdoptCluster", msg: "adopt finish: took ownership, but could not mark the connection adopted", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/api/adopt_finish.go", fn: "finishAdoptCluster", msg: "adopt finish: adopted, but could not record when on the connection", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/adopt_unfinished.go", fn: "settleAdoptUnfinished", msg: "could not read the tracked pull requests, so no cluster is shown as an adopt or take over that did not finish", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/clusters.go", fn: "argocdKnowsCluster", msg: "[cluster-get] could not ask ArgoCD whether it knows the cluster", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/clusters_discover.go", fn: "handleDiscoverClusters", msg: "[cluster-discover] could not read ArgoCD's cluster Secrets, sending the list without secret names", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/orchestrator/catalog_delete.go", fn: "openCatalogPRs", msg: "catalog removal: could not list open pull requests", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/orchestrator/catalog_delete.go", fn: "v4AllClusterAddonsSpecs", msg: "catalog delete: a cluster file is not valid", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/orchestrator/takeover.go", fn: "findOpenJoinPR", msg: "adopt or take over: could not list open pull requests", carriers: "ident:err", verdict: "sink"},
-	{file: "internal/orchestrator/adopt_v4.go", fn: "adoptSingleClusterV4", msg: "could not put the adopt waiting mark back on the cluster's ArgoCD connection", carriers: "ident:markErr", verdict: "sink"},
+	{file: "internal/orchestrator/adopt_v4.go", fn: "prepareAdoptV4", msg: "could not put the adopt waiting mark back on the cluster's ArgoCD connection", carriers: "ident:markErr", verdict: "sink"},
 	{file: "internal/orchestrator/git_helpers.go", fn: "commitChangesWithMeta", msg: "could not put the waiting mark on the cluster's ArgoCD connection", carriers: "ident:markErr", verdict: "sink"},
 	{file: "internal/api/clusters_takeover.go", fn: "handleClusterTakeover", msg: "take over: the pull request is open but the auto-merge did not go through", carriers: "ident:gitErr", verdict: "sink"},
 	{file: "internal/api/clusters_takeover.go", fn: "handleClusterTakeover", msg: "take over: Git is done, but Sharko could not take ownership of the cluster's ArgoCD connection", carriers: "ident:swapErr", verdict: "sink"},
@@ -332,6 +345,7 @@ var logGuardSites = []logGuardSite{
 	{file: "internal/api/connection_repair.go", fn: "repairAddonLabelsOnly", msg: "[connection-repair] the labels-only repair did not complete", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/init.go", fn: "runBootstrapSteps", msg: "failed to add repository to ArgoCD", carriers: "ident:addRepoErr", verdict: "sink"},
 	{file: "internal/api/init.go", fn: "runInitOperation", msg: "failed to delete branch after merge", carriers: "ident:delErr", verdict: "sink"},
+	{file: "internal/api/init.go", fn: "runInitOperation", msg: "failed to delete branch after the setup pull request was closed", carriers: "ident:delErr", verdict: "sink"},
 	{file: "internal/api/migration.go", fn: "CompleteMigrationHandoffOnMerge", msg: "error", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/migration.go", fn: "CompleteMigrationHandoffOnMerge", msg: "migration handoff", carriers: "ident:report.ApplicationSets", verdict: "safe", reason: "the slice holds ArgoCD ApplicationSet NAMES that the handoff retired. A resource name is the operator’s own, it is already visible in ArgoCD, and none of it comes from a credentials backend or a chart repository."},
 	{file: "internal/api/prs.go", fn: "handleListMergedPRs", msg: "[prs] could not read the merged pull requests from the Git host", carriers: "ident:err", verdict: "sink"},
@@ -467,7 +481,7 @@ var logGuardSites = []logGuardSite{
 	{file: "internal/orchestrator/cluster.go", fn: "RegisterCluster", msg: "failed to add cluster entry to cluster-addons.yaml — continuing with values file only", carriers: "ident:addEntryErr", verdict: "sink"},
 	{file: "internal/orchestrator/git_helpers.go", fn: "commitChangesWithMeta", msg: "failed to delete branch after merge", carriers: "ident:delErr", verdict: "sink"},
 	{file: "internal/orchestrator/git_helpers.go", fn: "dropStrayBranch", msg: "could not delete a branch left over from a failed try", carriers: "ident:err", verdict: "sink"},
-	{file: "internal/orchestrator/adopt_v4.go", fn: "adoptSingleClusterV4", msg: "could not record the open adopt pull request again", carriers: "ident:trackErr", verdict: "sink"},
+	{file: "internal/orchestrator/adopt_v4.go", fn: "prepareAdoptV4", msg: "could not record the open adopt pull request again", carriers: "ident:trackErr", verdict: "sink"},
 	{file: "internal/orchestrator/git_helpers.go", fn: "commitChangesWithMeta", msg: "could not record a pull request in the PR tracker", carriers: "ident:trackErr", verdict: "sink"},
 	{file: "internal/orchestrator/remove.go", fn: "finishRemove", msg: "could not confirm Sharko's ownership label on the ArgoCD cluster Secret — refusing to delete it", carriers: "ident:labelErr", verdict: "sink"},
 	{file: "internal/orchestrator/remove.go", fn: "finishRemove", msg: "could not fetch credentials for remote secret cleanup", carriers: "ident:credErr", verdict: "sink"},

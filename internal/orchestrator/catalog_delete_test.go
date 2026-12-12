@@ -305,3 +305,40 @@ func TestDeleteFromCatalog_RefusesV3Repo(t *testing.T) {
 		t.Fatalf("expected ErrV3RepoUnsupported, got %v", err)
 	}
 }
+
+// TestDeleteFromCatalog_DropsDisabledEntriesFromClusterFiles: after the
+// add-on is switched off everywhere, removing it from the catalog must also
+// drop its "enabled: false" entry from every cluster-addons file, in the same
+// pull request, and keep the other add-ons.
+func TestDeleteFromCatalog_DropsDisabledEntriesFromClusterFiles(t *testing.T) {
+	git := newCatalogDeleteFakeGit()
+	o := newV4TestOrchestratorForDelete(t, git)
+	seedCatalogForEdit(t, git.mockGitProvider, config.AddonCatalogSpec{
+		Addons: map[string]config.AddonCatalogEntry{
+			"cert-manager": {RepoURL: "https://charts.jetstack.io", Chart: "cert-manager", Version: "1.14.5"},
+			"vault":        {RepoURL: "https://helm.releases.hashicorp.com", Chart: "vault", Version: "0.27.0"},
+		},
+	})
+	for _, c := range []string{"dev-eu", "prod-us"} {
+		seedClusterAddonsEnabled(t, git, c, "cert-manager", false)
+		p, _ := v4ClusterAddonsPath(c)
+		body, err := gitops.SetClusterAddonsAddon(git.files[p], c, "vault", true, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		git.files[p] = body
+	}
+	if _, err := o.DeleteFromCatalog(context.Background(), DeleteFromCatalogRequest{Name: "cert-manager", Yes: true}); err != nil {
+		t.Fatalf("DeleteFromCatalog: %v", err)
+	}
+	for _, c := range []string{"dev-eu", "prod-us"} {
+		p, _ := v4ClusterAddonsPath(c)
+		got := string(git.files[p])
+		if strings.Contains(got, "cert-manager") {
+			t.Errorf("%s still has cert-manager:\n%s", p, got)
+		}
+		if !strings.Contains(got, "vault") {
+			t.Errorf("%s lost vault:\n%s", p, got)
+		}
+	}
+}

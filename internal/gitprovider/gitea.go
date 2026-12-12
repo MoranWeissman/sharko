@@ -29,7 +29,7 @@ type GiteaProvider struct {
 // the SDK appends /api/v1 automatically.
 // The token is used for authentication.
 func NewGiteaProvider(baseURL, owner, repo, token string) (*GiteaProvider, error) {
-	client, err := gitea.NewClient(baseURL, gitea.SetToken(token))
+	client, err := gitea.NewClient(baseURL, gitea.SetToken(token), gitea.SetGiteaVersion(""))
 	if err != nil {
 		return nil, fmt.Errorf("create gitea client: %w", err)
 	}
@@ -75,13 +75,13 @@ func commitIdentityFor(attr CommitAttribution) gitea.Identity {
 func (g *GiteaProvider) TestConnection(ctx context.Context) error {
 	_, resp, err := g.client.GetRepo(g.owner, g.repo)
 	if err != nil {
-		return fmt.Errorf("test connection: %w", err)
+		return fmt.Errorf("test connection: %w", withStatus(respOf(resp), err))
 	}
 	if resp == nil {
 		return fmt.Errorf("test connection: nil response")
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("test connection: unexpected status %d", resp.StatusCode)
+		return (&HTTPStatusError{Status: resp.StatusCode, Err: fmt.Errorf("test connection: unexpected status %d", resp.StatusCode)})
 	}
 	slog.Info("gitea connection ok", "owner", g.owner, "repo", g.repo)
 	return nil
@@ -94,10 +94,10 @@ func (g *GiteaProvider) TestConnection(ctx context.Context) error {
 func (g *GiteaProvider) GetBranchHeadSHA(_ context.Context, branch string) (string, error) {
 	b, resp, err := g.client.GetRepoBranch(g.owner, g.repo, branch)
 	if err != nil {
-		return "", fmt.Errorf("get branch head sha: %w", err)
+		return "", fmt.Errorf("get branch head sha: %w", withStatus(respOf(resp), err))
 	}
 	if resp != nil && (resp.StatusCode < 200 || resp.StatusCode >= 300) {
-		return "", fmt.Errorf("get branch head sha: unexpected status %d", resp.StatusCode)
+		return "", (&HTTPStatusError{Status: resp.StatusCode, Err: fmt.Errorf("get branch head sha: unexpected status %d", resp.StatusCode)})
 	}
 	if b == nil || b.Commit == nil || b.Commit.ID == "" {
 		return "", fmt.Errorf("get branch head sha: branch %q returned no commit id", branch)
@@ -116,13 +116,22 @@ func (g *GiteaProvider) GetFileContent(ctx context.Context, filePath, ref string
 		if resp != nil && resp.StatusCode == 404 {
 			return nil, fmt.Errorf("get file content: path %q at ref %q: %w", filePath, ref, ErrFileNotFound)
 		}
-		return nil, fmt.Errorf("get file content: %w", err)
+		// Gitea 1.22 answers a raw read on a repo with no commits with
+		// 500 "no open git repo", not 404. Never match the words: ask the
+		// repo whether it is empty. An empty repo has no file; anything
+		// else keeps the original error so a real 500 still shows.
+		if resp != nil && (resp.StatusCode < 200 || resp.StatusCode >= 300) {
+			if repo, _, repoErr := g.client.GetRepo(g.owner, g.repo); repoErr == nil && repo != nil && repo.Empty {
+				return nil, fmt.Errorf("get file content: path %q at ref %q: the repository has no commits yet: %w", filePath, ref, ErrFileNotFound)
+			}
+		}
+		return nil, fmt.Errorf("get file content: %w", withStatus(respOf(resp), err))
 	}
 	if resp == nil {
 		return nil, fmt.Errorf("get file content: nil response")
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("get file content: unexpected status %d", resp.StatusCode)
+		return nil, (&HTTPStatusError{Status: resp.StatusCode, Err: fmt.Errorf("get file content: unexpected status %d", resp.StatusCode)})
 	}
 	// Gitea 1.22 answers 200 with the body `[]` (an empty directory
 	// listing) instead of 404 when the repo has no commits yet, or when the
@@ -153,9 +162,9 @@ func (g *GiteaProvider) isRealFile(ctx context.Context, filePath, ref string) (b
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
-	repo, _, err := g.client.GetRepo(g.owner, g.repo)
+	repo, resp, err := g.client.GetRepo(g.owner, g.repo)
 	if err != nil {
-		return false, fmt.Errorf("read the repo: %w", err)
+		return false, fmt.Errorf("read the repo: %w", withStatus(respOf(resp), err))
 	}
 	if repo != nil && repo.Empty {
 		return false, nil
@@ -173,7 +182,7 @@ func (g *GiteaProvider) isRealFile(ctx context.Context, filePath, ref string) (b
 			// listing: the path is a directory.
 			return false, nil
 		default:
-			return false, fmt.Errorf("read what is at the path: %w", err)
+			return false, fmt.Errorf("read what is at the path: %w", withStatus(respOf(resp), err))
 		}
 	}
 	return cr != nil && cr.Type == "file", nil
@@ -192,7 +201,7 @@ func (g *GiteaProvider) ListDirectory(ctx context.Context, dirPath, ref string) 
 		if resp != nil && resp.StatusCode == 404 {
 			return nil, fmt.Errorf("list directory: path %q at ref %q: %w", dirPath, ref, ErrFileNotFound)
 		}
-		return nil, fmt.Errorf("list directory: %w", err)
+		return nil, fmt.Errorf("list directory: %w", withStatus(respOf(resp), err))
 	}
 	if resp == nil {
 		return nil, fmt.Errorf("list directory: nil response")
@@ -201,7 +210,7 @@ func (g *GiteaProvider) ListDirectory(ctx context.Context, dirPath, ref string) 
 		return nil, fmt.Errorf("list directory: path %q at ref %q: %w", dirPath, ref, ErrFileNotFound)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("list directory: unexpected status %d", resp.StatusCode)
+		return nil, (&HTTPStatusError{Status: resp.StatusCode, Err: fmt.Errorf("list directory: unexpected status %d", resp.StatusCode)})
 	}
 
 	names := make([]string, 0, len(contents))
@@ -234,13 +243,13 @@ func (g *GiteaProvider) ListPullRequests(ctx context.Context, state string) ([]P
 
 	prs, resp, err := g.client.ListRepoPullRequests(g.owner, g.repo, opt)
 	if err != nil {
-		return nil, fmt.Errorf("list pull requests: %w", err)
+		return nil, fmt.Errorf("list pull requests: %w", withStatus(respOf(resp), err))
 	}
 	if resp == nil {
 		return nil, fmt.Errorf("list pull requests: nil response")
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("list pull requests: unexpected status %d", resp.StatusCode)
+		return nil, (&HTTPStatusError{Status: resp.StatusCode, Err: fmt.Errorf("list pull requests: unexpected status %d", resp.StatusCode)})
 	}
 
 	result := make([]PullRequest, 0, len(prs))
@@ -337,13 +346,13 @@ func (g *GiteaProvider) initEmptyRepo(ctx context.Context, branchName string) er
 	}
 	_, resp, err := g.client.CreateFile(g.owner, g.repo, "README.md", opt)
 	if err != nil {
-		return fmt.Errorf("creating initial commit: %w", err)
+		return fmt.Errorf("creating initial commit: %w", withStatus(respOf(resp), err))
 	}
 	if resp == nil {
 		return fmt.Errorf("creating initial commit: nil response")
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("creating initial commit: unexpected status %d", resp.StatusCode)
+		return (&HTTPStatusError{Status: resp.StatusCode, Err: fmt.Errorf("creating initial commit: unexpected status %d", resp.StatusCode)})
 	}
 	return nil
 }
@@ -365,13 +374,13 @@ func (g *GiteaProvider) CreateBranch(ctx context.Context, branchName, fromRef st
 		_, resp, err = g.client.CreateBranch(g.owner, g.repo, opt)
 	}
 	if err != nil {
-		return fmt.Errorf("create branch: %w", err)
+		return fmt.Errorf("create branch: %w", withStatus(respOf(resp), err))
 	}
 	if resp == nil {
 		return fmt.Errorf("create branch: nil response")
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("create branch: unexpected status %d", resp.StatusCode)
+		return (&HTTPStatusError{Status: resp.StatusCode, Err: fmt.Errorf("create branch: unexpected status %d", resp.StatusCode)})
 	}
 	slog.Info("gitea branch created", "branch", branchName, "from", fromRef)
 	return nil
@@ -387,7 +396,7 @@ func (g *GiteaProvider) CreateOrUpdateFile(ctx context.Context, filePath string,
 		if resp != nil && resp.StatusCode == 404 {
 			return g.createFile(ctx, filePath, content, branch, commitMessage)
 		}
-		return fmt.Errorf("create or update file: check existence: %w", err)
+		return fmt.Errorf("create or update file: check existence: %w", withStatus(respOf(resp), err))
 	}
 	// File exists — use UpdateFile with the existing SHA.
 	if existing == nil {
@@ -412,13 +421,13 @@ func (g *GiteaProvider) createFile(ctx context.Context, filePath string, content
 	}
 	_, resp, err := g.client.CreateFile(g.owner, g.repo, filePath, opt)
 	if err != nil {
-		return fmt.Errorf("create file: %w", err)
+		return fmt.Errorf("create file: %w", withStatus(respOf(resp), err))
 	}
 	if resp == nil {
 		return fmt.Errorf("create file: nil response")
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("create file: unexpected status %d", resp.StatusCode)
+		return (&HTTPStatusError{Status: resp.StatusCode, Err: fmt.Errorf("create file: unexpected status %d", resp.StatusCode)})
 	}
 	slog.Info("gitea file created", "path", filePath, "branch", branch)
 	return nil
@@ -441,13 +450,13 @@ func (g *GiteaProvider) updateFile(ctx context.Context, filePath string, content
 	}
 	_, resp, err := g.client.UpdateFile(g.owner, g.repo, filePath, opt)
 	if err != nil {
-		return fmt.Errorf("update file: %w", err)
+		return fmt.Errorf("update file: %w", withStatus(respOf(resp), err))
 	}
 	if resp == nil {
 		return fmt.Errorf("update file: nil response")
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("update file: unexpected status %d", resp.StatusCode)
+		return (&HTTPStatusError{Status: resp.StatusCode, Err: fmt.Errorf("update file: unexpected status %d", resp.StatusCode)})
 	}
 	slog.Info("gitea file updated", "path", filePath, "branch", branch)
 	return nil
@@ -475,7 +484,7 @@ func (g *GiteaProvider) DeleteFile(ctx context.Context, filePath, branch, commit
 		if resp != nil && resp.StatusCode == 404 {
 			return fmt.Errorf("delete file: file %q not found on branch %q", filePath, branch)
 		}
-		return fmt.Errorf("delete file: get SHA: %w", err)
+		return fmt.Errorf("delete file: get SHA: %w", withStatus(respOf(resp), err))
 	}
 	if existing == nil {
 		return fmt.Errorf("delete file: path %q is not a file", filePath)
@@ -494,13 +503,13 @@ func (g *GiteaProvider) DeleteFile(ctx context.Context, filePath, branch, commit
 	}
 	resp, err = g.client.DeleteFile(g.owner, g.repo, filePath, opt)
 	if err != nil {
-		return fmt.Errorf("delete file: %w", err)
+		return fmt.Errorf("delete file: %w", withStatus(respOf(resp), err))
 	}
 	if resp == nil {
 		return fmt.Errorf("delete file: nil response")
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("delete file: unexpected status %d", resp.StatusCode)
+		return (&HTTPStatusError{Status: resp.StatusCode, Err: fmt.Errorf("delete file: unexpected status %d", resp.StatusCode)})
 	}
 	slog.Info("gitea file deleted", "path", filePath, "branch", branch)
 	return nil
@@ -516,13 +525,13 @@ func (g *GiteaProvider) CreatePullRequest(ctx context.Context, title, body, head
 	}
 	pr, resp, err := g.client.CreatePullRequest(g.owner, g.repo, opt)
 	if err != nil {
-		return nil, fmt.Errorf("create pull request: %w", err)
+		return nil, fmt.Errorf("create pull request: %w", withStatus(respOf(resp), err))
 	}
 	if resp == nil {
 		return nil, fmt.Errorf("create pull request: nil response")
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("create pull request: unexpected status %d", resp.StatusCode)
+		return nil, (&HTTPStatusError{Status: resp.StatusCode, Err: fmt.Errorf("create pull request: unexpected status %d", resp.StatusCode)})
 	}
 
 	result := &PullRequest{
@@ -573,7 +582,7 @@ func (g *GiteaProvider) MergePullRequest(ctx context.Context, prNumber int) erro
 			}
 			// Other errors (auth, transient network) → retry unless attempts exhausted.
 			if attempt == maxAttempts {
-				return fmt.Errorf("merge pull request #%d: get PR failed after %d attempts: %w", prNumber, maxAttempts, err)
+				return fmt.Errorf("merge pull request #%d: get PR failed after %d attempts: %w", prNumber, maxAttempts, withStatus(respOf(resp), err))
 			}
 			slog.Warn("gitea merge: get PR failed, retrying", "number", prNumber, "attempt", attempt, "error", err)
 			time.Sleep(g.mergePollDelay)
@@ -641,7 +650,7 @@ func (g *GiteaProvider) MergePullRequest(ctx context.Context, prNumber int) erro
 				continue
 			}
 			// Other non-2xx → fail immediately (hard error).
-			return fmt.Errorf("merge pull request: unexpected status %d", mergeResp.StatusCode)
+			return (&HTTPStatusError{Status: mergeResp.StatusCode, Err: fmt.Errorf("merge pull request: unexpected status %d", mergeResp.StatusCode)})
 		}
 
 		// Success!
@@ -667,13 +676,13 @@ func (g *GiteaProvider) GetPullRequestStatus(ctx context.Context, prNumber int) 
 		if resp != nil && resp.StatusCode == 404 {
 			return "", fmt.Errorf("get pull request #%d: %w", prNumber, ErrPullRequestNotFound)
 		}
-		return "", fmt.Errorf("get pull request #%d: %w", prNumber, err)
+		return "", fmt.Errorf("get pull request #%d: %w", prNumber, withStatus(respOf(resp), err))
 	}
 	if resp == nil {
 		return "", fmt.Errorf("get pull request: nil response")
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return "", fmt.Errorf("get pull request: unexpected status %d", resp.StatusCode)
+		return "", (&HTTPStatusError{Status: resp.StatusCode, Err: fmt.Errorf("get pull request: unexpected status %d", resp.StatusCode)})
 	}
 
 	// Match GitHub + AzureDevOps vocabulary: "merged", "closed", "open".
@@ -690,14 +699,22 @@ func (g *GiteaProvider) GetPullRequestStatus(ctx context.Context, prNumber int) 
 func (g *GiteaProvider) DeleteBranch(ctx context.Context, branchName string) error {
 	_, resp, err := g.client.DeleteRepoBranch(g.owner, g.repo, branchName)
 	if err != nil {
-		return fmt.Errorf("delete branch %q: %w", branchName, err)
+		return fmt.Errorf("delete branch %q: %w", branchName, withStatus(respOf(resp), err))
 	}
 	if resp == nil {
 		return fmt.Errorf("delete branch: nil response")
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("delete branch: unexpected status %d", resp.StatusCode)
+		return (&HTTPStatusError{Status: resp.StatusCode, Err: fmt.Errorf("delete branch: unexpected status %d", resp.StatusCode)})
 	}
 	slog.Info("gitea branch deleted", "branch", branchName)
 	return nil
+}
+
+// respOf gives the plain HTTP response inside a Gitea SDK response, or nil.
+func respOf(r *gitea.Response) *http.Response {
+	if r == nil {
+		return nil
+	}
+	return r.Response
 }

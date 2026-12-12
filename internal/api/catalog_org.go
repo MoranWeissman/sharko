@@ -297,7 +297,13 @@ func (s *Server) handleAddToCatalog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	orch := s.attachPRTracker(orchestrator.New(&s.gitMu, nil, ac, git, s.gitopsConfig(), s.repoPaths, nil))
+	// The credentials provider and the secrets store are for the enable
+	// half of add-and-enable: it runs the same secret-delivery checks a
+	// plain enable runs (can Sharko reach the cluster, can it read each
+	// `required_for: install` secret's value), so the combined pull request
+	// never promises what the plain enable would refuse.
+	orch := s.attachPRTracker(orchestrator.New(&s.gitMu, s.credProvider(), ac, git, s.gitopsConfig(), s.repoPaths, nil))
+	orch.SetPushSecretSource(s.pushSecretSource())
 	// A Marketplace pick arrives with no version — the curated list ships
 	// none on purpose — so the server fills in the newest version it knows
 	// and that resolved pin is what lands in the pull request diff.

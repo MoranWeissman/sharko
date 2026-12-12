@@ -87,6 +87,21 @@ func gitHostReason(err error, merge bool) string {
 			return GitHostConflictReason
 		}
 	}
+	// Hosts without a typed error (Gitea) carry the HTTP status instead.
+	switch gitprovider.HTTPStatusOf(err) {
+	case http.StatusUnauthorized:
+		return GitHostTokenRejectedReason
+	case http.StatusForbidden:
+		return GitHostNotAllowedReason
+	case http.StatusNotFound:
+		return GitHostNotThereReason
+	case http.StatusMethodNotAllowed:
+		if merge {
+			return GitHostCannotMergeReason
+		}
+	case http.StatusConflict:
+		return GitHostConflictReason
+	}
 	if errors.Is(err, gitprovider.ErrFileNotFound) || errors.Is(err, gitprovider.ErrPullRequestNotFound) {
 		return GitHostNotThereReason
 	}

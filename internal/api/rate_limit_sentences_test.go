@@ -118,15 +118,15 @@ func TestRepoStatus_GitHubLimitIsNotAConnectionError(t *testing.T) {
 		t.Errorf("reason = %q, want git_rate_limited", body.Reason)
 	}
 
-	// A real failure still says connection_error.
+	// A real failure that is not a limit gets its own reason (a timeout is the host not answering).
 	srv2 := newTestServer()
 	srv2.publishGitopsCfg(orchestrator.GitOpsConfig{BaseBranch: "main"})
 	srv2.connSvc.SetGitProviderOverride(&handlerFakeGitProvider{getErr: errors.New("dial tcp: i/o timeout")})
 	w2 := httptest.NewRecorder()
 	NewRouter(srv2, nil).ServeHTTP(w2, httptest.NewRequest(http.MethodGet, "/api/v1/repo/status", nil))
 	_ = json.Unmarshal(w2.Body.Bytes(), &body)
-	if body.Reason != "connection_error" {
-		t.Errorf("a real failure must stay connection_error, got %q", body.Reason)
+	if body.Reason != "git_unreachable" {
+		t.Errorf("a timeout must say git_unreachable, got %q", body.Reason)
 	}
 }
 
