@@ -68,7 +68,9 @@ From the dashboard, you will see:
 - **Managed clusters** — clusters registered and managed by Sharko
 - A line for **discovered clusters** under the page title: "N clusters ArgoCD already knows that Sharko doesn't manage yet."
 
-The fastest first cluster is one **adopted** from that discovered list — a cluster ArgoCD already knows how to reach, so there is no credentials step to fill in. (Sharko's own credentials — a kubeconfig, a stored secret, or an EKS token — only matter later, for addons that push their own secrets to the cluster; a plain registration or adoption works without any of them.)
+On a new ArgoCD that list is empty. ArgoCD knows only the cluster it runs in, and that one is not a cluster Sharko can adopt, so the page says "Nothing connected yet". Then register your first cluster instead: [Try it on your laptop, steps 6 and 7](try-on-your-laptop.md#6-give-sharko-the-spokes-kubeconfig) shows the whole path with a second kind cluster, and [Managing Clusters](../user-guide/clusters.md) shows the three ways to hand Sharko a cluster's credentials.
+
+When ArgoCD already knows other clusters, the fastest first cluster is one **adopted** from that discovered list — a cluster ArgoCD already knows how to reach, so there is no credentials step to fill in. (Sharko's own credentials — a kubeconfig, a stored secret, or an EKS token — only matter later, for addons that push their own secrets to the cluster; a plain registration or adoption works without any of them.)
 
 **Via UI:** Click the discovered-clusters line to open **Add Cluster**. Pick your cluster under **Discovered clusters** and click **Adopt <name>**. Preview the changes, tick any warnings after you have read them, and click **Confirm Adoption**.
 
@@ -93,7 +95,7 @@ Adding an addon to your Catalog and turning it on for a cluster are normally two
 
 ```bash
 sharko add-to-catalog cert-manager \
-  --from-marketplace --version 1.14.5 \
+  --from-marketplace --version v1.20.5 \
   --enable-on my-cluster \
   --set installCRDs=true --yes
 ```
