@@ -73,6 +73,23 @@ func UpgradeValuesRefusedBySchemaMessage(addon, version, valuesPath string, prob
 		addon, version, valuesPath, strings.Join(listed, "; "), more, valuesPath)
 }
 
+// UpgradeValuesRefusedBySchemaChosenMessage is the same refusal for an
+// upgrade of chosen clusters. The global file also feeds the clusters that
+// stay on their current version, so the advice is to move the settings, not
+// to delete them.
+func UpgradeValuesRefusedBySchemaChosenMessage(addon, version, valuesPath string, problems []string) string {
+	const maxListed = 5
+	listed := problems
+	more := ""
+	if len(problems) > maxListed {
+		listed = problems[:maxListed]
+		more = fmt.Sprintf(" (and %d more)", len(problems)-maxListed)
+	}
+	return fmt.Sprintf(
+		"The %s chart %s does not accept %s, so Sharko did not open a pull request. Helm would refuse that file, ArgoCD would stop at a ComparisonError, and the old version would keep running. What the chart refuses: %s%s. That file is shared by every cluster, including the ones that stay on their current version. Move these settings into the own values file of each cluster that stays behind (values/clusters/<cluster>/%s.yaml), remove them from %s, then run the upgrade again.",
+		addon, version, valuesPath, strings.Join(listed, "; "), more, addon, valuesPath)
+}
+
 // ValuesSchemaNotCheckedWarning is said when the new chart has a
 // values.schema.json that Sharko could not download or read.
 func ValuesSchemaNotCheckedWarning(addon, version, valuesPath string) string {

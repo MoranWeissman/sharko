@@ -24,6 +24,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/MoranWeissman/sharko/internal/config"
 	"github.com/MoranWeissman/sharko/internal/gitops"
 	"github.com/MoranWeissman/sharko/internal/logging"
 	"github.com/MoranWeissman/sharko/internal/models"
@@ -164,7 +165,13 @@ func (o *Orchestrator) UpgradeAddonClustersV4(ctx context.Context, req UpgradeAd
 		}
 		req.Version = resolved
 
-		shared, err := o.sharedValuesStep(ctx, req.Addon, currentVersions, req.Version)
+		spec, specErr := o.readCatalog(ctx)
+		catEntry, found := spec.Addons[req.Addon]
+		if specErr != nil || !found {
+			logging.LoggerFromContext(ctx).Warn("cluster upgrade: could not read the catalog entry", "addon", req.Addon)
+			return nil, newUserFacingError(ErrUpgradeCatalogUnreadable, UpgradeCatalogUnreadableMessage(req.Addon, req.Version))
+		}
+		shared, err := o.sharedValuesStep(ctx, req.Addon, catEntry, currentVersions, req.Version)
 		if err != nil {
 			return nil, err
 		}
@@ -338,24 +345,21 @@ type sharedValuesResult struct {
 //   - The resulting file is checked against the new chart's
 //     values.schema.json (checkUpgradedValuesSchema). A refusal is the one
 //     error returned: no pull request is opened.
-func (o *Orchestrator) sharedValuesStep(ctx context.Context, addon string, currentVersions map[string]string, target string) (sharedValuesResult, error) {
+func (o *Orchestrator) sharedValuesStep(ctx context.Context, addon string, entry config.AddonCatalogEntry, currentVersions map[string]string, target string) (sharedValuesResult, error) {
 	var res sharedValuesResult
 	if o.chartDefaultsFn == nil {
-		return res, nil
-	}
-	spec, err := o.readCatalog(ctx)
-	if err != nil {
-		return res, nil
-	}
-	entry, ok := spec.Addons[addon]
-	if !ok {
 		return res, nil
 	}
 	gPath, err := v4GlobalValuesPath(addon)
 	if err != nil {
 		return res, nil
 	}
-	global, exists := o.readFileIfExists(ctx, gPath)
+	global, exists, readErr := o.readFileForRewrite(ctx, gPath)
+	if readErr != nil {
+		logging.LoggerFromContext(ctx).Warn("cluster upgrade: could not read the shared values file", "addon", addon, "path", gPath)
+		res.warnings = []string{ValuesNotComparedWarning(addon, gPath)}
+		return res, nil
+	}
 	if !exists || yamlDocRoot(global) == nil {
 		return res, nil
 	}
@@ -366,7 +370,6 @@ func (o *Orchestrator) sharedValuesStep(ctx context.Context, addon string, curre
 	}
 	// One comparison per distinct version the chosen clusters run today.
 	var olds []string
-	oldDefaultsByVersion := map[string][]byte{}
 	seen := map[string]bool{}
 	byPath := map[string]KeptDefault{}
 	for _, cur := range currentVersions {
@@ -380,7 +383,6 @@ func (o *Orchestrator) sharedValuesStep(ctx context.Context, addon string, curre
 			return res, nil
 		}
 		olds = append(olds, cur)
-		oldDefaultsByVersion[cur] = oldDefaults
 		for _, k := range staleDefaultsReport(global, oldDefaults, newDefaults) {
 			byPath[k.Path] = k
 		}
@@ -397,7 +399,7 @@ func (o *Orchestrator) sharedValuesStep(ctx context.Context, addon string, curre
 	// Settings the new chart no longer has. The reference for "nobody
 	// changed it" is the chart the file was made from (its header, or the
 	// catalog's version), as in an all-clusters upgrade.
-	state := &upgradeV4State{}
+	state := &upgradeV4State{chosenClusters: true}
 	header := ParseSmartValuesHeader(global)
 	baseVersion := FollowDefaultsBaseVersion(global, entry.Version)
 	baseDefaults, baseErr := o.chartDefaultsFn(ctx, entry.RepoURL, entry.Chart, baseVersion)
@@ -412,11 +414,20 @@ func (o *Orchestrator) sharedValuesStep(ctx context.Context, addon string, curre
 		}
 	} else {
 		removed := dropRemovedChartSettings(global, baseDefaults, newDefaults)
-		// A cluster that runs yet another version must get the same value
-		// from its own chart. When one differs, nothing is removed.
-		if len(removed.Dropped) > 0 && !droppedSettingsHoldForVersions(global, removed.Dropped, olds, oldDefaultsByVersion, baseVersion, newDefaults) {
-			removed = RemovedSettingsResult{File: global, Changed: removed.Changed, NotDropped: append(append([]string{}, removed.NotDropped...), removed.Dropped...)}
-			sort.Strings(removed.NotDropped)
+		// Every cluster that stays on its current version shares this file.
+		// A setting is removed only when it is also that version's own
+		// default (or that chart does not have it): every cluster's pin,
+		// the catalog's version (a cluster with no pin follows it), and
+		// the version the file was made from. A cluster file or a chart
+		// that cannot be read removes nothing.
+		if len(removed.Dropped) > 0 {
+			pins, pinErr := o.pinnedVersionsOfAddon(ctx, addon, nil)
+			if pinErr != nil {
+				logging.LoggerFromContext(ctx).Warn("cluster upgrade: could not read the cluster files to check what removing settings would change", "addon", addon)
+				removed = keepRemovedSettings(global, removed)
+			} else {
+				removed = o.keepSettingsOtherVersionsNeed(ctx, entry, global, removed, append(append(pins, entry.Version, baseVersion), olds...), target)
+			}
 		}
 		if len(removed.Dropped) > 0 {
 			state.prNotes = append(state.prNotes, ValuesRemovedSettingsNote(gPath, addon, target, removed.Dropped))
@@ -439,29 +450,6 @@ func (o *Orchestrator) sharedValuesStep(ctx context.Context, addon string, curre
 		res.write = &clusterAddonsWrite{path: gPath, existing: global, updated: updated}
 	}
 	return res, nil
-}
-
-// droppedSettingsHoldForVersions is true when every setting in dropped also
-// equals the default of each other chart version a chosen cluster runs today,
-// so removing it from the shared file changes no value for any of them.
-func droppedSettingsHoldForVersions(file []byte, dropped, versions []string, defaults map[string][]byte, baseVersion string, newDefaults []byte) bool {
-	for _, v := range versions {
-		if sameChartVersion(v, baseVersion) {
-			continue
-		}
-		unchanged := map[string]bool{}
-		for _, f := range findRemovedSettings(file, defaults[v], newDefaults) {
-			if f.unchanged {
-				unchanged[strings.Join(f.path, ".")] = true
-			}
-		}
-		for _, d := range dropped {
-			if !unchanged[d] {
-				return false
-			}
-		}
-	}
-	return true
 }
 
 // SharedValuesKeepOldDefaultsWarning is the sentence for sharedValuesWarnings.

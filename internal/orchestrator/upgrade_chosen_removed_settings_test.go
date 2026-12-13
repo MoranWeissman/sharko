@@ -23,6 +23,35 @@ func seedDemoChosen(t *testing.T, git *mockGitProvider) (*Orchestrator, string) 
 	return orch, gPath
 }
 
+// demoDefaultsWithOtherVersions answers the demo chart's defaults, plus three
+// more versions whose default for metrics.path is not the file's value
+// (/metrics): 0.8.0, 1.5.0 and 2.5.0.
+func demoDefaultsWithOtherVersions(_ context.Context, _, _, version string) ([]byte, error) {
+	other := func(path string) []byte {
+		return []byte(strings.Replace(demoValues100, "path: /metrics", "path: "+path, 1))
+	}
+	switch version {
+	case "1.0.0":
+		return []byte(demoValues100), nil
+	case "0.8.0":
+		return other("/old-metrics"), nil
+	case "1.5.0":
+		return other("/new-metrics"), nil
+	case "2.5.0":
+		return other("/ahead-metrics"), nil
+	}
+	return []byte(demoValues200), nil
+}
+
+func setCatalogDemoVersion(t *testing.T, git *mockGitProvider, version string) {
+	t.Helper()
+	git.files[config.AddonCatalogPath] = mustSaveCatalog(t, config.AddonCatalogSpec{
+		Addons: map[string]config.AddonCatalogEntry{
+			"demo": {RepoURL: demoRepo, Chart: "demo", Version: version, Namespace: "demo"},
+		},
+	})
+}
+
 func upgradeSpoke1(orch *Orchestrator, version string, dryRun bool) (*GitResult, error) {
 	return orch.UpgradeAddon(context.Background(), UpgradeAddonRequest{Addon: "demo", Version: version, Cluster: "spoke-1", DryRun: dryRun})
 }
@@ -223,15 +252,7 @@ func TestUpgradeAddon_V4_ChosenClusters_KeepsSettingAnotherChosenVersionDefaults
 	git := newMockGitProvider()
 	orch, gPath := seedDemoChosen(t, git)
 	seedClusterAddonsEntry(t, git, "spoke-2", "demo", models.ClusterAddonsAddon{Enabled: true, Version: "0.8.0"})
-	orch.SetChartDefaultsFetcher(func(_ context.Context, _, _, version string) ([]byte, error) {
-		switch version {
-		case "1.0.0":
-			return []byte(demoValues100), nil
-		case "0.8.0":
-			return []byte(strings.Replace(demoValues100, "path: /metrics", "path: /old-metrics", 1)), nil
-		}
-		return []byte(demoValues200), nil
-	})
+	orch.SetChartDefaultsFetcher(demoDefaultsWithOtherVersions)
 	before := string(git.files[gPath])
 
 	result, err := orch.UpgradeAddonClustersV4(context.Background(), UpgradeAddonClustersV4Request{
@@ -260,5 +281,112 @@ func TestUpgradeAddon_V4_AllClusters_AnswerCarriesTheRemovedSettings(t *testing.
 	want := "Sharko removed these settings from values/global/demo.yaml because the demo chart 2.0.0 no longer has them and nobody had changed them: legacy, metrics.path, metrics.targetPort, podmonitor.path."
 	if len(result.Notes) != 1 || result.Notes[0] != want {
 		t.Errorf("notes = %q, want [%q]", result.Notes, want)
+	}
+}
+
+func assertGlobalUntouched(t *testing.T, git *mockGitProvider, gPath, before string, result *GitResult) {
+	t.Helper()
+	if got := string(git.files[gPath]); got != before {
+		t.Errorf("the shared values file must not change:\n%s", got)
+	}
+	if !hasSetting(decodeValues(t, git.files[gPath]), "metrics.path") {
+		t.Errorf("metrics.path must stay for the cluster that did not move")
+	}
+	if len(result.Notes) != 0 {
+		t.Errorf("nothing was removed, so no note: %q", result.Notes)
+	}
+}
+
+// Review case A: spoke-2 is NOT chosen and is pinned to 0.8.0, whose own
+// default for metrics.path is not what the file holds. Removing the setting
+// would change spoke-2 on its next sync, so it stays and is named.
+func TestUpgradeAddon_V4_ChosenClusters_KeepsSettingAnUnchosenPinnedClusterNeeds(t *testing.T) {
+	git := newMockGitProvider()
+	orch, gPath := seedDemoChosen(t, git)
+	seedClusterAddonsEntry(t, git, "spoke-2", "demo", models.ClusterAddonsAddon{Enabled: true, Version: "0.8.0"})
+	orch.SetChartDefaultsFetcher(demoDefaultsWithOtherVersions)
+	before := string(git.files[gPath])
+
+	result, err := upgradeSpoke1(orch, "2.0.0", false)
+	if err != nil {
+		t.Fatalf("UpgradeAddon: %v", err)
+	}
+	// Nothing is removed when one of the settings is needed (all or
+	// nothing), and every setting is named so the person decides.
+	assertGlobalUntouched(t, git, gPath, before, result)
+	want := ValuesRemovedSettingsNotDroppedWarning("values/global/demo.yaml", "demo", "2.0.0", []string{"legacy", "metrics.path", "metrics.targetPort", "podmonitor.path"})
+	found := false
+	for _, w := range result.Warnings {
+		if w == want {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("warnings = %q, want %q", result.Warnings, want)
+	}
+}
+
+// Review case B: the file was made from 1.0.0 but the catalog says 1.5.0, and
+// every chosen cluster is pinned. spoke-2 is not chosen, has no pin, so it
+// runs 1.5.0, whose default differs. Nothing it needs may be removed.
+func TestUpgradeAddon_V4_ChosenClusters_KeepsSettingAnUnpinnedUnchosenClusterNeeds(t *testing.T) {
+	git := newMockGitProvider()
+	orch, gPath := seedDemoChosen(t, git)
+	setCatalogDemoVersion(t, git, "1.5.0")
+	seedClusterAddonsEntry(t, git, "spoke-1", "demo", models.ClusterAddonsAddon{Enabled: true, Version: "1.0.0"})
+	orch.SetChartDefaultsFetcher(demoDefaultsWithOtherVersions)
+
+	if _, err := upgradeSpoke1(orch, "2.0.0", false); err != nil {
+		t.Fatalf("UpgradeAddon: %v", err)
+	}
+	if !hasSetting(decodeValues(t, git.files[gPath]), "metrics.path") {
+		t.Errorf("metrics.path must stay for the unpinned cluster that runs 1.5.0:\n%s", git.files[gPath])
+	}
+}
+
+// A cluster file Sharko cannot read: nothing is removed.
+func TestUpgradeAddon_V4_ChosenClusters_UnreadableClusterFileRemovesNothing(t *testing.T) {
+	git := newMockGitProvider()
+	orch, gPath := seedDemoChosen(t, git)
+	git.files[assignPath(t, "spoke-3")] = []byte("not: [valid")
+	before := string(git.files[gPath])
+	if _, err := upgradeSpoke1(orch, "2.0.0", false); err != nil {
+		t.Fatalf("UpgradeAddon: %v", err)
+	}
+	if string(git.files[gPath]) != before {
+		t.Errorf("nothing may be removed when a cluster file cannot be read:\n%s", git.files[gPath])
+	}
+}
+
+// All clusters: spoke-2 is pinned to 2.5.0, ahead of the target 2.0.0, so it
+// keeps its pin and keeps running 2.5.0 with the shared file. Its default for
+// metrics.path differs, so that setting stays.
+func TestUpgradeAddon_V4_AllClusters_KeepsSettingAClusterAheadNeeds(t *testing.T) {
+	git := newMockGitProvider()
+	orch, gPath := seedDemoChosen(t, git)
+	seedClusterAddonsEntry(t, git, "spoke-2", "demo", models.ClusterAddonsAddon{Enabled: true, Version: "2.5.0"})
+	orch.SetChartDefaultsFetcher(demoDefaultsWithOtherVersions)
+
+	if _, err := orch.UpgradeAddon(context.Background(), UpgradeAddonRequest{Addon: "demo", Version: "2.0.0"}); err != nil {
+		t.Fatalf("UpgradeAddon: %v", err)
+	}
+	if !hasSetting(decodeValues(t, git.files[gPath]), "metrics.path") {
+		t.Errorf("metrics.path must stay for the cluster kept on 2.5.0:\n%s", git.files[gPath])
+	}
+}
+
+// The refusal for chosen clusters says to move the setting, not delete it.
+func TestUpgradeValuesRefusedBySchemaChosenMessage_Sentence(t *testing.T) {
+	got := UpgradeValuesRefusedBySchemaChosenMessage("demo", "3.0.0", "values/global/demo.yaml", []string{"metrics.targetPort"})
+	want := "The demo chart 3.0.0 does not accept values/global/demo.yaml, so Sharko did not open a pull request. Helm would refuse that file, ArgoCD would stop at a ComparisonError, and the old version would keep running. What the chart refuses: metrics.targetPort. That file is shared by every cluster, including the ones that stay on their current version. Move these settings into the own values file of each cluster that stays behind (values/clusters/<cluster>/demo.yaml), remove them from values/global/demo.yaml, then run the upgrade again."
+	if got != want {
+		t.Errorf("sentence changed:\n got: %s\nwant: %s", got, want)
+	}
+	git := newMockGitProvider()
+	orch, gPath := seedDemoChosen(t, git)
+	git.files[gPath] = []byte(strings.Replace(string(git.files[gPath]), "targetPort: http-metrics", "targetPort: 9402", 1))
+	_, err := upgradeSpoke1(orch, "3.0.0", false)
+	if err == nil || !strings.Contains(err.Error(), "Move these settings into the own values file of each cluster that stays behind") {
+		t.Errorf("the chosen-clusters refusal must carry the move advice, got %v", err)
 	}
 }
