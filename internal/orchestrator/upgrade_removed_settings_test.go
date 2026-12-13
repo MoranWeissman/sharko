@@ -457,13 +457,13 @@ func TestCheckValuesAgainstChartSchema_NullRemovesADefault(t *testing.T) {
 	schema := []byte(`{"type":"object","properties":{"a":{"type":"string"}}}`)
 	// The default is a number (the schema refuses it), but the file sets
 	// it to null, which Helm reads as "remove it".
-	problems, err := checkValuesAgainstChartSchema(schema, []byte("a: 1\n"), []byte("a: null\n"))
-	if err != nil || len(problems) != 0 {
-		t.Errorf("problems=%v err=%v", problems, err)
+	check, err := checkValuesAgainstChartSchema(schema, []byte("a: 1\n"), []byte("a: null\n"))
+	if err != nil || len(check.fromFile) != 0 || len(check.fromDefaults) != 0 {
+		t.Errorf("check=%+v err=%v", check, err)
 	}
-	problems, err = checkValuesAgainstChartSchema(schema, []byte("a: x\n"), []byte("a: 3\n"))
-	if err != nil || len(problems) != 1 || !strings.HasPrefix(problems[0], "a: ") {
-		t.Errorf("problems=%v err=%v", problems, err)
+	check, err = checkValuesAgainstChartSchema(schema, []byte("a: x\n"), []byte("a: 3\n"))
+	if err != nil || len(check.fromFile) != 1 || !strings.HasPrefix(check.fromFile[0].text, "a: ") {
+		t.Errorf("check=%+v err=%v", check, err)
 	}
 }
 

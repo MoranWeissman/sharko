@@ -403,6 +403,9 @@ func (o *Orchestrator) AddToCatalog(ctx context.Context, req AddToCatalogRequest
 	}
 	var globalScaffolds []valuesScaffold
 	var movedValues []valuesVersionMove
+	// bodyNotes are the sentences about moved values files that the pull
+	// request body carries, the same as an upgrade's.
+	var bodyNotes []string
 	// gPathByName is kept around for the combo's cluster-values seeding
 	// below, so it can find each addon's global-values commit path
 	// without recomputing it — and, more importantly, so it can look at
@@ -431,8 +434,14 @@ func (o *Orchestrator) AddToCatalog(ctx context.Context, req AddToCatalogRequest
 			// the same way an upgrade does it. Without this the chart moved
 			// and the old image tag in this file kept the old image running.
 			if before, moved := versionMoves[name]; moved {
-				move := o.globalValuesAfterVersionMove(ctx, name, entries[name], before.Version, entries[name].Version)
+				move, err := o.globalValuesAfterVersionMove(ctx, name, entries[name], before.Version, entries[name].Version)
+				if err != nil {
+					return nil, err
+				}
+				warnings = append(warnings, move.prNotes...)
 				warnings = append(warnings, move.warnings...)
+				bodyNotes = append(bodyNotes, move.prNotes...)
+				bodyNotes = append(bodyNotes, move.warnings...)
 				if move.changed {
 					files[gPath] = move.updated
 					movedValues = append(movedValues, move)
@@ -610,8 +619,9 @@ func (o *Orchestrator) AddToCatalog(ctx context.Context, req AddToCatalogRequest
 		opCode = OpCodeCatalogAddEnable
 	}
 
-	gitResult, err := o.commitChangesWithMeta(ctx, files, nil, strings.ToLower(title),
-		o.prMeta(req.AutoMerge, opCode, title, req.EnableOnCluster, trackedAddon))
+	meta := o.prMeta(req.AutoMerge, opCode, title, req.EnableOnCluster, trackedAddon)
+	meta.Notes = bodyNotes
+	gitResult, err := o.commitChangesWithMeta(ctx, files, nil, strings.ToLower(title), meta)
 	if err != nil {
 		return nil, fmt.Errorf("committing catalog change to Git: %w", err)
 	}
@@ -938,6 +948,9 @@ type valuesVersionMove struct {
 	updated  []byte
 	changed  bool
 	warnings []string
+	// prNotes are the sentences only the pull request body needs (the
+	// settings the move removed). They go to the answer's warnings too.
+	prNotes []string
 }
 
 // globalValuesAfterVersionMove runs the upgrade's "values follow the chart
@@ -945,24 +958,32 @@ type valuesVersionMove struct {
 // through catalog edit or add-to-catalog. Those two doors move the chart for
 // every cluster exactly like an upgrade does, so they owe the same care: a
 // setting Sharko copied from the old chart moves to the new chart's default,
-// a setting a person changed is kept and named in a warning, and a file
-// Sharko did not write is never edited.
-func (o *Orchestrator) globalValuesAfterVersionMove(ctx context.Context, addon string, entry config.AddonCatalogEntry, oldVersion, newVersion string) valuesVersionMove {
+// a setting the new chart no longer has and nobody changed is removed, a
+// setting a person changed is kept and named in a warning, and a file Sharko
+// did not write is never edited.
+//
+// The error is the new chart's values.schema.json refusing the result
+// (ErrUpgradeValuesRefusedBySchema): the caller opens no pull request, the
+// same as the upgrade.
+func (o *Orchestrator) globalValuesAfterVersionMove(ctx context.Context, addon string, entry config.AddonCatalogEntry, oldVersion, newVersion string) (valuesVersionMove, error) {
 	gPath, err := v4GlobalValuesPath(addon)
 	if err != nil {
-		return valuesVersionMove{}
+		return valuesVersionMove{}, nil
 	}
 	state := &upgradeV4State{
 		valuesOriginal: map[string][]byte{},
 		valuesCurrent:  map[string][]byte{},
 	}
-	o.followDefaultsInGlobalValues(ctx, state, addon, entry, oldVersion, newVersion)
+	if err := o.followDefaultsInGlobalValues(ctx, state, addon, entry, oldVersion, newVersion); err != nil {
+		return valuesVersionMove{}, err
+	}
 	move := valuesVersionMove{
 		path:     gPath,
 		original: state.valuesOriginal[gPath],
 		updated:  state.valuesCurrent[gPath],
 		warnings: state.warnings,
+		prNotes:  state.prNotes,
 	}
 	move.changed = move.updated != nil && !bytes.Equal(move.original, move.updated)
-	return move
+	return move, nil
 }

@@ -170,6 +170,44 @@ describe('AddonDetail — the main Upgrade button (pre-release walk 4)', () => {
     )
   })
 
+  // Review of R2: a pre-release of the catalog's version is lower than it on
+  // the server, which then asks for DOWNGRADE. The UI used to cut the
+  // pre-release off, call it the same version and never ask.
+  it('a pre-release of the catalog version is a downgrade too', async () => {
+    vi.mocked(api.getUpgradeVersions).mockResolvedValue({
+      versions: [{ version: '6.8.0' }, { version: '6.7.1' }, { version: '6.7.1-rc.1' }],
+    } as never)
+    vi.mocked(api.checkUpgrade).mockResolvedValue({ ...analysis, target_version: '6.7.1-rc.1' } as never)
+    mockUpgradeAddon.mockResolvedValueOnce({ pr_url: 'https://example.com/pull/10', pr_id: 10, merged: false })
+    renderUpgradeTab()
+    await analyze('6.7.1-rc.1')
+
+    fireEvent.click(await screen.findByRole('button', { name: /Downgrade to 6\.7\.1-rc\.1/ }))
+    const confirmBtn = await screen.findByRole('button', { name: 'Confirm Downgrade' })
+    fireEvent.change(screen.getByPlaceholderText('DOWNGRADE'), { target: { value: 'DOWNGRADE' } })
+    fireEvent.click(confirmBtn)
+
+    await waitFor(() =>
+      expect(mockUpgradeAddon).toHaveBeenCalledWith('podinfo', { version: '6.7.1-rc.1', cluster: undefined, confirm_downgrade: true }),
+    )
+  })
+
+  // A 422 values_refused_by_chart_schema: the server's sentence is shown and
+  // nothing claims an upgrade happened.
+  it('a values file the new chart refuses: the server sentence is shown and nothing claims success', async () => {
+    const sentence =
+      'The podinfo chart 6.8.0 does not accept values/global/podinfo.yaml, so Sharko did not open a pull request. Helm would refuse that file, ArgoCD would stop at a ComparisonError, and the old version would keep running. What the chart refuses: additionalProperties \'oldSetting\' not allowed. Change these settings in values/global/podinfo.yaml, then run the upgrade again.'
+    mockUpgradeAddon.mockRejectedValueOnce(new Error(sentence))
+    renderUpgradeTab()
+    await analyze('6.8.0')
+    fireEvent.click(await screen.findByRole('button', { name: /Upgrade to 6\.8\.0/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Yes, upgrade' }))
+
+    expect(await screen.findByText(sentence)).toBeInTheDocument()
+    expect(screen.queryByText(/PR open for review/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/PR merged/)).not.toBeInTheDocument()
+  })
+
   it('shows what the server says the upgrade left on the old chart value', async () => {
     const warning =
       "values/global/podinfo.yaml still sets the old chart's value for: args (- --level=info, new chart default - --level=warn). Sharko did not change these. They stay as they are after the upgrade until you edit that file."

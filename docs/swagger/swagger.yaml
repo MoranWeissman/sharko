@@ -2125,6 +2125,13 @@ definitions:
         type: boolean
       chart:
         type: string
+      confirm_downgrade:
+        description: |-
+          ConfirmDowngrade is the person's yes to a version lower than the one
+          in the catalog. Without it such an edit is refused (400
+          downgrade_needs_confirmation), the same as an upgrade for all
+          clusters. A dry run only warns.
+        type: boolean
       dry_run:
         type: boolean
       extra_helm_values:
@@ -7068,10 +7075,16 @@ paths:
         settings block is already there; `secrets`, `additional_sources` and `extra_helm_values`
         each replace the existing value whole when sent. Supports dry_run (returns
         a preview with the real diff, no side effects) and the same auto_merge override
-        every other catalog write accepts. The real write is one pull request touching
-        only catalog.yaml. An edit that asks for what the entry already has opens
-        no pull request and answers 400 with code nothing_to_change, for a dry run
-        too.'
+        every other catalog write accepts. The pull request changes catalog.yaml;
+        a new version also changes values/global/{name}.yaml the same way an upgrade
+        on all clusters does (settings nobody changed follow the new chart''s defaults,
+        settings the new chart no longer has and nobody changed are removed), and
+        those sentences are in the pull request and the warnings. A version lower
+        than the catalog''s needs confirm_downgrade: true (400 downgrade_needs_confirmation
+        without it; a dry run only warns). When the new chart''s values.schema.json
+        refuses the values file, no pull request is opened (422 values_refused_by_chart_schema).
+        An edit that asks for what the entry already has opens no pull request and
+        answers 400 with code nothing_to_change, for a dry run too.'
       parameters:
       - description: Addon name
         in: path
@@ -7094,7 +7107,8 @@ paths:
         "400":
           description: Bad request, invalid addon name, or an empty edit (code invalid_request);
             the entry already has what was asked, so no pull request was opened (code
-            nothing_to_change)
+            nothing_to_change); a lower version sent without confirm_downgrade (code
+            downgrade_needs_confirmation)
           schema:
             additionalProperties: true
             type: object
@@ -7118,7 +7132,9 @@ paths:
         "422":
           description: catalog.yaml exists but is blank (code empty_catalog_file),
             the edit leaves the entry incomplete (code incomplete_entry, with a problems
-            array), or the new chart repository address is not allowed (code chart_repo_address_blocked)
+            array), the new chart repository address is not allowed (code chart_repo_address_blocked),
+            or the new chart's values.schema.json refuses values/global/{name}.yaml
+            (code values_refused_by_chart_schema)
           schema:
             additionalProperties: true
             type: object

@@ -130,7 +130,7 @@ var ErrUpgradeDowngradeNeedsConfirmation = errors.New("a downgrade needs confirm
 // ErrUpgradeDowngradeNeedsConfirmation.
 func UpgradeDowngradeNeedsConfirmationMessage(addon, catalogVersion, version string) string {
 	return fmt.Sprintf(
-		"%s %s is lower than the version in your catalog (%s), so this would move every cluster that follows the catalog down. Sharko did not open a pull request. Helm values may not work with an older chart. To go down on purpose, confirm the downgrade: type DOWNGRADE when Sharko asks, or run sharko upgrade-addon with --allow-downgrade.",
+		"%s %s is lower than the version in your catalog (%s), so this would move every cluster that follows the catalog down. Sharko did not open a pull request. Helm values may not work with an older chart. To go down on purpose, confirm the downgrade: type DOWNGRADE when Sharko asks, or add --allow-downgrade to the sharko command.",
 		addon, version, catalogVersion)
 }
 
@@ -554,16 +554,194 @@ func (o *Orchestrator) checkUpgradedValuesSchema(ctx context.Context, state *upg
 	if !found || len(bytes.TrimSpace(schema)) == 0 {
 		return nil
 	}
-	problems, err := checkValuesAgainstChartSchema(schema, newDefaults, file)
+	check, err := checkValuesAgainstChartSchema(schema, newDefaults, file)
 	if err != nil {
 		logging.LoggerFromContext(ctx).Warn("all-clusters upgrade: could not check the values against the chart's values.schema.json", "addon", addon, "version", newVersion, "error", err)
 		state.warnings = append(state.warnings, ValuesSchemaNotCheckedWarning(addon, newVersion, gPath))
 		return nil
 	}
-	if len(problems) > 0 {
-		return newUserFacingError(ErrUpgradeValuesRefusedBySchema, UpgradeValuesRefusedBySchemaMessage(addon, newVersion, gPath, problems))
+	if len(check.fromDefaults) > 0 {
+		state.warnings = append(state.warnings, ValuesSchemaSettingsNotCheckedWarning(addon, newVersion, gPath, problemTexts(check.fromDefaults), SchemaNotCheckedReasonChartDefaults))
+	}
+	if len(check.fromFile) == 0 {
+		return nil
+	}
+
+	// Helm lays the per-cluster values files and extraHelmValues over the
+	// global file. A problem about a setting one of them also sets may be
+	// fixed there, so it is named, not refused.
+	layers, err := o.valuesLaidOverGlobal(ctx, addon, entry)
+	if err != nil {
+		logging.LoggerFromContext(ctx).Warn("all-clusters upgrade: could not read the per-cluster values files", "addon", addon, "error", err)
+		state.warnings = append(state.warnings, ValuesSchemaSettingsNotCheckedWarning(addon, newVersion, gPath, problemTexts(check.fromFile), SchemaNotCheckedReasonLaterFilesUnread))
+		return nil
+	}
+	var refused []string
+	var excused []string
+	var excusedBy []string
+	seenSource := map[string]bool{}
+	for _, p := range check.fromFile {
+		sources := layers.sourcesTouching(p.paths)
+		if len(sources) == 0 {
+			refused = append(refused, p.text)
+			continue
+		}
+		excused = append(excused, p.text)
+		for _, src := range sources {
+			if !seenSource[src] {
+				seenSource[src] = true
+				excusedBy = append(excusedBy, src)
+			}
+		}
+	}
+	if len(excused) > 0 {
+		state.warnings = append(state.warnings, ValuesSchemaSettingsNotCheckedWarning(addon, newVersion, gPath, excused, SchemaNotCheckedReasonLaterFiles(sortedCopy(excusedBy))))
+	}
+	if len(refused) > 0 {
+		return newUserFacingError(ErrUpgradeValuesRefusedBySchema, UpgradeValuesRefusedBySchemaMessage(addon, newVersion, gPath, refused))
 	}
 	return nil
+}
+
+func sortedCopy(in []string) []string {
+	out := append([]string{}, in...)
+	sort.Strings(out)
+	return out
+}
+
+// valuesLayers are the settings that the files Helm lays over an addon's
+// global values file set: each per-cluster values file, and the catalog's
+// extraHelmValues.
+type valuesLayers struct {
+	// bySource maps a source ("values/clusters/<c>/<addon>.yaml" or
+	// "extraHelmValues") to every setting it sets, blocks included.
+	bySource map[string][][]string
+}
+
+// sourcesTouching names the sources that set one of paths, a setting
+// inside it, or a block around it.
+func (l valuesLayers) sourcesTouching(paths [][]string) []string {
+	var out []string
+	for src, set := range l.bySource {
+		hit := false
+		for _, p := range paths {
+			for _, q := range set {
+				if keyPathsOverlap(p, q) {
+					hit = true
+					break
+				}
+			}
+			if hit {
+				break
+			}
+		}
+		if hit {
+			out = append(out, src)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// keyPathsOverlap is true when one key path starts with the other. An empty
+// path (the whole file) overlaps nothing: a file that sets anything at all
+// does not make every problem of the global file unknown.
+func keyPathsOverlap(a, b []string) bool {
+	if len(a) == 0 || len(b) == 0 {
+		return false
+	}
+	n := len(a)
+	if len(b) < n {
+		n = len(b)
+	}
+	for i := 0; i < n; i++ {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// valuesLaidOverGlobal reads what Helm lays over values/global/<addon>.yaml:
+// values/clusters/<cluster>/<addon>.yaml for every cluster in
+// cluster-addons/, and the entry's extraHelmValues. A file that is not there
+// is skipped; any other read failure is an error (the caller then says the
+// settings were not checked, and does not refuse).
+func (o *Orchestrator) valuesLaidOverGlobal(ctx context.Context, addon string, entry config.AddonCatalogEntry) (valuesLayers, error) {
+	layers := valuesLayers{bySource: map[string][][]string{}}
+	for k := range entry.ExtraHelmValues {
+		if p := helmParameterPath(k); len(p) > 0 {
+			layers.bySource["extraHelmValues"] = append(layers.bySource["extraHelmValues"], p)
+		}
+	}
+	names, err := o.git.ListDirectory(ctx, V4ClustersDir, o.gitops.BaseBranch)
+	if err != nil {
+		if errors.Is(err, gitprovider.ErrFileNotFound) {
+			return layers, nil
+		}
+		return layers, err
+	}
+	for _, name := range names {
+		if !strings.HasSuffix(name, ".yaml") {
+			continue
+		}
+		cPath, err := v4ClusterValuesPath(strings.TrimSuffix(name, ".yaml"), addon)
+		if err != nil {
+			continue
+		}
+		data, found, err := o.readFileForRewrite(ctx, cPath)
+		if err != nil {
+			return layers, err
+		}
+		if !found {
+			continue
+		}
+		vals, err := readHelmValues(data)
+		if err != nil {
+			// Helm cannot read it either; it sets nothing we can match.
+			continue
+		}
+		if set := valueKeyPaths(vals, nil); len(set) > 0 {
+			layers.bySource[cPath] = set
+		}
+	}
+	return layers, nil
+}
+
+// valueKeyPaths lists every key path in vals, blocks included.
+func valueKeyPaths(vals map[string]interface{}, prefix []string) [][]string {
+	var out [][]string
+	for k, v := range vals {
+		p := append(append([]string{}, prefix...), k)
+		out = append(out, p)
+		if m, ok := v.(map[string]interface{}); ok {
+			out = append(out, valueKeyPaths(m, p)...)
+		}
+	}
+	return out
+}
+
+// helmParameterPath turns a Helm parameter name ("a.b[0].c") into the key
+// path of the block it sets ("a", "b"). An escaped dot ("a\.b") is one key.
+func helmParameterPath(name string) []string {
+	var out []string
+	var cur strings.Builder
+	for i := 0; i < len(name); i++ {
+		switch c := name[i]; {
+		case c == '\\' && i+1 < len(name):
+			i++
+			cur.WriteByte(name[i])
+		case c == '.':
+			out = append(out, cur.String())
+			cur.Reset()
+		case c == '[':
+			// A list item: the setting is the list itself.
+			return append(out, cur.String())
+		default:
+			cur.WriteByte(c)
+		}
+	}
+	return append(out, cur.String())
 }
 
 // ValuesRemovedSettingsNote is the pull request note for the settings an
