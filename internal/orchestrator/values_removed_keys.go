@@ -39,10 +39,16 @@
 package orchestrator
 
 import (
+	"context"
+	"errors"
 	"reflect"
 	"sort"
 	"strings"
 
+	"github.com/MoranWeissman/sharko/internal/config"
+	"github.com/MoranWeissman/sharko/internal/gitprovider"
+	"github.com/MoranWeissman/sharko/internal/logging"
+	"github.com/MoranWeissman/sharko/internal/models"
 	"gopkg.in/yaml.v3"
 )
 
@@ -397,4 +403,136 @@ func deleteAtPath(root interface{}, path []string) bool {
 	}
 	delete(cur, last)
 	return true
+}
+
+// pinnedVersionsOfAddon lists every version a cluster with addon switched on
+// has pinned to itself. files are the cluster files to read (path -> bytes);
+// when empty they are read from Git, the same listing valuesLaidOverGlobal
+// uses. Any file that cannot be listed, read or parsed is an error: the
+// caller then removes nothing.
+func (o *Orchestrator) pinnedVersionsOfAddon(ctx context.Context, addon string, files map[string][]byte) (versions []string, failedPath string, err error) {
+	if len(files) == 0 {
+		files = map[string][]byte{}
+		names, err := o.git.ListDirectory(ctx, V4ClustersDir, o.gitops.BaseBranch)
+		if err != nil {
+			if errors.Is(err, gitprovider.ErrFileNotFound) {
+				return nil, "", nil
+			}
+			return nil, V4ClustersDir, err
+		}
+		for _, name := range names {
+			if !strings.HasSuffix(name, ".yaml") {
+				continue
+			}
+			p := V4ClustersDir + "/" + name
+			data, found, err := o.readFileForRewrite(ctx, p)
+			if err != nil {
+				return nil, p, err
+			}
+			if found {
+				files[p] = data
+			}
+		}
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, p := range sortedByteMapKeys(files) {
+		data := files[p]
+		if yamlFileHasNoDocument(data) {
+			continue
+		}
+		spec, err := models.LoadClusterAddons(data)
+		if err != nil {
+			return nil, p, err
+		}
+		a, has := spec.Addons[addon]
+		if !has || !a.Enabled || a.Version == "" || seen[a.Version] {
+			continue
+		}
+		seen[a.Version] = true
+		out = append(out, a.Version)
+	}
+	sort.Strings(out)
+	return out, "", nil
+}
+
+// keepSettingsOtherVersionsNeed is the safety rule for removing a setting
+// from a values file that clusters staying on another chart version share. A
+// setting is removed only when its value is also that version's own default
+// (or that version's chart does not have it), for EVERY version that stays:
+// then those clusters get the same value from their chart. versions are the
+// versions that stay (every cluster's pin, and the catalog's version when a
+// cluster follows it); staying behind is never guessed, so when a version's
+// defaults cannot be fetched nothing is removed. A setting that is not removed
+// moves to NotDropped, which the caller names in a warning.
+func (o *Orchestrator) keepSettingsOtherVersionsNeed(ctx context.Context, entry config.AddonCatalogEntry, file []byte, removed RemovedSettingsResult, versions []string, skipVersions ...string) RemovedSettingsResult {
+	if len(removed.Dropped) == 0 {
+		return removed
+	}
+	keepAll := func() RemovedSettingsResult { return keepRemovedSettings(file, removed) }
+	fileVals := map[string]interface{}{}
+	if err := yaml.Unmarshal(file, &fileVals); err != nil {
+		return keepAll()
+	}
+	seen := map[string]bool{}
+	for _, v := range versions {
+		skip := v == "" || seen[v]
+		for _, sk := range skipVersions {
+			if sameChartVersion(v, sk) {
+				skip = true
+			}
+		}
+		if skip {
+			continue
+		}
+		seen[v] = true
+		if o.chartDefaultsFn == nil {
+			return keepAll()
+		}
+		def, err := o.chartDefaultsFn(ctx, entry.RepoURL, entry.Chart, v)
+		if err != nil {
+			logging.LoggerFromContext(ctx).Warn("could not fetch a chart's default values to check what removing settings would change", "chart", entry.Chart, "version", v, "error", err)
+			return keepAll()
+		}
+		defVals := map[string]interface{}{}
+		if err := yaml.Unmarshal(def, &defVals); err != nil {
+			return keepAll()
+		}
+		for _, d := range removed.Dropped {
+			fv, ok := lookupDotted(fileVals, d)
+			if !ok {
+				return keepAll()
+			}
+			if dv, has := lookupDotted(defVals, d); has && !reflect.DeepEqual(fv, dv) {
+				return keepAll()
+			}
+		}
+	}
+	return removed
+}
+
+// lookupDotted reads the value at "a.b.c" in a decoded values file.
+func lookupDotted(m map[string]interface{}, dotted string) (interface{}, bool) {
+	var cur interface{} = m
+	for _, k := range strings.Split(dotted, ".") {
+		mm, ok := cur.(map[string]interface{})
+		if !ok {
+			return nil, false
+		}
+		cur, ok = mm[k]
+		if !ok {
+			return nil, false
+		}
+	}
+	return cur, true
+}
+
+// keepRemovedSettings turns every setting a removal would have dropped into
+// one that is kept and named (NotDropped), and gives the file back as it was.
+func keepRemovedSettings(file []byte, removed RemovedSettingsResult) RemovedSettingsResult {
+	removed.NotDropped = append(append([]string{}, removed.NotDropped...), removed.Dropped...)
+	sort.Strings(removed.NotDropped)
+	removed.Dropped = nil
+	removed.File = file
+	return removed
 }

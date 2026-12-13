@@ -162,6 +162,9 @@ type upgradeV4State struct {
 	valuesCurrent  map[string][]byte
 
 	warnings []string
+	// chosenClusters is set by an upgrade of chosen clusters: only the
+	// refusal sentence differs.
+	chosenClusters bool
 	// prNotes are sentences only the pull request body carries (the
 	// settings an upgrade removed from a values file). Warnings are added
 	// to the body as well.
@@ -259,6 +262,7 @@ func (o *Orchestrator) UpgradeAddonsV4(ctx context.Context, reqs []UpgradeAddonV
 				SecretsToCreate: []string{},
 			},
 			Warnings: state.warnings,
+			Notes:    state.prNotes,
 		}, nil
 	}
 
@@ -277,6 +281,7 @@ func (o *Orchestrator) UpgradeAddonsV4(ctx context.Context, reqs []UpgradeAddonV
 		return nil, fmt.Errorf("committing the upgrade to Git: %w", err)
 	}
 	gitResult.Warnings = append(gitResult.Warnings, state.warnings...)
+	gitResult.Notes = append(gitResult.Notes, state.prNotes...)
 	return gitResult, nil
 }
 
@@ -515,6 +520,18 @@ func (o *Orchestrator) followDefaultsInGlobalValues(ctx context.Context, state *
 			state.warnings = append(state.warnings, ValuesKeptOldDefaultsWarning(gPath, res.Kept))
 		}
 		removed := dropRemovedChartSettings(res.File, oldDefaults, newDefaults)
+		// Clusters that keep their own pin stay on that chart (a cluster
+		// ahead of an all-clusters upgrade; every pinned cluster after a
+		// catalog edit). The file's settings must not change for them.
+		if len(removed.Dropped) > 0 {
+			pins, pinPath, pinErr := o.pinnedVersionsOfAddon(ctx, addon, state.clusterCurrent)
+			if pinErr != nil {
+				logging.LoggerFromContext(ctx).Warn("could not read the cluster files to check what removing settings would change", "addon", addon, "path", pinPath, "error", pinErr)
+				removed = keepRemovedSettings(res.File, removed)
+			} else {
+				removed = o.keepSettingsOtherVersionsNeed(ctx, entry, res.File, removed, pins, newVersion, baseVersion)
+			}
+		}
 		if len(removed.Dropped) > 0 {
 			state.prNotes = append(state.prNotes, ValuesRemovedSettingsNote(gPath, addon, newVersion, removed.Dropped))
 		}
@@ -598,6 +615,9 @@ func (o *Orchestrator) checkUpgradedValuesSchema(ctx context.Context, state *upg
 		state.warnings = append(state.warnings, ValuesSchemaSettingsNotCheckedWarning(addon, newVersion, gPath, excused, SchemaNotCheckedReasonLaterFiles(sortedCopy(excusedBy))))
 	}
 	if len(refused) > 0 {
+		if state.chosenClusters {
+			return newUserFacingError(ErrUpgradeValuesRefusedBySchema, UpgradeValuesRefusedBySchemaChosenMessage(addon, newVersion, gPath, refused))
+		}
 		return newUserFacingError(ErrUpgradeValuesRefusedBySchema, UpgradeValuesRefusedBySchemaMessage(addon, newVersion, gPath, refused))
 	}
 	return nil

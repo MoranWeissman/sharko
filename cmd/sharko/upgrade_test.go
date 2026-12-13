@@ -320,3 +320,36 @@ func TestUpgradeAddon_AllowDowngradeFlag_SendsTheConfirmation(t *testing.T) {
 		t.Errorf("--allow-downgrade must not ask:\n%s", out)
 	}
 }
+
+// The settings an upgrade took out of a values file (the answer's notes) are
+// printed in a real run, for one cluster and for all clusters, as "Note:".
+func TestUpgradeAddon_PrintsTheSettingsItRemoved(t *testing.T) {
+	const note = "Sharko removed these settings from values/global/demo.yaml because the demo chart 2.0.0 no longer has them and nobody had changed them: legacy, metrics.path, metrics.targetPort, podmonitor.path."
+	const kept = "The demo chart 2.0.0 no longer has these settings, but values/global/demo.yaml still sets them: legacy.level. Sharko did not remove them because someone changed them. Helm may refuse the file or ignore them; remove or move them in that file."
+	for _, cluster := range []string{"", "spoke-1"} {
+		startCLITestServer(t, func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusOK)
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
+				"pr_url": "https://git.example/pr/2", "notes": []string{note}, "warnings": []string{kept},
+			})
+		})
+		resetFlags(upgradeAddonCmd)
+		flags := map[string]string{"version": "2.0.0"}
+		if cluster != "" {
+			flags["cluster"] = cluster
+		}
+		setFlags(t, upgradeAddonCmd, flags)
+		out, err := captureStdoutT(t, func() error {
+			return upgradeAddonCmd.RunE(upgradeAddonCmd, []string{"demo"})
+		})
+		if err != nil {
+			t.Fatalf("cluster=%q: unexpected error: %v (output: %s)", cluster, err, out)
+		}
+		if !strings.Contains(out, "  Note: "+note+"\n") {
+			t.Errorf("cluster=%q: the removed settings must be printed as a Note line: %q", cluster, out)
+		}
+		if !strings.Contains(out, "  Warning: "+kept+"\n") {
+			t.Errorf("cluster=%q: the kept settings must be printed as a Warning line: %q", cluster, out)
+		}
+	}
+}
