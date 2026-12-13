@@ -524,9 +524,9 @@ func (o *Orchestrator) followDefaultsInGlobalValues(ctx context.Context, state *
 		// ahead of an all-clusters upgrade; every pinned cluster after a
 		// catalog edit). The file's settings must not change for them.
 		if len(removed.Dropped) > 0 {
-			pins, pinErr := o.pinnedVersionsOfAddon(ctx, addon, state.clusterCurrent)
+			pins, pinPath, pinErr := o.pinnedVersionsOfAddon(ctx, addon, state.clusterCurrent)
 			if pinErr != nil {
-				logging.LoggerFromContext(ctx).Warn("could not read the cluster files to check what removing settings would change", "addon", addon)
+				logging.LoggerFromContext(ctx).Warn("could not read the cluster files to check what removing settings would change", "addon", addon, "path", pinPath, "error", pinErr)
 				removed = keepRemovedSettings(res.File, removed)
 			} else {
 				removed = o.keepSettingsOtherVersionsNeed(ctx, entry, res.File, removed, pins, newVersion, baseVersion)

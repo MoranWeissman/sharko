@@ -390,3 +390,48 @@ func TestUpgradeValuesRefusedBySchemaChosenMessage_Sentence(t *testing.T) {
 		t.Errorf("the chosen-clusters refusal must carry the move advice, got %v", err)
 	}
 }
+
+// All clusters: spoke-2 is pinned to the older 0.8.0, whose default for
+// metrics.path differs. An all-clusters upgrade clears that pin, so spoke-2
+// moves to the target and the setting may go. The pins are read from the
+// files as they will be after the upgrade (state.clusterCurrent), not from
+// Git.
+func TestUpgradeAddon_V4_AllClusters_AnOlderPinThatIsClearedDoesNotBlockTheRemoval(t *testing.T) {
+	git := newMockGitProvider()
+	orch, gPath := seedDemoChosen(t, git)
+	seedClusterAddonsEntry(t, git, "spoke-2", "demo", models.ClusterAddonsAddon{Enabled: true, Version: "0.8.0"})
+	orch.SetChartDefaultsFetcher(demoDefaultsWithOtherVersions)
+
+	result, err := orch.UpgradeAddon(context.Background(), UpgradeAddonRequest{Addon: "demo", Version: "2.0.0"})
+	if err != nil {
+		t.Fatalf("UpgradeAddon: %v", err)
+	}
+	if hasSetting(decodeValues(t, git.files[gPath]), "metrics.path") {
+		t.Errorf("spoke-2's old pin is cleared, so metrics.path may go:\n%s", git.files[gPath])
+	}
+	if len(result.Notes) != 1 {
+		t.Errorf("the removal must be named, got notes %q", result.Notes)
+	}
+}
+
+// Catalog edit (1.0.0 to 2.0.0): a catalog edit does not clear pins, so
+// spoke-2 stays on 0.8.0 and keeps using the shared file. Its default for
+// metrics.path differs, so the setting stays.
+func TestGlobalValuesAfterVersionMove_AClusterThatKeepsItsPinKeepsTheSetting(t *testing.T) {
+	git := newMockGitProvider()
+	orch, gPath := seedDemoChosen(t, git)
+	seedClusterAddonsEntry(t, git, "spoke-2", "demo", models.ClusterAddonsAddon{Enabled: true, Version: "0.8.0"})
+	orch.SetChartDefaultsFetcher(demoDefaultsWithOtherVersions)
+	entry := config.AddonCatalogEntry{RepoURL: demoRepo, Chart: "demo", Version: "2.0.0", Namespace: "demo"}
+
+	move, err := orch.globalValuesAfterVersionMove(context.Background(), "demo", entry, "1.0.0", "2.0.0")
+	if err != nil {
+		t.Fatalf("globalValuesAfterVersionMove: %v", err)
+	}
+	if move.path != gPath {
+		t.Fatalf("path = %q, want %q", move.path, gPath)
+	}
+	if !hasSetting(decodeValues(t, move.updated), "metrics.path") {
+		t.Errorf("spoke-2 keeps its 0.8.0 pin, so metrics.path must stay:\n%s", move.updated)
+	}
+}

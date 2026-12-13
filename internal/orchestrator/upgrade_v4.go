@@ -168,7 +168,7 @@ func (o *Orchestrator) UpgradeAddonClustersV4(ctx context.Context, req UpgradeAd
 		spec, specErr := o.readCatalog(ctx)
 		catEntry, found := spec.Addons[req.Addon]
 		if specErr != nil || !found {
-			logging.LoggerFromContext(ctx).Warn("cluster upgrade: could not read the catalog entry", "addon", req.Addon)
+			logging.LoggerFromContext(ctx).Warn("cluster upgrade: could not read the catalog entry", "addon", req.Addon, "error", specErr)
 			return nil, newUserFacingError(ErrUpgradeCatalogUnreadable, UpgradeCatalogUnreadableMessage(req.Addon, req.Version))
 		}
 		shared, err := o.sharedValuesStep(ctx, req.Addon, catEntry, currentVersions, req.Version)
@@ -356,7 +356,7 @@ func (o *Orchestrator) sharedValuesStep(ctx context.Context, addon string, entry
 	}
 	global, exists, readErr := o.readFileForRewrite(ctx, gPath)
 	if readErr != nil {
-		logging.LoggerFromContext(ctx).Warn("cluster upgrade: could not read the shared values file", "addon", addon, "path", gPath)
+		logging.LoggerFromContext(ctx).Warn("cluster upgrade: could not read the shared values file", "addon", addon, "path", gPath, "error", readErr)
 		res.warnings = []string{ValuesNotComparedWarning(addon, gPath)}
 		return res, nil
 	}
@@ -421,9 +421,9 @@ func (o *Orchestrator) sharedValuesStep(ctx context.Context, addon string, entry
 		// the version the file was made from. A cluster file or a chart
 		// that cannot be read removes nothing.
 		if len(removed.Dropped) > 0 {
-			pins, pinErr := o.pinnedVersionsOfAddon(ctx, addon, nil)
+			pins, pinPath, pinErr := o.pinnedVersionsOfAddon(ctx, addon, nil)
 			if pinErr != nil {
-				logging.LoggerFromContext(ctx).Warn("cluster upgrade: could not read the cluster files to check what removing settings would change", "addon", addon)
+				logging.LoggerFromContext(ctx).Warn("cluster upgrade: could not read the cluster files to check what removing settings would change", "addon", addon, "path", pinPath, "error", pinErr)
 				removed = keepRemovedSettings(global, removed)
 			} else {
 				removed = o.keepSettingsOtherVersionsNeed(ctx, entry, global, removed, append(append(pins, entry.Version, baseVersion), olds...), target)

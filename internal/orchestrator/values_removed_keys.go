@@ -47,6 +47,7 @@ import (
 
 	"github.com/MoranWeissman/sharko/internal/config"
 	"github.com/MoranWeissman/sharko/internal/gitprovider"
+	"github.com/MoranWeissman/sharko/internal/logging"
 	"github.com/MoranWeissman/sharko/internal/models"
 	"gopkg.in/yaml.v3"
 )
@@ -409,15 +410,15 @@ func deleteAtPath(root interface{}, path []string) bool {
 // when empty they are read from Git, the same listing valuesLaidOverGlobal
 // uses. Any file that cannot be listed, read or parsed is an error: the
 // caller then removes nothing.
-func (o *Orchestrator) pinnedVersionsOfAddon(ctx context.Context, addon string, files map[string][]byte) ([]string, error) {
+func (o *Orchestrator) pinnedVersionsOfAddon(ctx context.Context, addon string, files map[string][]byte) (versions []string, failedPath string, err error) {
 	if len(files) == 0 {
 		files = map[string][]byte{}
 		names, err := o.git.ListDirectory(ctx, V4ClustersDir, o.gitops.BaseBranch)
 		if err != nil {
 			if errors.Is(err, gitprovider.ErrFileNotFound) {
-				return nil, nil
+				return nil, "", nil
 			}
-			return nil, err
+			return nil, V4ClustersDir, err
 		}
 		for _, name := range names {
 			if !strings.HasSuffix(name, ".yaml") {
@@ -426,7 +427,7 @@ func (o *Orchestrator) pinnedVersionsOfAddon(ctx context.Context, addon string, 
 			p := V4ClustersDir + "/" + name
 			data, found, err := o.readFileForRewrite(ctx, p)
 			if err != nil {
-				return nil, err
+				return nil, p, err
 			}
 			if found {
 				files[p] = data
@@ -435,13 +436,14 @@ func (o *Orchestrator) pinnedVersionsOfAddon(ctx context.Context, addon string, 
 	}
 	seen := map[string]bool{}
 	var out []string
-	for _, data := range files {
+	for _, p := range sortedByteMapKeys(files) {
+		data := files[p]
 		if yamlFileHasNoDocument(data) {
 			continue
 		}
 		spec, err := models.LoadClusterAddons(data)
 		if err != nil {
-			return nil, err
+			return nil, p, err
 		}
 		a, has := spec.Addons[addon]
 		if !has || !a.Enabled || a.Version == "" || seen[a.Version] {
@@ -451,7 +453,7 @@ func (o *Orchestrator) pinnedVersionsOfAddon(ctx context.Context, addon string, 
 		out = append(out, a.Version)
 	}
 	sort.Strings(out)
-	return out, nil
+	return out, "", nil
 }
 
 // keepSettingsOtherVersionsNeed is the safety rule for removing a setting
@@ -489,6 +491,7 @@ func (o *Orchestrator) keepSettingsOtherVersionsNeed(ctx context.Context, entry 
 		}
 		def, err := o.chartDefaultsFn(ctx, entry.RepoURL, entry.Chart, v)
 		if err != nil {
+			logging.LoggerFromContext(ctx).Warn("could not fetch a chart's default values to check what removing settings would change", "chart", entry.Chart, "version", v, "error", err)
 			return keepAll()
 		}
 		defVals := map[string]interface{}{}
