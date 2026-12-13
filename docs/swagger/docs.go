@@ -660,7 +660,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Upgrades an addon to a new version, for all clusters or for one cluster, in one pull request. For all clusters (no \"cluster\" in the body): sets the addon's version in the catalog, removes the addon's own version pin from every cluster that has it switched on (a cluster already on a newer version is left as it is and named in warnings), moves the settings in the addon's generated global values file that are still the old chart's defaults to the new chart's defaults, and removes the settings the new chart no longer has that nobody changed (a setting somebody changed is never touched; one the new chart no longer has is named in warnings and in the pull request). When the new chart has a values.schema.json, the values file laid over the new chart's defaults is checked against it first; a file the chart refuses stops the upgrade (422, code values_refused_by_chart_schema). A version lower than the catalog's is refused (400, code downgrade_needs_confirmation) unless confirm_downgrade=true; a dry run only warns. For one cluster: sets that cluster's own version pin. The version must exist in the addon's chart repository; a version that is not there is refused before any pull request (400, code version_not_found). Send dry_run=true to get the exact files and diffs without opening a pull request.",
+                "description": "Upgrades an addon to a new version, for all clusters or for one cluster, in one pull request. For all clusters (no \"cluster\" in the body): sets the addon's version in the catalog, removes the addon's own version pin from every cluster that has it switched on (a cluster already on a newer version is left as it is and named in warnings), moves the settings in the addon's generated global values file that are still the old chart's defaults to the new chart's defaults, and removes the settings the new chart no longer has that nobody changed (a setting somebody changed is never touched; one the new chart no longer has is named in warnings and in the pull request). When the new chart has a values.schema.json, the values file laid over the new chart's defaults is checked against it first; a file the chart refuses stops the upgrade (422, code values_refused_by_chart_schema). A version lower than the catalog's is refused (400, code downgrade_needs_confirmation) unless confirm_downgrade=true; a dry run only warns. For one cluster: sets that cluster's own version pin, and handles the shared global values file the way an upgrade chosen-clusters call does (removes settings the new chart no longer has that nobody changed, names the ones someone changed, and checks the file against values.schema.json: 422 values_refused_by_chart_schema, no pull request). The version must exist in the addon's chart repository; a version that is not there is refused before any pull request (400, code version_not_found). Send dry_run=true to get the exact files and diffs without opening a pull request.",
                 "consumes": [
                     "application/json"
                 ],
@@ -749,7 +749,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Bumps one addon's version pin to a new value on exactly the clusters listed in the request, in ONE pull request — the fleet-upgrade \"one action, one PR\" flow (v4 Wave 2 Epic 7 Story 7.2). Writes clusters/{cluster}.yaml (kind ClusterAddons) for every selected cluster only; clusters left out of the list are untouched, so the diff is one small block per cluster. Every selected cluster must already have the addon enabled — this endpoint never enables an addon as a side effect of upgrading it. Requires yes=true for confirmation (or dry_run=true to preview every file the PR would change before it opens).",
+                "description": "Bumps one addon's version pin to a new value on exactly the clusters listed in the request, in ONE pull request — the fleet-upgrade \"one action, one PR\" flow (v4 Wave 2 Epic 7 Story 7.2). Writes clusters/{cluster}.yaml (kind ClusterAddons) for every selected cluster only; clusters left out of the list are untouched, so the diff is one small block per cluster. Every selected cluster must already have the addon enabled — this endpoint never enables an addon as a side effect of upgrading it. The shared values/global/{addon}.yaml is not moved to the new chart's defaults (other clusters still run the old chart), but settings the new chart no longer has are removed from it when nobody changed them (the answer's notes list them), a changed one is named in warnings, and the file is checked against the new chart's values.schema.json first. Requires yes=true for confirmation (or dry_run=true to preview every file the PR would change before it opens).",
                 "consumes": [
                     "application/json"
                 ],
@@ -814,7 +814,7 @@ const docTemplate = `{
                         }
                     },
                     "422": {
-                        "description": "catalog.yaml is blank (code empty_catalog_file), or a cluster file is not valid (code cluster_file_invalid)",
+                        "description": "catalog.yaml is blank (code empty_catalog_file), or a cluster file is not valid (code cluster_file_invalid), or the new chart's values.schema.json refuses the shared values file (code values_refused_by_chart_schema; no pull request opens)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -11886,6 +11886,13 @@ const docTemplate = `{
                     "description": "Message is a plain sentence for the caller when there is something to\nsay that the other fields do not (today: AlreadyInCatalog).",
                     "type": "string"
                 },
+                "notes": {
+                    "description": "Notes holds plain-English facts about what the change did on its own\nthat the person did not ask for by name. For an upgrade: the settings\nSharko took out of a values file because the new chart no longer has\nthem and nobody had changed them. They are not a problem, so they are\nnot Warnings. The command line prints each one as \"Note:\".",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "pr_id": {
                     "type": "integer"
                 },
@@ -12561,6 +12568,13 @@ const docTemplate = `{
                 "merged": {
                     "type": "boolean"
                 },
+                "notes": {
+                    "description": "Notes holds plain-English facts about what the change did on its own\nthat the person did not ask for by name. For an upgrade: the settings\nSharko took out of a values file because the new chart no longer has\nthem and nobody had changed them. They are not a problem, so they are\nnot Warnings. The command line prints each one as \"Note:\".",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "pr_id": {
                     "type": "integer"
                 },
@@ -12815,6 +12829,13 @@ const docTemplate = `{
                 },
                 "message": {
                     "type": "string"
+                },
+                "notes": {
+                    "description": "Notes holds plain-English facts about what the change did on its own\nthat the person did not ask for by name — for an upgrade: the settings\nSharko took out of a values file because the new chart no longer has\nthem and nobody had changed them. They are not a problem, so they are\nnot Warnings. The command line prints each as \"Note:\".",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "secrets_created": {
                     "description": "names of created secrets",

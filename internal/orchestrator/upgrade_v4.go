@@ -17,6 +17,7 @@
 package orchestrator
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -137,7 +138,8 @@ func (o *Orchestrator) UpgradeAddonClustersV4(ctx context.Context, req UpgradeAd
 		chosen = append(chosen, chosenCluster{cluster: cluster, path: clusterPath, existing: existing})
 	}
 
-	var warnings []string
+	var warnings, notes []string
+	var sharedWrite *clusterAddonsWrite
 	if inCatalog {
 		// Every chosen cluster already runs this version: there is no
 		// change to make, and an empty pull request helps nobody.
@@ -162,7 +164,13 @@ func (o *Orchestrator) UpgradeAddonClustersV4(ctx context.Context, req UpgradeAd
 		}
 		req.Version = resolved
 
-		warnings = append(warnings, o.sharedValuesWarnings(ctx, req.Addon, entry.RepoURL, entry.Chart, currentVersions, req.Version)...)
+		shared, err := o.sharedValuesStep(ctx, req.Addon, currentVersions, req.Version)
+		if err != nil {
+			return nil, err
+		}
+		warnings = append(warnings, shared.warnings...)
+		notes = shared.notes
+		sharedWrite = shared.write
 	}
 
 	writes := make([]clusterAddonsWrite, 0, len(chosen))
@@ -173,6 +181,11 @@ func (o *Orchestrator) UpgradeAddonClustersV4(ctx context.Context, req UpgradeAd
 			return nil, fmt.Errorf("updating %s: %w", c.path, err)
 		}
 		writes = append(writes, clusterAddonsWrite{cluster: c.cluster, path: c.path, existing: c.existing, updated: updated})
+	}
+	// The shared values file, when removing the settings the new chart no
+	// longer has changed it, goes in the same pull request.
+	if sharedWrite != nil {
+		writes = append(writes, *sharedWrite)
 	}
 
 	verb := "Upgrade"
@@ -201,6 +214,7 @@ func (o *Orchestrator) UpgradeAddonClustersV4(ctx context.Context, req UpgradeAd
 				SecretsToCreate: []string{},
 			},
 			Warnings: warnings,
+			Notes:    notes,
 		}, nil
 	}
 
@@ -221,12 +235,14 @@ func (o *Orchestrator) UpgradeAddonClustersV4(ctx context.Context, req UpgradeAd
 	if len(clusters) == 1 {
 		metaCluster = clusters[0]
 	}
-	gitResult, err := o.commitChangesWithMeta(ctx, files, nil, operation,
-		o.prMeta(req.AutoMerge, "addon-upgrade", title, metaCluster, req.Addon))
+	meta := o.prMeta(req.AutoMerge, "addon-upgrade", title, metaCluster, req.Addon)
+	meta.Notes = append(append([]string{}, notes...), warnings...)
+	gitResult, err := o.commitChangesWithMeta(ctx, files, nil, operation, meta)
 	if err != nil {
 		return nil, fmt.Errorf("committing subset upgrade: %w", err)
 	}
 	gitResult.Warnings = append(gitResult.Warnings, warnings...)
+	gitResult.Notes = append(gitResult.Notes, notes...)
 	return gitResult, nil
 }
 
@@ -295,29 +311,62 @@ func allClustersGoDown(current map[string]string, target string) bool {
 	return true
 }
 
-// sharedValuesWarnings covers the one thing a some-clusters upgrade cannot
-// fix by itself. values/global/<addon>.yaml is shared by EVERY cluster, so it
-// cannot follow the new chart's defaults while other clusters still run the
-// old chart. When that file still sets one of the old chart's defaults (the
-// image tag is the usual one), the chosen clusters get the new chart with the
-// OLD setting — and Sharko says so here instead of reporting a clean upgrade.
-func (o *Orchestrator) sharedValuesWarnings(ctx context.Context, addon, repoURL, chart string, currentVersions map[string]string, target string) []string {
+// sharedValuesResult is what sharedValuesStep hands back.
+type sharedValuesResult struct {
+	warnings []string
+	// notes name the settings Sharko took out of the shared file.
+	notes []string
+	// write is the shared values file with those settings removed; nil when
+	// the file stays as it is.
+	write *clusterAddonsWrite
+}
+
+// sharedValuesStep covers what a some-clusters upgrade does to
+// values/global/<addon>.yaml, which EVERY cluster shares, so it cannot follow
+// the new chart's defaults while other clusters still run the old chart.
+//
+//   - When that file still sets one of the old chart's defaults (the image
+//     tag is the usual one), the chosen clusters get the new chart with the
+//     OLD setting. Sharko says so in a warning.
+//   - Settings the new chart no longer has are handled by the same code as an
+//     all-clusters upgrade (dropRemovedChartSettings). Dropping one is safe
+//     for the clusters that stay on the old chart ONLY when its value is the
+//     old chart's own default, which is what "nobody changed it" means: those
+//     clusters then get exactly that value from the old chart. A setting a
+//     person changed stays and is named. In a file a person wrote nothing is
+//     removed.
+//   - The resulting file is checked against the new chart's
+//     values.schema.json (checkUpgradedValuesSchema). A refusal is the one
+//     error returned: no pull request is opened.
+func (o *Orchestrator) sharedValuesStep(ctx context.Context, addon string, currentVersions map[string]string, target string) (sharedValuesResult, error) {
+	var res sharedValuesResult
 	if o.chartDefaultsFn == nil {
-		return nil
+		return res, nil
+	}
+	spec, err := o.readCatalog(ctx)
+	if err != nil {
+		return res, nil
+	}
+	entry, ok := spec.Addons[addon]
+	if !ok {
+		return res, nil
 	}
 	gPath, err := v4GlobalValuesPath(addon)
 	if err != nil {
-		return nil
+		return res, nil
 	}
 	global, exists := o.readFileIfExists(ctx, gPath)
 	if !exists || yamlDocRoot(global) == nil {
-		return nil
+		return res, nil
 	}
-	newDefaults, err := o.chartDefaultsFn(ctx, repoURL, chart, target)
+	newDefaults, err := o.chartDefaultsFn(ctx, entry.RepoURL, entry.Chart, target)
 	if err != nil {
-		return []string{ValuesNotComparedWarning(addon, gPath)}
+		res.warnings = []string{ValuesNotComparedWarning(addon, gPath)}
+		return res, nil
 	}
 	// One comparison per distinct version the chosen clusters run today.
+	var olds []string
+	oldDefaultsByVersion := map[string][]byte{}
 	seen := map[string]bool{}
 	byPath := map[string]KeptDefault{}
 	for _, cur := range currentVersions {
@@ -325,23 +374,94 @@ func (o *Orchestrator) sharedValuesWarnings(ctx context.Context, addon, repoURL,
 			continue
 		}
 		seen[cur] = true
-		oldDefaults, oldErr := o.chartDefaultsFn(ctx, repoURL, chart, cur)
+		oldDefaults, oldErr := o.chartDefaultsFn(ctx, entry.RepoURL, entry.Chart, cur)
 		if oldErr != nil {
-			return []string{ValuesNotComparedWarning(addon, gPath)}
+			res.warnings = []string{ValuesNotComparedWarning(addon, gPath)}
+			return res, nil
 		}
+		olds = append(olds, cur)
+		oldDefaultsByVersion[cur] = oldDefaults
 		for _, k := range staleDefaultsReport(global, oldDefaults, newDefaults) {
 			byPath[k.Path] = k
 		}
 	}
-	if len(byPath) == 0 {
-		return nil
+	if len(byPath) > 0 {
+		kept := make([]KeptDefault, 0, len(byPath))
+		for _, k := range byPath {
+			kept = append(kept, k)
+		}
+		sort.Slice(kept, func(i, j int) bool { return kept[i].Path < kept[j].Path })
+		res.warnings = append(res.warnings, SharedValuesKeepOldDefaultsWarning(gPath, addon, kept))
 	}
-	kept := make([]KeptDefault, 0, len(byPath))
-	for _, k := range byPath {
-		kept = append(kept, k)
+
+	// Settings the new chart no longer has. The reference for "nobody
+	// changed it" is the chart the file was made from (its header, or the
+	// catalog's version), as in an all-clusters upgrade.
+	state := &upgradeV4State{}
+	header := ParseSmartValuesHeader(global)
+	baseVersion := FollowDefaultsBaseVersion(global, entry.Version)
+	baseDefaults, baseErr := o.chartDefaultsFn(ctx, entry.RepoURL, entry.Chart, baseVersion)
+	if baseErr != nil {
+		res.warnings = append(res.warnings, ValuesNotComparedWarning(addon, gPath))
+		return res, nil
 	}
-	sort.Slice(kept, func(i, j int) bool { return kept[i].Path < kept[j].Path })
-	return []string{SharedValuesKeepOldDefaultsWarning(gPath, addon, kept)}
+	updated := global
+	if !header.Managed {
+		if gone := removedSettingsReport(global, baseDefaults, newDefaults); len(gone) > 0 {
+			state.warnings = append(state.warnings, ValuesRemovedSettingsKeptWarning(gPath, addon, target, gone, false))
+		}
+	} else {
+		removed := dropRemovedChartSettings(global, baseDefaults, newDefaults)
+		// A cluster that runs yet another version must get the same value
+		// from its own chart. When one differs, nothing is removed.
+		if len(removed.Dropped) > 0 && !droppedSettingsHoldForVersions(global, removed.Dropped, olds, oldDefaultsByVersion, baseVersion, newDefaults) {
+			removed = RemovedSettingsResult{File: global, Changed: removed.Changed, NotDropped: append(append([]string{}, removed.NotDropped...), removed.Dropped...)}
+			sort.Strings(removed.NotDropped)
+		}
+		if len(removed.Dropped) > 0 {
+			state.prNotes = append(state.prNotes, ValuesRemovedSettingsNote(gPath, addon, target, removed.Dropped))
+		}
+		if len(removed.Changed) > 0 {
+			state.warnings = append(state.warnings, ValuesRemovedSettingsKeptWarning(gPath, addon, target, removed.Changed, true))
+		}
+		if len(removed.NotDropped) > 0 {
+			state.warnings = append(state.warnings, ValuesRemovedSettingsNotDroppedWarning(gPath, addon, target, removed.NotDropped))
+		}
+		updated = removed.File
+	}
+
+	if err := o.checkUpgradedValuesSchema(ctx, state, addon, entry, target, gPath, newDefaults, updated); err != nil {
+		return res, err
+	}
+	res.warnings = append(res.warnings, state.warnings...)
+	res.notes = state.prNotes
+	if !bytes.Equal(updated, global) {
+		res.write = &clusterAddonsWrite{path: gPath, existing: global, updated: updated}
+	}
+	return res, nil
+}
+
+// droppedSettingsHoldForVersions is true when every setting in dropped also
+// equals the default of each other chart version a chosen cluster runs today,
+// so removing it from the shared file changes no value for any of them.
+func droppedSettingsHoldForVersions(file []byte, dropped, versions []string, defaults map[string][]byte, baseVersion string, newDefaults []byte) bool {
+	for _, v := range versions {
+		if sameChartVersion(v, baseVersion) {
+			continue
+		}
+		unchanged := map[string]bool{}
+		for _, f := range findRemovedSettings(file, defaults[v], newDefaults) {
+			if f.unchanged {
+				unchanged[strings.Join(f.path, ".")] = true
+			}
+		}
+		for _, d := range dropped {
+			if !unchanged[d] {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // SharedValuesKeepOldDefaultsWarning is the sentence for sharedValuesWarnings.

@@ -277,6 +277,46 @@ describe('AddonDetail — Upgrade tab, per-cluster part (pre-release walk 4)', (
     expect(screen.queryByText(/cluster\(s\) upgraded to/)).not.toBeInTheDocument()
   })
 
+  // R3 S1: the server refuses a chosen-clusters upgrade whose shared values
+  // file the new chart's values.schema.json does not accept (422
+  // values_refused_by_chart_schema). The sentence shows, on the row button and
+  // in the "chosen clusters" box, and nothing claims an upgrade happened.
+  const REFUSED =
+    "The ingress-nginx chart 4.8.0 does not accept values/global/ingress-nginx.yaml, so Sharko did not open a pull request. Helm would refuse that file, ArgoCD would stop at a ComparisonError, and the old version would keep running. What the chart refuses: additionalProperties 'oldSetting' not allowed. Change these settings in values/global/ingress-nginx.yaml, then run the upgrade again."
+
+  it('the row upgrade: a values file the new chart refuses shows the server sentence and no success', async () => {
+    mockUpgradeAddon.mockRejectedValueOnce(new Error(REFUSED))
+    renderUpgradeTab(adminCtx)
+    await screen.findByText(PANEL_TITLE)
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Upgrade to 4.8.0' })[0])
+    fireEvent.click(await screen.findByRole('button', { name: 'Yes' }))
+
+    expect(await screen.findByText(REFUSED)).toBeInTheDocument()
+    expect(screen.queryByText('Upgrade pull request opened')).not.toBeInTheDocument()
+    expect(screen.queryByText('Upgrade pull request merged')).not.toBeInTheDocument()
+  })
+
+  it('the chosen-clusters box: a values file the new chart refuses shows the server sentence and no success', async () => {
+    mockUpgradeAddonClusters.mockImplementation((_name, data) => {
+      if (data.dry_run) {
+        return Promise.resolve({ dry_run: { pr_title: 'bump ingress-nginx', files_to_write: [] } } as never)
+      }
+      return Promise.reject(new Error(REFUSED))
+    })
+    renderUpgradeTab(adminCtx)
+    await screen.findByText(PANEL_TITLE)
+    const checkboxes = screen.getAllByRole('checkbox')
+    fireEvent.click(checkboxes[0])
+    fireEvent.click(checkboxes[1])
+    fireEvent.click(screen.getByRole('button', { name: /Preview 2 changes/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Upgrade 2 clusters/ }))
+
+    expect(await screen.findByText(REFUSED)).toBeInTheDocument()
+    expect(screen.queryByText(/PR open for review/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/PR merged/)).not.toBeInTheDocument()
+  })
+
   it('applying a selection that includes an ahead cluster requires typing DOWNGRADE before it goes through', async () => {
     mockUpgradeAddonClusters.mockImplementation((_name, data) => {
       if (data.dry_run) {

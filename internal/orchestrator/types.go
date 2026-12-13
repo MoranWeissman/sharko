@@ -179,6 +179,13 @@ type RegisterClusterResult struct {
 	// turning out to be rendered by another ArgoCD Application
 	// (V2-cleanup-89.5). Empty/omitted when there is nothing to warn about.
 	Warnings []string `json:"warnings,omitempty"`
+
+	// Notes holds plain-English facts about what the change did on its own
+	// that the person did not ask for by name — for an upgrade: the settings
+	// Sharko took out of a values file because the new chart no longer has
+	// them and nobody had changed them. They are not a problem, so they are
+	// not Warnings. The command line prints each as "Note:".
+	Notes []string `json:"notes,omitempty"`
 }
 
 // DryRunResult holds the preview information returned when dry_run=true.
@@ -251,6 +258,13 @@ type GitResult struct {
 	// nothing to warn about. Mirrors the Warnings field on
 	// RegisterClusterResult/AdoptClusterResult (V2-cleanup-89.5).
 	Warnings []string `json:"warnings,omitempty"`
+
+	// Notes holds plain-English facts about what the change did on its own
+	// that the person did not ask for by name. For an upgrade: the settings
+	// Sharko took out of a values file because the new chart no longer has
+	// them and nobody had changed them. They are not a problem, so they are
+	// not Warnings. The command line prints each one as "Note:".
+	Notes []string `json:"notes,omitempty"`
 }
 
 // AddAddonRequest is the input for adding an addon to the catalog.

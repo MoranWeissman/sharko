@@ -94,6 +94,11 @@ type cliGitResult struct {
 	// change does NOT do (for an upgrade: settings that stay on the old
 	// chart's values). They are printed for a preview and for a real run.
 	Warnings []string `json:"warnings,omitempty"`
+	// Notes are plain sentences about what the change did on its own (for
+	// an upgrade: the settings it took out of a values file because the new
+	// chart no longer has them). Printed as "Note:" for a preview and for a
+	// real run.
+	Notes []string `json:"notes,omitempty"`
 }
 
 // printGitResult prints a cliGitResult the same way every v4 write command
@@ -104,6 +109,9 @@ func printGitResult(g *cliGitResult) {
 		return
 	}
 	defer func() {
+		for _, n := range g.Notes {
+			fmt.Printf("  Note: %s\n", n)
+		}
 		for _, w := range g.Warnings {
 			fmt.Printf("  Warning: %s\n", w)
 		}

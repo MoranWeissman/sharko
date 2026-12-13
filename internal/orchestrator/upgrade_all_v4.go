@@ -259,6 +259,7 @@ func (o *Orchestrator) UpgradeAddonsV4(ctx context.Context, reqs []UpgradeAddonV
 				SecretsToCreate: []string{},
 			},
 			Warnings: state.warnings,
+			Notes:    state.prNotes,
 		}, nil
 	}
 
@@ -277,6 +278,7 @@ func (o *Orchestrator) UpgradeAddonsV4(ctx context.Context, reqs []UpgradeAddonV
 		return nil, fmt.Errorf("committing the upgrade to Git: %w", err)
 	}
 	gitResult.Warnings = append(gitResult.Warnings, state.warnings...)
+	gitResult.Notes = append(gitResult.Notes, state.prNotes...)
 	return gitResult, nil
 }
 
