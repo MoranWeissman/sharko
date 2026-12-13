@@ -187,7 +187,7 @@ var upgradeAddonCmd = &cobra.Command{
 var upgradeAddonsCmd = &cobra.Command{
 	Use:   "upgrade-addons <addon=version,...>",
 	Short: "Upgrade multiple addons for all clusters in one PR",
-	Long:  "Upgrade multiple addons at once, each for all clusters. Format: cert-manager=1.15.0,metrics-server=0.7.1",
+	Long:  "Upgrade multiple addons at once, each for all clusters. Format: cert-manager=v1.21.3,metrics-server=3.13.0",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		upgrades := make(map[string]string)

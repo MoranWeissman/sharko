@@ -80,8 +80,10 @@ sharko version
 The first line reports the CLI's own version and must read `4.0.1` or later:
 
 ```
-Sharko CLI: 4.0.1
+Sharko CLI: 4.1.0
 ```
+
+The number is the version you installed; the example shows release 4.1.0.
 
 The second line reports the server from your saved config, and says it is
 unreachable until you log in.
