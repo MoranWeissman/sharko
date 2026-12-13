@@ -62,7 +62,7 @@ Some charts really have a top block with the addon's own name. Reloader is one (
 
     It also fails a per-cluster file (`values/clusters/<cluster>/<addon>.yaml`) that is wrapped under the addon's name: "none of the settings in this file take effect: they are all inside a block named "`<addon>`:"", with the advice "Move the settings out of the "`<addon>`:" block so they start at the left edge of the file." (`sharko validate` does not check a v4 repo.)
 4. Open a pull request and merge it.
-5. ArgoCD picks up the change and reconciles every cluster that runs the addon. ArgoCD looks at Git on a timer (the ArgoCD setting `timeout.reconciliation`), so a hand edit shows up after its next look, unless you set up a push webhook from your Git host to ArgoCD (see [Gitea Provider](../operator/gitea-provider.md)).
+5. ArgoCD picks up the change and reconciles every cluster that runs the addon. ArgoCD looks at Git on a timer (the ArgoCD setting `timeout.reconciliation`, about 3 minutes by default), so a hand edit shows up after its next look, unless you set up a push webhook from your Git host to ArgoCD (see [Gitea Provider](../operator/gitea-provider.md)). Press **Refresh** on the app in ArgoCD to make it look now. (When Sharko merges its own pull request, it asks ArgoCD to look right away.)
 
 To clear an override for one cluster, delete the lines (or the file) in `values/clusters/<cluster>/<addon>.yaml`. The cluster then follows the global file again.
 

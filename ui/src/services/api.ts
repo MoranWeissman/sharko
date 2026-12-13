@@ -1233,7 +1233,13 @@ export function catalogRemoveErrorMessage(addon: string, e: unknown): string {
   return e instanceof Error ? e.message : 'Failed to remove addon'
 }
 
-export async function upgradeAddon(name: string, data: { version: string; cluster?: string }): Promise<PRWriteResult> {
+// confirm_downgrade: true is the person's yes (typed DOWNGRADE) to moving
+// every cluster to a version lower than the catalog's. Without it the
+// server refuses such a request (code downgrade_needs_confirmation).
+export async function upgradeAddon(
+  name: string,
+  data: { version: string; cluster?: string; confirm_downgrade?: boolean },
+): Promise<PRWriteResult> {
   return postJSON<PRWriteResult>(`/addons/${encodeURIComponent(name)}/upgrade`, data)
 }
 

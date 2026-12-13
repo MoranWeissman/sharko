@@ -31,8 +31,10 @@ Where the version lives:
 
 ## Upgrade on all clusters
 
+Pick a version newer than the one your catalog has (`sharko list-addons` shows it). The examples on this page use cert-manager `v1.21.3`, for a catalog that has cert-manager `v1.20.5`. Use your own versions.
+
 ```bash
-sharko upgrade-addon cert-manager --version 1.15.0
+sharko upgrade-addon cert-manager --version v1.21.3
 ```
 
 This upgrades the addon on ALL clusters in one pull request. It changes the version in `catalog.yaml`. A cluster that had its own version for this addon goes back to following the catalog. A cluster that is already on a newer version is left as it is, and Sharko names it:
@@ -57,14 +59,14 @@ In the UI: **Addons**, open the addon, **Upgrade** tab. Pick a version and click
 >
 > This opens one pull request. Every cluster that has podinfo switched on moves to 6.8.0 once it merges. A cluster that is already on a newer version stays there.
 
-Flags of `upgrade-addon`: `--version` (required), `--cluster`, `--dry-run` (show the files the pull request would change, without opening it) and `--auto-merge`.
+Flags of `upgrade-addon`: `--version` (required), `--cluster`, `--dry-run` (show the files the pull request would change, without opening it), `--auto-merge` and `--allow-downgrade` (see [Going down to an older version](#going-down-to-an-older-version)).
 
 ## Upgrade on chosen clusters only
 
 One cluster:
 
 ```bash
-sharko upgrade-addon cert-manager --version 1.15.0 --cluster my-staging-cluster
+sharko upgrade-addon cert-manager --version v1.21.3 --cluster my-staging-cluster
 ```
 
 This moves only that cluster. The catalog and the other clusters stay.
@@ -72,7 +74,7 @@ This moves only that cluster. The catalog and the other clusters stay.
 Several clusters:
 
 ```bash
-sharko upgrade-clusters cert-manager --version 1.15.0 \
+sharko upgrade-clusters cert-manager --version v1.21.3 \
   --cluster staging-eu --cluster staging-us
 ```
 
@@ -82,15 +84,26 @@ In the UI: on the same **Upgrade** tab, use the box **Upgrade chosen clusters on
 
 Each cluster row on the tab also has its own **Upgrade to X** button when that cluster is older than the catalog. A cluster that is newer than the catalog shows the badge **Ahead of catalog**; Sharko does not offer to move it down from there.
 
-An upgrade never moves a cluster down by itself. Going down on purpose is only possible in the **Upgrade chosen clusters only** box.
+An upgrade never moves a cluster down by itself. Going down on purpose needs you to confirm it: in the **Upgrade chosen clusters only** box, or for all clusters as below. (Adding an addon that is already in the catalog with a lower version is the one way that does not ask.)
+
+## Going down to an older version
+
+A version lower than the one in `catalog.yaml` moves every cluster that follows the catalog down. Sharko does not do that without asking. The UI asks you to type `DOWNGRADE`. On the command line `sharko upgrade-addon` stops and asks the same:
+
+```text
+cert-manager 1.15.0 is lower than the version in your catalog (v1.20.5), so this would move every cluster that follows the catalog down. Sharko did not open a pull request. Helm values may not work with an older chart. To go down on purpose, confirm the downgrade: type DOWNGRADE when Sharko asks, or add --allow-downgrade to the sharko command.
+Type DOWNGRADE to go ahead:
+```
+
+Anything other than `DOWNGRADE` changes nothing. In a script, where nobody can type, add `--allow-downgrade`. With `--dry-run` nothing is asked; the preview says "This is a downgrade" in a warning. The pull request title then starts with `downgrade`. Through the API, send `"confirm_downgrade": true`; without it the answer is `400 downgrade_needs_confirmation`.
 
 ## Several addons in one pull request
 
 ```bash
-sharko upgrade-addons cert-manager=1.15.0,metrics-server=0.7.1,ingress-nginx=4.9.0
+sharko upgrade-addons cert-manager=v1.21.3,metrics-server=3.13.0
 ```
 
-This upgrades several addons on all clusters in one pull request.
+This upgrades several addons on all clusters in one pull request. A version lower than the catalog's asks for `DOWNGRADE` here too, and `--allow-downgrade` works the same way.
 
 Via API:
 
@@ -99,10 +112,10 @@ curl -X POST https://sharko.your-domain.com/api/v1/addons/upgrade-batch \
   -H "Authorization: Bearer <token>" \
   -H "Content-Type: application/json" \
   -d '{
-    "upgrades": [
-      {"name": "cert-manager", "version": "1.15.0"},
-      {"name": "metrics-server", "version": "0.7.1"}
-    ]
+    "upgrades": {
+      "cert-manager": "v1.21.3",
+      "metrics-server": "3.13.0"
+    }
   }'
 ```
 
@@ -171,7 +184,9 @@ Chart repositories whose address starts with `oci://` are not checked, because S
 When you add an addon, Sharko writes `values/global/<addon>.yaml` with the chart's own values in it. Some of those belong to one chart version. The image tag is the usual one.
 
 - **Upgrade on all clusters.** When Sharko made that file, the upgrade moves the settings nobody changed to the new chart's values, in the same pull request. A setting you changed stays. A file you wrote yourself is not changed. Lists and multi-line texts are not moved; the result names them.
-- **Changing the version another way.** Editing the version of a catalog entry (`PATCH /api/v1/catalog/addons/{name}`), or adding an addon that is already in the catalog with another version, moves the chart on all clusters too. Sharko treats the values file the same way as in an upgrade on all clusters. An edit that asks for what the entry already has opens no pull request, and the answer is `400 nothing_to_change`.
+- **Settings the new chart no longer has.** Charts drop settings between versions. cert-manager 1.21 dropped `prometheus.servicemonitor.targetPort`, `prometheus.servicemonitor.path` and `prometheus.podmonitor.path`. When Sharko made the file and nobody changed such a setting, the upgrade removes it, with the chart's comment above it, and the pull request lists what it removed under **Please check**. A setting you changed is not removed. It stays, and the upgrade names it in a warning and in the pull request, so you decide. If the new chart has rules (`values.schema.json`, next point) that do not allow that setting, the upgrade stops instead and no pull request opens; remove or move the setting, then run the upgrade again. In a file you wrote yourself nothing is removed; the warning names the settings.
+- **The new chart's rules.** Many charts ship a `values.schema.json`, a list of the settings they accept. Helm refuses a values file that breaks it, ArgoCD then shows the app `OutOfSync` with a `ComparisonError`, and the old version keeps running. So before the pull request opens, Sharko lays `values/global/<addon>.yaml` over the new chart's values and checks the result against the new chart's `values.schema.json`. If the chart refuses it, Sharko opens no pull request (a dry run says the same), the answer is `422 values_refused_by_chart_schema`, and the message names the file and the settings. Change them in that file and run the upgrade again. Sharko reads the files the way Helm does, so `enabled: yes` is a yes. Only what the global file brings in can stop the upgrade. Helm also lays each cluster's own values file and the catalog's `extraHelmValues` over the global file, so a setting the chart's own values already break (a value it wants set per cluster, like a cluster name), or a setting one of those also sets, does not stop it. Sharko names those in a warning that says they were not checked, and why. A chart without `values.schema.json` is not checked. If Sharko cannot read the schema, the upgrade goes on with a warning that the file was not checked.
+- **Changing the version another way.** Editing the version of a catalog entry (`PATCH /api/v1/catalog/addons/{name}`), or adding an addon that is already in the catalog with another version, moves the chart on all clusters too. Sharko treats the values file the same way as in an upgrade on all clusters: the same moves to the new chart's values, the same removed settings listed in the pull request, and the same check against the new chart's rules (`422 values_refused_by_chart_schema`, no pull request). An edit that lowers the version needs `"confirm_downgrade": true`, the same as an upgrade; without it the answer is `400 downgrade_needs_confirmation`. Adding an addon that is already in the catalog with a lower version does not ask; to go down, use the upgrade. An edit that asks for what the entry already has opens no pull request, and the answer is `400 nothing_to_change`.
 - **Upgrade on chosen clusters.** The global values file is shared by every cluster, so Sharko does not change it. If that file still sets the old image tag, the chosen clusters get the new chart with the old image, and Sharko says so in a warning:
 
 ```text
@@ -187,6 +202,16 @@ values/global/podinfo.yaml still sets the old chart's value for: <settings>. Sha
 ```text
 Sharko could not compare the old and new chart of podinfo, so it left values/global/podinfo.yaml as it is. If that file still sets the old chart's image tag, the old image keeps running after this upgrade. Check the file.
 ```
+
+```text
+The cert-manager chart v1.21.3 no longer has these settings, but values/global/cert-manager.yaml still sets them: prometheus.servicemonitor.targetPort. Sharko did not remove them because someone changed them. Helm may refuse the file or ignore them; remove or move them in that file.
+```
+
+```text
+The cert-manager chart v1.21.3 does not accept values/global/cert-manager.yaml, so Sharko did not open a pull request. Helm would refuse that file, ArgoCD would stop at a ComparisonError, and the old version would keep running. What the chart refuses: prometheus.servicemonitor: additionalProperties 'targetPort' not allowed. Change these settings in values/global/cert-manager.yaml, then run the upgrade again.
+```
+
+If an add-on is already stuck at a `ComparisonError` after an upgrade (for example one made before this check existed, or a values file a cluster sets), see [An addon is stuck Degraded on one cluster](../operator/addon-application-stuck-degraded.md).
 
 In the UI the warnings show under **Check after this upgrade**. On the command line each one is a `Warning: ...` line.
 
@@ -222,13 +247,13 @@ For production safety, upgrade in stages:
 
 ```bash
 # Stage 1: dev clusters
-sharko upgrade-addon cert-manager --version 1.15.0 --cluster dev-cluster
+sharko upgrade-addon cert-manager --version v1.21.3 --cluster dev-cluster
 
 # Check it, then stage 2: staging
-sharko upgrade-addon cert-manager --version 1.15.0 --cluster staging-cluster
+sharko upgrade-addon cert-manager --version v1.21.3 --cluster staging-cluster
 
 # Stage 3: all clusters
-sharko upgrade-addon cert-manager --version 1.15.0
+sharko upgrade-addon cert-manager --version v1.21.3
 ```
 
 The last step moves the catalog and takes the own version off the dev and staging clusters, so every cluster follows the catalog again.

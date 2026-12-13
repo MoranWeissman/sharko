@@ -74,9 +74,22 @@ func chartDefaultsWith(ctx context.Context, f *helm.Fetcher, repoURL, chart, ver
 	return []byte(raw), nil
 }
 
-// wireChartChecks gives an orchestrator the two lookups. Tests replace them
-// per Server (chartVersionCheckFn / chartDefaultsFn) so no test reaches the
-// network.
+// chartSchema is the real orchestrator.ChartSchemaFn: a chart version's own
+// values.schema.json, or found=false when it has none.
+func chartSchema(ctx context.Context, repoURL, chart, version string) ([]byte, bool, error) {
+	fetchCtx, cancel := context.WithTimeout(ctx, chartValuesFetchTimeout)
+	defer cancel()
+	return catalogChartFetcher().FetchValuesSchema(fetchCtx, repoURL, chart, version)
+}
+
+// noChartSchema answers "this chart has no values.schema.json".
+func noChartSchema(context.Context, string, string, string) ([]byte, bool, error) {
+	return nil, false, nil
+}
+
+// wireChartChecks gives an orchestrator the chart lookups. Tests replace them
+// per Server (chartVersionCheckFn / chartDefaultsFn / chartSchemaFn) so no
+// test reaches the network.
 func (s *Server) wireChartChecks(orch *orchestrator.Orchestrator) {
 	check := s.chartVersionCheckFn
 	if check == nil {
@@ -86,8 +99,17 @@ func (s *Server) wireChartChecks(orch *orchestrator.Orchestrator) {
 	if defaults == nil {
 		defaults = chartDefaults
 	}
+	schema := s.chartSchemaFn
+	if schema == nil {
+		schema = chartSchema
+		if s.chartDefaultsFn != nil {
+			// A test stubbed the chart and said nothing about a schema.
+			schema = noChartSchema
+		}
+	}
 	orch.SetChartVersionCheck(check)
 	orch.SetChartDefaultsFetcher(defaults)
+	orch.SetChartSchemaFetcher(schema)
 }
 
 // Codes the UI and CLI can branch on for an upgrade that was refused.
@@ -101,6 +123,13 @@ const (
 	// CodeClusterFileInvalid: a cluster file the upgrade has to read is not
 	// a valid cluster file. The message names the file.
 	CodeClusterFileInvalid = "cluster_file_invalid"
+	// CodeDowngradeNeedsConfirmation: an all-clusters upgrade to a version
+	// lower than the catalog's, sent without confirm_downgrade. Send it
+	// again with confirm_downgrade: true to go down on purpose.
+	CodeDowngradeNeedsConfirmation = "downgrade_needs_confirmation"
+	// CodeValuesRefusedBySchema: the new chart's values.schema.json refuses
+	// the addon's values file. The message names the settings and the file.
+	CodeValuesRefusedBySchema = "values_refused_by_chart_schema"
 )
 
 // writeUpgradeError maps an upgrade's errors onto honest status codes.
@@ -119,6 +148,10 @@ func writeUpgradeError(w http.ResponseWriter, err error) {
 		writeCodedError(w, http.StatusBadGateway, CodeCatalogUnreadable, err.Error(), nil)
 	case errors.Is(err, orchestrator.ErrUpgradeClusterFileInvalid):
 		writeCodedError(w, http.StatusUnprocessableEntity, CodeClusterFileInvalid, err.Error(), nil)
+	case errors.Is(err, orchestrator.ErrUpgradeDowngradeNeedsConfirmation):
+		writeCodedError(w, http.StatusBadRequest, CodeDowngradeNeedsConfirmation, err.Error(), nil)
+	case errors.Is(err, orchestrator.ErrUpgradeValuesRefusedBySchema):
+		writeCodedError(w, http.StatusUnprocessableEntity, CodeValuesRefusedBySchema, err.Error(), nil)
 	case errors.Is(err, orchestrator.ErrUpgradeNothingToDo):
 		writeCodedError(w, http.StatusBadRequest, CodeNothingToChange, err.Error(), nil)
 	case errors.Is(err, orchestrator.ErrUpgradeRequestInvalid):

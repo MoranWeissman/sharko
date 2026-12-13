@@ -118,6 +118,15 @@ func (o *Orchestrator) prMeta(autoMerge *bool, opCode, title, cluster, addon str
 // catalog.yaml, next to the prBodyFooter line (prChangesCatalog). So the
 // "- <path>" lines and the footer have to stay as they are.
 func buildPRBody(operation string, files map[string][]byte, deletePaths []string) string {
+	return buildPRBodyWithNotes(operation, files, deletePaths, nil)
+}
+
+// buildPRBodyWithNotes is buildPRBody with a "Please check" list of plain
+// sentences after the files (PRMetadata.Notes): for an upgrade, the settings
+// it removed from a values file and the ones it could not move. A note never
+// starts with "- " plus a path, so prChangesCatalog cannot mistake one for a
+// changed file.
+func buildPRBodyWithNotes(operation string, files map[string][]byte, deletePaths []string, notes []string) string {
 	var sb strings.Builder
 	sb.WriteString(capitalizeFirst(operation))
 	sb.WriteString(".\n")
@@ -138,6 +147,13 @@ func buildPRBody(operation string, files map[string][]byte, deletePaths []string
 		sort.Strings(removed)
 		for _, p := range removed {
 			sb.WriteString("- " + p + " (removed)\n")
+		}
+	}
+
+	if len(notes) > 0 {
+		sb.WriteString("\nPlease check:\n")
+		for _, n := range notes {
+			sb.WriteString("* " + n + "\n")
 		}
 	}
 
@@ -283,7 +299,7 @@ func (o *Orchestrator) commitChangesWithMeta(ctx context.Context, files map[stri
 		}
 	}
 
-	pr, err := o.git.CreatePullRequest(ctx, commitMsg, buildPRBody(operation, files, deletePaths), branchName, o.gitops.BaseBranch)
+	pr, err := o.git.CreatePullRequest(ctx, commitMsg, buildPRBodyWithNotes(operation, files, deletePaths, meta.Notes), branchName, o.gitops.BaseBranch)
 	if err != nil {
 		// V3 E1: surface the PR-open failure as a k8s Warning event so
 		// operators see it via `kubectl get events`. Message is a plain-English

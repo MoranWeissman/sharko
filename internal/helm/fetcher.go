@@ -174,6 +174,15 @@ type Fetcher struct {
 	// resolveChartVersion. "1.16.3" and "v1.16.3" against a v-prefixed
 	// index therefore share one entry and one download.
 	chartCache map[string]*chartMetadata // key: repoURL/chart/resolved-version
+	// schemaCache holds each chart version's values.schema.json; a chart
+	// that has none is stored with found=false, so it is not downloaded
+	// again to learn that.
+	schemaCache map[string]cachedSchema // key: repoURL/chart/resolved-version
+}
+
+type cachedSchema struct {
+	data  []byte
+	found bool
 }
 
 // NewFetcher creates a new Helm chart fetcher with caching. Every fetch it
@@ -200,6 +209,7 @@ func NewFetcherWithClient(client *http.Client) *Fetcher {
 		indexCache:  make(map[string]*repoIndex),
 		valuesCache: make(map[string]string),
 		chartCache:  make(map[string]*chartMetadata),
+		schemaCache: make(map[string]cachedSchema),
 	}
 }
 
@@ -603,6 +613,88 @@ func (f *Fetcher) FetchValues(ctx context.Context, repoURL, chartName, version s
 	}
 
 	return "", fmt.Errorf("values.yaml not found in chart archive")
+}
+
+// FetchValuesSchema downloads a chart archive and returns the chart's own
+// values.schema.json (the one next to its Chart.yaml, not a subchart's).
+// found is false, with no error, when the chart has none. An upgrade uses it
+// to check a values file before it opens a pull request.
+func (f *Fetcher) FetchValuesSchema(ctx context.Context, repoURL, chartName, version string) (schema []byte, found bool, err error) {
+	versions, err := f.ListVersions(ctx, repoURL, chartName)
+	if err != nil {
+		return nil, false, err
+	}
+	resolvedVersion, chartURL, ok := resolveChartVersion(versions, version)
+	if !ok {
+		return nil, false, &versionNotFoundError{version: version, chart: chartName}
+	}
+
+	cacheKey := repoURL + "/" + chartName + "/" + resolvedVersion
+	f.mu.RLock()
+	cached, hit := f.schemaCache[cacheKey]
+	f.mu.RUnlock()
+	if hit {
+		return cached.data, cached.found, nil
+	}
+
+	if !strings.HasPrefix(chartURL, "http") {
+		chartURL = strings.TrimRight(repoURL, "/") + "/" + chartURL
+	}
+	req, err := http.NewRequestWithContext(ctx, "GET", chartURL, nil)
+	if err != nil {
+		return nil, false, fmt.Errorf("the chart download request could not be built (%s)",
+			credsafe.PlainFailureReason(err))
+	}
+	resp, err := f.client.Do(req)
+	if err != nil {
+		return nil, false, fmt.Errorf("the chart download did not complete (%s)",
+			credsafe.PlainFailureReason(err))
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, false, fmt.Errorf("chart download returned %d", resp.StatusCode)
+	}
+
+	gz, err := gzip.NewReader(resp.Body)
+	if err != nil {
+		return nil, false, fmt.Errorf("decompressing: %w", err)
+	}
+	defer gz.Close()
+
+	result := cachedSchema{}
+	tr := tar.NewReader(gz)
+	for {
+		header, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, false, fmt.Errorf("reading tar: %w", err)
+		}
+		if isTopLevelChartFile(header.Name, "values.schema.json") {
+			data, err := io.ReadAll(io.LimitReader(tr, 5*1024*1024))
+			if err != nil {
+				return nil, false, fmt.Errorf("reading values.schema.json: %w", err)
+			}
+			result = cachedSchema{data: data, found: true}
+			break
+		}
+	}
+	f.mu.Lock()
+	f.schemaCache[cacheKey] = result
+	f.mu.Unlock()
+	return result.data, result.found, nil
+}
+
+// isTopLevelChartFile reports whether an archive entry is the chart's own
+// file of that name: "name" or "<chart>/name", never "<chart>/charts/sub/name".
+func isTopLevelChartFile(entry, name string) bool {
+	entry = strings.TrimPrefix(entry, "./")
+	if entry == name {
+		return true
+	}
+	parts := strings.Split(entry, "/")
+	return len(parts) == 2 && parts[1] == name
 }
 
 // fetchChartYAML downloads the chart archive and extracts Chart.yaml metadata.

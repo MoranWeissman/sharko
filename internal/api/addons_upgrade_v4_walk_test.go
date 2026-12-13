@@ -437,6 +437,8 @@ func TestWriteUpgradeError_Codes(t *testing.T) {
 		{"catalog unreadable", fmt.Errorf("x: %w", orchestrator.ErrUpgradeCatalogUnreadable), http.StatusBadGateway, CodeCatalogUnreadable},
 		{"cluster file not valid", fmt.Errorf("x: %w", orchestrator.ErrUpgradeClusterFileInvalid), http.StatusUnprocessableEntity, CodeClusterFileInvalid},
 		{"blank catalog", orchestrator.CatalogFileEmptyError(), http.StatusUnprocessableEntity, CodeEmptyCatalogFile},
+		{"downgrade not confirmed", fmt.Errorf("x: %w", orchestrator.ErrUpgradeDowngradeNeedsConfirmation), http.StatusBadRequest, CodeDowngradeNeedsConfirmation},
+		{"values refused by the chart schema", fmt.Errorf("x: %w", orchestrator.ErrUpgradeValuesRefusedBySchema), http.StatusUnprocessableEntity, CodeValuesRefusedBySchema},
 		{"git host broke", errors.New("the git host returned 500"), http.StatusBadGateway, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -447,6 +449,62 @@ func TestWriteUpgradeError_Codes(t *testing.T) {
 			}
 			if _, code, _ := decodeErrorBody(t, rw); code != tc.wantCode {
 				t.Errorf("code = %q, want %q", code, tc.wantCode)
+			}
+		})
+	}
+}
+
+// Launch readiness R2, D4: an all-clusters upgrade to a version lower than
+// the catalog's needs confirm_downgrade, on the single and the batch route.
+func TestUpgradeRoutes_V4_DowngradeNeedsConfirmation(t *testing.T) {
+	for _, route := range []struct {
+		name string
+		path string
+		body func(confirm bool) map[string]interface{}
+	}{
+		{"single", "/api/v1/addons/podinfo/upgrade", func(confirm bool) map[string]interface{} {
+			b := map[string]interface{}{"version": "6.8.0"}
+			if confirm {
+				b["confirm_downgrade"] = true
+			}
+			return b
+		}},
+		{"batch", "/api/v1/addons/upgrade-batch", func(confirm bool) map[string]interface{} {
+			b := map[string]interface{}{"upgrades": map[string]string{"podinfo": "6.8.0"}}
+			if confirm {
+				b["confirm_downgrade"] = true
+			}
+			return b
+		}},
+	} {
+		t.Run(route.name, func(t *testing.T) {
+			srv, git := newUpgradeWalkServer(t)
+			if w := postUpgrade(t, srv, "/api/v1/addons/podinfo/upgrade", "operator", map[string]interface{}{"version": "6.9.0"}); w.Code != http.StatusOK {
+				t.Fatalf("setup upgrade to 6.9.0: status = %d (body=%s)", w.Code, w.Body.String())
+			}
+			prsBefore := len(git.prs)
+
+			w := postUpgrade(t, srv, route.path, "operator", route.body(false))
+			if w.Code != http.StatusBadRequest {
+				t.Fatalf("status = %d, want 400 (body=%s)", w.Code, w.Body.String())
+			}
+			msg, code, _ := decodeErrorBody(t, w)
+			if code != CodeDowngradeNeedsConfirmation {
+				t.Errorf("code = %q, want %q", code, CodeDowngradeNeedsConfirmation)
+			}
+			if want := orchestrator.UpgradeDowngradeNeedsConfirmationMessage("podinfo", "6.9.0", "6.8.0"); msg != want {
+				t.Errorf("message =\n  %q\nwant\n  %q", msg, want)
+			}
+			if len(git.prs) != prsBefore || git.catalogVersion(t, "podinfo") != "6.9.0" {
+				t.Fatal("a downgrade that was not confirmed must change nothing")
+			}
+
+			w = postUpgrade(t, srv, route.path, "operator", route.body(true))
+			if w.Code != http.StatusOK {
+				t.Fatalf("confirmed: status = %d, want 200 (body=%s)", w.Code, w.Body.String())
+			}
+			if git.catalogVersion(t, "podinfo") != "6.8.0" {
+				t.Errorf("confirmed downgrade: catalog = %q, want 6.8.0", git.catalogVersion(t, "podinfo"))
 			}
 		})
 	}

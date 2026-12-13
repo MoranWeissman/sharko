@@ -83,6 +83,47 @@ There is nothing to export, no data to convert, and no hidden state to
 undo. Your repo is still a complete ArgoCD setup, because that is what it
 was all along.
 
+## What `helm uninstall` leaves in ArgoCD
+
+Uninstalling the Sharko chart removes the Sharko server only. Everything Sharko set up in ArgoCD stays, and that is why the add-ons keep running:
+
+- the Application `sharko-engine` (from `sharko-engine.yaml` in your repo);
+- the AppProject `sharko-addons`, and the ApplicationSets the engine made: one `sharko-<addon>` per add-on in your catalog, and `sharko-connectivity-check`;
+- the ArgoCD cluster Secrets for the clusters Sharko registered (label `app.kubernetes.io/managed-by: sharko`);
+- the repository connection that first-run setup added for your Git repo;
+- the ArgoCD account `sharko`, its tokens, and the `role:sharko` lines in `argocd-rbac-cm`.
+
+To remove those too, in this order (`argocd` is the ArgoCD namespace; use yours, and name the cluster with `--context` as everywhere else):
+
+1. **Decide about the add-ons first.** If you want them gone from the clusters as well, switch them off (`sharko disable-addon`) or remove them from the catalog while Sharko still runs, and merge those pull requests. Deleting the ArgoCD pieces below does not uninstall a running add-on: an add-on ApplicationSet keeps what it installed when it is deleted (`preserveResourcesOnDeletion`, on by default), so the pods stay, with nothing managing them.
+2. **The engine Application.** It carries ArgoCD's delete finalizer, so ArgoCD also deletes what it made from it: the AppProject `sharko-addons` and the ApplicationSets.
+
+    ```bash
+    kubectl delete application sharko-engine -n argocd --context <argocd-context>
+    kubectl get appprojects,applicationsets -n argocd --context <argocd-context>
+    ```
+
+    Also delete `sharko-engine.yaml` from your repo, or ArgoCD may get it back the next time someone applies it.
+
+3. **The cluster Secrets.** Deleting one removes that cluster from ArgoCD. Look at the list first:
+
+    ```bash
+    kubectl get secrets -n argocd --context <argocd-context> \
+      -l app.kubernetes.io/managed-by=sharko,argocd.argoproj.io/secret-type=cluster
+    kubectl delete secret <name> -n argocd --context <argocd-context>
+    ```
+
+4. **The repository connection.** `argocd repo list` shows it; `argocd repo rm <repo URL>` removes it.
+5. **The ArgoCD account `sharko`.** Take the account out of `argocd-cm`, which also makes its tokens stop working, and delete the `role:sharko` lines and the `g, sharko, role:sharko` line from `policy.csv` in `argocd-rbac-cm`:
+
+    ```bash
+    kubectl patch configmap argocd-cm -n argocd --context <argocd-context> \
+      --type json -p '[{"op":"remove","path":"/data/accounts.sharko"}]'
+    kubectl edit configmap argocd-rbac-cm -n argocd --context <argocd-context>
+    ```
+
+The Secrets Sharko keeps in its own namespace (connections, users, API keys) are covered in [Uninstalling](../getting-started/installation.md#uninstalling).
+
 ## Don't want Sharko owning connections in the first place?
 
 Removing Sharko is the all-or-nothing version of a choice you can also
