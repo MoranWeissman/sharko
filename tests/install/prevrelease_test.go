@@ -33,13 +33,13 @@ func TestPickPreviousNothingToPick(t *testing.T) {
 }
 
 func TestOwnsUsers(t *testing.T) {
-	for tag, want := range map[string]bool{"v4.1.0": false, "v4.0.9": false, "v4.1.1": true, "v4.1.2": true, "v4.2.0": true, "v5.0.0": true} {
+	for tag, want := range map[string]bool{"v4.1.0": false, "v4.0.9": false, "v4.1.1": false, "v4.1.2": false, "v4.2.0": true, "v5.0.0": true} {
 		got, err := OwnsUsers(tag)
 		if err != nil || got != want {
 			t.Errorf("OwnsUsers(%s) = %v, %v, wanted %v", tag, got, err, want)
 		}
 	}
-	if _, err := OwnsUsers("4.1.1"); err == nil {
+	if _, err := OwnsUsers("4.2.0"); err == nil {
 		t.Error("a tag without the v must be refused")
 	}
 }
@@ -52,7 +52,7 @@ func TestCannotBePulledSentence(t *testing.T) {
 }
 
 // The version in this file and the version the docs name must be the same.
-// If the launch tag is not 4.1.1, both change together or this fails.
+// If the launch tag is not 4.2.0, both change together or this fails.
 func TestUsersOwnedSinceMatchesDocs(t *testing.T) {
 	v, err := docsBoundaryVersion()
 	if err != nil {

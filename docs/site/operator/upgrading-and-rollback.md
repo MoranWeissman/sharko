@@ -42,12 +42,12 @@ Pick the version, then run:
 <!-- verify: sharko-upgrade -->
 ```bash
 helm upgrade sharko oci://ghcr.io/moranweissman/sharko/sharko \
-  --version 4.1.0 \
+  --version 4.2.0 \
   -n sharko \
   -f sharko-values.yaml
 ```
 
-Change `4.1.0` to the version you want. Always pass `-f` with your values
+Change `4.2.0` to the version you want. Always pass `-f` with your values
 file. Without it, Helm goes back to the chart's defaults for anything you
 had set.
 
@@ -148,10 +148,10 @@ Things to know before you roll back:
   does not delete anything. If you see this, upgrade again. See
   [Unrecognized Sharko apiVersion](#unrecognized-sharko-apiversion) below.
 - As with an upgrade, everyone has to sign in again.
-- Users and passwords. From 4.1.1 Sharko keeps them in the
+- Users and passwords. From 4.2.0 Sharko keeps them in the
   `sharko-auth-users` ConfigMap and the `sharko-auth` Secret, which
   Sharko makes itself. Helm does not hold a copy of them, so a rollback
-  between 4.1.1 and a newer version, or an ArgoCD sync, leaves them as they
+  between 4.2.0 and a newer version, or an ArgoCD sync, leaves them as they
   are.
 - Rolling back to 4.1.0 or older is different. Those versions keep users
   and the admin password in the chart, in the `sharko-users` ConfigMap and
@@ -159,12 +159,12 @@ Things to know before you roll back:
   that old revision. So the old version comes up with the users and the
   admin password it had back then: users added later are missing, and an
   admin password you have since changed works again. Change the admin
-  password again after such a rollback. Upgrading to 4.1.1 or newer again
-  brings back the users and passwords you had on 4.1.1, because the rollback
+  password again after such a rollback. Upgrading to 4.2.0 or newer again
+  brings back the users and passwords you had on 4.2.0, because the rollback
   did not touch the `sharko-auth` objects. A password you
   picked on the old version after the rollback stops working then. The
-  password that works is the one you last chose on 4.1.1 or newer.
-- The first time 4.1.1 starts on an existing install, it copies your users,
+  password that works is the one you last chose on 4.2.0 or newer.
+- The first time 4.2.0 starts on an existing install, it copies your users,
   their roles and their password hashes from the old `sharko-users`
   ConfigMap and `sharko` Secret into the new objects, once. Nobody has to
   sign up again or pick a new password. The old objects are left in place.
@@ -199,9 +199,9 @@ Lost:
 If you turned on `persistence.enabled`, anything Sharko keeps on disk
 under `/app/data` is also kept. It is off by default.
 
-## Settings removed in 4.1.1 {#settings-removed-in-411}
+## Settings removed in 4.2.0 {#settings-removed-in-420}
 
-From 4.1.1 there is one setting for the ArgoCD namespace: the `argocdNamespace`
+From 4.2.0 there is one setting for the ArgoCD namespace: the `argocdNamespace`
 Helm value (default `argocd`). See
 [Which namespace ArgoCD is in](configuration.md#which-namespace-argocd-is-in).
 These settings did nothing, or did only part of the job, and are gone:

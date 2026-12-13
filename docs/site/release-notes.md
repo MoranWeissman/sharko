@@ -14,11 +14,105 @@ the PR. Append new releases at the TOP of the v2.x stream so the most
 recent release is the first thing readers see.
 -->
 
-## Unreleased
+## v4.2.0 — Users that survive a rollback, a tested install path, and many fixes
+
+Sharko is a server that manages add-ons (cert-manager, metrics-server and so on) on your Kubernetes clusters, on top of ArgoCD. You change things through pull requests in Git, and ArgoCD applies them.
+
+[TECHNICAL PREVIEW WORDING: owner decides]
+
+This is the first release after v4.1.0. There was no v4.1.1: its changes are in this release.
 
 ### Changes you must act on
 
-- **If Sharko runs outside the namespace `sharko`, you keep cluster login Secrets in `sharko`, and you left the Kubernetes Secrets namespace empty, set it to `sharko` now.** An empty namespace used to mean `sharko`. It now means the namespace Sharko runs in.
+Read this before you run `helm upgrade`. Always pass your values file with `-f`.
+
+1. **If Sharko runs outside the namespace `sharko`, you keep cluster login Secrets in `sharko`, and you left the Kubernetes Secrets namespace empty, set it to `sharko` now.** An empty namespace used to mean `sharko`. It now means the namespace Sharko runs in. (#46)
+2. **Users are now owned by Sharko.** On first start, Sharko makes the ConfigMap `<release>-auth-users` and the Secret `<release>-auth` and copies your users, roles and password hashes exactly once from the old objects. Nobody needs a new password. After that it never reads the old objects. The old ones stay, so `helm rollback` to 4.1.0 still starts, with the users and admin password 4.1.0 had; change the admin password again after such a rollback. `sharko reset-admin --secret` now defaults to `<release>-auth` (for example `sharko-auth`), not `sharko`. If you pass the name yourself, nothing changes. (#41)
+3. **One ArgoCD namespace setting.** If ArgoCD is not in `argocd`, set `argocdNamespace`. These settings did nothing or only part of the job and are gone: `clusterTest.argocdNamespace`, `clusterRegSource.type`, `clusterRegSource.argocdNamespace`. Take them out of your values file. `rbac.argocdNamespace` and `SHARKO_ARGOCD_NAMESPACE` still work (the second gives one warning at startup); move to `argocdNamespace`. A default install behaves as before. See "Settings removed in 4.2.0" in the [upgrade page](operator/upgrading-and-rollback.md#settings-removed-in-420). (#41)
+4. **Engine chart 0.5.0.** It takes `argocd.namespace`. If you pin the engine chart, move the pin. (#41)
+5. **`encryption.existingSecret`** is new and optional. If you run Sharko under ArgoCD or another GitOps tool, set it to a Secret you make, holding the key. To move an install that already has a key, put the SAME key in your Secret first, or saved connections, personal tokens and AI settings are lost. Logins and API keys are hashes and survive. (#61)
+6. **`ingress.blockMetrics`** is new, default `false`. Set it to `true` to keep `/metrics` off the Ingress. Many ingress-nginx installs refuse snippet annotations and would then refuse the whole Ingress; if yours does, use the other way in the install page. Prometheus scrapes the Service and is not affected. (#61)
+7. **GitHub Enterprise Server is refused.** A GitHub connection whose host is not on github.com now gets a 400 with a plain sentence. Use github.com, Azure DevOps or Gitea. The provider name in the UI is now "GitHub (github.com)". (#61)
+8. **AI notes are per user. Old shared notes are not loaded** for anyone. The notes file lives in the pod's `/tmp`, so a restart usually clears it anyway. Each user keeps at most 20 notes of up to 500 bytes. (#62)
+9. **`get_pod_logs` needs the operator role.** A viewer's assistant can no longer read pod logs. (#62)
+10. **Chat status codes changed.** No AI provider: 503. The provider refused the request: 502 with the provider's sentence. A script that read the old codes must read these. (#62)
+11. **Going to an older version now asks first.** The server refuses a version below the catalog's without `confirm_downgrade` (400 `downgrade_needs_confirmation`). The CLI asks you to type `DOWNGRADE`, or takes `--allow-downgrade`; a dry run warns. The UI sends the typed answer for all-clusters moves, and a catalog edit asks too. Adding an add-on that is already in the catalog, at a lower version, does not ask yet. (#64)
+12. **A script that runs `sharko add-clusters`, or add-to-catalog with `--enable-on`, needs `--yes`.** (#58)
+
+<!-- F-R3a: upgrade on chosen clusters: removed settings + schema check + CLI notes; fill after merge -->
+
+Other changes you may notice: the last enabled admin cannot be removed (#47); `sharko connect` saves nothing when Git refuses the details (#47).
+
+### What is new
+
+- **ArgoCD can live in any namespace.** One Helm value, `argocdNamespace` (default `argocd`), is now read by the setup, the engine chart, the cluster checks and the cleanup of leftovers. Before, some parts used `argocd` whatever you set. If you run two ArgoCDs in one cluster, each needs its own `installationID` in its `argocd-cm`. (#41)
+- **A broken cluster now shows as Unreachable**, with the reason, and the bell shows "Connection to NAME failed", one note per cluster. The note goes away when the cluster works again. Sharko checks each cluster every `clusterCheck.interval` (default 10 minutes, read-only). (#53)
+- **Adopting several clusters at once opens one pull request** for all of them. Before, it opened one per cluster, and only the first could merge. (#49)
+- **`sharko add-to-catalog` can pass settings and confirm.** New `--set key=value` (repeat it) and `--yes`. The API accepts `values` for each add-on, written to the cluster's values file in the same pull request. The Marketplace screen asks for each required value once you pick a cluster. The first command in the quick start failed for every new user before this. (#58)
+- **Enable, disable and upgrade now record who asked.** The change goes through the service token with a `Co-authored-by:` line for the user, and the audit log shows that user (or `service` when no user can be named). (#52)
+- **Settings screen shows "Saved"** after you save. Before, a full-screen spinner hid it. "Clear all configuration and start over" now also forgets the old connection's saved settings. (#60)
+- **Kubernetes Secrets store keeps its namespace.** There is a Namespace (optional) box in Settings. An empty one means the namespace Sharko runs in. (#46)
+- **`sharko connect test`** shows Git and ArgoCD results and exits with 1 on an error. `sharko connect` checks the details first and saves nothing if Git says no. (#47)
+- **The AI assistant works on v4 repos.** Six read tools failed on a v4 repo; they now use the same services as the screens, so the assistant's numbers match the dashboard. (#62)
+- **`make demo` works on a fresh clone.** It installs the UI packages when needed and stops with a clear sentence if the build fails. (#61)
+- **New page "Check your install" and `make verify-install`** let you check your own install. (#63)
+
+### Safer (security and data)
+
+- **Upgrades keep chart settings safe.** When the new chart version no longer has a setting, Sharko removes it from `values/global/<addon>.yaml` if nobody changed it, and names it in a `Warning:` line if somebody did. Before, cert-manager 1.20 to 1.21 left settings the new chart refuses, and ArgoCD stopped with a comparison error while the CLI said done. This covers upgrades of all clusters, catalog edits and adding to the catalog. (#64)
+- **Values schema check before the pull request.** Sharko checks the values file against the new chart's `values.schema.json`. If the chart refuses it, no pull request opens (422 `values_refused_by_chart_schema`). A schema that cannot be downloaded only adds a warning. (#64)
+- **Going to an older version asks first.** See "Changes you must act on", point 11. This covers `upgrade-addon`, `upgrade-addons`, the batch API, the UI all-clusters move and the catalog edit. Adding an add-on that is already in the catalog, at a lower version, does not ask yet. (#64)
+- **Users and passwords survive `helm rollback` and ArgoCD syncs.** Sharko now owns the users and password hashes itself. Before, a rollback could bring back an old admin password and drop newer users. (#41)
+- **The last enabled admin cannot be deleted, switched off or demoted.** The answer is 409 with a plain sentence. (#47)
+- **AI notes are now per user.** Before, every user's assistant shared one list, so a viewer could plant text in an admin's assistant. Notes are now tied to the signed-in user, quoted in the prompt as data and not instructions, and capped in size and count. (#62)
+- **`get_pod_logs` is operator-only** in the assistant, because logs can hold secrets. A tool the model was not offered is refused. (#62)
+- **Your own encryption key.** New chart value `encryption.existingSecret.{name,key}`. Under ArgoCD or any GitOps tool, the chart could make a new random key on every render and lock away every saved token. (#61)
+- **`/metrics` can be kept off the internet.** New chart value `ingress.blockMetrics` (default off). The `/metrics` page has no login and lists cluster and add-on names. (#61)
+- **GitHub Enterprise Server is refused clearly.** Sharko only talks to github.com, so a token for another host would have gone to the wrong place. Sharko now refuses it and sends the token nowhere. (#61)
+- **Checks before a pull request.** Turning on an add-on whose secret value is missing now says which value is missing and opens no pull request. (#51)
+- **Leftover Secrets are removed.** Switching an add-on off, or removing it from the catalog, deletes the Secret Sharko delivered for it. It only deletes Secrets with Sharko's own label, and never one another add-on still uses. (#54)
+- **Updated dependencies:** BusyBox 1.37.0-r15 in the image (CVE-2026-140044) (#40), `golang.org/x/net` 0.64.0 (GO-2026-7052) and Go 1.26.12 (#41), `go-openapi/swag` 0.27.1 (CVE-2026-85280) (#55).
+
+### Fixed
+
+- A setup pull request closed without merging now fails the setup with a plain sentence. Before, the wizard waited 24 hours. (#45)
+- An empty ArgoCD Namespace field stays empty, so the server's own setting is used. (#45)
+- Gitea: an empty repo no longer shows a false certificate banner, and a wrong token now says so. Repo status gives honest reasons (`git_auth_failed`, `git_unreachable`). (#45)
+- Removing an add-on from the catalog now also removes its entries from `cluster-addons/<cluster>.yaml`, in the same pull request. (#48)
+- `sharko init` on another connection uses that connection's repo, base branch and pull request settings. `refresh-secrets` shows the server's sentence. (#47)
+- The quick start's first add-on command works as written. (#58)
+- Chat answers: no AI provider gives 503 with a clear sentence. A provider refusing the request (no credit, bad key) gives 502 with the provider's sentence. (#62)
+- AI settings are read-only for people who are not admins. Turning AI off asks first. (#62)
+- The Helm value `gitops.actions.enabled` now wins over a save in the UI. (#62)
+
+### Docs
+
+- **New page "What we tested, and how":** a plain table of what was run on real services and what was not. Azure DevOps was not tested live. (#65)
+- Going down, removed settings, chart rules, real upgrade examples, an empty cluster list, Gitea in the hub, what uninstall leaves, the Refresh wait, the `argo login` context and wizard step 5 are now written down. (#64)
+- Secrets an add-on makes for itself (for example the cert-manager webhook CA) stay after removal. The page now says how to find and delete them. (#59)
+- How to point a Gitea webhook at ArgoCD. (#51)
+- True text about GitHub Enterprise Server, Go and React versions, Discussions, the session token, the smallest ArgoCD policy, and how to get the CLI. (#61)
+- Docs about the AI assistant (roles, write tools, notes) now match the code. (#62)
+- Videos lists include YouTube episodes 4 and 5. (#39)
+- Docs commands are now tested: see "What is tested". (#63)
+
+### What is tested
+
+From this release on, a release is gated by an install-and-use suite that runs the release candidate on a kind cluster, the way the docs tell a new user to do it. It checks what the user sees (API answers, CLI text, screen text, ArgoCD state and running pods), not just that a command ran. (#63) The page "What we tested, and how" lists what was and was not run on real services. (#65)
+
+- **Core path:** ArgoCD from upstream at a pinned version, Sharko from the chart, first-run setup, an in-cluster Gitea, registering clusters, adding well-known add-ons, turning them on for one and for many clusters, waiting for Synced and Healthy, changing values, upgrading and downgrading, switching off and removing with leftovers checked, removing a cluster, users, roles, API keys, and a restart.
+- **The docs are the test:** the commands in the docs are taken from marked blocks (34 of them) and run. A docs change that breaks the path fails the suite. Fast checks also confirm that the ArgoCD range sentence matches the tested range, and that every docs command that needs `--yes` has it.
+- **Upgrade and rollback:** `helm upgrade` from the previous release, then rollback, with users and keys kept.
+- **Setup wizard:** a browser (Playwright) pass.
+- **Variants:** ArgoCD in a namespace called `gitops` (it ends by checking that `argocd` does not exist), the oldest tested ArgoCD minor line, and GitHub when a token is set.
+- **Today's status:** the default run blocks the release. The variant runs report only (nightly, and on a pull request with the `install-variants` label); they are meant to become blocking after 3 green nightly runs.
+- Failure logs are cleaned of secrets. A live run found the first admin password in copied pod logs; that is fixed and tested. (#63)
+- It found real bugs before release: the missing "Saved" message (#60), the quick start command (#58), and leftover cluster entries (#48).
+- Not tested: real AI model answers (the test key's account had no credit). (#62)
+
+Kind CI jobs also got higher inotify limits so ArgoCD no longer times out on runners (#50, #56), the chart signing step retries and signs an already published chart that has no signature (#43, #44), and the e2e suite stubs the engine chart check so an unreleased engine version does not fail init (#42).
+
+You can check your own install with `make verify-install`; see "Check your install" in the docs. (#63)
 
 ## v4.1.0 — Fixes from the test walks
 

@@ -702,8 +702,8 @@ make test-install-wizard     # about 21 minutes, 1 kind cluster, needs Node 22
 - **Two kinds of previous release.** Below `UsersOwnedSince` (in `tests/install/prevrelease.go`) a release keeps
   users in the chart, so a rollback to it brings back the users it had. At or above it Sharko keeps the users
   itself. The test follows the page for each kind. A fast test checks that this version is the same one the
-  page names in "From 4.1.1 Sharko keeps them", so the two cannot drift apart. If the launch tag is not
-  4.1.1, change both together.
+  page names in "From 4.2.0 Sharko keeps them", so the two cannot drift apart. If the launch tag is not
+  4.2.0, change both together.
 - **The one tolerance.** While a move runs, a small Pod asks the health address once a second. The page says
   the UI and API stay reachable, so more than two failed asks in a row fails the step. Two are allowed
   because Kubernetes switches the Service endpoint and kube-proxy needs a moment to follow.

@@ -1,5 +1,5 @@
 {{- /*
-The OLD users ConfigMap "<fullname>-users", from 4.1.0 and older. From 4.1.1
+The OLD users ConfigMap "<fullname>-users", from 4.1.0 and older. From 4.2.0
 Sharko keeps users in "<fullname>-auth-users", which it makes itself; it reads
 the old ConfigMap only once, to copy it.
 
