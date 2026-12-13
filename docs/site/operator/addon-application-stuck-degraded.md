@@ -101,7 +101,7 @@ are plain chart values. They are not wrapped under the addon name.
         sharko enable-addon prod-eu datadog \
           --values-json '{"replicaCount": 2}' --dry-run
         sharko enable-addon prod-eu datadog \
-          --values-json '{"replicaCount": 2}'
+          --values-json '{"replicaCount": 2}' --yes
         ```
 
         The API behind it is
@@ -148,7 +148,7 @@ are plain chart values. They are not wrapped under the addon name.
    upgrade, pin the old chart version for this cluster only:
 
     ```sh
-    sharko enable-addon prod-eu datadog --version <old-version>
+    sharko enable-addon prod-eu datadog --version <old-version> --yes
     ```
 
     Other clusters keep the new version. Run
@@ -159,7 +159,7 @@ are plain chart values. They are not wrapped under the addon name.
    request. Once it merges, ArgoCD removes the Application:
 
     ```sh
-    sharko disable-addon prod-eu datadog
+    sharko disable-addon prod-eu datadog --yes
     ```
 
     The entry, its version pin and its settings are kept, so turning it back

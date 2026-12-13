@@ -278,16 +278,16 @@ import (
 // registered cluster's connection. It makes no log call that carries an error
 // text and does not search for credential characters.
 //
-// 474 since internal/testutil/rawleak/rawleak.go, the one helper tests use to
-// check an answer carries no raw status code. It logs nothing and does not
-// search for credential characters.
+// 476 since main added internal/testutil/rawleak/rawleak.go (the one helper
+// tests use to check an answer carries no raw status code) and walk C4's
+// internal/ai/fleet.go and internal/api/ai_fleet.go. None logs an error text
+// or searches for credential characters.
 //
-// 476 since walk C4 added internal/ai/fleet.go (the read services the
-// assistant's tools answer from, and the plain tool-failure sentence) and
-// internal/api/ai_fleet.go (the adapter onto ClusterService, AddonService
-// and DashboardService). Neither logs an error text nor searches for
-// credential characters.
-const wantSweptGoFiles = 476
+// 489 since the install-and-use suite added untagged files under tests/install
+// (doc.go, sweep.go, cmd/sweep/main.go), the package tests/install/docsteps,
+// tests/verifyinstall (verify.go) and tests/install/githubscratch
+// (scratch.go). None logs, and none searches for credential characters.
+const wantSweptGoFiles = 490
 
 // logGuardSites is THE LIST. Every slog call in the swept directories that
 // touches an error or an opaque payload appears here exactly once, keyed by

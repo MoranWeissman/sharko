@@ -637,6 +637,241 @@ env-gated escape hatch to point at a non-`github.com` host — was already
 closed by the `SHARKO_E2E_GIT_HOSTS_ALLOWLIST` work described above; this
 suite didn't need to touch it.
 
+## Install and use suite
+
+`tests/install` has three tests. Each does what a new user does, with nothing faked, on its own three
+kind clusters (one for the hub, two for the spokes). A failure in one test never spoils another.
+
+| Test | What it covers | Time in CI |
+|------|----------------|------------|
+| `TestInstallAndUse` | The core path. Installs ArgoCD with the Helm path from the docs, installs the Sharko chart with an image built from this commit, sets Sharko up with the CLI, registers two clusters, adds two add-ons (and the quickstart's first add-on, cert-manager, as a third), turns them on, checks they run on the spokes, then turns them off and checks that nothing is left. | about 25 minutes |
+| `TestInstallChangeAddons` | Starts with the same ten steps (0 to 9), then turns kube-state-metrics on for both clusters. Changes its values by editing files in Git (a per-cluster override, a global change, a wrong shape caught by `sharko validate-config`, a values file that cannot be read). Then moves it up and down between three chart versions, for one cluster and for all clusters, as an operator with an API key. A Gitea webhook to ArgoCD keeps each edit fast. | about 30 minutes |
+| `TestInstallClustersAndPeople` | Starts with the same ten steps, then turns kube-state-metrics on for both clusters. Makes users and API keys and checks what each role may do. Restarts the Sharko pod and checks that users, keys, the connection, the clusters, the add-on pods and Git are the same. Removes a cluster, gives it to ArgoCD by hand, and adopts it back. | about 32 minutes |
+
+The three tests run side by side in CI, as the legs of one job. A leg costs a runner, not wall-clock time.
+Locally they run one after the other, because only three kind clusters should be up at a time.
+
+The commands in these stories are not copied into the tests. The suite reads them out of marked blocks in the
+docs pages and runs those (see [Commands the install suite runs](#commands-the-install-suite-runs)).
+
+```
+make test-install                                      # TestInstallAndUse, about 25 minutes, needs docker, kind, kubectl, helm 3, go
+make test-install INSTALL_TEST=TestInstallChangeAddons       # one of the other two, about 30 minutes
+make test-install INSTALL_TEST=TestInstallClustersAndPeople
+make test-install-all                                  # all three, one after the other, about 90 minutes
+make test-install-clean                                # deletes only sharko-inst-* kind clusters that carry the install label
+```
+
+- It needs about 6 GB of free Docker memory (three kind nodes). Run it alone.
+- The target points `KUBECONFIG` at a file that does not exist, so a call that forgets its own
+  kubeconfig fails instead of reaching your default cluster. Helm and the CLI use temp folders.
+- `INSTALL_KEEP=1` keeps the clusters after a failure. Delete them with `make test-install-clean`.
+- `SHARKO_INSTALL_IMAGE=<ref>` uses an image that is already built (CI does this to use a build cache).
+  `make test-install-all` builds the image, the CLI and the chart once and reuses them for the second and
+  third test.
+- On failure, diagnostics go to `$E2E_DIAG_DIR/<test name>/`. Tokens, API keys and passwords are replaced
+  with `[hidden]` before anything is written. The diagnostics hold names, labels and annotations of the
+  ArgoCD cluster Secrets, never their data.
+- The engine chart that the commit pins (`internal/engineversion`) must already be published on ghcr.io.
+  If you change `charts/sharko-engine/`, bump its version and publish it with the Engine Chart Publish
+  workflow. Step 0 checks both.
+- CI: job `install-e2e` in `e2e.yml` (the `e2e` label, dispatch, nightly) and `release-gate-install` in
+  `release.yml` (part of the release evidence gate). Each runs the three tests as a matrix with
+  `fail-fast: false`, and the gate waits for every leg.
+- `tests/install/s3words_test.go` runs in a plain `go test ./...`. It fails when a sentence that the S3 tests
+  check changes in the code, in the docs or in the suite without the others.
+
+### Upgrade, rollback and the setup wizard
+
+Two more tests in `tests/install` carry on from the same shared start, each with its own kind clusters.
+
+| Test | What it covers | Time in CI |
+|------|----------------|------------|
+| `TestUpgradeAndRollback` | Installs the last published Sharko release the way its own docs said (image, chart and CLI are signature-checked with cosign first, with the signer taken from `operator/supply-chain.md`). Uses it: a cluster, two add-ons, one pull request left open, two users, an API key. Then `helm upgrade` to this commit, `helm rollback`, `helm upgrade` again, and a rollback between two revisions of this commit. After each move it checks what `operator/upgrading-and-rollback.md` promises: users, passwords, API keys, connections, the pull request Sharko is waiting on, clusters and add-ons are kept; sign-ins and Activity History are lost. | about 40 minutes |
+| `TestSetupWizard` | Drives the real setup wizard in a real browser (Playwright, Chromium), from the login page to the Dashboard, against a Git repo with no commit at all. It checks what the screens say, closing the setup pull request in Gitea, the retry, the catalog step (one pull request for everything picked) and the Settings page. Then Go checks the files in Git and the apps in ArgoCD. | about 21 minutes |
+
+```
+make test-install-upgrade    # about 40 minutes, 2 kind clusters, needs cosign, git tags and the network
+make test-install-wizard     # about 21 minutes, 1 kind cluster, needs Node 22
+```
+
+- **Which release is "the last one".** The highest plain `vX.Y.Z` Git tag that is not the tag being released.
+  Fetch the tags first (`git fetch --tags`; CI uses `fetch-depth: 0`). `INSTALL_PREV_VERSION=4.1.0` picks
+  another one. If the release cannot be pulled, the test fails in its first minute with: "The last release
+  vX.Y.Z cannot be pulled. A user upgrading from it would fail here too."
+- **Two kinds of previous release.** Below `UsersOwnedSince` (in `tests/install/prevrelease.go`) a release keeps
+  users in the chart, so a rollback to it brings back the users it had. At or above it Sharko keeps the users
+  itself. The test follows the page for each kind. A fast test checks that this version is the same one the
+  page names in "From 4.1.1 Sharko keeps them", so the two cannot drift apart. If the launch tag is not
+  4.1.1, change both together.
+- **The one tolerance.** While a move runs, a small Pod asks the health address once a second. The page says
+  the UI and API stay reachable, so more than two failed asks in a row fails the step. Two are allowed
+  because Kubernetes switches the Service endpoint and kube-proxy needs a moment to follow.
+- **The browser test never fakes anything.** `wizard/wizard.spec.ts` may not replace a request or call
+  Sharko's API (`nofakes_test.go` fails if it does). It may call Gitea's API, because that is a person closing or
+  merging a pull request in Gitea. Every sentence it expects has a `// from: <file> <name>` comment, and
+  `wizard_sentences_test.go` (a plain `go test`, no browser) fails in seconds when the UI changes one. It also
+  checks that every label, button and placeholder the spec looks for is still in `ui/src`.
+- **Secrets in the browser files.** A Playwright trace keeps what was typed. Before anything is left on disk,
+  every text file in it is cleaned of the passwords and tokens the suite knows. A trace that cannot be
+  cleaned is deleted, and only the screenshots stay.
+- **The nightly.** `e2e.yml` runs all the install tests at 03:00 UTC. The job `install-nightly-summary` writes one
+  table (test, result, the first `STEP n` that failed) and fails when any test failed. `scripts/install-nightly-status.sh`
+  prints the last three nights. A red night gets a fix, or a written reason in `next-version-list.md`, before
+  the next release. No GitHub issue is opened for it.
+- CI: jobs `upgrade-e2e` and `wizard-e2e` in `e2e.yml`, and `release-gate-upgrade` and `release-gate-wizard`
+  in `release.yml` (both part of the release evidence gate).
+
+### Variants
+
+`TestInstallAndUse` also runs in three more shapes. One setting, `INSTALL_VARIANT`, picks the shape. The
+default is `default`. A variant changes only what the table says. Nothing on the user's path is skipped.
+
+| Variant | ArgoCD namespace | ArgoCD version | Git | What it adds |
+|---------|------------------|----------------|-----|--------------|
+| `default` | `argocd` | the docs' (v3.5.3) | Gitea | nothing. This is the run described above. |
+| `gitops-ns` | `gitops` | the docs' | Gitea | Sharko is installed with the one setting the docs name, `argocdNamespace`. `connect` leaves `--argocd-namespace` out. After the first run it checks the saved connection, the engine pin file in Git, the AppProject and every ApplicationSet, the Role and RoleBinding of Sharko, and the cluster Secrets. At the very end it checks that the namespace `argocd` does not exist on the hub, and runs the [Check your install](../getting-started/check-your-install.md) steps against `spoke1`. |
+| `argocd-oldest` | `argocd` | the newest ArgoCD that a Helm chart installs in the same minor line as the first version in `ui/src/generated/argocd-tested-range.json` | Gitea | The suite looks up the newest Helm chart whose ArgoCD is in the oldest tested minor line (for example v3.3), installs it, checks that `/api/version` says that chart's ArgoCD version, that this version is inside the tested range, and that the System page data shows the same version. |
+| `github` | `argocd` | the docs' | a private GitHub scratch repo | Sharko is connected to GitHub. ArgoCD reads a private repo. At the end no pull request and no branch but `main` is left. Skipped without a token. |
+
+The other tests (`TestInstallChangeAddons`, `TestInstallClustersAndPeople`, the upgrade test and the wizard
+test) run in the default variant only. Their steps are not specific to a namespace or an ArgoCD version, and
+the upgrade test starts from a release that may not support another ArgoCD namespace. Any other
+`INSTALL_VARIANT` skips them with the reason.
+
+Run one leg at a time on your own computer, because each leg has three kind clusters:
+
+```
+make test-install INSTALL_VARIANT=gitops-ns
+make test-install INSTALL_VARIANT=argocd-oldest
+make test-install INSTALL_VARIANT=github      # only from a network that can reach GitHub
+```
+
+- The cluster names say the leg: `sharko-inst-def-...`, `-ns-`, `-old-`, `-gh-`.
+- The ArgoCD namespace is a per-run setting in the code. `nofakes_test.go` fails when the suite's source spells
+  the default namespace out anywhere but `variants.go`, so a new hard-coded namespace cannot slip back in.
+- The docs block commands are bound for the variant (`tests/install/docsteps/manifest.go`): the namespace of the
+  ArgoCD commands and the ArgoCD chart version are the run's values. For the Sharko install, `gitops-ns` adds
+  `--set argocdNamespace=gitops` and nothing else.
+- `tests/install/docsteps/range_test.go` runs in a plain `go test ./...`. It fails when the sentence "Sharko is
+  tested with ArgoCD vX.Y to vA.B" in `operator/install-argocd.md` does not match the tested range file, or the
+  ArgoCD version the docs install is outside it. When the weekly ArgoCD matrix job moves the range, this fails
+  until the docs move too.
+- The first tested version is an exact patch version (for example v3.3.14), and the Helm repo may have no
+  chart for it. So the `argocd-oldest` leg takes the newest chart whose ArgoCD is in the same minor line (v3.3).
+  That changes what "the oldest" means: it is the oldest tested minor line, at the newest patch a chart
+  installs, not the exact first tested patch. If no chart has an ArgoCD in that line, the leg fails with: "no
+  argo-cd chart installs an ArgoCD in the v3.3 line; the tested range file and the Helm repo disagree". That is
+  a finding, not a flake: change the range file or the docs, do not loosen the check.
+
+**GitHub scratch repo, set up once by the owner** (about 10 minutes, with the private account only):
+
+1. Make a **private** repo, for example `MoranWeissman/sharko-install-scratch`, with a file called
+   `.sharko-install-scratch` on `main`. The suite refuses to touch a repo without that file: "this repo is not
+   marked as a scratch repo; the suite would wipe it". On every run it closes the open pull requests, deletes
+   every branch but `main`, and replaces `main` with one fresh commit (a README and the marker).
+2. Make a fine-grained token for that repo only: Contents read and write, Pull requests read and write,
+   Metadata read.
+3. In the Sharko repo, add the secret `INSTALL_GITHUB_TOKEN` and the variable `INSTALL_GITHUB_REPO`
+   (`owner/name`).
+
+Without the token the `github` leg is skipped, and CI says so: "GitHub run skipped: INSTALL_GITHUB_TOKEN is not
+set". A skip is never a pass. A wrong token fails at `connect`. To run it on your own computer, set both
+settings in your shell, and do not do it from a network that blocks the private GitHub account.
+
+ArgoCD reads Git every 3 minutes unless something tells it to refresh, so the `github` leg gets up to 3 minutes
+more for each step that waits for ArgoCD (the table is in `tests/install/variants.go`). If Sharko does not ask
+ArgoCD to refresh after a merge, users wait 3 minutes for every change. That would be a finding.
+
+**In CI.** `install-e2e` in `e2e.yml` is a matrix. A pull request with the `e2e` label runs the default
+variant only (the same three tests as before). A pull request with the `install-variants` label, a manual run
+and the nightly run also run `gitops-ns`, `argocd-oldest` and `github`. The `github` leg has its own
+concurrency group, so two runs never share the scratch repo. `release-gate-install` in `release.yml` runs the
+default variant only (the three tests), and the release evidence gate fails when one of them fails. The three
+variant legs are **report-only for now**: they run every night and show red or green there, and they are not
+in the release gate. They become hard gates after three green nightly runs in a row. If someone makes one of
+these jobs a required check, the matrix names ("Install and use (gitops-ns) / TestInstallAndUse") are the
+strings to use, and renaming a leg later breaks that.
+
+### Check your install
+
+`make verify-install` runs the steps of the page [Check your install](../getting-started/check-your-install.md)
+against a Sharko you name. The code is in `tests/verifyinstall`. It reads the commands out of the marked
+blocks of that page, so the page and the check cannot drift apart. Its unit tests run in a plain
+`go test ./...` with a pretend Sharko. `TestInstallAndUse` runs it for real as its last step (step 13) in the default run, which is in the release gate, and the `gitops-ns` leg runs it too, at the end of its own checks.
+
+```
+export SHARKO_URL=https://sharko.example.com
+export VERIFY_CLUSTER=my-cluster
+export SHARKO_VERIFY_USER=admin
+export SHARKO_VERIFY_PASSWORD='...'   # export it, so it is not on a command line or in `ps`
+make verify-install
+```
+
+The check has no go test time limit (`-timeout 0`). Every wait stops at its own deadline and the clean-up
+runs after that, so a time limit from outside would only kill it before the clean-up. When your Sharko asks
+for a review, the check prints the link of each pull request it opens (the `Review and merge:` line) and
+waits for you to merge it. It waits for the merge that switches the add-on off before it removes the
+add-on, because the server refuses to remove an add-on that is still on.
+
+Never run it against anything but your own Sharko, or the suite's own kind install.
+
+### Commands the install suite runs
+
+Every `helm`, `kubectl` and `sharko` command that the install suite runs on the user's path comes from a
+marked block in `docs/site`. If someone changes a marked command in the docs, the suite runs the changed
+command, so a change that breaks the user's path fails the suite. If someone deletes a marked block, or
+only its marker, a fast test fails on every pull request (it needs no kind and takes under a second).
+
+**How to mark a block.** Put one HTML comment on its own line, right before the opening code fence, at the
+same indent as the fence. Ids are lowercase letters, digits and dashes, and each id is used once in all of
+`docs/site`. MkDocs drops the comment, so readers see nothing.
+
+````markdown
+<!-- verify: install-sharko -->
+```bash
+helm install sharko oci://ghcr.io/moranweissman/sharko/sharko \
+  --namespace sharko --create-namespace
+```
+````
+
+Then add the id to the list in `tests/install/docsteps/manifest.go`: the page, what the suite does with the
+block (run it, read a value from it, or only parse it for now), and how its example values are bound. A
+marker that is not in the list fails, and so does a list entry with no marker. That is on purpose: a marked
+block that nothing runs would be false comfort.
+
+**What the suite does with a block.**
+
+- It reads the block without a shell. It follows `sh` for quotes, `\` and `#` comments, and it refuses
+  everything else: pipes (the one exception is the `| base64 -d` tail, which Go decodes), `;`, `&&`, `>`,
+  `$`, backticks, `( )` and shell functions. Only `helm`, `kubectl` and `sharko` may run.
+- It puts the run's values in place of the example values (`prod-eu` becomes the spoke, `mypassword` the
+  real password, and so on). Flag values are replaced by flag name, never by guessing. A value that is left
+  over, or a `<placeholder>` that is left over, fails with the page, the line and the word.
+- It never drops a flag that the docs show. It may only add the flags on the short allow-list in
+  `docsteps/bind.go` (each has a written reason). The one difference to what a user types is the chart and
+  image of the build under test.
+- A block may not hold `--kubeconfig`, or a `--context` other than the placeholder `<argocd-context>`. The
+  suite adds its own `--kubeconfig` to every command, so nothing can reach another cluster.
+- Before every docs command, the transcript (`cli-transcript.txt`) and every failure message say
+  `from docs/site/<page>:<line> (verify: <id>)`.
+
+**What stays in the test, and why.** The kind clusters, Gitea, the build of the candidate and the engine
+check are test setup, not user steps. The ArgoCD token is made with the same REST call the `argocd` tool
+makes (the docs commands for it need a shell and the `argocd` tool); the suite only checks that those docs
+commands name the `sharko` account. The API calls the docs show as UI steps stay API calls. The sentences the
+CLI prints stay constants copied from `cmd/sharko`.
+
+**Run the fast check.**
+
+```bash
+go test ./tests/install/docsteps/ -run TestDocsBlocksReady -count=1
+```
+
+It also runs in a plain `go test ./...`, so a docs-only pull request is covered. `nofakes_test.go` fails when
+the suite's own source holds a value or command word that belongs to a block (the ArgoCD chart version, a
+`sharko` subcommand, the Sharko chart address), so nobody can put a copy back.
+
 ## CI integration
 
 `.github/workflows/e2e.yml` runs the full lane on three triggers:

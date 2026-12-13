@@ -8,6 +8,7 @@ Full reference for all `sharko` commands.
 
 Authenticate with a Sharko server. Stores the session token in `~/.sharko/config` (a file with no extension, readable only by you).
 
+<!-- verify: cli-login -->
 ```bash
 sharko login --server https://sharko.your-domain.com
 
@@ -45,6 +46,7 @@ A build of a release says the plain number, for example `4.1.0`. A build from th
 
 Initialize the addons repository. Creates the initial folder structure and bootstrap Application in your Git repo via a PR.
 
+<!-- verify: cli-init -->
 ```bash
 sharko init
 ```
@@ -178,6 +180,7 @@ Sharko checks the mix of flags before it sends anything. For example,
 
 One example for each source:
 
+<!-- verify: cli-add-cluster -->
 ```bash
 # Sharko makes a short-lived AWS token each time it connects (EKS only)
 sharko add-cluster prod-eu --creds-source eks-token \
@@ -251,6 +254,7 @@ first with `sharko pr wait <PR number>`. The command prints the pull request lin
 only when something went wrong. `sharko unadopt-cluster` and `sharko adopt`
 work the same way.
 
+<!-- verify: cli-remove-cluster -->
 ```bash
 sharko unregister-consequences <name>   # read this first
 sharko remove-cluster <name> -y
@@ -286,6 +290,13 @@ Test connectivity to a cluster. Verifies that Sharko can reach the cluster's Kub
 
 ```bash
 sharko test-cluster <name>
+```
+
+For example:
+
+<!-- verify: cli-test-cluster -->
+```bash
+sharko test-cluster prod-eu
 ```
 
 Example output:
@@ -348,6 +359,7 @@ When the un-adopt did not happen, the command prints why and exits with a non-ze
 
 List all registered clusters. A cluster that ArgoCD knows and Sharko does not manage shows `not managed yet`.
 
+<!-- verify: cli-list-clusters -->
 ```bash
 sharko list-clusters
 ```
@@ -400,6 +412,13 @@ Remove an addon from the catalog.
 
 ```bash
 sharko remove-addon <name> [--confirm]
+```
+
+For example, to remove `cert-manager` from the catalog:
+
+<!-- verify: cli-remove-addon -->
+```bash
+sharko remove-addon cert-manager --confirm
 ```
 
 Without `--confirm`, runs a dry-run and shows what the removal would change. With `--confirm`, opens the removal PR.
@@ -471,12 +490,16 @@ sharko upgrade-addon <name> --version <ver> [--cluster <name>] [--dry-run] [--au
 
 Examples:
 
+<!-- verify: cli-upgrade-addon -->
 ```bash
 # All clusters
 sharko upgrade-addon cert-manager --version 1.15.0
 
 # One cluster
 sharko upgrade-addon cert-manager --version 1.15.0 --cluster staging
+
+# See what a pull request would change, without opening it
+sharko upgrade-addon cert-manager --version 1.15.0 --cluster staging --dry-run
 ```
 
 `sharko upgrade-addon <name> --version X` upgrades the add-on on ALL clusters in one pull request. It changes the version in `catalog.yaml`. A cluster that had its own version for this add-on goes back to following the catalog. A cluster that is already on a newer version is left as it is.
@@ -534,6 +557,7 @@ sharko upgrade-clusters cert-manager --version 1.16.0 \
 
 List all addons in the catalog, with chart, version, namespace and how many clusters run each one. `--show-config` adds two columns, `SELF-HEAL` and `SYNC-OPTIONS`. It does not print the addon's secrets or its values.
 
+<!-- verify: cli-list-addons -->
 ```bash
 sharko list-addons
 sharko list-addons --show-config
@@ -658,8 +682,16 @@ sharko enable-addon <cluster> <addon> [flags]
 | `-y`, `--yes` | Skip confirmation prompt |
 | `--auto-merge` | Auto-merge the PR (overrides the server default; only sent when you set this flag) |
 
+The shortest form turns the addon on with the catalog's version and the chart's own values:
+
+<!-- verify: cli-enable-addon-plain -->
+```bash
+sharko enable-addon prod-eu cert-manager -y
+```
+
 `--version` and `--clear-version` are mutually exclusive. Example:
 
+<!-- verify: cli-enable-addon -->
 ```bash
 sharko enable-addon prod-eu cert-manager \
   --version 1.15.0 --values-json '{"installCRDs": true}' -y
@@ -676,6 +708,13 @@ Disables an addon on a cluster (v4 format) by setting `enabled: false` on its en
 
 ```bash
 sharko disable-addon <cluster> <addon> [flags]
+```
+
+For example, to turn `cert-manager` off on `prod-eu`:
+
+<!-- verify: cli-disable-addon -->
+```bash
+sharko disable-addon prod-eu cert-manager -y
 ```
 
 | Flag | Description |
@@ -714,10 +753,14 @@ sharko add-to-catalog <name> [flags]
 
 Examples:
 
+<!-- verify: cli-add-to-catalog -->
 ```bash
 sharko add-to-catalog cert-manager --from-marketplace --version 1.14.5
+```
 
-# Add and switch on in one pull request. cert-manager needs installCRDs before it can be switched on:
+Add and switch on in one pull request. cert-manager needs `installCRDs` before it can be switched on:
+
+```bash
 sharko add-to-catalog cert-manager --from-marketplace --version 1.14.5 \
   --enable-on my-cluster --set installCRDs=true --yes
 ```
@@ -750,6 +793,7 @@ Adds a connection and makes it the active one. A connection with the same name i
 
 Before it saves anything, the command checks the Git details with the server. If Git turns them down, the command shows the server's reason and saves nothing.
 
+<!-- verify: cli-connect -->
 ```bash
 sharko connect \
   --name my-git-connection \
@@ -772,6 +816,7 @@ sharko connect \
 
 List the connections Sharko has.
 
+<!-- verify: cli-connect-list -->
 ```bash
 sharko connect list
 ```
@@ -780,6 +825,7 @@ sharko connect list
 
 Test the active connection. It prints one line for Git and one for ArgoCD: `ok`, `failed` with the server's reason, or `not tested`. The command exits with code 1 when Git or ArgoCD failed.
 
+<!-- verify: cli-connect-test -->
 ```bash
 sharko connect test
 ```
@@ -846,6 +892,15 @@ sharko token create --name <name> --role <role> [--expires-in-days <n>]
 | `--role <role>` | `admin`, `operator`, or `viewer`. If you leave it out, the key is a `viewer` key, the same as in the UI and the API. |
 | `--expires-in-days <n>` | How long the key stays usable, 1–365. Leave it out for the default of 90 days. |
 
+For example, an operator key that stays usable for 30 days:
+
+<!-- verify: cli-token-create -->
+```bash
+sharko token create --name ci-bot --role operator --expires-in-days 30
+```
+
+A number outside 1–365 is refused with "expires_in_days must be between 1 and 365 — leave it out to get the default of 90 days".
+
 Output includes the plaintext key — shown once only — plus the expiry date.
 
 ### `sharko token list`
@@ -853,6 +908,7 @@ Output includes the plaintext key — shown once only — plus the expiry date.
 List all API keys: names, roles, status, creation and expiry dates. Never the
 key values.
 
+<!-- verify: cli-token-list -->
 ```bash
 sharko token list
 ```
@@ -879,6 +935,7 @@ sharko token renew <name> [--expires-in-days <n>]
 
 Revoke an API key by name. Takes effect immediately — no grace period, no undo.
 
+<!-- verify: cli-token-revoke -->
 ```bash
 sharko token revoke <name>
 ```
@@ -889,6 +946,7 @@ sharko token revoke <name>
 
 Manage pull requests Sharko has opened and is tracking.
 
+<!-- verify: cli-pr-wait -->
 ```bash
 sharko pr list                 # list tracked pull requests
 sharko pr status <id>          # show details for a tracked PR
@@ -906,6 +964,7 @@ sharko pr wait <id>            # wait for a PR to be merged or closed
 
 Manage Sharko user accounts. `sharko user passwd` is for everyone; the others are for admins only.
 
+<!-- verify: cli-user-passwd -->
 ```bash
 sharko user list                          # list all users
 sharko user create <username>             # create a new user
@@ -913,6 +972,24 @@ sharko user delete <username>             # delete a user
 sharko user update <username>             # update a user's role or enabled status
 sharko user reset-password <username>     # give a user a new temporary password
 sharko user passwd                        # change your own password
+```
+
+Examples with the options an admin uses most:
+
+<!-- verify: cli-user-create -->
+```bash
+sharko user create anna --role operator
+```
+
+<!-- verify: cli-user-update -->
+```bash
+sharko user update anna --role viewer
+sharko user update anna --enabled=false
+```
+
+<!-- verify: cli-user-delete -->
+```bash
+sharko user delete anna --yes
 ```
 
 `sharko user passwd` (also `sharko user change-password`) changes the password of the user you are logged in as. It asks for your current password, then for the new one twice. A new password needs at least 12 characters. You stay logged in, and every other place where you were logged in is logged out. A new user, and a user whose password was reset, must do this (or use the web page) before Sharko does anything else for them; `sharko login` tells them so.

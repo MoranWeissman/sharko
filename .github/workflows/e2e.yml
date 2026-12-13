@@ -31,7 +31,9 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: e2e-${{ github.ref }}
+  # The event name is part of the group, so a manual run on main no longer
+  # cancels the nightly that is running.
+  group: e2e-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -380,3 +382,445 @@ jobs:
         run: |
           kind get clusters 2>/dev/null | grep "^sharko-e2e-" | \
             xargs -I{} kind delete cluster --name {} || true
+
+  # The "install and use" suite: what a new user does, on kind, with the
+  # chart and the image built from this commit (tests/install). Same opt-in
+  # as the other cluster jobs here: the e2e label, dispatch, the nightly run.
+  # Which legs of the install suite run. A job-level `if` cannot read the matrix,
+  # so this small job works out the list. A PR with the `e2e` label runs the
+  # default variant only (the three tests, as before). A PR with the
+  # `install-variants` label, a manual run and the nightly run also run the
+  # variants: ArgoCD in the namespace gitops, the oldest ArgoCD the docs
+  # promise, and a private GitHub scratch repo (see developer-guide/e2e-testing.md).
+  #
+  # The variant legs are REPORT-ONLY for now: they show red or green here, and
+  # release.yml does not wait for them (they are not in the needs of
+  # release-evidence-gate). After three green nightly runs in a row they become
+  # hard gates: add them to the matrix of release-gate-install in release.yml.
+  install-matrix:
+    name: Install and use, which legs
+    if: |
+      github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'schedule' ||
+      contains(github.event.pull_request.labels.*.name, 'e2e') ||
+      contains(github.event.pull_request.labels.*.name, 'install-variants')
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        env:
+          EVENT: ${{ github.event_name }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          HAVE_GITHUB_TOKEN: ${{ secrets.INSTALL_GITHUB_TOKEN != '' }}
+        run: |
+          default='{"variant":"default","test":"TestInstallAndUse"},{"variant":"default","test":"TestInstallChangeAddons"},{"variant":"default","test":"TestInstallClustersAndPeople"}'
+          gitopsns='{"variant":"gitops-ns","test":"TestInstallAndUse"}'
+          oldest='{"variant":"argocd-oldest","test":"TestInstallAndUse"}'
+          github='{"variant":"github","test":"TestInstallAndUse"}'
+          include="$default"
+          if [ "$EVENT" != "pull_request" ] || printf '%s' "$LABELS" | grep -q '"install-variants"'; then
+            include="$include,$gitopsns,$oldest"
+            if [ "$HAVE_GITHUB_TOKEN" = "true" ]; then
+              include="$include,$github"
+            else
+              # A skip is never shown as a pass: without the token (a fork PR, or the
+              # owner has not set it up yet) the github leg is left out and this line
+              # goes to the step summary. The suite itself skips with the same line.
+              echo "GitHub run skipped: INSTALL_GITHUB_TOKEN is not set" | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          echo "matrix={\"include\":[$include]}" >> "$GITHUB_OUTPUT"
+
+  install-e2e:
+    name: Install and use (${{ matrix.variant }}) / ${{ matrix.test }}
+    needs: install-matrix
+    # Each leg has its own kind clusters, side by side. A parallel leg costs a
+    # runner, not wall-clock time, and a failure in one never spoils another.
+    # The matrix names are the strings to use if a leg is ever made a required check.
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.install-matrix.outputs.matrix) }}
+    # The github leg uses ONE scratch repo, so two runs must never share it.
+    # Every other leg gets a group of its own and never waits.
+    concurrency:
+      group: ${{ matrix.variant == 'github' && 'install-github' || format('install-{0}-{1}-{2}', matrix.variant, matrix.test, github.run_id) }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    # The gitops-ns leg also runs the user check ("Check your install"), up to 10 minutes.
+    timeout-minutes: ${{ matrix.variant == 'gitops-ns' && 55 || 45 }}
+    env:
+      INSTALL_VARIANT: ${{ matrix.variant }}
+      # Fork PRs get no secret, so the github leg skips there. Without the
+      # secret it skips everywhere and says so in the step summary.
+      INSTALL_GITHUB_TOKEN: ${{ matrix.variant == 'github' && secrets.INSTALL_GITHUB_TOKEN || '' }}
+      INSTALL_GITHUB_REPO: ${{ matrix.variant == 'github' && vars.INSTALL_GITHUB_REPO || '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # Several kind clusters per test exhaust the runner's default inotify
+      # limits: kube-proxy then dies with "too many open files", Service IPs
+      # stop routing, and argocd-server never becomes ready. These are the
+      # values kind documents in its known-issues page.
+      - name: Raise inotify limits for kind
+        run: |
+          sudo sysctl -w fs.inotify.max_user_instances=512
+          sudo sysctl -w fs.inotify.max_user_watches=524288
+
+      - name: Install kind + kubectl
+        run: |
+          curl -Lo ./kind https://kind.sigs.k8s.io/dl/latest/kind-linux-amd64
+          chmod +x ./kind
+          sudo mv ./kind /usr/local/bin/kind
+          curl -Lo ./kubectl "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+          chmod +x ./kubectl
+          sudo mv ./kubectl /usr/local/bin/kubectl
+          kind --version
+          kubectl version --client=true
+
+      # The docs say Helm 3.x, so the suite runs on a pinned Helm 3, not latest.
+      - name: Install Helm 3
+        uses: azure/setup-helm@v5
+        with:
+          version: "v3.16.4"
+
+      # Build the image here, with the layer cache, and hand it to the suite.
+      # The version string comes from the same script the suite uses.
+      - name: Work out the build version
+        id: ver
+        run: |
+          echo "version=$(sh scripts/build-version.sh "$(cat version.txt)" "${{ github.sha }}" false)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build the Sharko image from this commit
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          push: false
+          tags: sharko-install:ci-${{ github.sha }}
+          build-args: |
+            CACHE_BUST=${{ github.sha }}
+            COMMIT=${{ github.sha }}
+            RELEASE_BUILD=false
+            VERSION=${{ steps.ver.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max,ignore-error=true
+
+      - name: Run the install and use suite
+        env:
+          GOTMPDIR: /tmp
+          SHARKO_INSTALL_IMAGE: sharko-install:ci-${{ github.sha }}
+          E2E_DIAG_DIR: ${{ github.workspace }}/_dist/install-diagnostics
+        run: make test-install INSTALL_TEST=${{ matrix.test }}
+
+      - name: Upload diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: install-e2e-diagnostics-${{ github.run_number }}-${{ matrix.variant }}-${{ matrix.test }}
+          path: _dist/install-diagnostics
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # One line per failed leg for the nightly summary table.
+      - name: Keep the failed step line
+        if: failure()
+        run: |
+          mkdir -p _dist/failed-step
+          for f in _dist/install-diagnostics/failed-step-*.txt; do
+            [ -f "$f" ] && cp "$f" "_dist/failed-step/failed-step-install-e2e-${INSTALL_VARIANT}-$(basename "$f" | sed 's/^failed-step-//')"
+          done
+          true
+
+      - name: Upload the failed step line
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: failed-step-install-e2e-${{ matrix.variant }}-${{ matrix.test }}
+          path: _dist/failed-step
+          if-no-files-found: ignore
+          retention-days: 3
+
+      # Only the suite's own clusters.
+      - name: Cleanup install suite clusters
+        if: always()
+        run: |
+          kind get clusters 2>/dev/null | grep "^sharko-inst-" | \
+            xargs -I{} kind delete cluster --name {} || true
+
+  upgrade-e2e:
+    name: Upgrade from the last release (kind)
+    if: |
+      github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'schedule' ||
+      contains(github.event.pull_request.labels.*.name, 'e2e')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # The previous release's image, chart and CLI are signature-checked with
+      # cosign before anything is installed. Same pinned version as release.yml.
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3
+        with:
+          cosign-release: 'v2.6.5'
+
+      # Several kind clusters per test exhaust the runner's default inotify
+      # limits: kube-proxy then dies with "too many open files", Service IPs
+      # stop routing, and argocd-server never becomes ready. These are the
+      # values kind documents in its known-issues page.
+      - name: Raise inotify limits for kind
+        run: |
+          sudo sysctl -w fs.inotify.max_user_instances=512
+          sudo sysctl -w fs.inotify.max_user_watches=524288
+
+      - name: Install kind + kubectl
+        run: |
+          curl -Lo ./kind https://kind.sigs.k8s.io/dl/latest/kind-linux-amd64
+          chmod +x ./kind
+          sudo mv ./kind /usr/local/bin/kind
+          curl -Lo ./kubectl "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+          chmod +x ./kubectl
+          sudo mv ./kubectl /usr/local/bin/kubectl
+          kind --version
+          kubectl version --client=true
+
+      # The docs say Helm 3.x, so the suite runs on a pinned Helm 3, not latest.
+      - name: Install Helm 3
+        uses: azure/setup-helm@v5
+        with:
+          version: "v3.16.4"
+
+      # Build the image here, with the layer cache, and hand it to the suite.
+      # The version string comes from the same script the suite uses.
+      - name: Work out the build version
+        id: ver
+        run: |
+          echo "version=$(sh scripts/build-version.sh "$(cat version.txt)" "${{ github.sha }}" false)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build the Sharko image from this commit
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          push: false
+          tags: sharko-install:ci-${{ github.sha }}
+          build-args: |
+            CACHE_BUST=${{ github.sha }}
+            COMMIT=${{ github.sha }}
+            RELEASE_BUILD=false
+            VERSION=${{ steps.ver.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max,ignore-error=true
+
+      - name: Run the upgrade and rollback test
+        env:
+          GOTMPDIR: /tmp
+          SHARKO_INSTALL_IMAGE: sharko-install:ci-${{ github.sha }}
+          E2E_DIAG_DIR: ${{ github.workspace }}/_dist/install-diagnostics
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: make test-install-upgrade
+
+      - name: Upload diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: upgrade-e2e-diagnostics-${{ github.run_number }}
+          path: _dist/install-diagnostics
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Keep the failed step line
+        if: failure()
+        run: |
+          mkdir -p _dist/failed-step
+          for f in _dist/install-diagnostics/failed-step-*.txt; do
+            [ -f "$f" ] && cp "$f" "_dist/failed-step/failed-step-upgrade-e2e-$(basename "$f" | sed 's/^failed-step-//')"
+          done
+          true
+
+      - name: Upload the failed step line
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: failed-step-upgrade-e2e
+          path: _dist/failed-step
+          if-no-files-found: ignore
+          retention-days: 3
+
+      # Only the suite's own clusters.
+      - name: Cleanup install suite clusters
+        if: always()
+        run: |
+          kind get clusters 2>/dev/null | grep "^sharko-inst-" | \
+            xargs -I{} kind delete cluster --name {} || true
+
+  wizard-e2e:
+    name: Setup wizard in a browser (kind)
+    if: |
+      github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'schedule' ||
+      contains(github.event.pull_request.labels.*.name, 'e2e')
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Cache the Playwright browser
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('tests/install/wizard/package-lock.json') }}
+
+      # Several kind clusters per test exhaust the runner's default inotify
+      # limits: kube-proxy then dies with "too many open files", Service IPs
+      # stop routing, and argocd-server never becomes ready. These are the
+      # values kind documents in its known-issues page.
+      - name: Raise inotify limits for kind
+        run: |
+          sudo sysctl -w fs.inotify.max_user_instances=512
+          sudo sysctl -w fs.inotify.max_user_watches=524288
+
+      - name: Install kind + kubectl
+        run: |
+          curl -Lo ./kind https://kind.sigs.k8s.io/dl/latest/kind-linux-amd64
+          chmod +x ./kind
+          sudo mv ./kind /usr/local/bin/kind
+          curl -Lo ./kubectl "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+          chmod +x ./kubectl
+          sudo mv ./kubectl /usr/local/bin/kubectl
+          kind --version
+          kubectl version --client=true
+
+      # The docs say Helm 3.x, so the suite runs on a pinned Helm 3, not latest.
+      - name: Install Helm 3
+        uses: azure/setup-helm@v5
+        with:
+          version: "v3.16.4"
+
+      # Build the image here, with the layer cache, and hand it to the suite.
+      # The version string comes from the same script the suite uses.
+      - name: Work out the build version
+        id: ver
+        run: |
+          echo "version=$(sh scripts/build-version.sh "$(cat version.txt)" "${{ github.sha }}" false)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build the Sharko image from this commit
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          push: false
+          tags: sharko-install:ci-${{ github.sha }}
+          build-args: |
+            CACHE_BUST=${{ github.sha }}
+            COMMIT=${{ github.sha }}
+            RELEASE_BUILD=false
+            VERSION=${{ steps.ver.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max,ignore-error=true
+
+      - name: Run the setup wizard test
+        env:
+          GOTMPDIR: /tmp
+          SHARKO_INSTALL_IMAGE: sharko-install:ci-${{ github.sha }}
+          E2E_DIAG_DIR: ${{ github.workspace }}/_dist/install-diagnostics
+        run: make test-install-wizard
+
+      - name: Upload diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: wizard-e2e-diagnostics-${{ github.run_number }}
+          path: _dist/install-diagnostics
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Keep the failed step line
+        if: failure()
+        run: |
+          mkdir -p _dist/failed-step
+          for f in _dist/install-diagnostics/failed-step-*.txt; do
+            [ -f "$f" ] && cp "$f" "_dist/failed-step/failed-step-wizard-e2e-$(basename "$f" | sed 's/^failed-step-//')"
+          done
+          true
+
+      - name: Upload the failed step line
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: failed-step-wizard-e2e
+          path: _dist/failed-step
+          if-no-files-found: ignore
+          retention-days: 3
+
+      # Only the suite's own clusters.
+      - name: Cleanup install suite clusters
+        if: always()
+        run: |
+          kind get clusters 2>/dev/null | grep "^sharko-inst-" | \
+            xargs -I{} kind delete cluster --name {} || true
+
+  # One table for the nightly run: which of the install tests passed, and for a
+  # failed one the first STEP that failed. It fails when any of them failed, so
+  # the run is red where one looks. Only on the nightly (and a manual run), never
+  # on a pull request.
+  install-nightly-summary:
+    name: Nightly install tests, summary
+    if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    needs: [install-e2e, upgrade-e2e, wizard-e2e]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the failed step lines
+        uses: actions/download-artifact@v8
+        with:
+          pattern: failed-step-*
+          path: _dist/failed-step
+          merge-multiple: true
+        continue-on-error: true
+
+      - name: Write the summary table
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: |
+          printf '%s' "$NEEDS_JSON" > needs.json
+          bash scripts/install-nightly-summary.sh needs.json _dist/failed-step
