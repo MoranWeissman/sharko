@@ -17,7 +17,7 @@
 
 ---
 
-> **Sharko v4 is a technical preview, for evaluation and staging environments. It is not supported in production.** Start with the [latest published v4 release](https://github.com/MoranWeissman/sharko/releases/latest) and read the [current limitations](docs/site/technical-preview.md) before deploying it more widely.
+> **Sharko v4 is a technical preview, for evaluation and staging environments. It is not supported in production.** Start with the [latest published v4 release](https://github.com/MoranWeissman/sharko/releases/latest) and read the [current limitations](docs/site/technical-preview.md) before deploying it more widely. [What we tested, and how](docs/site/technical-preview.md#what-we-tested-and-how) says which parts have been run for real and which have not.
 
 **Sharko manages the addons on your Kubernetes fleet — cert-manager, monitoring, logging, and anything else you run everywhere — and puts an API in front of the whole thing.** Somebody asks for a change: a person clicking in the UI, or a portal, a pipeline, or a Terraform run calling the API. Sharko checks the request against your catalog and the file schema, shows you the exact file changes it would make, and then opens a Git pull request that somebody can review — and that records who asked for it. Nothing reaches a cluster until that pull request is merged, and even then Sharko is not the thing deploying: **ArgoCD does the deployment**, by syncing the merged files from Git.
 
@@ -107,7 +107,7 @@ You need:
 - **Kubernetes** (tested on 1.31)
 - **ArgoCD v3.3 to v3.5** installed in the same cluster ([how to install ArgoCD for Sharko](docs/site/operator/install-argocd.md))
 - **Helm 3**
-- **A Git repo** (GitHub, Azure DevOps, or Gitea) and a personal access token for it
+- **A Git repo** (GitHub, Azure DevOps, or Gitea) and a personal access token for it. Azure DevOps is built but not tested live yet: see [What we tested, and how](docs/site/technical-preview.md#what-we-tested-and-how)
 
 ### 1. Install Sharko
 
@@ -170,7 +170,7 @@ Sharko Server (in-cluster):
   +-- API (REST endpoints, session token + API key auth)
   +-- Orchestrator (workflow engine, Git-serialized via mutex)
   +-- ArgoCD client (service-discovery + account token auth)
-  +-- Git client (GitHub, Azure DevOps, Gitea)
+  +-- Git client (GitHub, Azure DevOps, Gitea; Azure DevOps is not tested live yet)
   +-- Secrets provider (AWS SM, K8s Secrets)
   +-- Remote client (deliver secrets to remote clusters)
   +-- AI assistant (optional, off by default)
