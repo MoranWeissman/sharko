@@ -39,7 +39,8 @@ Read this before you run `helm upgrade`. Always pass your values file with `-f`.
 11. **Going to an older version now asks first.** The server refuses a version below the catalog's without `confirm_downgrade` (400 `downgrade_needs_confirmation`). The CLI asks you to type `DOWNGRADE`, or takes `--allow-downgrade`; a dry run warns. The UI sends the typed answer for all-clusters moves, and a catalog edit asks too. Adding an add-on that is already in the catalog, at a lower version, does not ask yet. (#64)
 12. **A script that runs `sharko add-clusters`, or add-to-catalog with `--enable-on`, needs `--yes`.** (#58)
 
-<!-- F-R3a: upgrade on chosen clusters: removed settings + schema check + CLI notes; fill after merge -->
+13. **Upgrading only chosen clusters now cleans up like an all-clusters upgrade.** `sharko upgrade-addon --cluster`, the API, the UI box and the per-row button now also remove the settings the new chart dropped, and check the new chart's values schema before opening a PR. A refusal returns 422 and opens no PR. (#66)
+14. **A setting leaves the shared global values file only when every cluster that stays on another version keeps the same value.** If Sharko cannot read something it needs, it removes nothing and says so. The same rule now protects clusters kept ahead during an all-clusters upgrade, and catalog edits. The CLI prints `Note:` lines naming the removed or kept settings. (#66)
 
 Other changes you may notice: the last enabled admin cannot be removed (#47); `sharko connect` saves nothing when Git refuses the details (#47).
 

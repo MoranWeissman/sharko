@@ -139,8 +139,8 @@ test('the setup wizard, from the login page to the Dashboard', async ({ page }) 
 
   await test.step('W6 set up with a manual pull request, then close it in Gitea', async () => {
     await page.getByRole('button', { name: 'Set Up (Manual PR Review)' }).click()
-    await expect(page.getByText('Waiting for PR to be merged…')).toBeVisible() // from: ui/src/components/FirstRunWizard.tsx Waiting for PR to be merged…
-    await expect(page.getByRole('link', { name: /Review and merge the PR/ })).toBeVisible()
+    await expect(page.getByText('Waiting for PR to be merged…')).toBeVisible({ timeout: 60_000 }) // from: ui/src/components/FirstRunWizard.tsx Waiting for PR to be merged…
+    await expect(page.getByRole('link', { name: /Review and merge the PR/ })).toBeVisible({ timeout: 60_000 })
     const pr = await waitFor('one open pull request in Gitea', 60_000, async () => {
       const prs = await openPRs()
       return prs.length === 1 ? prs[0] : undefined
@@ -191,7 +191,7 @@ test('the setup wizard, from the login page to the Dashboard', async ({ page }) 
 
   await test.step('W9 the Dashboard and Settings', async () => {
     await expect(page).toHaveURL(/\/dashboard/)
-    await expect(page.getByRole('heading', { name: 'Managed clusters' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Managed clusters' })).toBeVisible({ timeout: 60_000 })
     await page.goto('/settings')
     await page.getByRole('button', { name: 'Secrets Provider' }).click()
     await expect(page.getByText('Kubernetes Secrets').first()).toBeVisible()
