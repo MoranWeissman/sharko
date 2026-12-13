@@ -100,6 +100,7 @@ You will be prompted for username and password. The CLI stores the server URL an
 
 `sharko login` always exchanges a username and password for a session token — there is no CLI flow that trades an API key for one. For non-interactive use (CI/CD), create an API key with `sharko token create` (see [Commands](commands.md#sharko-token-create)) and write it straight into the config file the CLI reads, instead of running `login`:
 
+<!-- verify: cli-key-config-file -->
 ```bash
 mkdir -p ~/.sharko
 cat > ~/.sharko/config <<EOF

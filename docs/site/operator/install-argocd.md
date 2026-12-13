@@ -14,6 +14,7 @@ This is the recommended way. The Helm chart lets you change settings by editing 
 
 Add the ArgoCD Helm repository and install the chart. Chart version `10.9.6` installs ArgoCD v3.5.3. `--force-update` makes the add work even if an old helm setup already has a repository called `argo`. The message "already exists" is fine, and you can go on:
 
+<!-- verify: argocd-helm -->
 ```bash
 helm repo add argo https://argoproj.github.io/argo-helm --force-update
 helm install argocd argo/argo-cd \
@@ -23,6 +24,7 @@ helm install argocd argo/argo-cd \
 
 **For a test setup only**, you can install ArgoCD with its TLS server disabled:
 
+<!-- verify: argocd-helm-test-setup -->
 ```bash
 helm install argocd argo/argo-cd \
   --version 10.9.6 \
@@ -40,6 +42,7 @@ For production use, set up a values file with your Ingress and resource settings
 
 If you prefer to install from a manifest instead of Helm, use the official install manifest for v3.5.3:
 
+<!-- verify: argocd-manifest -->
 ```bash
 kubectl create namespace argocd
 kubectl apply -n argocd --server-side --force-conflicts \
@@ -54,6 +57,7 @@ Do not use the `stable` address in place of `v3.5.3`. It always points at the ne
 
 Wait for the ArgoCD server deployment to be available:
 
+<!-- verify: argocd-wait -->
 ```bash
 kubectl wait --for=condition=available --timeout=180s \
   deployment/argocd-server -n argocd
@@ -61,6 +65,7 @@ kubectl wait --for=condition=available --timeout=180s \
 
 Check the pods are running:
 
+<!-- verify: argocd-pods -->
 ```bash
 kubectl get pods -n argocd
 ```

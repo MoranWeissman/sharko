@@ -105,6 +105,13 @@ When you register a cluster, one of the things to settle is **how should Sharko 
 | **Amazon EKS token** | The EKS details are kept in your secrets backend. Sharko makes a short-lived token from them and renews it before it runs out, so you never paste a cluster token. On EKS, with an AWS role for Sharko's pod (IRSA or EKS Pod Identity), no long-lived AWS key is stored. When Sharko does not run on EKS, you give it an AWS access key, and that key is stored in a Kubernetes Secret. See [Give Sharko an AWS login](../operator/configuration.md#aws-login). EKS clusters only. | The AWS region |
 | **Paste a kubeconfig** (legacy, off by default) | You hand Sharko the kubeconfig directly. It signs in with a bearer token or an inline client certificate. A pasted credential exists **only in the live ArgoCD cluster Secret** — it is never stored in Git and cannot be recovered from Git if that Secret is lost. New pasted registrations are refused unless an admin turns on **Allow legacy inline credentials** (see [Connections & Settings](connections.md#allow-legacy-inline-credentials)). | The kubeconfig YAML |
 
+To use the first source, put the kubeconfig in a Kubernetes Secret first. Sharko reads it from the key `kubeconfig` of the Secret. This command makes the Secret from a kubeconfig file, in the `sharko` namespace. The Secret name is the cluster name, and it is the value you give to `--secret-path` when you register the cluster:
+
+<!-- verify: cluster-kubeconfig-secret -->
+```bash
+kubectl create secret generic <cluster> -n sharko --from-file=kubeconfig=<file>
+```
+
 When you register with a pasted kubeconfig, the title of the registration pull request ends with "(pasted kubeconfig)", for example "sharko: register cluster prod-eu (pasted kubeconfig)". The title for the other two sources has no such ending.
 
 The credentials source is the *only* thing that changes between these three. Everything else — which addons to enable, the environment label, the cluster name — works the same way no matter how Sharko reaches the cluster.
@@ -234,7 +241,7 @@ This works the same way. It opens a pull request, and nothing changes until it i
 In the UI, an adopted cluster has an **Un-adopt** button on the **Clusters** page. It asks you to type the cluster's name before the button turns on, and **Preview changes** shows the pull request before you open it.
 
 !!! warning
-    Removing a cluster from Sharko does not uninstall addons from that cluster. ArgoCD will stop managing them, but the Helm releases remain in place. Uninstall addons manually if needed.
+    Removing a cluster from Sharko does not uninstall addons from that cluster. The addon's objects (its Deployments, pods and Services) keep running there, and ArgoCD stops managing them. ArgoCD does not make a Helm release, so there is nothing for `helm uninstall` to remove. To get rid of an addon after the cluster has left Sharko, delete its namespace and the objects it made outside the namespace (such as cluster roles). Or adopt the cluster again, turn the addon on, and then turn it off: ArgoCD takes the leftover objects over and removes them.
 
 ## What Shows in a Cluster's Addon List
 
@@ -248,17 +255,48 @@ Adopt is for connections that nothing else keeps managing, such as one made by h
 
 If a cluster is already in ArgoCD but was not registered through Sharko (for example, it was added by hand or by another tool), you can adopt it. Adopting does not turn on any addon. It only puts the cluster under Sharko.
 
+If you do not have the `argocd` command, you can give ArgoCD a cluster by hand: make one Secret in the `argocd` namespace. ArgoCD reads every Secret with the label `argocd.argoproj.io/secret-type: cluster` as a cluster. See [ArgoCD's page on declarative cluster setup](https://argo-cd.readthedocs.io/en/stable/operator-manual/declarative-setup/#clusters) for every option. The smallest form with a bearer token reads like this:
+
+<!-- verify: cluster-secret-by-hand -->
+```yaml
+apiVersion: v1
+kind: Secret
+metadata:
+  name: <cluster-name>
+  namespace: argocd
+  labels:
+    argocd.argoproj.io/secret-type: cluster
+type: Opaque
+stringData:
+  name: <cluster-name>
+  server: <api-server-address>
+  config: |
+    {
+      "bearerToken": "<token>",
+      "tlsClientConfig": {
+        "caData": "<base64-ca-certificate>"
+      }
+    }
+```
+
+The token belongs to a ServiceAccount on that cluster that is allowed to manage it (this is what `argocd cluster add` makes, in `kube-system`, with the name `argocd-manager`).
+
 To see which clusters you can adopt, look at the line under the title on the **Clusters** page, or ask the API:
 
 ```bash
 curl -H "Authorization: Bearer <token>" https://sharko.your-domain.com/api/v1/clusters/available
 ```
 
-Then adopt it from the command line:
+Then adopt it from the command line. Look first at what would happen, then adopt:
 
+<!-- verify: cli-adopt -->
 ```bash
-sharko adopt my-cluster
+sharko adopt my-cluster --dry-run
+sharko adopt my-cluster --yes
+sharko adopt my-cluster --yes --acknowledge secret-owner
 ```
+
+The last line is for a cluster that has warnings: it names the id of each warning you have read.
 
 `sharko adopt-cluster` is the same command. You can give more than one name. The flags are `--yes` (skip the "Continue?" question), `--dry-run`, `--acknowledge <id,id,...>` and `--auto-merge`. There is no `--addons` flag: adopting never turns on an addon. Turn addons on afterwards, in a pull request of their own.
 

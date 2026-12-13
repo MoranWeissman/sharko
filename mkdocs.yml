@@ -49,6 +49,7 @@ nav:
     - Quick Start: getting-started/quickstart.md
     - Installation: getting-started/installation.md
     - First Run: getting-started/first-run.md
+    - Check Your Install: getting-started/check-your-install.md
     - Try It on Your Laptop with kind: getting-started/try-on-your-laptop.md
     - Three Doors to the Same Pipeline: getting-started/three-doors.md
   - User Guide:
@@ -196,8 +197,12 @@ markdown_extensions:
 # swag-generated docs/swagger/swagger.json (which lives outside docs_dir) into
 # the built site so api/reference.md can render it with Redoc — always in sync,
 # no committed duplicate.
+#
+# strip_verify_markers removes the `<!-- verify: id -->` comments that mark the
+# code blocks the install suite runs, so the built pages hold no marker text.
 hooks:
   - docs/hooks/copy_openapi.py
+  - docs/hooks/strip_verify_markers.py
 
 plugins:
   - search

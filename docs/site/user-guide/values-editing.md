@@ -53,9 +53,16 @@ Some charts really have a top block with the addon's own name. Reloader is one (
 
 1. Open the file in your addons repository: `values/global/<addon>.yaml` for every cluster, or `values/clusters/<cluster>/<addon>.yaml` for one cluster. If the cluster file does not exist yet, create it.
 2. Change the values. Keep the chart's own keys at the top of the file. Do not wrap them.
-3. Check the file: `sharko validate-config values/` run in a checkout of the repo reports YAML that cannot be read. It also fails a per-cluster file (`values/clusters/<cluster>/<addon>.yaml`) that is wrapped under the addon's name: "none of the settings in this file take effect: they are all inside a block named "`<addon>`:"", with the advice "Move the settings out of the "`<addon>`:" block so they start at the left edge of the file." (`sharko validate` does not check a v4 repo.)
+3. Check the file. Run this in a checkout of the repo; it reports YAML that cannot be read:
+
+    <!-- verify: values-validate-config -->
+    ```bash
+    sharko validate-config values/
+    ```
+
+    It also fails a per-cluster file (`values/clusters/<cluster>/<addon>.yaml`) that is wrapped under the addon's name: "none of the settings in this file take effect: they are all inside a block named "`<addon>`:"", with the advice "Move the settings out of the "`<addon>`:" block so they start at the left edge of the file." (`sharko validate` does not check a v4 repo.)
 4. Open a pull request and merge it.
-5. ArgoCD picks up the change and reconciles every cluster that runs the addon. After a merge you make yourself, that can take up to about 3 minutes, because ArgoCD checks the repository on a timer. Press **Refresh** on the app in ArgoCD to make it look now. (When Sharko merges its own pull request, it asks ArgoCD to look right away.)
+5. ArgoCD picks up the change and reconciles every cluster that runs the addon. ArgoCD looks at Git on a timer (the ArgoCD setting `timeout.reconciliation`, about 3 minutes by default), so a hand edit shows up after its next look, unless you set up a push webhook from your Git host to ArgoCD (see [Gitea Provider](../operator/gitea-provider.md)). Press **Refresh** on the app in ArgoCD to make it look now. (When Sharko merges its own pull request, it asks ArgoCD to look right away.)
 
 To clear an override for one cluster, delete the lines (or the file) in `values/clusters/<cluster>/<addon>.yaml`. The cluster then follows the global file again.
 

@@ -1,6 +1,6 @@
 # Sharko — Makefile
 
-.PHONY: help ui-demo-build demo demo-big dev build test test-go test-ui lint ui-build ui-install clean build-go release e2e test-e2e test-e2e-fast test-e2e-domain test-e2e-helm test-e2e-gitea test-e2e-perf test-e2e-perf-capture test-e2e-perf-compare test-e2e-clean test-e2e-coverage test-e2e-fast-coverage test-e2e-junit test-e2e-report install-test-tools kind-up kind-down catalog-scan catalog-scan-pr generate-provider-types generate-connection-sentences generate-notification-codes generate-lifecycle-events generate-schemas generate-engine-version build-gitfake-image playground-up playground-status playground-tunnels playground-down operator-playground-up operator-playground-status operator-playground-tunnels operator-playground-down
+.PHONY: help ui-demo-build demo demo-big dev build test test-go test-ui lint ui-build ui-install clean build-go release e2e test-e2e test-e2e-fast test-e2e-domain test-e2e-helm test-e2e-gitea test-e2e-perf test-e2e-perf-capture test-e2e-perf-compare test-e2e-clean test-install test-install-all test-install-upgrade test-install-wizard test-install-clean verify-install test-e2e-coverage test-e2e-fast-coverage test-e2e-junit test-e2e-report install-test-tools kind-up kind-down catalog-scan catalog-scan-pr generate-provider-types generate-connection-sentences generate-notification-codes generate-lifecycle-events generate-schemas generate-engine-version build-gitfake-image playground-up playground-status playground-tunnels playground-down operator-playground-up operator-playground-status operator-playground-tunnels operator-playground-down
 
 PORT ?= 8080
 DEMO_BIG_PORT ?= 8090
@@ -29,6 +29,14 @@ help: ## Show available targets
 	@echo "    make test-e2e-perf-capture Run perf harness + capture timings to _dist/perf-timings.jsonl (CI)"
 	@echo "    make test-e2e-perf-compare Compare captured timings against baselines YAML — exits 2 on >20% p99 regression"
 	@echo "    make test-e2e-clean        Force-delete every sharko-e2e-* kind cluster (manual recovery)"
+	@echo "    make test-install          Install and use suite: kind + chart + image from this commit (~25 min, docker+kind+helm 3)"
+	@echo "    make test-install INSTALL_TEST=TestInstallChangeAddons|TestInstallClustersAndPeople   One of the other two install tests (~30 min each)"
+	@echo "    make test-install INSTALL_VARIANT=gitops-ns|argocd-oldest|github   The same test in another shape (~35-45 min; one at a time)"
+	@echo "    make test-install-all      All three install tests, one after the other (about 90 min, 3 kind clusters at a time)"
+	@echo "    make test-install-upgrade  Upgrade and rollback from the last published release (2 kind clusters, ~40 min, needs cosign and git tags)"
+	@echo "    make test-install-wizard   The setup wizard in a real browser (1 kind cluster, ~21 min, needs Node 22)"
+	@echo "    make test-install-clean    Delete the kind clusters of the install suite (sharko-inst-*) and nothing else"
+	@echo "    make verify-install SHARKO_URL=... VERIFY_CLUSTER=...   Check YOUR Sharko: add a test add-on, watch it run, remove it (~10 min)"
 	@echo "    make test-e2e-coverage     Full e2e + coverage HTML in _dist/"
 	@echo "    make test-e2e-fast-coverage  Fast e2e + coverage HTML in _dist/"
 	@echo "    make test-e2e-junit        Full e2e + JUnit XML in _dist/"
@@ -406,6 +414,68 @@ test-e2e-clean: ## Force-delete every sharko-e2e-* kind cluster (manual recovery
 	@kind get clusters 2>/dev/null | grep -E '^sharko-e2e-' | xargs -I{} kind delete cluster --name {} || true
 	@docker container prune -f --filter "label=io.x-k8s.kind.cluster" >/dev/null
 	@echo "e2e cleanup complete"
+
+# The "install and use" suite (tests/install). It builds the image, the CLI and
+# the chart from this commit, then does what a new user does on three kind
+# clusters. Safety:
+#   - KUBECONFIG points at a file that does not exist, so a call that forgets
+#     its own kubeconfig fails instead of reaching your default context.
+#   - It only ever creates and deletes kind clusters named sharko-inst-* that
+#     carry the label install.sharko.dev/test=true.
+#   - Helm keeps its repos in _dist/install, never in your own helm setup.
+# Needs: docker, kind, kubectl, helm 3, go, git, network. About 6 GB of Docker memory.
+# INSTALL_KEEP=1 keeps the clusters after a failure; make test-install-clean deletes them.
+# INSTALL_TEST picks the test. The default, TestInstallAndUse, is the core path and
+# keeps its time and meaning. TestInstallChangeAddons and
+# TestInstallClustersAndPeople carry on from two registered clusters (about 30 min each).
+# INSTALL_VARIANT runs TestInstallAndUse in another shape: gitops-ns (ArgoCD in the namespace
+# gitops, and the check-your-install run at the end), argocd-oldest (the oldest tested ArgoCD),
+# github (a private GitHub scratch repo; needs INSTALL_GITHUB_TOKEN and INSTALL_GITHUB_REPO).
+# Run one at a time on a laptop: each one has three kind clusters.
+INSTALL_TEST ?= TestInstallAndUse
+INSTALL_TIMEOUT ?= $(if $(filter gitops-ns github argocd-oldest,$(INSTALL_VARIANT)),50m,$(if $(filter TestInstallAndUse,$(INSTALL_TEST)),35m,40m))
+test-install: ## Install and use suite on kind: image + chart from this commit (~25 min; INSTALL_TEST= picks another test)
+	@mkdir -p _dist/install
+	KUBECONFIG=$(CURDIR)/_dist/install/no-such-kubeconfig \
+	E2E_DIAG_DIR=$${E2E_DIAG_DIR:-$(CURDIR)/_dist/install-diagnostics} \
+	go test -tags=e2e,install -timeout=$(INSTALL_TIMEOUT) -count=1 -v -run '^$(INSTALL_TEST)$$' ./tests/install/
+
+test-install-all: ## All three install tests, one after the other (about 90 min). Only 3 kind clusters at a time.
+	@echo "Running all three install tests: about 90 min, one test at a time (3 kind clusters at once)."
+	@mkdir -p _dist/install
+	KUBECONFIG=$(CURDIR)/_dist/install/no-such-kubeconfig \
+	E2E_DIAG_DIR=$${E2E_DIAG_DIR:-$(CURDIR)/_dist/install-diagnostics} \
+	go test -tags=e2e,install -timeout=110m -count=1 -v -run '^(TestInstallAndUse|TestInstallChangeAddons|TestInstallClustersAndPeople)$$' ./tests/install/
+
+# One test at a time on a machine: the upgrade test makes 2 kind clusters, the wizard 1.
+# The upgrade test needs cosign, the git tags (git fetch --tags) and the network: it pulls and
+# checks the last published release. INSTALL_PREV_VERSION=4.1.0 picks another one.
+test-install-upgrade: ## Upgrade and rollback from the last published release (~40 min; needs cosign and git tags)
+	@mkdir -p _dist/install
+	KUBECONFIG=$(CURDIR)/_dist/install/no-such-kubeconfig \
+	E2E_DIAG_DIR=$${E2E_DIAG_DIR:-$(CURDIR)/_dist/install-diagnostics} \
+	go test -tags=e2e,install -timeout=50m -count=1 -v -run '^TestUpgradeAndRollback$$' ./tests/install/
+
+# Needs Node 22. `npm ci` writes only inside tests/install/wizard/node_modules; the browser goes to Playwright's own cache.
+test-install-wizard: ## The setup wizard in a real browser (~21 min; needs Node 22)
+	@mkdir -p _dist/install
+	KUBECONFIG=$(CURDIR)/_dist/install/no-such-kubeconfig \
+	E2E_DIAG_DIR=$${E2E_DIAG_DIR:-$(CURDIR)/_dist/install-diagnostics} \
+	go test -tags=e2e,install -timeout=30m -count=1 -v -run '^TestSetupWizard$$' ./tests/install/
+
+# Check your install (docs/site/getting-started/check-your-install.md). It runs the
+# steps of that page against the Sharko you name. Settings come from the environment:
+# SHARKO_URL, VERIFY_CLUSTER, SHARKO_VERIFY_USER, SHARKO_VERIFY_PASSWORD (needed);
+# SHARKO_CLI, VERIFY_KUBECONTEXT, VERIFY_TIMEOUT, VERIFY_REVIEW_WAIT, VERIFY_CLEAN_OLD (optional).
+# The password is never put on a command line. It touches only the Sharko and the cluster you name.
+# -timeout 0: the check stops itself (every wait ends at its own deadline, and the clean-up runs
+# after that). A go test time limit would kill it before the clean-up and leave sharko-verify behind.
+verify-install: ## Check your own Sharko: add a test add-on, watch it run, remove it (~10 min; needs SHARKO_URL and VERIFY_CLUSTER)
+	@mkdir -p _dist/verify
+	go test -tags=verify -count=1 -v -timeout 0 -run '^TestVerifyInstall$$' ./tests/verifyinstall/
+
+test-install-clean: ## Delete the install suite's kind clusters (sharko-inst-*, labelled), nothing else.
+	@KUBECONFIG=$(CURDIR)/_dist/install/no-such-kubeconfig go run ./tests/install/cmd/sweep
 
 # V125-1-13.x.1 — Build the gitfake-server image.
 #

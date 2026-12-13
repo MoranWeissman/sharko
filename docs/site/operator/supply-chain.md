@@ -39,6 +39,7 @@ brew install cosign      # macOS
 
 ## Check the container image
 
+<!-- verify: verify-image -->
 ```bash
 TAG=v4.1.0
 cosign verify ghcr.io/moranweissman/sharko:${TAG} \
@@ -57,6 +58,7 @@ list that points to both, so this one command checks both. If you run
 
 ## Check the Helm chart
 
+<!-- verify: verify-chart -->
 ```bash
 VERSION=4.1.0
 cosign verify ghcr.io/moranweissman/sharko/sharko:${VERSION} \
@@ -104,6 +106,7 @@ Each archive on the releases page has a `.sig` file (the signature) and a
 `.pem` file (the certificate) next to it. Download all three, plus
 `checksums.txt`, then:
 
+<!-- verify: verify-cli -->
 ```bash
 TAG=v4.1.0
 ARCHIVE=sharko_${TAG#v}_linux_amd64.tar.gz

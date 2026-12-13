@@ -381,6 +381,7 @@ Sharko writes the cluster Secret itself through Kubernetes, not through the Argo
 
 To apply the policy, edit the `argocd-rbac-cm` ConfigMap in the ArgoCD namespace. You can do it by hand with `kubectl edit`, or with a patch file:
 
+<!-- verify: argocd-smallest-policy -->
 ```yaml
 # sharko-rbac-patch.yaml
 data:
@@ -396,6 +397,7 @@ data:
 
 Apply it:
 
+<!-- verify: argocd-policy-apply -->
 ```bash
 kubectl patch configmap argocd-rbac-cm -n argocd \
   --context <argocd-context> \
