@@ -44,7 +44,7 @@ backup, and a later edit does not remove it.
 So Sharko refuses to save an address that has any place in it where a
 credential could sit. This is the message you see:
 
-> Catalog repository URLs in the technical preview must be ones Sharko can
+> Catalog repository URLs must be ones Sharko can
 > read in full: a host, an optional port, and an optional path. User
 > information in the address, a query string, and a fragment are all refused,
 > and so is an address Sharko cannot read. Use a credential-free base URL.

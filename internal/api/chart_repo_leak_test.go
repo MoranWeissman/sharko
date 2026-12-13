@@ -520,19 +520,19 @@ func TestRealEndpoints_TokenisedChartRepo_NeitherBodyNorLogCarriesTheToken(t *te
 		{
 			"addon changelog",
 			"/api/v1/addons/leaky/changelog",
-			"Sharko could not read the list of versions from the chart repository. Catalog repository URLs in the technical preview must be ones Sharko can read in full: a host, an optional port, and an optional path. User information in the address, a query string, and a fragment are all refused, and so is an address Sharko cannot read. Use a credential-free base URL.",
+			"Sharko could not read the list of versions from the chart repository. Catalog repository URLs must be ones Sharko can read in full: a host, an optional port, and an optional path. User information in the address, a query string, and a fragment are all refused, and so is an address Sharko cannot read. Use a credential-free base URL.",
 			http.StatusUnprocessableEntity,
 		},
 		{
 			"upgrade versions",
 			"/api/v1/upgrade/leaky/versions",
-			"Sharko could not read the list of versions from the chart repository. Catalog repository URLs in the technical preview must be ones Sharko can read in full: a host, an optional port, and an optional path. User information in the address, a query string, and a fragment are all refused, and so is an address Sharko cannot read. Use a credential-free base URL.",
+			"Sharko could not read the list of versions from the chart repository. Catalog repository URLs must be ones Sharko can read in full: a host, an optional port, and an optional path. User information in the address, a query string, and a fragment are all refused, and so is an address Sharko cannot read. Use a credential-free base URL.",
 			http.StatusUnprocessableEntity,
 		},
 		{
 			"upgrade recommendations",
 			"/api/v1/upgrade/leaky/recommendations",
-			"Sharko could not suggest upgrade versions, because it could not read the list of versions from the chart repository. Catalog repository URLs in the technical preview must be ones Sharko can read in full: a host, an optional port, and an optional path. User information in the address, a query string, and a fragment are all refused, and so is an address Sharko cannot read. Use a credential-free base URL.",
+			"Sharko could not suggest upgrade versions, because it could not read the list of versions from the chart repository. Catalog repository URLs must be ones Sharko can read in full: a host, an optional port, and an optional path. User information in the address, a query string, and a fragment are all refused, and so is an address Sharko cannot read. Use a credential-free base URL.",
 			http.StatusUnprocessableEntity,
 		},
 	} {

@@ -10537,7 +10537,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "unsupported_fields": {
-                    "description": "UnsupportedFields names fields whose value is filled in but which\nSharko will not use, so the entry is unusable for a reason that is\nnot \"somebody left it blank\". Today there is one such reason: a\nrepository address written with sign-in details inside it, which the\ntechnical preview does not support.\n\nOnly the field PATH appears here. The value never does — not the\nvalue, not a piece of it, not its length, not a mask of it.\n\nIt sets Deployable false, which is the flag the write paths already\ncheck, so an entry in this state cannot be enabled on a cluster and\ncannot be carried through a migration.",
+                    "description": "UnsupportedFields names fields whose value is filled in but which\nSharko will not use, so the entry is unusable for a reason that is\nnot \"somebody left it blank\". Today there is one such reason: a\nrepository address written with sign-in details inside it, which\nSharko does not support.\n\nOnly the field PATH appears here. The value never does — not the\nvalue, not a piece of it, not its length, not a mask of it.\n\nIt sets Deployable false, which is the flag the write paths already\ncheck, so an entry in this state cannot be enabled on a cluster and\ncannot be carried through a migration.",
                     "type": "array",
                     "items": {
                         "type": "string"

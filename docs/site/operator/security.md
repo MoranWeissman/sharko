@@ -1,6 +1,6 @@
 # Security
 
-Sharko is a technical preview. This page says how it protects itself
+Sharko is open source. This page says how it protects itself
 today, and what you should set up around it.
 
 This page covers signing in, sessions, API keys, roles, running behind a

@@ -162,7 +162,7 @@ var secondInstanceRules = []secondInstanceRule{
 			`(?i)\bscal(?:e|es|ed|ing)[-\s]+(?:sharko\s+)?(?:out|horizontally)\b`)},
 		probe:        "If one pod cannot keep up with the reads, scale Sharko out.",
 		counterProbe: "Last resort — scale Sharko to zero and back.",
-		instead: "say that scaling out is not available during the technical preview, and " +
+		instead: "say that scaling out is not available during this version of Sharko, and " +
 			"name the vertical option (CPU and memory on the one pod) instead.",
 	},
 	{
@@ -179,7 +179,7 @@ var secondInstanceRules = []secondInstanceRule{
 		all: []*regexp.Regexp{regexp.MustCompile(
 			`(?i)\b(?:two|three|multiple|several|both|all|other|second|another)\s+sharko\s+(?:instances?|replicas?|pods?|copies|copy)\b`)},
 		probe:        "Two Sharko instances sharing one Git repo must run the same major.minor line.",
-		counterProbe: "The technical preview runs one Sharko, and the chart ships one replica.",
+		counterProbe: "Sharko runs one copy, and the chart ships one replica.",
 		instead: "one Sharko per Git repository. Say that, and say what follows from it, " +
 			"rather than giving a procedure for a topology nobody can run.",
 	},
@@ -382,7 +382,7 @@ func TestDocsSingleInstance_NoPageTellsYouToRunASecondSharko(t *testing.T) {
 			continue
 		}
 		t.Errorf("%s:%d %s\n\n  %s\n\n"+
-			"The technical preview runs ONE Sharko. The chart ships replicaCount: 1, sign-ins "+
+			"Sharko runs ONE copy. The chart ships replicaCount: 1, sign-ins "+
 			"live in a map inside that one process, and there is no leader election — a second "+
 			"copy signs people out at random and runs the background work twice.\n\n"+
 			"Write instead: %s\n\n"+

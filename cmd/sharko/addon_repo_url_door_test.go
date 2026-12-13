@@ -25,7 +25,7 @@ const cliDoorSecret = "P4ss-w0rd-the-operator-actually-stored-8v3n"
 const cliDoorSweptSecret = "P4ss-w0rd-the-operator-actually-stored-8v3n"
 
 // cliDoorRuleSentence is typed out in full rather than read from the code.
-const cliDoorRuleSentence = "Catalog repository URLs in the technical preview must be ones Sharko can read in full: a host, an optional port, and an optional path. User information in the address, a query string, and a fragment are all refused, and so is an address Sharko cannot read. Use a credential-free base URL."
+const cliDoorRuleSentence = "Catalog repository URLs must be ones Sharko can read in full: a host, an optional port, and an optional path. User information in the address, a query string, and a fragment are all refused, and so is an address Sharko cannot read. Use a credential-free base URL."
 
 func TestCLIDoorSentinelsAgree(t *testing.T) {
 	if cliDoorSecret != cliDoorSweptSecret || cliDoorSecret == "" {

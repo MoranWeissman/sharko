@@ -33,7 +33,7 @@ package credsafe
 // first shape nobody predicted, and the price of it is that an ordinary
 // "?ref=main" is refused too. So the sentence states the RULE, which is true,
 // instead of an accusation, which would not be.
-const UnsupportedRepoURLMessage = "Catalog repository URLs in the technical preview must be ones Sharko can read in full: a host, an optional port, and an optional path. User information in the address, a query string, and a fragment are all refused, and so is an address Sharko cannot read. Use a credential-free base URL."
+const UnsupportedRepoURLMessage = "Catalog repository URLs must be ones Sharko can read in full: a host, an optional port, and an optional path. User information in the address, a query string, and a fragment are all refused, and so is an address Sharko cannot read. Use a credential-free base URL."
 
 // UnsupportedRepoURLError is the refusal, as a type.
 //

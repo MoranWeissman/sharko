@@ -66,7 +66,7 @@ func (s *Server) handleAddAddon(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "addon version is required")
 		return
 	}
-	// The technical preview supports credential-free chart repository
+	// Sharko supports credential-free chart repository
 	// addresses only. Checked here so the caller gets a 400 with the rule in
 	// it before Sharko goes anywhere near the chart repository or Git. The
 	// orchestrator and the catalog writer ask the same function; this is the

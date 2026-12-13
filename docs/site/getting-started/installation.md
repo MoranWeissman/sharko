@@ -1,10 +1,9 @@
 # Installation
 
-!!! warning "Sharko v4 is a technical preview, for evaluation and staging environments. It is not supported in production."
+!!! note "Sharko is open source and ready to try on your own clusters."
     Start with the
-    [latest published v4 release](https://github.com/MoranWeissman/sharko/releases/latest)
-    and read the [current limitations](../technical-preview.md) before deploying
-    it more widely.
+    [latest published v4 release](https://github.com/MoranWeissman/sharko/releases/latest).
+    Before you run it, read [what we tested and the current limits](../technical-preview.md).
 
 ## Prerequisites
 

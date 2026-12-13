@@ -18,7 +18,7 @@ recent release is the first thing readers see.
 
 Sharko is a server that manages add-ons (cert-manager, metrics-server and so on) on your Kubernetes clusters, on top of ArgoCD. You change things through pull requests in Git, and ArgoCD applies them.
 
-[TECHNICAL PREVIEW WORDING: owner decides]
+Sharko no longer calls itself a technical preview. It is open source and ready to try. The [what we tested and current limits](technical-preview.md) page says what has been tested and what has not.
 
 This is the first release after v4.1.0. There was no v4.1.1: its changes are in this release.
 

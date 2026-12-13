@@ -199,7 +199,7 @@ func validateRepoURL(raw string) error {
 	if u.Host == "" {
 		return fmt.Errorf("repo URL is missing a host")
 	}
-	// The technical preview supports credential-free repository addresses
+	// Sharko supports credential-free repository addresses
 	// only. This is the API edge's copy of the CALL, not of the rule — the
 	// rule itself lives in credsafe and the canonical writers ask the same
 	// function, so an address refused here would be refused there too. The

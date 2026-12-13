@@ -1,16 +1,16 @@
-# Current limitations and supported use
+# What we tested and current limits
 
-**Sharko v4 is a technical preview, for evaluation and staging environments. It
-is not supported in production.** Start with the
-[latest published v4 release](https://github.com/MoranWeissman/sharko/releases/latest)
-and read the boundaries on this page before deploying it more widely.
+**Sharko is open source and ready to try on your own clusters.** Start with the
+[latest published v4 release](https://github.com/MoranWeissman/sharko/releases/latest).
+This page says what we tested and where the current limits are, so you know
+what to expect before you run it.
 
 The supported setup today is one Sharko instance, one team, one ArgoCD
 installation and one addons repository. The activity history is held in memory
 only, and high availability is not supported yet.
 
-This page sets out where the boundaries are today, and the safest way to
-evaluate Sharko. No independent external security assessment of this
+This page sets out where the limits are today, and a safe way to
+try Sharko. No independent external security assessment of this
 repository has been completed. The review work the project has done on itself,
 what it found, and what it did not cover, is written up in
 [Security review history](developer-guide/security-review-history.md).
@@ -20,8 +20,9 @@ what it found, and what it did not cover, is written up in
 ## Suitable today
 
 - **Reading the code and the repository to decide whether Sharko fits.**
-- **A test or staging environment**, with clusters that are not serving
-  production traffic, and with credentials that only reach those clusters.
+- **A test or staging environment** is the easiest place to start, with
+  clusters that are not serving production traffic, and with credentials that
+  only reach those clusters.
 - **Trying the GitOps workflow** — validate, preview, open a pull request — to
   see whether the shape of it suits you.
 - **A small fleet run by one team**, in an environment where an unplanned
@@ -50,7 +51,7 @@ what it found, and what it did not cover, is written up in
   addons repository. No reviewer outside this project has checked that work.
 - **Chart repositories that need a sign-in.** Catalog repository addresses
   must be credential-free — see section 1. Naming a Kubernetes Secret or an
-  AWS Secrets Manager entry instead is work for after the preview.
+  AWS Secrets Manager entry instead is work for a later version.
 - **GitHub Enterprise Server.** GitHub Enterprise Server is not supported yet. Sharko's GitHub support talks to github.com only. If you choose GitHub with an address that is not on github.com, Sharko refuses it and sends your token nowhere. Use github.com, Azure DevOps, or Gitea.
 - **Anything hosted where you do not control how many copies run.**
 - **Installing it and then leaving it alone.** Expect bugs, expect things to
@@ -77,7 +78,7 @@ Sharko classifies values by their type, not by reading what they say. Error mess
 
 For the technical details of how this works in the code, see the [Developer Guide](developer-guide/security-review-history.md).
 
-### Private catalog repositories are not available in this preview
+### Private catalog repositories are not available yet
 
 A Helm chart repository that needs a sign-in is a normal thing to have, and
 the normal way people write one down is to put the token inside the address:
@@ -98,7 +99,7 @@ Two things follow from that.
 **Catalog repository addresses must be credential-free.** The rule Sharko
 applies is:
 
-> Catalog repository URLs in the technical preview must be ones Sharko can
+> Catalog repository URLs must be ones Sharko can
 > read in full: a host, an optional port, and an optional path. User
 > information in the address, a query string, and a fragment are all refused,
 > and so is an address Sharko cannot read. Use a credential-free base URL.
@@ -141,8 +142,8 @@ it, will not reach out using it, and will not show it. Any change to the
 catalog file is refused until you fix that entry, because writing the file
 again would put the token in a fresh commit.
 
-**Pointing at a private repository by reference is work for after the
-preview.** Naming a Kubernetes Secret or an AWS Secrets Manager entry instead
+**Pointing at a private repository by reference is work for a later
+version.** Naming a Kubernetes Secret or an AWS Secrets Manager entry instead
 of writing the token into the address is the shape this should take, and it is
 not built yet.
 

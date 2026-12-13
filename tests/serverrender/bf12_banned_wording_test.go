@@ -1082,16 +1082,12 @@ func TestTheOldDefectListDoesNotOpenTheFrontDoor(t *testing.T) {
 //     it deliberately reads "Sharko v4", not "Sharko v4.0.1", so it does not
 //     collide with the bannedWordings entries that ban the patch-pinned forms.
 //
-// The sentence carries the boundary, not only the status: it says Sharko is not
-// supported in production. That half is the load-bearing half. An earlier round
-// of this cleanup replaced "do not use Sharko in production" with "currently
-// intended for evaluation and staging environments" on all five reader pages at
-// once, and the result was a repository where SECURITY.md forbade production use
-// and every page a user actually reads no longer said so. If this sentence is
-// reworded again, keep a plain prohibition in it, and keep the same wording on
-// README.md, docs/site/index.md, docs/site/technical-preview.md,
-// docs/site/getting-started/installation.md, docs/site/getting-started/quickstart.md
-// and docs/site/operator/installation.md, so one search still checks all of them.
+// The owner ruled on 2026-12-13 that Sharko is open source and should not
+// carry a heavy "technical preview / not supported in production" label. The
+// note is now one friendly sentence that points at the page that holds the
+// honest limits (docs/site/technical-preview.md). The limits themselves stay
+// on that page; only the scary label went. The old wording is BANNED in the
+// README below, so it cannot creep back in.
 //
 // Honest limitation: neither count catches a second status warning written as a
 // plain bold paragraph rather than a blockquote, in words that are not the
@@ -1145,8 +1141,22 @@ func TestTheReadmeSaysItsStatusOnceInItsOpening(t *testing.T) {
 
 	// The sentence itself, counted over the whole file, so a second copy lower
 	// down is caught as well.
-	note := "Sharko v4 is a technical preview, for evaluation and staging environments. " +
-		"It is not supported in production."
+	note := "Sharko is open source and ready to try on your own clusters."
+	for _, gone := range []string{
+		"technical preview",
+		"not supported in production",
+		"evaluation and staging",
+	} {
+		if strings.Contains(strings.ToLower(text), gone) {
+			t.Errorf("README.md contains %q. The owner dropped that framing on 2026-12-13: Sharko "+
+				"is open source, and the README says so in a light tone and links to the page "+
+				"that lists the current limits. Do not bring the old wording back.", gone)
+		}
+	}
+	if !strings.Contains(text, "docs/site/technical-preview.md") {
+		t.Error("README.md's status note no longer links to docs/site/technical-preview.md, " +
+			"which is where the current limits are written down")
+	}
 	if n := strings.Count(text, note); n != 1 {
 		t.Errorf("README.md says %q %d time(s), not once.\n\n"+
 			"More than one means the status warning has been repeated somewhere below the opening, "+

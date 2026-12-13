@@ -96,7 +96,7 @@ Out of scope:
 
 ## Supported Versions
 
-**Sharko v4 is a technical preview. Do not use Sharko in production.**
+**Sharko v4 is open source and ready to try on your own clusters.** Read [what we tested and the current limits](docs/site/technical-preview.md) before you run it.
 
 Install only published `v4.0.1`-or-later artifacts. `v3.0.0` and every
 earlier tag remain retired and unsupported — **do not install them.**
@@ -106,7 +106,7 @@ earlier tag remain retired and unsupported — **do not install them.**
 | `v3.0.x` | No — retired. Unsafe and unsupported, do not install it. |
 | `v2.x` and earlier | No. They have the same flaw as `v3.0.0`, so do not fall back to them either. |
 | `v4.0.0` | Nothing to support. The tag exists but its release never published, so there are no `v4.0.0` artifacts to install. |
-| `v4.0.1` and later | Yes — the currently supported technical preview line |
+| `v4.0.1` and later | Yes — the current v4 line |
 
 ### Why v3.0.0 is retired
 

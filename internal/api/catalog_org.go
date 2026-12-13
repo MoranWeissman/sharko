@@ -397,7 +397,7 @@ const (
 	// CodeEmptyCatalogFile — catalog.yaml exists in the repo but is blank.
 	CodeEmptyCatalogFile = "empty_catalog_file"
 	// CodeUnsupportedRepoURL — the entry's chart repository address is in a
-	// shape the technical preview does not support. The message states the
+	// shape Sharko does not support. The message states the
 	// rule; it never repeats the address back.
 	CodeUnsupportedRepoURL = "unsupported_repo_url"
 	// CodeConfirmationRequired — an add-and-enable without yes: true.

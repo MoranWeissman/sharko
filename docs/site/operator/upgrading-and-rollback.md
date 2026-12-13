@@ -4,8 +4,7 @@ This page shows how to move Sharko to a newer v4 release, how to go back
 to the version you had, and what is kept or lost when the Sharko pod
 restarts.
 
-Sharko v4 is a [technical preview](../technical-preview.md). Only v4
-releases are supported. If you still run an older line, do not upgrade it
+Only v4 releases are supported (see [what we tested and current limits](../technical-preview.md)). If you still run an older line, do not upgrade it
 in place. Install v4 fresh with the [installation guide](installation.md),
 and then [migrate your repo](migrating-to-the-new-format.md).
 
@@ -29,7 +28,7 @@ What you need:
 Sharko runs as one pod. The chart ships `replicaCount: 1`. Leave it at 1.
 Sign-ins live in that one pod's memory, so a second copy would sign
 people out at random and do the same background work twice against the
-same repo. See [the preview limits](../technical-preview.md).
+same repo. See [the current limits](../technical-preview.md).
 
 This also keeps upgrades simple: there is one Sharko to upgrade, and you
 upgrade it in one step. Never let an older Sharko read a repo that a

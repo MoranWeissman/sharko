@@ -17,7 +17,7 @@
 
 ---
 
-> **Sharko v4 is a technical preview, for evaluation and staging environments. It is not supported in production.** Start with the [latest published v4 release](https://github.com/MoranWeissman/sharko/releases/latest) and read the [current limitations](docs/site/technical-preview.md) before deploying it more widely. [What we tested, and how](docs/site/technical-preview.md#what-we-tested-and-how) says which parts have been run for real and which have not.
+> **Sharko is open source and ready to try on your own clusters.** Start with the [latest published v4 release](https://github.com/MoranWeissman/sharko/releases/latest). Before you run it, read [what we tested and the current limits](docs/site/technical-preview.md): it says which parts have been run for real, which have not, and what Sharko cannot do yet.
 
 **Sharko manages the addons on your Kubernetes fleet — cert-manager, monitoring, logging, and anything else you run everywhere — and puts an API in front of the whole thing.** Somebody asks for a change: a person clicking in the UI, or a portal, a pipeline, or a Terraform run calling the API. Sharko checks the request against your catalog and the file schema, shows you the exact file changes it would make, and then opens a Git pull request that somebody can review — and that records who asked for it. Nothing reaches a cluster until that pull request is merged, and even then Sharko is not the thing deploying: **ArgoCD does the deployment**, by syncing the merged files from Git.
 
@@ -312,7 +312,7 @@ The legacy `docs/api-contract.md`, `docs/architecture.md`, `docs/user-guide.md`,
 
 ## Versioning and security
 
-Sharko v4 is published as a technical preview. It follows [semantic versioning](https://semver.org/) and an [API stability contract](docs/site/developer-guide/api-stability.md): breaking changes land only in a MAJOR version bump.
+Sharko v4 is open source. It follows [semantic versioning](https://semver.org/) and an [API stability contract](docs/site/developer-guide/api-stability.md): breaking changes land only in a MAJOR version bump.
 
 `v3.0.0` and earlier remain retired and unsupported, and there is no patch for the `v3` line. [SECURITY.md](SECURITY.md#why-v300-is-retired) explains what went wrong there, and it is also where you report a security problem.
 

@@ -1,7 +1,7 @@
 package serverrender
 
 // releasesurface_meta_test.go — guard on the published GitHub release title
-// and body warning, so the download page says it is a technical preview.
+// and body warning, so the download page carries the open-source note and the install range.
 //
 // Story marker: RELEASESURFACE-META-PLAN-2026-08-27
 //
@@ -24,9 +24,9 @@ import (
 )
 
 // TestPublishedReleaseTitleCarriesTechnicalPreviewLabel asserts that the
-// GoReleaser configuration produces a GitHub release title that explicitly
-// names the technical-preview status.
-func TestPublishedReleaseTitleCarriesTechnicalPreviewLabel(t *testing.T) {
+// GoReleaser configuration produces a plain release title (the tag) with no
+// "technical preview" label. The owner dropped that label on 2026-12-13.
+func TestPublishedReleaseTitleIsJustTheTag(t *testing.T) {
 	cfg := loadGoReleaserConfig(t)
 
 	release, ok := cfg["release"].(map[string]any)
@@ -40,10 +40,10 @@ func TestPublishedReleaseTitleCarriesTechnicalPreviewLabel(t *testing.T) {
 	}
 
 	// The exact template string that must be present.
-	want := "{{ .Tag }} — technical preview"
+	want := "{{ .Tag }}"
 	if nameTemplate != want {
 		t.Errorf("the published release title template is %q, but must be %q so the download page "+
-			"says it is a technical preview", nameTemplate, want)
+			"is just the tag, with no preview label", nameTemplate, want)
 	}
 }
 
@@ -66,13 +66,18 @@ func TestPublishedReleaseBodyCarriesTheDurableWarning(t *testing.T) {
 	// The four sentences that must appear, matched after whitespace and
 	// backtick normalization so formatting cannot defeat the guard.
 	warningSentences := []string{
-		"Sharko {{ .Tag }} is a technical preview.",
-		"Do not use Sharko in production.",
+		"Sharko {{ .Tag }} is open source and ready to try on your own clusters.",
+		"what we tested and the current limits",
 		"Install only published v4.0.1-or-later artifacts.",
 		"v3.0.0 and earlier remain retired and unsupported.",
 	}
 
 	normalized := normalizeForMatch(header)
+	for _, gone := range []string{"technical preview", "Do not use Sharko in production"} {
+		if strings.Contains(strings.ToLower(normalized), strings.ToLower(gone)) {
+			t.Errorf("the release body header contains %q, wording the owner dropped on 2026-12-13", gone)
+		}
+	}
 	for _, sentence := range warningSentences {
 		normalizedSentence := normalizeForMatch(sentence)
 		if !strings.Contains(normalized, normalizedSentence) {
