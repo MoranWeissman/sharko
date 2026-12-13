@@ -18,6 +18,10 @@ type UpgradeAddonRequest struct {
 	Cluster   string
 	DryRun    bool
 	AutoMerge *bool
+	// AllowDowngrade confirms that an all-clusters upgrade to a version
+	// lower than the catalog's is meant (the typed DOWNGRADE in the UI,
+	// --allow-downgrade on the command line).
+	AllowDowngrade bool
 }
 
 // UpgradeAddon upgrades one addon, for all clusters or for one, on whichever
@@ -42,7 +46,7 @@ func (o *Orchestrator) UpgradeAddon(ctx context.Context, req UpgradeAddonRequest
 				DryRun: req.DryRun, Yes: true, AutoMerge: req.AutoMerge,
 			})
 		}
-		return o.UpgradeAddonsV4(ctx, []UpgradeAddonV4Request{{Addon: req.Addon, Version: req.Version}}, req.DryRun, req.AutoMerge)
+		return o.UpgradeAddonsV4(ctx, []UpgradeAddonV4Request{{Addon: req.Addon, Version: req.Version, AllowDowngrade: req.AllowDowngrade}}, req.DryRun, req.AutoMerge)
 	}
 	if req.DryRun {
 		return nil, newUserFacingError(ErrUpgradeRequestInvalid, "a preview of this upgrade is not available on this repo layout")
@@ -146,7 +150,16 @@ func (o *Orchestrator) UpgradeAddonCluster(ctx context.Context, addonName, clust
 }
 
 // UpgradeAddons upgrades multiple addons in one PR (global catalog changes).
+// A version lower than the catalog's is refused on a v4 repo; see
+// UpgradeAddonsAllowingDowngrade.
 func (o *Orchestrator) UpgradeAddons(ctx context.Context, upgrades map[string]string, autoMerge *bool) (*GitResult, error) {
+	return o.UpgradeAddonsAllowingDowngrade(ctx, upgrades, autoMerge, false)
+}
+
+// UpgradeAddonsAllowingDowngrade is UpgradeAddons where allowDowngrade is
+// the person's confirmation that a version lower than the catalog's is
+// meant, for every addon in the request.
+func (o *Orchestrator) UpgradeAddonsAllowingDowngrade(ctx context.Context, upgrades map[string]string, autoMerge *bool, allowDowngrade bool) (*GitResult, error) {
 	if len(upgrades) == 0 {
 		return nil, &ownWordsError{msg: "at least one addon upgrade is required"}
 	}
@@ -160,7 +173,7 @@ func (o *Orchestrator) UpgradeAddons(ctx context.Context, upgrades map[string]st
 	if v4 {
 		reqs := make([]UpgradeAddonV4Request, 0, len(upgrades))
 		for addonName, newVersion := range upgrades {
-			reqs = append(reqs, UpgradeAddonV4Request{Addon: addonName, Version: newVersion})
+			reqs = append(reqs, UpgradeAddonV4Request{Addon: addonName, Version: newVersion, AllowDowngrade: allowDowngrade})
 		}
 		return o.UpgradeAddonsV4(ctx, reqs, false, autoMerge)
 	}

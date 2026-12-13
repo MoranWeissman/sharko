@@ -9,7 +9,7 @@ Use this for learning and testing only. Do not use it for production.
 - [Docker](https://docs.docker.com/get-docker/), running
 - [kind](https://kind.sigs.k8s.io/) v0.24 or newer. The node image below is built for kind v0.24 and newer.
 - `kubectl`, `helm` (3.x) and the `argocd` command line tool
-- A Git repository for Sharko to write to, and a personal access token for it (see [First Run](first-run.md))
+- A Git repository for Sharko to write to, and a personal access token for it (see [First Run](first-run.md)). No GitHub or Azure DevOps account? [Run Gitea in the hub](../operator/gitea-in-the-hub.md) after step 3; it takes a few minutes and costs nothing.
 
 Every command below names its cluster with `--context` (or `--kube-context` for Helm). This way a command can never run against another cluster in your kubeconfig by mistake.
 

@@ -478,7 +478,7 @@ sharko describe-addon <name>
 Upgrade an addon version, on all clusters or on one cluster.
 
 ```bash
-sharko upgrade-addon <name> --version <ver> [--cluster <name>] [--dry-run] [--auto-merge]
+sharko upgrade-addon <name> --version <ver> [--cluster <name>] [--dry-run] [--auto-merge] [--allow-downgrade]
 ```
 
 | Flag | Description |
@@ -487,24 +487,35 @@ sharko upgrade-addon <name> --version <ver> [--cluster <name>] [--dry-run] [--au
 | `--cluster <name>` | Upgrade on this one cluster only (the other clusters stay as they are) |
 | `--dry-run` | Show the files the pull request would change, without opening it |
 | `--auto-merge` | Auto-merge the PR (overrides the server default; only sent when you pass this flag) |
+| `--allow-downgrade` | Allow a version lower than the catalog's, without the `DOWNGRADE` question |
 
-Examples:
+Examples (here the catalog has cert-manager `v1.20.5`. `v1.21.3` is an upgrade, and after it `v1.20.5` is the way back down. Use versions that fit your own catalog):
 
 <!-- verify: cli-upgrade-addon -->
 ```bash
 # All clusters
-sharko upgrade-addon cert-manager --version 1.15.0
+sharko upgrade-addon cert-manager --version v1.21.3
 
 # One cluster
-sharko upgrade-addon cert-manager --version 1.15.0 --cluster staging
+sharko upgrade-addon cert-manager --version v1.21.3 --cluster staging
 
 # See what a pull request would change, without opening it
-sharko upgrade-addon cert-manager --version 1.15.0 --cluster staging --dry-run
+sharko upgrade-addon cert-manager --version v1.21.3 --cluster staging --dry-run
+
+# Go back down to an older version, without the DOWNGRADE question (for scripts)
+sharko upgrade-addon cert-manager --version v1.20.5 --allow-downgrade
+
+# Go back down on one cluster
+sharko upgrade-addon cert-manager --version v1.20.5 --cluster staging --allow-downgrade
 ```
 
 `sharko upgrade-addon <name> --version X` upgrades the add-on on ALL clusters in one pull request. It changes the version in `catalog.yaml`. A cluster that had its own version for this add-on goes back to following the catalog. A cluster that is already on a newer version is left as it is.
 
 `sharko upgrade-addon <name> --version X --cluster <c>` moves only that cluster; the catalog and the other clusters stay.
+
+A version lower than the catalog's moves every cluster that follows the catalog down. The command then prints why and asks `Type DOWNGRADE to go ahead:`. Anything else changes nothing. Where nobody can type (a script), it stops and says to use `--allow-downgrade`. See [Going down to an older version](../user-guide/upgrades.md#going-down-to-an-older-version).
+
+When the new chart no longer has some settings, Sharko removes the ones nobody changed from `values/global/<addon>.yaml` and names the ones somebody changed in a `Warning:` line. When the new chart's `values.schema.json` refuses the values file, no pull request is opened and the command fails with the settings named. See [Values on upgrade](../user-guide/upgrades.md#values-on-upgrade).
 
 The version must exist in the add-on's chart repository. If it does not, nothing is opened:
 
@@ -521,10 +532,10 @@ The output reads `Upgrading addon podinfo to 6.8.0 on all clusters... done` (or 
 Upgrade several add-ons on all clusters in one pull request.
 
 ```bash
-sharko upgrade-addons cert-manager=1.15.0,metrics-server=0.7.1
+sharko upgrade-addons cert-manager=v1.21.3,metrics-server=3.13.0
 ```
 
-Every version is checked the same way as in `upgrade-addon` before the pull request opens. `--auto-merge` works here too.
+Every version is checked the same way as in `upgrade-addon` before the pull request opens. `--auto-merge` and `--allow-downgrade` work here too.
 
 ### `sharko upgrade-clusters`
 

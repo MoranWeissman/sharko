@@ -233,7 +233,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Upgrades several addons for all clusters in one pull request. Each addon is upgraded the same way POST /addons/{name}/upgrade does it for all clusters. Every version must exist in its chart repository; one that is not there refuses the whole request before any pull request.",
+                "description": "Upgrades several addons for all clusters in one pull request. Each addon is upgraded the same way POST /addons/{name}/upgrade does it for all clusters. Every version must exist in its chart repository; one that is not there refuses the whole request before any pull request. A version lower than the catalog's is refused (code downgrade_needs_confirmation) unless confirm_downgrade=true.",
                 "consumes": [
                     "application/json"
                 ],
@@ -246,7 +246,7 @@ const docTemplate = `{
                 "summary": "Batch upgrade addons",
                 "parameters": [
                     {
-                        "description": "Batch upgrade request with upgrades map of addon-\u003eversion",
+                        "description": "Batch upgrade request with upgrades map of addon-\u003eversion, and confirm_downgrade (optional, true to allow versions lower than the catalog's)",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -264,7 +264,7 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Bad request: an empty list, a version the chart repository does not have (code version_not_found), or nothing to change",
+                        "description": "Bad request: an empty list, a version the chart repository does not have (code version_not_found), a downgrade sent without confirm_downgrade (code downgrade_needs_confirmation), or nothing to change",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -292,7 +292,7 @@ const docTemplate = `{
                         }
                     },
                     "422": {
-                        "description": "catalog.yaml is blank (code empty_catalog_file), or a cluster file is not valid (code cluster_file_invalid)",
+                        "description": "catalog.yaml is blank (code empty_catalog_file), a cluster file is not valid (code cluster_file_invalid), or a new chart's values.schema.json refuses the addon's values file (code values_refused_by_chart_schema)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -660,7 +660,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Upgrades an addon to a new version, for all clusters or for one cluster, in one pull request. For all clusters (no \"cluster\" in the body): sets the addon's version in the catalog, removes the addon's own version pin from every cluster that has it switched on (a cluster already on a newer version is left as it is and named in warnings), and moves the settings in the addon's generated global values file that are still the old chart's defaults to the new chart's defaults (a setting somebody changed is never touched). For one cluster: sets that cluster's own version pin. The version must exist in the addon's chart repository; a version that is not there is refused before any pull request (400, code version_not_found). Send dry_run=true to get the exact files and diffs without opening a pull request.",
+                "description": "Upgrades an addon to a new version, for all clusters or for one cluster, in one pull request. For all clusters (no \"cluster\" in the body): sets the addon's version in the catalog, removes the addon's own version pin from every cluster that has it switched on (a cluster already on a newer version is left as it is and named in warnings), moves the settings in the addon's generated global values file that are still the old chart's defaults to the new chart's defaults, and removes the settings the new chart no longer has that nobody changed (a setting somebody changed is never touched; one the new chart no longer has is named in warnings and in the pull request). When the new chart has a values.schema.json, the values file laid over the new chart's defaults is checked against it first; a file the chart refuses stops the upgrade (422, code values_refused_by_chart_schema). A version lower than the catalog's is refused (400, code downgrade_needs_confirmation) unless confirm_downgrade=true; a dry run only warns. For one cluster: sets that cluster's own version pin. The version must exist in the addon's chart repository; a version that is not there is refused before any pull request (400, code version_not_found). Send dry_run=true to get the exact files and diffs without opening a pull request.",
                 "consumes": [
                     "application/json"
                 ],
@@ -680,7 +680,7 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "Upgrade request: version (required), cluster (optional, one cluster only), dry_run (optional), auto_merge (optional)",
+                        "description": "Upgrade request: version (required), cluster (optional, one cluster only), dry_run (optional), auto_merge (optional), confirm_downgrade (optional, true to move all clusters to a version lower than the catalog's)",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -698,7 +698,7 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Bad request: no version, a version the chart repository does not have (code version_not_found), nothing to change (code nothing_to_change), or the addon is not switched on on that cluster",
+                        "description": "Bad request: no version, a version the chart repository does not have (code version_not_found), nothing to change (code nothing_to_change), a downgrade sent without confirm_downgrade (code downgrade_needs_confirmation), or the addon is not switched on on that cluster",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -726,7 +726,7 @@ const docTemplate = `{
                         }
                     },
                     "422": {
-                        "description": "catalog.yaml is blank (code empty_catalog_file), or a cluster file is not valid (code cluster_file_invalid)",
+                        "description": "catalog.yaml is blank (code empty_catalog_file), a cluster file is not valid (code cluster_file_invalid), or the new chart's values.schema.json refuses the values file (code values_refused_by_chart_schema)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -2285,7 +2285,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Changes one or more fields of an addon ALREADY in catalog.yaml and opens a pull request with exactly that edit — merge semantics: only the fields present in the request body change, everything else on the existing entry is left exactly as it was. This is an edit, not a rebuild — POST /api/v1/catalog/addons is the door for a brand-new entry. ` + "`" + `settings` + "`" + ` merges field-by-field onto whatever settings block is already there; ` + "`" + `secrets` + "`" + `, ` + "`" + `additional_sources` + "`" + ` and ` + "`" + `extra_helm_values` + "`" + ` each replace the existing value whole when sent. Supports dry_run (returns a preview with the real diff, no side effects) and the same auto_merge override every other catalog write accepts. The real write is one pull request touching only catalog.yaml. An edit that asks for what the entry already has opens no pull request and answers 400 with code nothing_to_change, for a dry run too.",
+                "description": "Changes one or more fields of an addon ALREADY in catalog.yaml and opens a pull request with exactly that edit — merge semantics: only the fields present in the request body change, everything else on the existing entry is left exactly as it was. This is an edit, not a rebuild — POST /api/v1/catalog/addons is the door for a brand-new entry. ` + "`" + `settings` + "`" + ` merges field-by-field onto whatever settings block is already there; ` + "`" + `secrets` + "`" + `, ` + "`" + `additional_sources` + "`" + ` and ` + "`" + `extra_helm_values` + "`" + ` each replace the existing value whole when sent. Supports dry_run (returns a preview with the real diff, no side effects) and the same auto_merge override every other catalog write accepts. The pull request changes catalog.yaml; a new version also changes values/global/{name}.yaml the same way an upgrade on all clusters does (settings nobody changed follow the new chart's defaults, settings the new chart no longer has and nobody changed are removed), and those sentences are in the pull request and the warnings. A version lower than the catalog's needs confirm_downgrade: true (400 downgrade_needs_confirmation without it; a dry run only warns). When the new chart's values.schema.json refuses the values file, no pull request is opened (422 values_refused_by_chart_schema). An edit that asks for what the entry already has opens no pull request and answers 400 with code nothing_to_change, for a dry run too.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2322,7 +2322,7 @@ const docTemplate = `{
                         }
                     },
                     "400": {
-                        "description": "Bad request, invalid addon name, or an empty edit (code invalid_request); the entry already has what was asked, so no pull request was opened (code nothing_to_change)",
+                        "description": "Bad request, invalid addon name, or an empty edit (code invalid_request); the entry already has what was asked, so no pull request was opened (code nothing_to_change); a lower version sent without confirm_downgrade (code downgrade_needs_confirmation)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -2350,7 +2350,7 @@ const docTemplate = `{
                         }
                     },
                     "422": {
-                        "description": "catalog.yaml exists but is blank (code empty_catalog_file), the edit leaves the entry incomplete (code incomplete_entry, with a problems array), or the new chart repository address is not allowed (code chart_repo_address_blocked)",
+                        "description": "catalog.yaml exists but is blank (code empty_catalog_file), the edit leaves the entry incomplete (code incomplete_entry, with a problems array), the new chart repository address is not allowed (code chart_repo_address_blocked), or the new chart's values.schema.json refuses values/global/{name}.yaml (code values_refused_by_chart_schema)",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -12365,6 +12365,10 @@ const docTemplate = `{
                 },
                 "chart": {
                     "type": "string"
+                },
+                "confirm_downgrade": {
+                    "description": "ConfirmDowngrade is the person's yes to a version lower than the one\nin the catalog. Without it such an edit is refused (400\ndowngrade_needs_confirmation), the same as an upgrade for all\nclusters. A dry run only warns.",
+                    "type": "boolean"
                 },
                 "dry_run": {
                     "type": "boolean"

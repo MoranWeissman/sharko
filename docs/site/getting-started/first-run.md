@@ -90,6 +90,8 @@ argo login --username admin --password "$(cat ~/argocd-admin-password.txt)"
 (umask 077; argo account generate-token --account sharko > ~/sharko-argocd-token.txt)
 ```
 
+`argo login` saves a login to your own `argocd` settings, in `~/.config/argocd/config`, as a context named `port-forward`, and makes it the current one. If you use the `argocd` tool with other ArgoCD servers, switch back afterwards with `argocd context <name>`, or remove this one with `argocd logout port-forward`.
+
 The token is made once, and it is now in `~/sharko-argocd-token.txt`. You paste the token into step 3 of the wizard, so this one step must show it on the screen. Do it where nobody is looking:
 
 ```bash
@@ -181,6 +183,12 @@ pull request for everything you picked, not one per addon. You can also
 skip this step entirely and click through to the dashboard — an empty
 Catalog is a normal working state, and you can add to it later from the
 Marketplace or Catalog tab.
+
+The Catalog step shows only right after step 4, in the same open wizard.
+If you reload the page or close the wizard once step 4 has finished, the
+repository is set up, so the wizard does not open again and you land on the
+dashboard. That is expected: add addons from **Addons**, **Marketplace**
+instead.
 
 ## Dashboard
 

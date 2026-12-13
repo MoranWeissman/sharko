@@ -218,3 +218,10 @@ helm uninstall sharko -n sharko
     out before you uninstall. To remove everything, delete those Secrets and
     ConfigMaps by hand, for example
     `kubectl delete secret sharko-connections -n sharko`.
+
+    The ArgoCD side stays as well, and that is why the add-ons keep running:
+    the Application `sharko-engine`, the AppProject `sharko-addons`, the
+    ApplicationSets, the cluster Secrets Sharko registered, the repository
+    connection, and the ArgoCD account `sharko` with its RBAC lines.
+    [If You Remove Sharko](../operator/removing-sharko.md#what-helm-uninstall-leaves-in-argocd)
+    says how to remove them.

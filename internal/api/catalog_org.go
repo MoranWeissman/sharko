@@ -459,6 +459,10 @@ func writeAddToCatalogError(w http.ResponseWriter, r *http.Request, err error) {
 		writeCodedError(w, http.StatusUnprocessableEntity, CodeConfirmationRequired, err.Error(), nil)
 	case errors.Is(err, orchestrator.ErrCatalogFileEmpty):
 		writeCodedError(w, http.StatusUnprocessableEntity, CodeEmptyCatalogFile, err.Error(), nil)
+	case errors.Is(err, orchestrator.ErrUpgradeValuesRefusedBySchema):
+		// A new version for an addon already in the catalog: the new
+		// chart's values.schema.json refuses its values file.
+		writeCodedError(w, http.StatusUnprocessableEntity, CodeValuesRefusedBySchema, err.Error(), nil)
 	case errors.As(err, &semantic):
 		writeCodedError(w, http.StatusUnprocessableEntity, semanticErrorCode(semantic), semantic.Error(),
 			map[string]interface{}{
@@ -490,7 +494,7 @@ func writeAddToCatalogError(w http.ResponseWriter, r *http.Request, err error) {
 // handleEditOrgCatalogAddon godoc
 //
 // @Summary Edit an approved addon
-// @Description Changes one or more fields of an addon ALREADY in catalog.yaml and opens a pull request with exactly that edit — merge semantics: only the fields present in the request body change, everything else on the existing entry is left exactly as it was. This is an edit, not a rebuild — POST /api/v1/catalog/addons is the door for a brand-new entry. `settings` merges field-by-field onto whatever settings block is already there; `secrets`, `additional_sources` and `extra_helm_values` each replace the existing value whole when sent. Supports dry_run (returns a preview with the real diff, no side effects) and the same auto_merge override every other catalog write accepts. The real write is one pull request touching only catalog.yaml. An edit that asks for what the entry already has opens no pull request and answers 400 with code nothing_to_change, for a dry run too.
+// @Description Changes one or more fields of an addon ALREADY in catalog.yaml and opens a pull request with exactly that edit — merge semantics: only the fields present in the request body change, everything else on the existing entry is left exactly as it was. This is an edit, not a rebuild — POST /api/v1/catalog/addons is the door for a brand-new entry. `settings` merges field-by-field onto whatever settings block is already there; `secrets`, `additional_sources` and `extra_helm_values` each replace the existing value whole when sent. Supports dry_run (returns a preview with the real diff, no side effects) and the same auto_merge override every other catalog write accepts. The pull request changes catalog.yaml; a new version also changes values/global/{name}.yaml the same way an upgrade on all clusters does (settings nobody changed follow the new chart's defaults, settings the new chart no longer has and nobody changed are removed), and those sentences are in the pull request and the warnings. A version lower than the catalog's needs confirm_downgrade: true (400 downgrade_needs_confirmation without it; a dry run only warns). When the new chart's values.schema.json refuses the values file, no pull request is opened (422 values_refused_by_chart_schema). An edit that asks for what the entry already has opens no pull request and answers 400 with code nothing_to_change, for a dry run too.
 // @Tags catalog
 // @Accept json
 // @Produce json
@@ -498,11 +502,11 @@ func writeAddToCatalogError(w http.ResponseWriter, r *http.Request, err error) {
 // @Param name path string true "Addon name"
 // @Param body body orchestrator.EditCatalogEntryRequest true "Fields to change"
 // @Success 200 {object} orchestrator.GitResult "Pull request opened (or dry-run preview)"
-// @Failure 400 {object} map[string]interface{} "Bad request, invalid addon name, or an empty edit (code invalid_request); the entry already has what was asked, so no pull request was opened (code nothing_to_change)"
+// @Failure 400 {object} map[string]interface{} "Bad request, invalid addon name, or an empty edit (code invalid_request); the entry already has what was asked, so no pull request was opened (code nothing_to_change); a lower version sent without confirm_downgrade (code downgrade_needs_confirmation)"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 404 {object} map[string]interface{} "Addon is not in your catalog yet (code not_in_catalog) — add it first"
 // @Failure 409 {object} map[string]interface{} "The repo is in a layout this endpoint does not write (code repo_layout)"
-// @Failure 422 {object} map[string]interface{} "catalog.yaml exists but is blank (code empty_catalog_file), the edit leaves the entry incomplete (code incomplete_entry, with a problems array), or the new chart repository address is not allowed (code chart_repo_address_blocked)"
+// @Failure 422 {object} map[string]interface{} "catalog.yaml exists but is blank (code empty_catalog_file), the edit leaves the entry incomplete (code incomplete_entry, with a problems array), the new chart repository address is not allowed (code chart_repo_address_blocked), or the new chart's values.schema.json refuses values/global/{name}.yaml (code values_refused_by_chart_schema)"
 // @Failure 502 {object} map[string]interface{} "Gateway error"
 // @Router /catalog/addons/{name} [patch]
 func (s *Server) handleEditOrgCatalogAddon(w http.ResponseWriter, r *http.Request) {
@@ -598,6 +602,14 @@ func writeEditCatalogEntryError(w http.ResponseWriter, r *http.Request, err erro
 		// The entry already has what was asked: no pull request, like an
 		// upgrade to the version already in use.
 		writeCodedError(w, http.StatusBadRequest, CodeNothingToChange, err.Error(), nil)
+	case errors.Is(err, orchestrator.ErrUpgradeDowngradeNeedsConfirmation):
+		// A lower version without confirm_downgrade, the same answer as an
+		// upgrade for all clusters.
+		writeCodedError(w, http.StatusBadRequest, CodeDowngradeNeedsConfirmation, err.Error(), nil)
+	case errors.Is(err, orchestrator.ErrUpgradeValuesRefusedBySchema):
+		// The new chart's values.schema.json refuses the addon's values
+		// file: no pull request, the same answer as the upgrade.
+		writeCodedError(w, http.StatusUnprocessableEntity, CodeValuesRefusedBySchema, err.Error(), nil)
 	case errors.Is(err, orchestrator.ErrV4AddonNotInCatalog):
 		writeCodedError(w, http.StatusNotFound, CodeNotInCatalog, err.Error(), nil)
 	case orchestrator.IsV4RepoUnsupported(err), errors.Is(err, orchestrator.ErrMixedRepoLayout), orchestrator.IsV3RepoUnsupported(err):

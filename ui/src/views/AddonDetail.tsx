@@ -1,4 +1,5 @@
 import { toRepoFormat, valuesFileURL, type RepoFormat } from '@/lib/valuesFileLink'
+import { compareChartVersions } from '@/lib/utils'
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import * as yaml from 'yaml'
 import { useParams, useNavigate, Link, useSearchParams } from 'react-router-dom'
@@ -47,20 +48,15 @@ import { ErrorState } from '@/components/ErrorState'
 import { RoleGuard, OPERATOR_AND_UP } from '@/components/RoleGuard'
 import { ConfirmationModal } from '@/components/ConfirmationModal'
 
-/** Returns true if target is a strictly lower semver than current. Fails open (returns false) if either can't be parsed. */
+/**
+ * Returns true if target is a lower version than current, in the same order
+ * the server uses to ask for DOWNGRADE (so a pre-release of the catalog's
+ * version, like 1.2.0-rc.1 under 1.2.0, is a downgrade here too). Fails open
+ * (returns false) if either can't be parsed.
+ */
 function isDowngrade(current: string, target: string): boolean {
-  const parseSemver = (v: string): [number, number, number] | null => {
-    const trimmed = v.replace(/^v/, '').split('-')[0]
-    const parts = trimmed.split('.').map(Number)
-    if (parts.length < 3 || parts.some(isNaN)) return null
-    return [parts[0], parts[1], parts[2]]
-  }
-  const c = parseSemver(current)
-  const t = parseSemver(target)
-  if (!c || !t) return false
-  if (t[0] !== c[0]) return t[0] < c[0]
-  if (t[1] !== c[1]) return t[1] < c[1]
-  return t[2] < c[2]
+  const c = compareChartVersions(target, current)
+  return c !== null && c < 0
 }
 
 function cardGridClass(count: number): string {
@@ -489,7 +485,9 @@ function InlineUpgradeResults({
   analyzeError: string | null
   onRetry: () => void
   onClose: () => void
-  onUpgrade: (version: string) => Promise<PRWriteResult>
+  // confirmDowngrade is true when the person typed DOWNGRADE for a version
+  // lower than the catalog's; the server refuses such a change without it.
+  onUpgrade: (version: string, confirmDowngrade?: boolean) => Promise<PRWriteResult>
   onUpgradeComplete?: () => void
   // AI assistant opt-in gate (V2-cleanup-55.4): the AI Analysis and Ask AI
   // affordances render only when an AI provider is configured. The master
@@ -515,7 +513,7 @@ function InlineUpgradeResults({
     setUpgradeSubmitting(true)
     setUpgradeError(null)
     try {
-      const res = await onUpgrade(targetVersion)
+      const res = downgrade ? await onUpgrade(targetVersion, true) : await onUpgrade(targetVersion)
       setUpgradeResult(res)
       setUpgradeDone(true)
       setUpgradeConfirming(false)
@@ -1743,11 +1741,14 @@ export function AddonDetail() {
     }
   }, [name, navigate, isV4Repo])
 
-  const handleUpgradeAddon = useCallback(async (version: string, cluster?: string) => {
+  const handleUpgradeAddon = useCallback(async (version: string, cluster?: string, confirmDowngrade?: boolean) => {
     if (!name) throw new Error('No addon name')
     // Bug #3: block upgrading to the current catalog version
     if (addon && version === addon.version && !cluster) {
       throw new Error('Already on this version — nothing to upgrade.')
+    }
+    if (confirmDowngrade) {
+      return upgradeAddon(name, { version, cluster, confirm_downgrade: true })
     }
     return upgradeAddon(name, { version, cluster })
   }, [name, addon])
@@ -2678,7 +2679,7 @@ export function AddonDetail() {
                     analyzeError={inlineAnalyzeError}
                     onRetry={() => handleInlineAnalyze(inlineAnalysisVersion)}
                     onClose={handleCloseInlineAnalysis}
-                    onUpgrade={handleUpgradeAddon}
+                    onUpgrade={(version, confirmDowngrade) => handleUpgradeAddon(version, undefined, confirmDowngrade)}
                     onUpgradeComplete={() => fetchAddonData(true)}
                     aiEnabled={aiEnabled}
                   />

@@ -198,8 +198,25 @@ func (s *Server) wireTypedChartChecks(orch *orchestrator.Orchestrator, allowPriv
 			return chartDefaultsWith(ctx, typedChartRepoFetcher(allowPrivate), repoURL, chart, version)
 		}
 	}
+	// The values.schema.json check of a version move (catalog edit,
+	// add-to-catalog of an addon already there) goes through the same
+	// guarded client. It used to be left out, so those doors never ran
+	// the check.
+	schema := s.chartSchemaFn
+	if schema == nil {
+		schema = func(ctx context.Context, repoURL, chart, version string) ([]byte, bool, error) {
+			fetchCtx, cancel := context.WithTimeout(ctx, chartValuesFetchTimeout)
+			defer cancel()
+			return typedChartRepoFetcher(allowPrivate).FetchValuesSchema(fetchCtx, repoURL, chart, version)
+		}
+		if s.chartDefaultsFn != nil {
+			// A test stubbed the chart and said nothing about a schema.
+			schema = noChartSchema
+		}
+	}
 	orch.SetChartVersionCheck(check)
 	orch.SetChartDefaultsFetcher(defaults)
+	orch.SetChartSchemaFetcher(schema)
 }
 
 // typedRepoCheckFor picks the address check and the fetcher for the two check

@@ -115,6 +115,10 @@ describe('AddonDetail — the main Upgrade button (pre-release walk 4)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(api.checkUpgrade).mockResolvedValue(analysis as never)
+    // One test lists an older version too; every test starts from this list.
+    vi.mocked(api.getUpgradeVersions).mockResolvedValue({
+      versions: [{ version: '7.0.0-beta.1' }, { version: '6.8.0' }, { version: '6.7.1' }],
+    } as never)
   })
 
   it('Analyze, Upgrade, Yes: opens the upgrade for ALL clusters and says so', async () => {
@@ -142,6 +146,66 @@ describe('AddonDetail — the main Upgrade button (pre-release walk 4)', () => {
     ).toBeInTheDocument()
     expect(screen.queryByText(/not supported on a v4 repo/)).not.toBeInTheDocument()
     expect(screen.queryByText(/podinfo upgraded to 6\.8\.0/)).not.toBeInTheDocument()
+  })
+
+  // Launch readiness R2, D4: the server refuses an all-clusters move below
+  // the catalog unless the person confirmed it. The typed DOWNGRADE here is
+  // that confirmation, so it must reach the server as confirm_downgrade.
+  it('a downgrade, after typing DOWNGRADE, is sent with confirm_downgrade', async () => {
+    vi.mocked(api.getUpgradeVersions).mockResolvedValue({
+      versions: [{ version: '6.8.0' }, { version: '6.7.1' }, { version: '6.6.0' }],
+    } as never)
+    vi.mocked(api.checkUpgrade).mockResolvedValue({ ...analysis, target_version: '6.6.0' } as never)
+    mockUpgradeAddon.mockResolvedValueOnce({ pr_url: 'https://example.com/pull/9', pr_id: 9, merged: false })
+    renderUpgradeTab()
+    await analyze('6.6.0')
+
+    fireEvent.click(await screen.findByRole('button', { name: /Downgrade to 6\.6\.0/ }))
+    const confirmBtn = await screen.findByRole('button', { name: 'Confirm Downgrade' })
+    fireEvent.change(screen.getByPlaceholderText('DOWNGRADE'), { target: { value: 'DOWNGRADE' } })
+    fireEvent.click(confirmBtn)
+
+    await waitFor(() =>
+      expect(mockUpgradeAddon).toHaveBeenCalledWith('podinfo', { version: '6.6.0', cluster: undefined, confirm_downgrade: true }),
+    )
+  })
+
+  // Review of R2: a pre-release of the catalog's version is lower than it on
+  // the server, which then asks for DOWNGRADE. The UI used to cut the
+  // pre-release off, call it the same version and never ask.
+  it('a pre-release of the catalog version is a downgrade too', async () => {
+    vi.mocked(api.getUpgradeVersions).mockResolvedValue({
+      versions: [{ version: '6.8.0' }, { version: '6.7.1' }, { version: '6.7.1-rc.1' }],
+    } as never)
+    vi.mocked(api.checkUpgrade).mockResolvedValue({ ...analysis, target_version: '6.7.1-rc.1' } as never)
+    mockUpgradeAddon.mockResolvedValueOnce({ pr_url: 'https://example.com/pull/10', pr_id: 10, merged: false })
+    renderUpgradeTab()
+    await analyze('6.7.1-rc.1')
+
+    fireEvent.click(await screen.findByRole('button', { name: /Downgrade to 6\.7\.1-rc\.1/ }))
+    const confirmBtn = await screen.findByRole('button', { name: 'Confirm Downgrade' })
+    fireEvent.change(screen.getByPlaceholderText('DOWNGRADE'), { target: { value: 'DOWNGRADE' } })
+    fireEvent.click(confirmBtn)
+
+    await waitFor(() =>
+      expect(mockUpgradeAddon).toHaveBeenCalledWith('podinfo', { version: '6.7.1-rc.1', cluster: undefined, confirm_downgrade: true }),
+    )
+  })
+
+  // A 422 values_refused_by_chart_schema: the server's sentence is shown and
+  // nothing claims an upgrade happened.
+  it('a values file the new chart refuses: the server sentence is shown and nothing claims success', async () => {
+    const sentence =
+      'The podinfo chart 6.8.0 does not accept values/global/podinfo.yaml, so Sharko did not open a pull request. Helm would refuse that file, ArgoCD would stop at a ComparisonError, and the old version would keep running. What the chart refuses: additionalProperties \'oldSetting\' not allowed. Change these settings in values/global/podinfo.yaml, then run the upgrade again.'
+    mockUpgradeAddon.mockRejectedValueOnce(new Error(sentence))
+    renderUpgradeTab()
+    await analyze('6.8.0')
+    fireEvent.click(await screen.findByRole('button', { name: /Upgrade to 6\.8\.0/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Yes, upgrade' }))
+
+    expect(await screen.findByText(sentence)).toBeInTheDocument()
+    expect(screen.queryByText(/PR open for review/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/PR merged/)).not.toBeInTheDocument()
   })
 
   it('shows what the server says the upgrade left on the old chart value', async () => {

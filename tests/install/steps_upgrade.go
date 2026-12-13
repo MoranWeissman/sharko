@@ -130,8 +130,9 @@ func (s *suite) stepUpgradeDowngrade() {
 		t.Fatalf("spoke2 was left as it is, so its pin should still be %s, but it is %q", ksmC, pin)
 	}
 
-	// 6. One cluster down.
-	s.sharkoAsSays(opsKey, "", 5*time.Minute, "", upgrade("cluster", ksmA, "spoke2"),
+	// 6. One cluster down. Going down needs --allow-downgrade, because the
+	//    suite has no terminal to type DOWNGRADE in.
+	s.sharkoAsSays(opsKey, "", 5*time.Minute, "", upgrade("down-cluster", ksmA, "spoke2"),
 		fmt.Sprintf("Upgrading addon %s to %s on cluster spoke2... done", ksm, ksmA))
 	s.mergedPRWithTitle(fmt.Sprintf("downgrade addon %s to %s on clusters spoke2", ksm, ksmA))
 	head = s.giteaHead()
@@ -140,7 +141,7 @@ func (s *suite) stepUpgradeDowngrade() {
 
 	// 7. All clusters down. A cluster that had its own version goes back to
 	//    following the catalog, so spoke2 has no pin left.
-	s.sharkoAsSays(opsKey, "", 5*time.Minute, "", upgrade("all", ksmA, ""),
+	s.sharkoAsSays(opsKey, "", 5*time.Minute, "", upgrade("down-all", ksmA, ""),
 		fmt.Sprintf("Upgrading addon %s to %s on all clusters... done", ksm, ksmA))
 	s.mergedPRWithTitle(fmt.Sprintf("downgrade addon %s to %s on all clusters", ksm, ksmA))
 	head = s.giteaHead()

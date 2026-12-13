@@ -92,6 +92,19 @@ type EditCatalogEntryRequest struct {
 	// the connection-level default — same contract as every other
 	// catalog-write request in this package.
 	AutoMerge *bool `json:"auto_merge,omitempty"`
+	// ConfirmDowngrade is the person's yes to a version lower than the one
+	// in the catalog. Without it such an edit is refused (400
+	// downgrade_needs_confirmation), the same as an upgrade for all
+	// clusters. A dry run only warns.
+	ConfirmDowngrade bool `json:"confirm_downgrade,omitempty"`
+}
+
+// CatalogEditDowngradeNeedsConfirmationMessage is the sentence for an edit
+// that lowers the catalog version without confirm_downgrade.
+func CatalogEditDowngradeNeedsConfirmationMessage(addon, catalogVersion, version string) string {
+	return fmt.Sprintf(
+		"%s %s is lower than the version in your catalog (%s), so this would move every cluster that follows the catalog down. Sharko did not open a pull request. Helm values may not work with an older chart. To go down on purpose, confirm the downgrade: send the edit again with \"confirm_downgrade\": true.",
+		addon, version, catalogVersion)
 }
 
 // hasAnyField reports whether the request sets at least one field to
@@ -233,7 +246,22 @@ func (o *Orchestrator) EditCatalogEntry(ctx context.Context, req EditCatalogEntr
 	// the old image running, with nothing said.
 	var valuesMove valuesVersionMove
 	if entry.Version != before.Version && entry.RepoURL == before.RepoURL && entry.Chart == before.Chart {
-		valuesMove = o.globalValuesAfterVersionMove(ctx, req.Name, entry, before.Version, entry.Version)
+		// Going below the catalog's version is a downgrade for every
+		// cluster that follows the catalog: the same confirmation as an
+		// upgrade for all clusters. A preview only says so.
+		if cmp, ok := compareChartVersions(entry.Version, before.Version); ok && cmp < 0 {
+			if req.DryRun {
+				warnings = append(warnings, UpgradeDowngradePreviewWarning(req.Name, before.Version, entry.Version))
+			} else if !req.ConfirmDowngrade {
+				return nil, newUserFacingError(ErrUpgradeDowngradeNeedsConfirmation, CatalogEditDowngradeNeedsConfirmationMessage(req.Name, before.Version, entry.Version))
+			}
+		}
+		var err error
+		valuesMove, err = o.globalValuesAfterVersionMove(ctx, req.Name, entry, before.Version, entry.Version)
+		if err != nil {
+			return nil, err
+		}
+		warnings = append(warnings, valuesMove.prNotes...)
 		warnings = append(warnings, valuesMove.warnings...)
 	}
 
@@ -267,8 +295,9 @@ func (o *Orchestrator) EditCatalogEntry(ctx context.Context, req EditCatalogEntr
 	if valuesMove.changed {
 		files[valuesMove.path] = valuesMove.updated
 	}
-	gitResult, err := o.commitChangesWithMeta(ctx, files, nil, strings.ToLower(title),
-		o.prMeta(req.AutoMerge, OpCodeCatalogEdit, title, "", req.Name))
+	meta := o.prMeta(req.AutoMerge, OpCodeCatalogEdit, title, "", req.Name)
+	meta.Notes = append(append([]string{}, valuesMove.prNotes...), valuesMove.warnings...)
+	gitResult, err := o.commitChangesWithMeta(ctx, files, nil, strings.ToLower(title), meta)
 	if err != nil {
 		return nil, fmt.Errorf("committing catalog edit to Git: %w", err)
 	}

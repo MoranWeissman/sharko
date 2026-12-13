@@ -14,19 +14,19 @@ import (
 // handleUpgradeAddon godoc
 //
 // @Summary Upgrade addon
-// @Description Upgrades an addon to a new version, for all clusters or for one cluster, in one pull request. For all clusters (no "cluster" in the body): sets the addon's version in the catalog, removes the addon's own version pin from every cluster that has it switched on (a cluster already on a newer version is left as it is and named in warnings), and moves the settings in the addon's generated global values file that are still the old chart's defaults to the new chart's defaults (a setting somebody changed is never touched). For one cluster: sets that cluster's own version pin. The version must exist in the addon's chart repository; a version that is not there is refused before any pull request (400, code version_not_found). Send dry_run=true to get the exact files and diffs without opening a pull request.
+// @Description Upgrades an addon to a new version, for all clusters or for one cluster, in one pull request. For all clusters (no "cluster" in the body): sets the addon's version in the catalog, removes the addon's own version pin from every cluster that has it switched on (a cluster already on a newer version is left as it is and named in warnings), moves the settings in the addon's generated global values file that are still the old chart's defaults to the new chart's defaults, and removes the settings the new chart no longer has that nobody changed (a setting somebody changed is never touched; one the new chart no longer has is named in warnings and in the pull request). When the new chart has a values.schema.json, the values file laid over the new chart's defaults is checked against it first; a file the chart refuses stops the upgrade (422, code values_refused_by_chart_schema). A version lower than the catalog's is refused (400, code downgrade_needs_confirmation) unless confirm_downgrade=true; a dry run only warns. For one cluster: sets that cluster's own version pin. The version must exist in the addon's chart repository; a version that is not there is refused before any pull request (400, code version_not_found). Send dry_run=true to get the exact files and diffs without opening a pull request.
 // @Tags addons
 // @Accept json
 // @Produce json
 // @Security BearerAuth
 // @Param name path string true "Addon name"
-// @Param body body map[string]interface{} true "Upgrade request: version (required), cluster (optional, one cluster only), dry_run (optional), auto_merge (optional)"
+// @Param body body map[string]interface{} true "Upgrade request: version (required), cluster (optional, one cluster only), dry_run (optional), auto_merge (optional), confirm_downgrade (optional, true to move all clusters to a version lower than the catalog's)"
 // @Success 200 {object} orchestrator.GitResult "Upgrade pull request opened (or the dry-run preview). warnings lists anything the upgrade left on the old chart's values."
-// @Failure 400 {object} map[string]interface{} "Bad request: no version, a version the chart repository does not have (code version_not_found), nothing to change (code nothing_to_change), or the addon is not switched on on that cluster"
+// @Failure 400 {object} map[string]interface{} "Bad request: no version, a version the chart repository does not have (code version_not_found), nothing to change (code nothing_to_change), a downgrade sent without confirm_downgrade (code downgrade_needs_confirmation), or the addon is not switched on on that cluster"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 404 {object} map[string]interface{} "The addon is not in the catalog"
 // @Failure 409 {object} map[string]interface{} "The repo carries two layouts at once and has to be cleaned up first"
-// @Failure 422 {object} map[string]interface{} "catalog.yaml is blank (code empty_catalog_file), or a cluster file is not valid (code cluster_file_invalid)"
+// @Failure 422 {object} map[string]interface{} "catalog.yaml is blank (code empty_catalog_file), a cluster file is not valid (code cluster_file_invalid), or the new chart's values.schema.json refuses the values file (code values_refused_by_chart_schema)"
 // @Failure 502 {object} map[string]interface{} "Sharko could not reach the Git host or the chart repository (code chart_repo_unreadable), or could not read catalog.yaml (code catalog_unreadable)"
 // @Router /addons/{name}/upgrade [post]
 // handleUpgradeAddon handles POST /api/v1/addons/{name}/upgrade — upgrade an addon version.
@@ -52,6 +52,9 @@ func (s *Server) handleUpgradeAddon(w http.ResponseWriter, r *http.Request) {
 		Cluster   string `json:"cluster"`
 		DryRun    bool   `json:"dry_run,omitempty"`
 		AutoMerge *bool  `json:"auto_merge,omitempty"`
+		// ConfirmDowngrade is the caller's yes to moving every cluster to
+		// a version lower than the catalog's.
+		ConfirmDowngrade bool `json:"confirm_downgrade,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
@@ -87,7 +90,7 @@ func (s *Server) handleUpgradeAddon(w http.ResponseWriter, r *http.Request) {
 
 	result, err := orch.UpgradeAddon(ctx, orchestrator.UpgradeAddonRequest{
 		Addon: addonName, Version: req.Version, Cluster: req.Cluster,
-		DryRun: req.DryRun, AutoMerge: req.AutoMerge,
+		DryRun: req.DryRun, AutoMerge: req.AutoMerge, AllowDowngrade: req.ConfirmDowngrade,
 	})
 	if err != nil {
 		writeUpgradeError(w, err)
@@ -117,18 +120,18 @@ func (s *Server) handleUpgradeAddon(w http.ResponseWriter, r *http.Request) {
 // handleUpgradeAddonsBatch godoc
 //
 // @Summary Batch upgrade addons
-// @Description Upgrades several addons for all clusters in one pull request. Each addon is upgraded the same way POST /addons/{name}/upgrade does it for all clusters. Every version must exist in its chart repository; one that is not there refuses the whole request before any pull request.
+// @Description Upgrades several addons for all clusters in one pull request. Each addon is upgraded the same way POST /addons/{name}/upgrade does it for all clusters. Every version must exist in its chart repository; one that is not there refuses the whole request before any pull request. A version lower than the catalog's is refused (code downgrade_needs_confirmation) unless confirm_downgrade=true.
 // @Tags addons
 // @Accept json
 // @Produce json
 // @Security BearerAuth
-// @Param body body map[string]interface{} true "Batch upgrade request with upgrades map of addon->version"
+// @Param body body map[string]interface{} true "Batch upgrade request with upgrades map of addon->version, and confirm_downgrade (optional, true to allow versions lower than the catalog's)"
 // @Success 200 {object} orchestrator.GitResult "Batch upgrade pull request opened"
-// @Failure 400 {object} map[string]interface{} "Bad request: an empty list, a version the chart repository does not have (code version_not_found), or nothing to change"
+// @Failure 400 {object} map[string]interface{} "Bad request: an empty list, a version the chart repository does not have (code version_not_found), a downgrade sent without confirm_downgrade (code downgrade_needs_confirmation), or nothing to change"
 // @Failure 401 {object} map[string]interface{} "Unauthorized"
 // @Failure 404 {object} map[string]interface{} "An addon is not in the catalog"
 // @Failure 409 {object} map[string]interface{} "The repo carries two layouts at once and has to be cleaned up first"
-// @Failure 422 {object} map[string]interface{} "catalog.yaml is blank (code empty_catalog_file), or a cluster file is not valid (code cluster_file_invalid)"
+// @Failure 422 {object} map[string]interface{} "catalog.yaml is blank (code empty_catalog_file), a cluster file is not valid (code cluster_file_invalid), or a new chart's values.schema.json refuses the addon's values file (code values_refused_by_chart_schema)"
 // @Failure 502 {object} map[string]interface{} "Sharko could not reach the Git host or the chart repository (code chart_repo_unreadable), or could not read catalog.yaml (code catalog_unreadable)"
 // @Router /addons/upgrade-batch [post]
 // handleUpgradeAddonsBatch handles POST /api/v1/addons/upgrade-batch — upgrade multiple addons.
@@ -144,8 +147,9 @@ func (s *Server) handleUpgradeAddonsBatch(w http.ResponseWriter, r *http.Request
 
 	// Decode + validate body BEFORE upstream call.
 	var req struct {
-		Upgrades  map[string]string `json:"upgrades"`
-		AutoMerge *bool             `json:"auto_merge,omitempty"`
+		Upgrades         map[string]string `json:"upgrades"`
+		AutoMerge        *bool             `json:"auto_merge,omitempty"`
+		ConfirmDowngrade bool              `json:"confirm_downgrade,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, friendlyBodyDecodeError(err))
@@ -177,7 +181,7 @@ func (s *Server) handleUpgradeAddonsBatch(w http.ResponseWriter, r *http.Request
 	orch.SetSecretManagement(s.addonSecretDefs, s.secretFetcher, remoteclient.NewClientFromKubeconfig)
 	s.wireChartChecks(orch)
 
-	result, err := orch.UpgradeAddons(ctx, req.Upgrades, req.AutoMerge)
+	result, err := orch.UpgradeAddonsAllowingDowngrade(ctx, req.Upgrades, req.AutoMerge, req.ConfirmDowngrade)
 	if err != nil {
 		writeUpgradeError(w, err)
 		return

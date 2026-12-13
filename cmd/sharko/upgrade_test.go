@@ -210,7 +210,10 @@ stay as they are. To move several clusters at once, use 'sharko
 upgrade-clusters'.
 
 The version must exist in the addon's chart repository. A version that is
-not there is refused and no pull request is opened.`
+not there is refused and no pull request is opened.
+
+A version lower than the catalog's moves the clusters down. Sharko asks you
+to type DOWNGRADE first; --allow-downgrade skips that question.`
 	if upgradeAddonCmd.Long != want {
 		t.Errorf("help text changed:\n%s", upgradeAddonCmd.Long)
 	}
@@ -218,5 +221,102 @@ not there is refused and no pull request is opened.`
 		if strings.Contains(upgradeAddonCmd.Long+upgradeAddonCmd.Short, banned) {
 			t.Errorf("old wording %q is back in the help text", banned)
 		}
+	}
+}
+
+// Launch readiness R2, D4: `upgrade-addon cert-manager --version 1.15.0` on
+// a catalog that is on v1.20.5 is a downgrade. The server refuses it without
+// the confirmation; the command then asks for the same typed DOWNGRADE the
+// UI asks for, and only then sends it again.
+func downgradeServer(t *testing.T, bodies *[]map[string]interface{}) {
+	t.Helper()
+	startCLITestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		var b map[string]interface{}
+		_ = json.NewDecoder(r.Body).Decode(&b)
+		*bodies = append(*bodies, b)
+		if b["confirm_downgrade"] != true {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
+				"error": "cert-manager 1.15.0 is lower than the version in your catalog (v1.20.5), so this would move every cluster that follows the catalog down.",
+				"code":  codeDowngradeNeedsConfirmation,
+			})
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"pr_url": "https://git.example/pr/3"})
+	})
+}
+
+func runUpgradeAddonWithStdin(t *testing.T, terminal bool, stdin string, flags map[string]string) (string, error) {
+	t.Helper()
+	oldIn, oldTerm := upgradeStdin, upgradeStdinIsTerminal
+	upgradeStdin = strings.NewReader(stdin)
+	upgradeStdinIsTerminal = func() bool { return terminal }
+	t.Cleanup(func() { upgradeStdin, upgradeStdinIsTerminal = oldIn, oldTerm })
+	resetFlags(upgradeAddonCmd)
+	setFlags(t, upgradeAddonCmd, flags)
+	return captureStdoutT(t, func() error {
+		return upgradeAddonCmd.RunE(upgradeAddonCmd, []string{"cert-manager"})
+	})
+}
+
+func TestUpgradeAddon_Downgrade_AsksForTypedDOWNGRADE(t *testing.T) {
+	var bodies []map[string]interface{}
+	downgradeServer(t, &bodies)
+	out, err := runUpgradeAddonWithStdin(t, true, "DOWNGRADE\n", map[string]string{"version": "1.15.0"})
+	if err != nil {
+		t.Fatalf("unexpected error: %v\n%s", err, out)
+	}
+	if len(bodies) != 2 || bodies[0]["confirm_downgrade"] != nil || bodies[1]["confirm_downgrade"] != true {
+		t.Fatalf("want a refused first call and a confirmed second one, got %v", bodies)
+	}
+	for _, want := range []string{"is lower than the version in your catalog", DowngradeQuestion, "PR: https://git.example/pr/3"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestUpgradeAddon_Downgrade_AnythingButDOWNGRADEChangesNothing(t *testing.T) {
+	for _, answer := range []string{"y\n", "downgrade\n", ""} {
+		var bodies []map[string]interface{}
+		downgradeServer(t, &bodies)
+		out, err := runUpgradeAddonWithStdin(t, true, answer, map[string]string{"version": "1.15.0"})
+		if err != nil {
+			t.Fatalf("answer %q: saying no is not an error: %v", answer, err)
+		}
+		if len(bodies) != 1 {
+			t.Fatalf("answer %q: the downgrade was sent again: %v", answer, bodies)
+		}
+		if !strings.Contains(out, DowngradeNotConfirmedSentence) {
+			t.Errorf("answer %q: output lacks %q:\n%s", answer, DowngradeNotConfirmedSentence, out)
+		}
+	}
+}
+
+func TestUpgradeAddon_Downgrade_NoKeyboardSaysUseTheFlag(t *testing.T) {
+	var bodies []map[string]interface{}
+	downgradeServer(t, &bodies)
+	_, err := runUpgradeAddonWithStdin(t, false, "DOWNGRADE\n", map[string]string{"version": "1.15.0"})
+	if err == nil || err.Error() != DowngradeNoTerminalSentence {
+		t.Fatalf("err = %v, want %q", err, DowngradeNoTerminalSentence)
+	}
+	if len(bodies) != 1 {
+		t.Fatalf("without a keyboard nothing may be confirmed: %v", bodies)
+	}
+}
+
+func TestUpgradeAddon_AllowDowngradeFlag_SendsTheConfirmation(t *testing.T) {
+	var bodies []map[string]interface{}
+	downgradeServer(t, &bodies)
+	out, err := runUpgradeAddonWithStdin(t, false, "", map[string]string{"version": "1.15.0", "allow-downgrade": "true"})
+	if err != nil {
+		t.Fatalf("unexpected error: %v\n%s", err, out)
+	}
+	if len(bodies) != 1 || bodies[0]["confirm_downgrade"] != true {
+		t.Fatalf("--allow-downgrade must send confirm_downgrade on the first call: %v", bodies)
+	}
+	if strings.Contains(out, DowngradeQuestion) {
+		t.Errorf("--allow-downgrade must not ask:\n%s", out)
 	}
 }
