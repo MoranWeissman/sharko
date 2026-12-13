@@ -61,7 +61,7 @@ The wizard appears automatically on first access.
 
 **Step 5 — Catalog:** Your Catalog starts **empty** — nothing runs in your org that nobody chose. This step offers two doors into it: pick addons from the Marketplace (common picks like cert-manager are highlighted, but nothing is pre-selected — you choose), or add your own in-house chart by filling in its location, version, and namespace. Pick as many as you like; Sharko opens **one** pull request for all of them, not one per addon. You can skip this step and add addons later — an empty Catalog is a normal, working state, not an error.
 
-After the wizard completes, the dashboard loads with clusters discovered from ArgoCD.
+After the wizard completes, the dashboard loads and shows any clusters ArgoCD already knows. On a new ArgoCD the list is empty (see below).
 
 ## 5. Register a Cluster
 

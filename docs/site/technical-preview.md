@@ -56,6 +56,19 @@ what it found, and what it did not cover, is written up in
 - **Installing it and then leaving it alone.** Expect bugs, expect things to
   change between releases, and expect to read the release notes.
 
+## What we tested, and how
+
+Not every choice Sharko offers has been run against the real thing. This is the honest list, so you know which parts have been proven and which have not.
+
+| How far it was tested | What | How |
+|---|---|---|
+| **Tested end to end in CI** | Kubernetes 1.31 on kind clusters. Gitea as the Git host. Kubernetes Secrets as the secrets store. ArgoCD v3.3 to v3.5. | A release is not published unless the install-and-use suite passes on it. It installs Sharko from the chart, runs first-run setup, registers clusters, adds, turns on, upgrades, downgrades and removes add-ons, makes users and API keys, restarts the pod, and does a `helm upgrade` from the previous release and a rollback. Two more runs check ArgoCD in another namespace and the oldest ArgoCD we promise. They run every night, and they do not stop a release yet. A weekly job tries the newest ArgoCD versions and opens a pull request with the result. Those pull requests were not merged, so the range Sharko shows (v3.3 to v3.5) is the one these tests run. ArgoCD v3.6 passed the weekly check on 7 December, but this release does not claim it yet. |
+| **Walked by hand on real services** | GitHub.com, walked by hand on 4.1.0 (the release before this one), not yet on this release. AWS Secrets Manager with EKS, last tested live on 4.0.x and not on this release. | A person ran it, start to finish, and watched. No automatic test repeats it for AWS. |
+| **Built and unit-tested only** | Azure DevOps as the Git host. The AI assistant's answers from real providers (OpenAI, Claude, Gemini, Ollama). | The code is tested with fakes. It has never been run against the real Azure DevOps or the real AI providers. Expect rough edges and tell us. |
+| **Refused** | GitHub Enterprise Server. | Sharko's GitHub support talks to github.com only. See "Not yet supported" above. |
+
+If a part you need is in the last two rows, try it on a test repository first.
+
 ---
 
 ## 1. How Sharko keeps credentials out of what it says
