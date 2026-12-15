@@ -23,14 +23,20 @@ package signing
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
+	"io/fs"
+	"net"
 	"net/http"
 	"os"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/sigstore/sigstore-go/pkg/root"
 	"github.com/sigstore/sigstore-go/pkg/tuf"
+	"github.com/theupdateframework/go-tuf/v2/metadata"
 	"github.com/theupdateframework/go-tuf/v2/metadata/fetcher"
 )
 
@@ -156,6 +162,62 @@ func TrustRootStage(err error) string {
 		return te.stage
 	}
 	return TrustRootStageUnknown
+}
+
+// The reasons a trust-root download fails, in Sharko's own fixed words. The
+// log sink never prints an error's own text (it can carry addresses and
+// tokens), so before v4.2.1 the runbook's "look for read-only file system in
+// err" stopped working the moment the error was logged as a value.
+// TrustRootReason gives the operator the same diagnosis from the error's
+// type alone.
+const (
+	TrustRootReasonTimeLimit      = "time limit reached"
+	TrustRootReasonCacheNotWrite  = "cache folder cannot be written"
+	TrustRootReasonCertificate    = "certificate not trusted"
+	TrustRootReasonNetworkTimeout = "network timeout"
+	TrustRootReasonDNS            = "host name not found"
+	TrustRootReasonConnection     = "connection failed"
+	TrustRootReasonHTTPStatus     = "server answered with an error"
+	TrustRootReasonOther          = "other"
+)
+
+// TrustRootReason says why the trust-root download failed: one of the
+// TrustRootReason* constants, worked out from the error's type and wrapped
+// sentinels, never from its text.
+func TrustRootReason(err error) string {
+	if err == nil {
+		return ""
+	}
+	if TrustRootStage(err) == TrustRootStageTimeLimit {
+		return TrustRootReasonTimeLimit
+	}
+	if errors.Is(err, syscall.EROFS) || errors.Is(err, syscall.EACCES) || errors.Is(err, fs.ErrPermission) {
+		return TrustRootReasonCacheNotWrite
+	}
+	var unknownCA x509.UnknownAuthorityError
+	var certInvalid x509.CertificateInvalidError
+	var hostname x509.HostnameError
+	var tlsVerify *tls.CertificateVerificationError
+	if errors.As(err, &unknownCA) || errors.As(err, &certInvalid) || errors.As(err, &hostname) || errors.As(err, &tlsVerify) {
+		return TrustRootReasonCertificate
+	}
+	var dnsErr *net.DNSError
+	if errors.As(err, &dnsErr) {
+		return TrustRootReasonDNS
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) && netErr.Timeout() {
+		return TrustRootReasonNetworkTimeout
+	}
+	if errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.ECONNRESET) ||
+		errors.Is(err, syscall.EHOSTUNREACH) || errors.Is(err, syscall.ENETUNREACH) {
+		return TrustRootReasonConnection
+	}
+	var httpErr *metadata.ErrDownloadHTTP
+	if errors.As(err, &httpErr) {
+		return TrustRootReasonHTTPStatus
+	}
+	return TrustRootReasonOther
 }
 
 func fetchTrustedRoot(opts *tuf.Options) (root.TrustedMaterial, error) {

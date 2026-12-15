@@ -74,10 +74,12 @@ func startCatalogVerification(
 		tm, err := loadTrust(ctx)
 		trust.Set(tm, err)
 		if err != nil {
-			// stage is one of signing's fixed step names; err is handed to
-			// slog as a value, so the log sink reduces it to its kind.
+			// stage and reason are signing's fixed words for which step
+			// failed and why; err is handed to slog as a value, so the log
+			// sink reduces it to its kind.
 			slog.Warn("sigstore trust root unavailable; signed entries will surface as unverified",
 				"stage", signing.TrustRootStage(err),
+				"reason", signing.TrustRootReason(err),
 				"err", err)
 			if signed > 0 {
 				slog.Warn("catalog signature check skipped: no trust root, so no signature was downloaded",
