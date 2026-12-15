@@ -17,6 +17,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"gopkg.in/yaml.v3"
 
@@ -350,11 +352,23 @@ type yamlRoot struct {
 	Addons []CatalogEntry `yaml:"addons"`
 }
 
-// Catalog is the parsed, validated, in-memory catalog. It is immutable after
-// construction except for per-entry score refreshes done by the Scorecard job.
+// Catalog is the parsed, validated, in-memory catalog. Its list of entries
+// never changes after construction. Two background jobs write fields of
+// existing entries while request handlers read them: the Scorecard job
+// (UpdateScore) and the signature check that runs after startup
+// (SetVerification). mu guards every read and write of entries, so those
+// writes never race a handler that is copying the list.
 type Catalog struct {
+	mu      sync.RWMutex
 	entries []CatalogEntry
-	byName  map[string]int // name -> index in entries
+	byName  map[string]int // name -> index in entries; never changes after construction
+
+	// signaturesChecking is true while the signature check that runs after
+	// startup has not finished yet. While it is true, an entry that shows
+	// Verified=false may simply not have been checked yet, so the API says
+	// so (signatures_checking on GET /marketplace/addons) and the UI does
+	// not show a count of signed entries that is still going up.
+	signaturesChecking atomic.Bool
 }
 
 // Load parses + validates + indexes the embedded catalog. Returns a descriptive
@@ -691,6 +705,8 @@ func (c *Catalog) Get(name string) (CatalogEntry, bool) {
 	if !ok {
 		return CatalogEntry{}, false
 	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
 	return c.entries[i], true
 }
 
@@ -700,6 +716,8 @@ func (c *Catalog) Entries() []CatalogEntry {
 	if c == nil {
 		return nil
 	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
 	out := make([]CatalogEntry, len(c.entries))
 	copy(out, c.entries)
 	return out
@@ -710,6 +728,8 @@ func (c *Catalog) Len() int {
 	if c == nil {
 		return 0
 	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
 	return len(c.entries)
 }
 
@@ -724,8 +744,47 @@ func (c *Catalog) UpdateScore(name string, score float64, refreshed string) bool
 	if !ok {
 		return false
 	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.entries[i].SecurityScore = ScoreValue{Known: true, Value: score}
 	c.entries[i].SecurityScoreUpdated = refreshed
 	c.entries[i].SecurityTier = c.entries[i].SecurityScore.Tier()
 	return true
+}
+
+// SetVerification records the result of checking one entry's signature.
+// The signature check that runs after startup calls it once per signed
+// entry, from several goroutines at once, while request handlers read the
+// catalog. No-op and returns false when the name is unknown.
+func (c *Catalog) SetVerification(name string, verified bool, identity string) bool {
+	if c == nil {
+		return false
+	}
+	i, ok := c.byName[name]
+	if !ok {
+		return false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.entries[i].Verified = verified
+	c.entries[i].SignatureIdentity = identity
+	return true
+}
+
+// SetSignaturesChecking records whether the signature check that runs after
+// startup is still going. See the signaturesChecking field.
+func (c *Catalog) SetSignaturesChecking(checking bool) {
+	if c == nil {
+		return
+	}
+	c.signaturesChecking.Store(checking)
+}
+
+// SignaturesChecking reports whether the signature check that runs after
+// startup is still going. False on a nil catalog.
+func (c *Catalog) SignaturesChecking() bool {
+	if c == nil {
+		return false
+	}
+	return c.signaturesChecking.Load()
 }

@@ -9,6 +9,7 @@ import {
   SWITCH_BACKEND_UNKNOWN_WARNING,
   SWITCH_BACKEND_EKS_NOTE,
   SWITCH_BACKEND_UNRECORDED_NOTE,
+  ADDON_STORE_CARD_LABEL,
 } from '@/views/settings/SecretsProviderSection'
 import { VALID_PROVIDER_TYPES } from '@/generated/provider-types'
 import { showToast } from '@/components/ToastNotification'
@@ -1201,6 +1202,38 @@ describe('SecretsProviderSection — ep3 fix 10 (clear, region, card, words)', (
     const card = await screen.findByTestId('current-configuration')
     await waitFor(() => expect(within(card).getByText('Kubernetes Secrets')).toBeInTheDocument())
     expect(within(card).queryByText('k8s-secrets')).toBeNull()
+  })
+
+  // v4.2.1 (RC-420, finding 3): logins on Kubernetes Secrets, addon secrets
+  // on AWS. The card's Type and Status are both the login store; the addon
+  // store has its own line and never sits beside the other store's status.
+  it('names the addon secrets store on its own line, apart from the login store and its status', async () => {
+    getProvidersMock.mockResolvedValue({
+      configured_provider: { type: 'k8s-secrets', region: '', status: 'connected' },
+      addon_secret_provider: { type: 'aws-sm', region: 'eu-west-1', prefix: 'addons/' },
+      available_types: [],
+    })
+    setupHook()
+    render(<SecretsProviderSection />)
+    const card = await screen.findByTestId('current-configuration')
+    await waitFor(() => expect(within(card).getByText('Kubernetes Secrets')).toBeInTheDocument())
+    expect(within(card).getByText('Connected')).toBeInTheDocument()
+    const addonLine = within(card).getByTestId('current-addon-store')
+    expect(addonLine).toHaveTextContent(`${ADDON_STORE_CARD_LABEL}: AWS Secrets Manager (eu-west-1)`)
+    expect(ADDON_STORE_CARD_LABEL).toBe('Addon secret values come from')
+  })
+
+  it('says "Not set" for the addon secrets store when none is chosen', async () => {
+    getProvidersMock.mockResolvedValue({
+      configured_provider: { type: 'argocd', region: '', status: 'connected' },
+      addon_secret_provider: null,
+      available_types: [],
+    })
+    setupHook()
+    render(<SecretsProviderSection />)
+    const card = await screen.findByTestId('current-configuration')
+    await waitFor(() => expect(within(card).getByText('ArgoCD')).toBeInTheDocument())
+    expect(within(card).getByTestId('current-addon-store')).toHaveTextContent(`${ADDON_STORE_CARD_LABEL}: Not set`)
   })
 
   it('has no internal words in the section text', async () => {

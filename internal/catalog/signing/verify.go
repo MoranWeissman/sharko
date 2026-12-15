@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/sigstore/sigstore-go/pkg/bundle"
@@ -31,9 +32,11 @@ const maxBundleBytes int64 = 1 << 20 // 1 MiB
 
 // defaultBundleFetchTimeout is the per-bundle HTTP fetch ceiling when
 // the caller does not supply a configured client. Tight because the
-// bundle is small and we don't want a slow signer to hold up catalog
-// loading.
-const defaultBundleFetchTimeout = 30 * time.Second
+// bundle is a few KB. It was 30 s; on a network that drops traffic, 45
+// signed entries at 30 s each kept a starting pod down for over 20 minutes
+// (RC-420). The check now runs in the background, but there is still no
+// reason to wait 30 s for a 9 KB file.
+const defaultBundleFetchTimeout = 10 * time.Second
 
 // trustedMaterialProvider is the abstraction the verifier uses to
 // resolve the Sigstore trust root (Fulcio CAs + Rekor pubkeys + CT
@@ -101,6 +104,60 @@ func WithLogger(log *slog.Logger) VerifierOption {
 	}
 }
 
+// WithPendingTrust makes the verifier take its trust root from p, which is
+// filled in later, once the trust root has been downloaded. Until then every
+// check waits for it (or for its own ctx to end). This lets the server build
+// the verifier, hand it to the catalog fetchers, and open its port before the
+// trust root has been downloaded.
+func WithPendingTrust(p *PendingTrust) VerifierOption {
+	return func(v *Verifier) {
+		if p != nil {
+			v.trust = p
+		}
+	}
+}
+
+// PendingTrust is a trust root that is not known yet when the verifier is
+// built. Set fills it in exactly once; TrustedMaterial waits for that.
+// The zero value is not usable; construct with NewPendingTrust.
+type PendingTrust struct {
+	once sync.Once
+	done chan struct{}
+	tm   root.TrustedMaterial
+	err  error
+}
+
+// NewPendingTrust returns a PendingTrust that has not been filled in yet.
+func NewPendingTrust() *PendingTrust {
+	return &PendingTrust{done: make(chan struct{})}
+}
+
+// Set records the trust root, or the reason there is none. Only the first
+// call counts. A nil tm with a nil err counts as "no trust root".
+func (p *PendingTrust) Set(tm root.TrustedMaterial, err error) {
+	p.once.Do(func() {
+		if tm == nil && err == nil {
+			err = errors.New("trust root not configured")
+		}
+		p.tm, p.err = tm, err
+		close(p.done)
+	})
+}
+
+// TrustedMaterial waits until Set has been called, then returns what it was
+// given. It returns ctx's error if ctx ends first.
+func (p *PendingTrust) TrustedMaterial(ctx context.Context) (root.TrustedMaterial, error) {
+	select {
+	case <-p.done:
+		if p.err != nil {
+			return nil, p.err
+		}
+		return p.tm, nil
+	case <-ctx.Done():
+		return nil, fmt.Errorf("waiting for the trust root: %w", ctx.Err())
+	}
+}
+
 // staticTrust adapts a fixed root.TrustedMaterial to the
 // trustedMaterialProvider interface.
 type staticTrust struct{ tm root.TrustedMaterial }
@@ -119,7 +176,7 @@ func (s staticTrust) TrustedMaterial(ctx context.Context) (root.TrustedMaterial,
 // mark anything verified rather than silently trusting
 // nothing-or-everything.
 //
-// nil httpClient is fine — a sane default with a 30s timeout is used.
+// nil httpClient is fine — a sane default with a 10s timeout is used.
 func NewVerifier(httpClient *http.Client, opts ...VerifierOption) *Verifier {
 	if httpClient == nil {
 		httpClient = &http.Client{Timeout: defaultBundleFetchTimeout}
@@ -150,6 +207,10 @@ func (v *Verifier) Verify(
 	sidecarURL string,
 	trustPolicy sources.TrustPolicy,
 ) (verified bool, issuer string, err error) {
+	// No trust root, no download: the answer could only be "not verified".
+	if _, terr := v.trust.TrustedMaterial(ctx); terr != nil {
+		return false, "", fmt.Errorf("trust root: %w", terr)
+	}
 	bundleBytes, err := v.fetchBundle(ctx, sidecarURL)
 	if err != nil {
 		return false, "", fmt.Errorf("fetch sidecar bundle: %w", err)
@@ -170,6 +231,13 @@ func (v *Verifier) VerifyEntry(
 	bundleURL string,
 	trustPolicy sources.TrustPolicy,
 ) (verified bool, issuer string, err error) {
+	// The trust root is looked at BEFORE the download. Without it the answer
+	// can only be "not verified", so downloading the bundle first only costs
+	// time: when the trust root failed to load, every signed entry used to be
+	// downloaded anyway, 45 downloads for nothing on every start (RC-420).
+	if _, terr := v.trust.TrustedMaterial(ctx); terr != nil {
+		return false, "", fmt.Errorf("trust root: %w", terr)
+	}
 	bundleBytes, err := v.fetchBundle(ctx, bundleURL)
 	if err != nil {
 		return false, "", fmt.Errorf("fetch entry bundle: %w", err)

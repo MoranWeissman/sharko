@@ -164,6 +164,23 @@ func (s *Server) ClusterCredentialsProvider() providers.ClusterCredentialsProvid
 	return s.credProvider()
 }
 
+// ClusterCredsRouter is the exported form of credsRouter() — the server's
+// CURRENT per-cluster credential router, rebuilt on every provider publish.
+// Live, like ClusterCredentialsProvider: the add-on secret delivery job
+// (internal/secrets) is wired to this method, not to a value captured at
+// start, so a store chosen in Settings reaches it at once (RC-420,
+// finding 2). Returns nil when no provider set was ever published.
+func (s *Server) ClusterCredsRouter() *providers.ClusterCredsRouter {
+	return s.credsRouter()
+}
+
+// AddonSecretProviderConfig is the exported form of addonSecretCfg() — the
+// CURRENT add-on secret store setting (nil when none is published). Live, for
+// the same reason as ClusterCredsRouter.
+func (s *Server) AddonSecretProviderConfig() *providers.AddonSecretProviderConfig {
+	return s.addonSecretCfg()
+}
+
 // publishGitopsCfg atomically publishes a new GitOps config snapshot. The
 // ONLY writer path for gitops config (SetWriteAPIDeps at boot,
 // ReinitializeFromConnection on hot-reload, tests via their seams). GF2.

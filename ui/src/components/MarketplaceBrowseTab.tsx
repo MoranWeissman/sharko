@@ -111,12 +111,20 @@ function matchesScoreTier(
   }
 }
 
+/** How often the list is read again while signatures are still being checked. */
+export const SIGNATURE_RECHECK_MS = 10_000
+
 export function MarketplaceBrowseTab() {
   const [searchParams, setSearchParams] = useSearchParams()
 
   const [entries, setEntries] = useState<CatalogEntry[] | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  // True while the server is still checking signatures after startup. While
+  // it is, the list is read again every SIGNATURE_RECHECK_MS so the "Signed
+  // only" count fills in without a page reload.
+  const [signaturesChecking, setSignaturesChecking] = useState(false)
+  const [recheckRound, setRecheckRound] = useState(0)
 
   // The user's installed catalog so each card can show an "in your catalog"
   // badge + flip its click affordance to "View in your catalog" →
@@ -145,7 +153,10 @@ export function MarketplaceBrowseTab() {
     api
       .listCuratedCatalog()
       .then((resp) => {
-        if (!cancelled) setEntries(resp.addons)
+        if (!cancelled) {
+          setEntries(resp.addons)
+          setSignaturesChecking(resp.signatures_checking === true)
+        }
       })
       .catch((e: unknown) => {
         if (!cancelled) {
@@ -159,6 +170,30 @@ export function MarketplaceBrowseTab() {
       cancelled = true
     }
   }, [])
+
+  // While signatures are still being checked, read the list again now and
+  // then. A failed read just waits for the next round.
+  useEffect(() => {
+    if (!signaturesChecking) return
+    let cancelled = false
+    const timer = setTimeout(() => {
+      api
+        .listCuratedCatalog()
+        .then((resp) => {
+          if (cancelled) return
+          setEntries(resp.addons)
+          setSignaturesChecking(resp.signatures_checking === true)
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!cancelled) setRecheckRound((n) => n + 1)
+        })
+    }, SIGNATURE_RECHECK_MS)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [signaturesChecking, recheckRound])
 
   // Pull the user's installed-addon list once on mount. Lower-cased compare
   // to match catalog-name conventions (same approach as the duplicate
@@ -337,6 +372,7 @@ export function MarketplaceBrowseTab() {
         onChange={setFilters}
         availableLicenses={availableLicenses}
         catalogEntries={allEntries}
+        signaturesChecking={signaturesChecking}
       />
 
       <section aria-label="Marketplace results" className="flex min-w-0 flex-col gap-3">

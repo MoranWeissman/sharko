@@ -1493,6 +1493,12 @@ export interface CatalogSourceRecord {
 export interface CatalogListResponse {
   addons: CatalogEntry[]
   total: number
+  /**
+   * True while the server is still checking the catalog's signatures after
+   * startup. Until then an entry with `verified: false` may simply not have
+   * been checked yet, so the "Signed only" count is not final.
+   */
+  signatures_checking?: boolean
 }
 
 export interface CatalogVersionEntry {

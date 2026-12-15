@@ -159,6 +159,20 @@ type container struct {
 	EnvFrom         []envFromItem    `yaml:"envFrom"`
 	VolumeMounts    []volumeMount    `yaml:"volumeMounts"`
 	SecurityContext *securityContext `yaml:"securityContext,omitempty"`
+	StartupProbe    *probe           `yaml:"startupProbe,omitempty"`
+	LivenessProbe   *probe           `yaml:"livenessProbe,omitempty"`
+	ReadinessProbe  *probe           `yaml:"readinessProbe,omitempty"`
+}
+
+type probe struct {
+	HTTPGet *struct {
+		Path string `yaml:"path"`
+		Port string `yaml:"port"`
+	} `yaml:"httpGet,omitempty"`
+	InitialDelaySeconds int `yaml:"initialDelaySeconds"`
+	PeriodSeconds       int `yaml:"periodSeconds"`
+	TimeoutSeconds      int `yaml:"timeoutSeconds"`
+	FailureThreshold    int `yaml:"failureThreshold"`
 }
 
 type securityContext struct {

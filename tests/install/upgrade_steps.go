@@ -610,14 +610,17 @@ func (u *up) stepU4() {
 		return st, b
 	}
 	st, b := do(0)
-	var chk struct {
-		V4Repo           bool   `json:"v4_repo"`
-		BundledVersion   string `json:"bundled_version"`
-		PinnedVersion    string `json:"pinned_version"`
-		UpgradeAvailable bool   `json:"upgrade_available"`
-	}
-	if st != 200 || json.Unmarshal(b, &chk) != nil || !chk.V4Repo || chk.PinnedVersion != u.p.EngineAt || chk.BundledVersion != engineversion.BundledVersion || !chk.UpgradeAvailable {
+	same := enginePinUnchanged(u.p.EngineAt, engineversion.BundledVersion)
+	if err := checkPinAnswer(st, b, u.p.EngineAt, engineversion.BundledVersion); err != nil {
 		t.Fatalf("the pin check should say the repo pins %s and this Sharko ships %s (status %d): %s", u.p.EngineAt, engineversion.BundledVersion, st, tail(string(b), 500))
+	}
+	if same {
+		// The last release already ships the engine this Sharko ships, so there
+		// is nothing to move. The honest answer was checked above; the dry run
+		// and the pull request have nothing to do and must not be run.
+		s.t.Logf("the engine did not change between %s and this build (both ship %s), so moving the engine pin was NOT tested", u.p.Tag, engineversion.BundledVersion)
+		u.requireAddonsUntouched("after the pin check (the engine did not change)")
+		return
 	}
 	st, b = do(1)
 	if st != 200 || !strings.Contains(string(b), "targetRevision") || !strings.Contains(string(b), engineversion.BundledVersion) {
@@ -638,6 +641,29 @@ func (u *up) stepU4() {
 	})
 	s.waitAppsGood(8*time.Minute, "sharko-engine", ksm+"-spoke1", metricsServer+"-spoke1")
 	u.requireAddonsUntouched("after the engine pin moved")
+}
+
+// enginePinUnchanged says whether the previous release ships the same engine
+// as this build, so there is no pin to move.
+func enginePinUnchanged(prev, bundled string) bool { return prev == bundled }
+
+// checkPinAnswer checks the answer of the engine pin check. When the two
+// versions differ the answer must offer an upgrade; when they are equal it
+// must say the repo is up to date.
+func checkPinAnswer(status int, body []byte, prev, bundled string) error {
+	var chk struct {
+		V4Repo           bool   `json:"v4_repo"`
+		BundledVersion   string `json:"bundled_version"`
+		PinnedVersion    string `json:"pinned_version"`
+		UpgradeAvailable bool   `json:"upgrade_available"`
+	}
+	if status != 200 || json.Unmarshal(body, &chk) != nil || !chk.V4Repo || chk.PinnedVersion != prev || chk.BundledVersion != bundled {
+		return fmt.Errorf("unexpected pin check answer")
+	}
+	if chk.UpgradeAvailable == enginePinUnchanged(prev, bundled) {
+		return fmt.Errorf("upgrade_available is %v but pinned is %q and bundled is %q", chk.UpgradeAvailable, prev, bundled)
+	}
+	return nil
 }
 
 func (u *up) stepU5() {

@@ -40,6 +40,14 @@ export { canonicalizeProviderType }
 export const ADDON_BACKEND_SAME_AS_CLUSTER_LABEL = 'Same as the cluster backend'
 
 /**
+ * The Current Configuration card's line for the addon secrets store. The
+ * card's Type and Status are about the store Sharko reads cluster logins
+ * from; this line names the addon secrets store on its own, so the page
+ * never shows one store's name beside the other store's status.
+ */
+export const ADDON_STORE_CARD_LABEL = 'Addon secret values come from'
+
+/**
  * Said before saving a different backend, when some clusters read their login
  * from the one that is in use now. Pinned word for word in the tests.
  */
@@ -186,6 +194,12 @@ interface ProviderInfo {
   addon_secret_message?: string
 }
 
+interface AddonStoreInfo {
+  type: string
+  region?: string
+  prefix?: string
+}
+
 const labelCls = 'block text-sm font-medium text-[#0a3a5a] dark:text-gray-300'
 const inputCls =
   'mt-1 block w-full rounded-lg border border-[#5a9dd0] bg-[#f0f7ff] px-3 py-2 text-sm text-[#0a2a4a] shadow-sm placeholder:text-[#3a6a8a] focus:border-teal-500 focus:outline-none focus:ring-1 focus:ring-teal-500 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 dark:placeholder:text-[#2a5a7a]'
@@ -209,6 +223,7 @@ export function SecretsProviderSection() {
   })
 
   const [providerInfo, setProviderInfo] = useState<ProviderInfo | null>(null)
+  const [addonStoreInfo, setAddonStoreInfo] = useState<AddonStoreInfo | null>(null)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [justSaved, setJustSaved] = useState(false)
@@ -257,8 +272,12 @@ export function SecretsProviderSection() {
         if (data.configured_provider) {
           setProviderInfo(data.configured_provider as ProviderInfo)
         }
+        setAddonStoreInfo(data.addon_secret_provider ?? null)
       })
-      .catch(() => setProviderInfo(null))
+      .catch(() => {
+        setProviderInfo(null)
+        setAddonStoreInfo(null)
+      })
   }, [])
 
   useEffect(() => {
@@ -527,6 +546,13 @@ export function SecretsProviderSection() {
               </dd>
             </div>
           </dl>
+          <p className="mt-3 text-sm text-[#2a5a7a] dark:text-gray-400" data-testid="current-addon-store">
+            {ADDON_STORE_CARD_LABEL}:{' '}
+            <span className="font-mono font-medium text-[#0a2a4a] dark:text-gray-100">
+              {addonStoreInfo?.type ? backendLabel(addonStoreInfo.type) : 'Not set'}
+              {addonStoreInfo?.type && addonStoreInfo.region ? ` (${addonStoreInfo.region})` : ''}
+            </span>
+          </p>
           {providerInfo?.type && (
           <div className="mt-4 flex items-center gap-3 border-t border-[#6aade0]/40 pt-4 dark:border-gray-700">
             <button

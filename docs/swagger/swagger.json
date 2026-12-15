@@ -6521,7 +6521,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns the Sharko-native curated catalog of addons that ships embedded in the binary. The list is filterable by category, curated_by tag, license, minimum OpenSSF Scorecard score, and by free-text over name/description/maintainers. Read-only; requires authentication.",
+                "description": "Returns the Sharko-native curated catalog of addons that ships embedded in the binary. The list is filterable by category, curated_by tag, license, minimum OpenSSF Scorecard score, and by free-text over name/description/maintainers. Read-only; requires authentication.\nsignatures_checking is true while Sharko is still checking the catalog's signatures after startup; until then an entry with verified=false may not have been checked yet.",
                 "produces": [
                     "application/json"
                 ],
@@ -7576,7 +7576,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns the configured credentials provider type and connection status",
+                "description": "Returns the store Sharko reads cluster logins from (configured_provider: type, region, prefix and its connection status, all about that one store),\nand, separately, the store addon secret values come from (addon_secret_provider: type, region, prefix; null when none is chosen).",
                 "produces": [
                     "application/json"
                 ],
@@ -14175,6 +14175,10 @@
                     "items": {
                         "$ref": "#/definitions/github_com_MoranWeissman_sharko_internal_catalog.CatalogEntry"
                     }
+                },
+                "signatures_checking": {
+                    "description": "SignaturesChecking is true while Sharko is still checking the\nsignatures of the catalog it ships. The check runs in the background\nafter startup, so until it ends an entry with verified=false may just\nnot have been checked yet. The UI shows \"checking signatures\" instead\nof a count of signed entries while this is true.",
+                    "type": "boolean"
                 },
                 "total": {
                     "type": "integer"

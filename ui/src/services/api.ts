@@ -2108,6 +2108,9 @@ export const api = {
             addon_secret_message?: string
           }
         | null
+      // The store addon secret values come from, reported on its own
+      // (v4.2.1). configured_provider is the cluster-login store.
+      addon_secret_provider?: { type: string; region?: string; prefix?: string } | null
       available_types: import('./models').ProviderType[]
     }>('/providers'),
 
