@@ -288,5 +288,5 @@ Put in:
 - the ArgoCD Helm chart version
 - the full `x509` line from the `argocd-repo-server` logs
 
-Sharko is a technical preview, looked after by one person in their own
+Sharko is open source, looked after by one person in their own
 time. There is no on-call support.

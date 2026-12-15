@@ -2,13 +2,13 @@
 
 **This page is a historical record, not a description of how Sharko behaves
 today.** It keeps the write-up of the security-review round that ran before
-the v4 technical preview, so that the reasoning behind it is not lost. Every
+the first v4 releases, so that the reasoning behind it is not lost. Every
 statement below is pinned to **20 August 2026** and to commit **`6c0e8410`**.
 Nothing on this page should be read as a current product claim.
 
 **Recorded:** 30 August 2026, from the write-up that shipped on the preview
 page up to that date. For where Sharko stands now, read
-[Current limitations and supported use](../technical-preview.md).
+[What we tested and current limits](../technical-preview.md).
 
 ## The claim as it stood on 20 August 2026
 

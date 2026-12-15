@@ -36,7 +36,7 @@ const doorSweptSecret = "P4ss-w0rd-the-operator-actually-stored-2h6d"
 
 // doorRuleSentence is typed out in full rather than read from the code. A test
 // that quotes the code passes whatever the code decided to say.
-const doorRuleSentence = "Catalog repository URLs in the technical preview must be ones Sharko can read in full: a host, an optional port, and an optional path. User information in the address, a query string, and a fragment are all refused, and so is an address Sharko cannot read. Use a credential-free base URL."
+const doorRuleSentence = "Catalog repository URLs must be ones Sharko can read in full: a host, an optional port, and an optional path. User information in the address, a query string, and a fragment are all refused, and so is an address Sharko cannot read. Use a credential-free base URL."
 
 func TestDoorSentinelsAgree(t *testing.T) {
 	if doorSecret != doorSweptSecret || doorSecret == "" {

@@ -460,7 +460,7 @@ page.
 Old ways that still work: `rbac.argocdNamespace` (the old name for the same
 value) and the `SHARKO_ARGOCD_NAMESPACE` environment variable (Sharko warns
 once at startup). `clusterTest.argocdNamespace` and `clusterRegSource` were
-removed in 4.1.1. See [Upgrading and rolling back](upgrading-and-rollback.md#settings-removed-in-411).
+removed in 4.2.0. See [Upgrading and rolling back](upgrading-and-rollback.md#settings-removed-in-420).
 
 ## AWS Secrets Manager — Secret Formats {#aws-secrets-manager-secret-formats}
 

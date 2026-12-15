@@ -595,14 +595,14 @@ sees an error state when they open the app. Page on-call.
 3. **Catalog cache** — `fleet_status` joins addon health which
    depends on the catalog. If `catalog_scan` is also alerting, treat
    that as the upstream root cause.
-4. **Give the one pod more room** — the technical preview runs a
-   single Sharko pod and does not support a second one, so there is
+4. **Give the one pod more room** — Sharko runs a
+   single pod and does not support a second one, so there is
    no second pod to spread the reads over. If dashboard reads are
    saturating the pod, give it more CPU and memory (`resources` in the
    Helm values) and restart it, and reduce the read load itself:
    fewer dashboard tabs left open, and fewer automated pollers
    against the dashboard endpoints. See
-   [the preview limits](../technical-preview.md).
+   [the current limits](../technical-preview.md).
 5. **Worst case: serve degraded** — the handlers already report
    availability flags rather than 5xx for upstream failures; if a
    sustained 5xx is leaking through, that's a Sharko bug — open an

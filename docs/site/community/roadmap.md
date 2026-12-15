@@ -9,7 +9,7 @@ If you are looking for **what shipped in a specific release**, read
 [`release-notes.md`](../release-notes.md). The roadmap describes intent;
 release notes describe reality.
 
-**Current state:** Sharko v4 is a technical preview for evaluation and staging environments. It is not supported for production use.
+**Current state:** Sharko v4 is open source and ready to try on your own clusters. See [what we tested and the current limits](../technical-preview.md).
 
 ## What this roadmap is — and isn't
 
@@ -27,7 +27,7 @@ release notes describe reality.
 
 ## What shipped in v4.0
 
-v4 is Sharko's current release line. The v4 work focused on the new data-file format and takeover capabilities. v4 is a technical preview — it runs as a single instance only and is not yet supported for production.
+v4 is Sharko's current release line. The v4 work focused on the new data-file format and takeover capabilities. v4 runs as one copy only (no high availability yet).
 
 Major capabilities:
 

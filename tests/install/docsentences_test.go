@@ -12,8 +12,8 @@ import (
 // reworded sentence fails here, in a plain `go test`, and someone looks at it
 // on purpose.
 var pinnedDocSentences = []struct{ page, sentence string }{
-	{"operator/upgrading-and-rollback.md", "A password you picked on the old version after the rollback stops working then. The password that works is the one you last chose on 4.1.1 or newer."},
-	{"operator/upgrading-and-rollback.md", "Users and passwords. From 4.1.1 Sharko keeps them in the `sharko-auth-users` ConfigMap and the `sharko-auth` Secret"},
+	{"operator/upgrading-and-rollback.md", "A password you picked on the old version after the rollback stops working then. The password that works is the one you last chose on 4.2.0 or newer."},
+	{"operator/upgrading-and-rollback.md", "Users and passwords. From 4.2.0 Sharko keeps them in the `sharko-auth-users` ConfigMap and the `sharko-auth` Secret"},
 	{"operator/upgrading-and-rollback.md", "Nobody has to sign up again or pick a new password. The old objects are left in place."},
 	{"operator/upgrading-and-rollback.md", "Change the admin password again after such a rollback."},
 	{"operator/upgrading-and-rollback.md", "Your addons are not touched."},

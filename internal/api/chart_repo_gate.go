@@ -132,7 +132,7 @@ var chartRepoOpNames = map[chartRepoOp]string{
 func writeChartRepoError(w http.ResponseWriter, r *http.Request, op chartRepoOp, err error) {
 	// Sharko refusing the address is not an upstream failure and must not be
 	// reported as one. Nothing was contacted, nothing went wrong out there —
-	// the catalog entry names an address the technical preview does not
+	// the catalog entry names an address Sharko does not
 	// support, and the operator can fix that. So it gets a 422 and the rule
 	// itself, rather than a gateway error telling them to check a network
 	// that was never used.

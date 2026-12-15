@@ -2,11 +2,10 @@
 
 This guide is for platform engineers and cluster operators installing Sharko on a cluster.
 
-!!! warning "Sharko v4 is a technical preview, for evaluation and staging environments. It is not supported in production."
+!!! note "Sharko is open source and ready to try on your own clusters."
     Start with the
-    [latest published v4 release](https://github.com/MoranWeissman/sharko/releases/latest)
-    and read the [current limitations](../technical-preview.md) before deploying
-    it more widely.
+    [latest published v4 release](https://github.com/MoranWeissman/sharko/releases/latest).
+    Before you run it, read [what we tested and the current limits](../technical-preview.md).
 
     Install only published `v4.0.1`-or-later artifacts. Do not install any
     Sharko chart version below `v4.0.1` — all earlier release lines are
@@ -30,7 +29,7 @@ This guide is for platform engineers and cluster operators installing Sharko on 
 | An AWS IAM role (only if you use AWS Secrets Manager) | Needed only if Sharko reads cluster or addon credentials from AWS Secrets Manager. |
 
 Sharko runs as one pod only. The chart ships `replicaCount: 1`. Leave it
-at 1. See [the preview limits](../technical-preview.md).
+at 1. See [the current limits](../technical-preview.md).
 
 ## Helm Installation
 

@@ -15,9 +15,9 @@ import (
 // in objects it makes itself, not in the chart (PR #41). A previous release
 // below it takes the "legacy" rows of the upgrade test, and one at or above it
 // takes the "owned" rows. docs/site/operator/upgrading-and-rollback.md says
-// the same version in its "From 4.1.1 Sharko keeps them" sentence, and
+// the same version in its "From 4.2.0 Sharko keeps them" sentence, and
 // TestUsersOwnedSinceMatchesDocs makes sure the two cannot drift apart.
-const UsersOwnedSince = "4.1.1"
+const UsersOwnedSince = "4.2.0"
 
 var plainTagRe = regexp.MustCompile(`^v(\d+)\.(\d+)\.(\d+)$`)
 
@@ -107,7 +107,7 @@ func PrevReleaseCannotBePulled(prev string) string {
 
 // BoundarySentence is the start of the docs sentence that names the first
 // version where Sharko keeps users itself.
-const BoundarySentence = "From 4.1.1 Sharko keeps them"
+const BoundarySentence = "From 4.2.0 Sharko keeps them"
 
 // docsBoundaryVersion reads upgrading-and-rollback.md and returns the version
 // its "From X.Y.Z Sharko keeps them" sentence names.

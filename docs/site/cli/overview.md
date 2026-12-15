@@ -23,7 +23,7 @@ tag you set rather than asking you to type it out. Four platforms are published:
 === "macOS"
 
     ```bash
-    TAG=$(curl -fsSL -o /dev/null -w '%{url_effective}' https://github.com/MoranWeissman/sharko/releases/latest | sed 's|.*/||')   # the latest release, for example v4.1.0
+    TAG=$(curl -fsSL -o /dev/null -w '%{url_effective}' https://github.com/MoranWeissman/sharko/releases/latest | sed 's|.*/||')   # the latest release, for example v4.2.0
     ARCH=arm64        # arm64 for Apple Silicon, amd64 for Intel Macs
     ARCHIVE=sharko_${TAG#v}_darwin_${ARCH}.tar.gz
     BASE=https://github.com/MoranWeissman/sharko/releases/download/${TAG}
@@ -39,7 +39,7 @@ tag you set rather than asking you to type it out. Four platforms are published:
 === "Linux"
 
     ```bash
-    TAG=$(curl -fsSL -o /dev/null -w '%{url_effective}' https://github.com/MoranWeissman/sharko/releases/latest | sed 's|.*/||')   # the latest release, for example v4.1.0
+    TAG=$(curl -fsSL -o /dev/null -w '%{url_effective}' https://github.com/MoranWeissman/sharko/releases/latest | sed 's|.*/||')   # the latest release, for example v4.2.0
     ARCH=amd64        # amd64 for Intel and AMD, arm64 for Graviton and other ARM
     ARCHIVE=sharko_${TAG#v}_linux_${ARCH}.tar.gz
     BASE=https://github.com/MoranWeissman/sharko/releases/download/${TAG}
@@ -54,7 +54,7 @@ tag you set rather than asking you to type it out. Four platforms are published:
 
 A few things those commands are doing on purpose:
 
-- `TAG` looks up the latest release for you. To install a different one, set it yourself, for example `TAG=v4.1.0`. It must be `v4.0.1` or later. Earlier release lines are retired and
+- `TAG` looks up the latest release for you. To install a different one, set it yourself, for example `TAG=v4.2.0`. It must be `v4.0.1` or later. Earlier release lines are retired and
   unsupported — see
   [SECURITY.md](https://github.com/MoranWeissman/sharko/blob/main/SECURITY.md#why-v300-is-retired).
   The [releases page](https://github.com/MoranWeissman/sharko/releases) shows the
@@ -80,10 +80,10 @@ sharko version
 The first line reports the CLI's own version and must read `4.0.1` or later:
 
 ```
-Sharko CLI: 4.1.0
+Sharko CLI: 4.2.0
 ```
 
-The number is the version you installed; the example shows release 4.1.0.
+The number is the version you installed; the example shows release 4.2.0.
 
 The second line reports the server from your saved config, and says it is
 unreachable until you log in.

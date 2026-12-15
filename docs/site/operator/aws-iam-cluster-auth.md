@@ -316,7 +316,7 @@ address, has no region Sharko can find. Fix: Mitigation step 1.
 
 ## If this does not fix it
 
-Sharko is a technical preview, and it is looked after by one person. There
+Sharko is open source, and it is looked after by one person. There
 is no on-call support. If the steps above don't fix Test connection,
 [open an issue on GitHub](https://github.com/MoranWeissman/sharko/issues).
 Please include:

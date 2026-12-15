@@ -150,7 +150,7 @@ token written there is a token you have published.
 
 The rule is:
 
-> Catalog repository URLs in the technical preview must be ones Sharko can
+> Catalog repository URLs must be ones Sharko can
 > read in full: a host, an optional port, and an optional path. User
 > information in the address, a query string, and a fragment are all refused,
 > and so is an address Sharko cannot read. Use a credential-free base URL.
@@ -165,7 +165,7 @@ accepted.
 
 Sharko refuses; it never quietly saves a cleaned-up version of what you typed.
 Chart repositories that need a sign-in are not supported in this preview —
-see [Technical Preview](../technical-preview.md) and
+see [What we tested and current limits](../technical-preview.md) and
 [Security](../operator/security.md).
 
 **Already committed a token?** Revoke or rotate it, and remove it from your

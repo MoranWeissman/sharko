@@ -453,8 +453,8 @@ definitions:
           UnsupportedFields names fields whose value is filled in but which
           Sharko will not use, so the entry is unusable for a reason that is
           not "somebody left it blank". Today there is one such reason: a
-          repository address written with sign-in details inside it, which the
-          technical preview does not support.
+          repository address written with sign-in details inside it, which
+          Sharko does not support.
 
           Only the field PATH appears here. The value never does — not the
           value, not a piece of it, not its length, not a mask of it.

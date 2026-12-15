@@ -6,11 +6,10 @@
 
 <p align="center"><em>Addon management for Kubernetes clusters, built on Argo CD.</em></p>
 
-!!! warning "Sharko v4 is a technical preview, for evaluation and staging environments. It is not supported in production."
+!!! note "Sharko is open source and ready to try on your own clusters."
     Start with the
-    [latest published v4 release](https://github.com/MoranWeissman/sharko/releases/latest)
-    and read the [current limitations](technical-preview.md) before deploying it
-    more widely.
+    [latest published v4 release](https://github.com/MoranWeissman/sharko/releases/latest).
+    Before you run it, read [what we tested and the current limits](technical-preview.md).
 
 ![Adding kyverno from the Marketplace: search, select, preview file changes, and open a pull request.](assets/gifs/add-addon.gif){ loading=lazy }
 <figcaption>Adding kyverno from the Marketplace: search, select, preview file changes, and open a pull request.</figcaption>
@@ -98,8 +97,8 @@ New to these words? See the [Glossary](glossary.md).
 
 ## Project status
 
-Sharko v4 is a technical preview. You can try it on test and staging clusters and tell us
-what you find. Read [Current Limitations and Supported Use](technical-preview.md) to see what
+Sharko v4 is open source and ready to try on your own clusters. Tell us what you find.
+Read [What we tested and current limits](technical-preview.md) to see what
 works today and what does not. Changes in each version are in the
 [Release Notes](release-notes.md).
 

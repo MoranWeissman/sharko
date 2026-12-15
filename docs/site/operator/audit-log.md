@@ -15,7 +15,7 @@ delivering secrets, first-run setup, and incoming webhooks.
     nowhere else. There is no disk, no database, no volume and no log
     stream. Any restart empties it completely. **Do not rely on it as your
     record of what happened.** See
-    [Technical preview](../technical-preview.md#4-the-activity-history-lives-in-memory-and-is-gone-when-sharko-restarts).
+    [What we tested and current limits](../technical-preview.md#4-the-activity-history-lives-in-memory-and-is-gone-when-sharko-restarts).
 
 ## Where the entries go
 
@@ -127,7 +127,7 @@ answer that today.
 
 ## Related
 
-- [Technical preview](../technical-preview.md) — this limit, next to the
+- [What we tested and current limits](../technical-preview.md) — this limit, next to the
   other things to know before you trust Sharko
 - [Troubleshooting](troubleshooting.md) — more help with logs and debugging
 - [Security](security.md) — how Sharko is kept safe, and where it is not

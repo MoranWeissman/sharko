@@ -24,7 +24,7 @@ import (
 // back, and an ArgoCD sync (where `lookup` finds nothing) reset users to admin
 // only with a new random password.
 //
-// From 4.1.1 the users list and the hashes live in objects Sharko makes
+// From 4.2.0 the users list and the hashes live in objects Sharko makes
 // itself at start: the Secret named by SHARKO_AUTH_SECRET_NAME (chart:
 // "<fullname>-auth") and the ConfigMap "<that name>-users". No chart template
 // renders them, so no Helm revision and no ArgoCD sync carries a copy.

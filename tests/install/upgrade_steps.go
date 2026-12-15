@@ -34,7 +34,7 @@ const (
 	pageRollbackUsers = "users added later are missing, and an admin password you have since changed works again"
 	pageRollbackNext  = "Change the admin password again after such a rollback."
 	pageRollbackLater = "A password you picked on the old version after the rollback stops working then."
-	pageBetweenNew    = "a rollback between 4.1.1 and a newer version, or an ArgoCD sync, leaves them as they are"
+	pageBetweenNew    = "a rollback between 4.2.0 and a newer version, or an ArgoCD sync, leaves them as they are"
 	pagePinStays      = "rolling back Sharko does not move it back"
 )
 
@@ -445,7 +445,7 @@ func (u *up) stepP5() {
 // ---------------------------------------------------------------------------
 
 // chartVersion is the version in the candidate chart's own Chart.yaml. The
-// docs line says --version 4.1.0 (an example); the run binds it to this.
+// docs line says --version 4.2.0 (an example); the run binds it to this.
 func (s *suite) candidateChartVersion() string {
 	if v := os.Getenv("INSTALL_CHART_VERSION"); v != "" {
 		return v // the release lane packs the chart with the tag's version

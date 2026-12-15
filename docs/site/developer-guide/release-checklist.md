@@ -70,11 +70,9 @@ itself shows red.
 The GitHub release page title and body are configured in
 `.goreleaser.yaml`, in the `release:` block. For v4.0.0 and forward:
 
-- **The title** carries "— technical preview" after the tag name (via
-  `name_template`), so the download page itself says the release is a
-  preview without an operator needing to read into the body.
-- **The body** opens with a durable warning blockquote stating the
-  technical-preview status, the supported artifact range
+- **The title** is just the tag name (via `name_template`).
+- **The body** opens with a short blockquote saying Sharko is open source and
+  ready to try, pointing at the what-we-tested page, the supported artifact range
   (`v4.0.1`-or-later only), and the fact that earlier releases remain
   retired. This warning sits above the CI-verified ArgoCD tested-range
   line, which follows it with a blank line between them.

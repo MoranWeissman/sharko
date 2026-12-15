@@ -42,7 +42,7 @@ func TestV411NoRenderCarriesUsersOrPasswordHashes(t *testing.T) {
 	}
 }
 
-// The one-time carry. During the upgrade that installs 4.1.1, Helm's
+// The one-time carry. During the upgrade that installs 4.2.0, Helm's
 // three-way patch would drop admin.password from the chart Secret (the old
 // revision had it, the new manifest would not), before Sharko has copied it.
 // So it is carried exactly as it is live, but ONLY until Sharko has made
@@ -82,7 +82,7 @@ func TestV411AdminHashIsCarriedOnlyUntilSharkoOwnsIt(t *testing.T) {
 	if !strings.Contains(before, "admin.password: T0xESEFTSA==") ||
 		!strings.Contains(before, "admin.initialPassword: b2xkcGxhaW4=") {
 		t.Error("before Sharko owns the store, the live admin hash is not carried exactly; " +
-			"the 4.1.1 upgrade would delete it before Sharko copies it")
+			"the 4.2.0 upgrade would delete it before Sharko copies it")
 	}
 	after := render(true)
 	if strings.Contains(after, "admin.password") || strings.Contains(after, "admin.initialPassword") {
@@ -100,7 +100,7 @@ func TestV411UpgradeDocSaysWhatARollbackDoes(t *testing.T) {
 	}
 	doc := strings.Join(strings.Fields(string(raw)), " ")
 	for _, want := range []string{
-		"Helm does not hold a copy of them, so a rollback between 4.1.1 and a newer version, or an ArgoCD sync, leaves them as they are.",
+		"Helm does not hold a copy of them, so a rollback between 4.2.0 and a newer version, or an ArgoCD sync, leaves them as they are.",
 		"So the old version comes up with the users and the admin password it had back then: users added later are missing, and an admin password you have since changed works again.",
 		"Change the admin password again after such a rollback.",
 		"| Users and their roles | the `sharko-auth-users` ConfigMap (made by Sharko, not by the chart) |",
@@ -121,7 +121,7 @@ func TestV411UpgradeDocSaysWhatARollbackDoes(t *testing.T) {
 }
 
 // The rollback to 4.1.0. The old "<fullname>-users" ConfigMap has
-// helm.sh/resource-policy: keep, so a 4.1.1 revision that leaves it out makes
+// helm.sh/resource-policy: keep, so a 4.2.0 revision that leaves it out makes
 // Helm stop tracking it, and `helm rollback` to 4.1.0 then fails with
 // `no ConfigMap with the name "sharko-users" found` (seen live on the
 // throwaway install). So while it is live, every revision lists it again,
@@ -132,7 +132,7 @@ func TestV411OldUsersConfigMapStaysListedSoRollbackWorks(t *testing.T) {
 	cmPath := filepath.Join(chart, "templates", "configmap-users.yaml")
 	body, err := os.ReadFile(cmPath)
 	if err != nil {
-		t.Fatalf("the chart has no configmap-users.yaml, so a 4.1.1 revision does not list the old "+
+		t.Fatalf("the chart has no configmap-users.yaml, so a 4.2.0 revision does not list the old "+
 			"users ConfigMap and helm rollback to 4.1.0 fails: %v", err)
 	}
 	const oldLookup = `(lookup "v1" "ConfigMap" .Release.Namespace (printf "%s-users" (include "sharko.fullname" .)))`
@@ -172,7 +172,7 @@ func TestV411OldUsersConfigMapStaysListedSoRollbackWorks(t *testing.T) {
 	live := render(true)
 	if len(live) != 1 {
 		t.Fatalf("with the old users ConfigMap live, the render lists it %d times, want 1; "+
-			"helm rollback to 4.1.0 fails when a 4.1.1 revision leaves it out", len(live))
+			"helm rollback to 4.1.0 fails when a 4.2.0 revision leaves it out", len(live))
 	}
 	meta, _ := live[0]["metadata"].(map[string]any)
 	ann, _ := meta["annotations"].(map[string]any)

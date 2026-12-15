@@ -124,7 +124,7 @@ func TestResetDefaultSecretName(t *testing.T) {
 	}
 }
 
-// Since 4.1.1 passwords live in "<release>-auth". Two security runbooks
+// Since 4.2.0 passwords live in "<release>-auth". Two security runbooks
 // still sent people to the chart's Secret ("--secret sharko"): reset-admin
 // then wrote a hash nobody reads and printed a password that did not work,
 // in the middle of an incident. No page may say that again.

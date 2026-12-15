@@ -378,7 +378,7 @@ func errText(err error) string {
 // is not empty, or compares the constant against itself, would let the
 // sentence be reworded into something wrong without a single failure.
 func TestTheSentenceIsPinned(t *testing.T) {
-	const want = "Catalog repository URLs in the technical preview must be ones Sharko can read in full: a host, an optional port, and an optional path. User information in the address, a query string, and a fragment are all refused, and so is an address Sharko cannot read. Use a credential-free base URL."
+	const want = "Catalog repository URLs must be ones Sharko can read in full: a host, an optional port, and an optional path. User information in the address, a query string, and a fragment are all refused, and so is an address Sharko cannot read. Use a credential-free base URL."
 	if credsafe.UnsupportedRepoURLMessage != want {
 		t.Errorf("the sentence an operator reads has changed.\n  now:  %s\n  want: %s\n\nIf the wording is meant to move, move it here too and check it still states the RULE rather than claiming a credential was found.", credsafe.UnsupportedRepoURLMessage, want)
 	}
