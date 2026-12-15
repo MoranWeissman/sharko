@@ -17,7 +17,8 @@ import (
 // handleGetProviders godoc
 //
 // @Summary Get providers
-// @Description Returns the configured credentials provider type and connection status
+// @Description Returns the store Sharko reads cluster logins from (configured_provider: type, region, prefix and its connection status, all about that one store),
+// @Description and, separately, the store addon secret values come from (addon_secret_provider: type, region, prefix; null when none is chosen).
 // @Tags system
 // @Produce json
 // @Security BearerAuth
@@ -27,8 +28,16 @@ import (
 func (s *Server) handleGetProviders(w http.ResponseWriter, r *http.Request) {
 	availableTypes := []string{"aws-sm", "k8s-secrets"}
 
-	displayType, displayRegion, displayPrefix := s.providerDisplay()
-	if displayType == "" && displayRegion == "" && displayPrefix == "" && s.credProvider() == nil {
+	// v4.2.1 (RC-420, finding 3): configured_provider describes ONE store —
+	// the cluster-login store — so its name and its "connected" status agree.
+	// It used to take its name from the add-on secret store (providerDisplay)
+	// and its status from a check on the cluster-login store: with logins on
+	// Kubernetes Secrets and add-on secrets on AWS, the page said "AWS
+	// Secrets Manager, Connected" when AWS had never been checked. The
+	// add-on secret store is reported on its own, in addon_secret_provider.
+	displayType, displayRegion, displayPrefix := s.clusterLoginDisplay()
+	addonStore := s.addonSecretStoreDisplay()
+	if displayType == "" && displayRegion == "" && displayPrefix == "" && s.credProvider() == nil && addonStore == nil {
 		writeJSON(w, http.StatusOK, map[string]interface{}{
 			"configured_provider": nil,
 			"available_types":     availableTypes,
@@ -80,9 +89,43 @@ func (s *Server) handleGetProviders(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"configured_provider": providerInfo,
-		"available_types":     availableTypes,
+		"configured_provider":   providerInfo,
+		"addon_secret_provider": addonStore,
+		"available_types":       availableTypes,
 	})
+}
+
+// clusterLoginDisplay returns the (type, region, prefix) of the store Sharko
+// reads cluster logins from — the same store whose HealthCheck gives
+// GET /providers its status. With no type set, an install that fell back to
+// reading ArgoCD's own cluster Secrets (the in-cluster auto-default) reports
+// "argocd", which is what it is really using.
+func (s *Server) clusterLoginDisplay() (typ, region, prefix string) {
+	if cfg := s.clusterTestCfg(); cfg != nil {
+		typ, region, prefix = cfg.Type, cfg.Region, cfg.Prefix
+	}
+	if typ == "" {
+		if _, isArgoCD := s.credProvider().(*providers.ArgoCDProvider); isArgoCD {
+			typ = "argocd"
+		}
+	}
+	return typ, region, prefix
+}
+
+// addonSecretStoreDisplay returns the store addon secret values come from,
+// as shown in GET /providers, or nil when none is chosen. It is not
+// health-checked here: building that store's client on every page load is
+// what the Test button and the secret delivery job are for.
+func (s *Server) addonSecretStoreDisplay() map[string]interface{} {
+	cfg := s.addonSecretCfg()
+	if cfg == nil || cfg.Type == "" {
+		return nil
+	}
+	return map[string]interface{}{
+		"type":   cfg.Type,
+		"region": cfg.Region,
+		"prefix": cfg.Prefix,
+	}
 }
 
 // handleTestProvider godoc

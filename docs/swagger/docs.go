@@ -7583,7 +7583,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns the configured credentials provider type and connection status",
+                "description": "Returns the store Sharko reads cluster logins from (configured_provider: type, region, prefix and its connection status, all about that one store),\nand, separately, the store addon secret values come from (addon_secret_provider: type, region, prefix; null when none is chosen).",
                 "produces": [
                     "application/json"
                 ],
