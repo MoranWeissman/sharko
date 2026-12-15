@@ -1029,101 +1029,110 @@ var serveCmd = &cobra.Command{
 		// Always wire write-API deps — credProvider may be nil if no provider is configured.
 		srv.SetWriteAPIDeps(credProvider, addonCfgPtr, clusterTestCfgPtr, repoPaths, gitopsCfg)
 
-		// Secret reconciler — reconciles addon secrets on remote clusters.
-		// Consumes the canonical AddonSecretProviderConfig that the
-		// connection-parsing layer fanned out above; no translation.
+		// Secret reconciler — delivers addon secrets to remote clusters.
+		//
+		// It reads both stores LIVE from the server (SetLiveProviders below):
+		// the cluster-login router and the add-on secret store setting the
+		// Settings page saves. It used to be built from the start-time
+		// copies, so a store chosen or changed in Settings never reached it
+		// until a restart, and on a fresh install (store chosen after start)
+		// it was never built at all, so every secret action answered 503
+		// (RC-420, finding 2 — the same bug R2-1 fixed for the cluster
+		// reconciler below).
+		//
+		// Inside a cluster it is ALWAYS started; a pass with no store chosen
+		// yet skips quietly. Outside a cluster it starts only when an add-on
+		// secret store was chosen before start (see secretJobShouldStart).
 		//
 		// secretRecon is hoisted to this scope (mirrors clusterRecon below)
 		// so the prTracker.SetOnMergeFn fan-out further down can nudge it
 		// immediately after a merge — see the comment there for why.
 		var secretRecon *secrets.Reconciler
-		if credProvider != nil && addonCfgPtr != nil {
-			secretProvider, spErr := providers.NewAddonSecretProvider(*addonCfgPtr)
-			if spErr != nil {
-				slog.Warn("could not create secret provider for reconciler", "error", spErr)
-			} else {
-				reconcileInterval := getEnvDefault("SHARKO_SECRET_RECONCILE_INTERVAL", "5m")
-				dur, parseErr := time.ParseDuration(reconcileInterval)
-				if parseErr != nil {
-					dur = 5 * time.Minute
-					warnUnreadableSetting("SHARKO_SECRET_RECONCILE_INTERVAL", dur)
-				}
-
-				parser := config.NewParser()
-				baseBranch := gitopsCfg.BaseBranch
-				if baseBranch == "" {
-					baseBranch = "main"
-				}
-
-				gitReaderFn := func() secrets.GitReader {
-					gp, err := connSvc.GetActiveGitProvider()
-					if err != nil {
-						return nil
-					}
-					return gp
-				}
-
-				reconciler := secrets.NewReconciler(
-					credProvider,
-					secretProvider,
-					gitReaderFn,
-					remoteclient.NewClientFromKubeconfig,
-					parser,
-					baseBranch,
-					repoPaths.ManagedClusters,
-					dur,
-				)
-				srv.SetSecretReconciler(reconciler)
-				secretRecon = reconciler
-				// P2-C5: the raw provider type string ("aws-sm",
-				// "k8s-secrets", ...) stamped verbatim into every
-				// addon-values Secret's sharko.dev/source provenance
-				// annotation.
-				reconciler.SetSourceType(addonCfgPtr.Type)
-
-				// Wire audit callback so reconcile events appear in GET /api/v1/audit.
-				auditLog := srv.AuditLog()
-				reconciler.SetAuditFunc(func(clusterName string, created, updated int) {
-					auditLog.Add(audit.Entry{
-						Level:    "info",
-						Event:    "secret_push",
-						User:     "sharko",
-						Action:   "push",
-						Resource: fmt.Sprintf("secrets reconciled — created: %d, updated: %d", created, updated),
-						Source:   "reconciler",
-						Result:   "success",
-					})
-				})
-
-				// Wire per-item audit callback — one entry per addon-values
-				// secret actually created or updated (never for an
-				// unchanged check), Resource shaped so the System page's
-				// addon_values_secrets rows can join onto it the same way
-				// cluster_connection_secrets rows already join onto
-				// "cluster:<name>" entries (internal/api/system_managed_secrets.go).
-				reconciler.SetItemAuditFunc(func(cluster, addon string, outcome secrets.ItemOutcome) {
-					event := "addon_secret_updated"
-					detail := "secret updated"
-					if outcome == secrets.ItemOutcomeCreated {
-						event = "addon_secret_created"
-						detail = "secret created"
-					}
-					auditLog.Add(audit.Entry{
-						Level:    "info",
-						Event:    event,
-						User:     "sharko",
-						Action:   "push",
-						Resource: fmt.Sprintf("cluster:%s/addon:%s", cluster, addon),
-						Source:   "reconciler",
-						Result:   "success",
-						Detail:   detail,
-					})
-				})
-
-				reconciler.Start()
-				defer reconciler.Stop()
-				slog.Info("secret reconciler started", "interval", dur)
+		_, inClusterProbeErr := rest.InClusterConfig()
+		if secretJobShouldStart(inClusterProbeErr == nil, addonCfgPtr) {
+			reconcileInterval := getEnvDefault("SHARKO_SECRET_RECONCILE_INTERVAL", "5m")
+			dur, parseErr := time.ParseDuration(reconcileInterval)
+			if parseErr != nil {
+				dur = 5 * time.Minute
+				warnUnreadableSetting("SHARKO_SECRET_RECONCILE_INTERVAL", dur)
 			}
+
+			parser := config.NewParser()
+			baseBranch := gitopsCfg.BaseBranch
+			if baseBranch == "" {
+				baseBranch = "main"
+			}
+
+			gitReaderFn := func() secrets.GitReader {
+				gp, err := connSvc.GetActiveGitProvider()
+				if err != nil {
+					return nil
+				}
+				return gp
+			}
+
+			// nil, nil: the two stores are never taken from start-time
+			// values. SetLiveProviders wires the live lookups.
+			reconciler := secrets.NewReconciler(
+				nil,
+				nil,
+				gitReaderFn,
+				remoteclient.NewClientFromKubeconfig,
+				parser,
+				baseBranch,
+				repoPaths.ManagedClusters,
+				dur,
+			)
+			// Live, like the cluster reconciler's Deps.Vault: every use
+			// reads the server's CURRENT stores. The sharko.dev/source
+			// provenance annotation (P2-C5) takes its type from the same
+			// live setting, so it always names the store actually read.
+			reconciler.SetLiveProviders(srv.ClusterCredsRouter, srv.AddonSecretProviderConfig)
+			srv.SetSecretReconciler(reconciler)
+			secretRecon = reconciler
+
+			// Wire audit callback so reconcile events appear in GET /api/v1/audit.
+			auditLog := srv.AuditLog()
+			reconciler.SetAuditFunc(func(clusterName string, created, updated int) {
+				auditLog.Add(audit.Entry{
+					Level:    "info",
+					Event:    "secret_push",
+					User:     "sharko",
+					Action:   "push",
+					Resource: fmt.Sprintf("secrets reconciled — created: %d, updated: %d", created, updated),
+					Source:   "reconciler",
+					Result:   "success",
+				})
+			})
+
+			// Wire per-item audit callback — one entry per addon-values
+			// secret actually created or updated (never for an
+			// unchanged check), Resource shaped so the System page's
+			// addon_values_secrets rows can join onto it the same way
+			// cluster_connection_secrets rows already join onto
+			// "cluster:<name>" entries (internal/api/system_managed_secrets.go).
+			reconciler.SetItemAuditFunc(func(cluster, addon string, outcome secrets.ItemOutcome) {
+				event := "addon_secret_updated"
+				detail := "secret updated"
+				if outcome == secrets.ItemOutcomeCreated {
+					event = "addon_secret_created"
+					detail = "secret created"
+				}
+				auditLog.Add(audit.Entry{
+					Level:    "info",
+					Event:    event,
+					User:     "sharko",
+					Action:   "push",
+					Resource: fmt.Sprintf("cluster:%s/addon:%s", cluster, addon),
+					Source:   "reconciler",
+					Result:   "success",
+					Detail:   detail,
+				})
+			})
+
+			reconciler.Start()
+			defer reconciler.Stop()
+			slog.Info("secret reconciler started", "interval", dur)
 		}
 
 		// ArgoCD Manager — declared here so it's accessible in the argocd-secrets
@@ -1904,4 +1913,24 @@ func checkStaticDir(dir string) error {
 		return errors.New(staticDirNoIndexSentence(dir))
 	}
 	return nil
+}
+
+// secretJobShouldStart decides whether the add-on secret delivery job is
+// started at all.
+//
+// Inside a Kubernetes cluster: always. The job reads its stores live, and a
+// pass with no store chosen yet skips quietly, so there is nothing to wait
+// for. Before v4.2.1 it started only when both stores were already there at
+// start, which a fresh install never has — the store is chosen in Settings
+// after start — so every secret action answered 503 until a restart (RC-420,
+// finding 2).
+//
+// Outside a cluster (a local `sharko serve`): only when an add-on secret
+// store was chosen before start, as before. The 503 hint
+// (internal/api secretsEngineNotRunningHint) says exactly this.
+func secretJobShouldStart(inCluster bool, addonCfg *providers.AddonSecretProviderConfig) bool {
+	if inCluster {
+		return true
+	}
+	return addonCfg != nil && addonCfg.Type != ""
 }

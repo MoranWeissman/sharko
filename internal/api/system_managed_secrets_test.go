@@ -838,6 +838,17 @@ func TestAddonValuesSecretCheckFailureSentence_NeverEchoesRawText(t *testing.T) 
 			`fetching "other-ns/creds/api-key" from provider: secret path refused: "other-ns/creds/api-key" points at namespace "other-ns", but this Kubernetes secrets connection is only allowed to read secrets in namespace "sharko"`,
 			`"other-ns/creds/api-key" points at namespace "other-ns", but this Kubernetes secrets connection is only allowed to read secrets in namespace "sharko"`,
 		},
+		{
+			// v4.2.1 (RC-420, finding 2): secrets.ErrNoSecretsStore's text.
+			"no secrets store chosen yet",
+			`no secrets store is chosen yet — choose one in Settings → Secrets Provider`,
+			"No secrets store is chosen yet. Choose one in Settings → Secrets Provider.",
+		},
+		{
+			"secrets store chosen but cannot be opened",
+			`could not open the secrets store: unsupported addon secret provider type "vault"`,
+			"Sharko couldn't open the secrets store chosen in Settings → Secrets Provider. Check that setting, then try again.",
+		},
 	}
 
 	for _, tc := range cases {

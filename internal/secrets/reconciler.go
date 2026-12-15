@@ -208,6 +208,11 @@ type ItemAuditFunc func(cluster, addon string, outcome ItemOutcome)
 //  2. Explicit Trigger() call (e.g. after a webhook push)
 //  3. Initial run on Start()
 type Reconciler struct {
+	// credProvider and secretProvider are the stores the job was built
+	// with. Production wiring passes nil for both and calls
+	// SetLiveProviders, so every use reads the server's CURRENT stores
+	// (live_stores.go). Never read these two fields directly: go through
+	// clusterCredentials and valuesStore.
 	credProvider        providers.ClusterCredentialsProvider
 	secretProvider      providers.SecretProvider
 	gitReader           func() GitReader // lazy — resolved from active connection
@@ -223,6 +228,16 @@ type Reconciler struct {
 	// Optional audit callbacks — set via SetAuditFunc / SetItemAuditFunc.
 	auditFn     AuditFunc
 	itemAuditFn ItemAuditFunc
+
+	// Live store lookups (live_stores.go). Set once, before Start.
+	liveCredsFn      func() *providers.ClusterCredsRouter
+	liveValuesCfgFn  func() *providers.AddonSecretProviderConfig
+	buildValuesStore func(providers.AddonSecretProviderConfig) (providers.SecretProvider, error)
+	// valuesMu guards the add-on store built from the live setting, so it
+	// is built again only when the setting changes.
+	valuesMu       sync.Mutex
+	valuesCache    providers.SecretProvider
+	valuesCacheCfg providers.AddonSecretProviderConfig
 
 	// Last reconcile stats (protected by mu)
 	mu         sync.RWMutex
@@ -384,6 +399,7 @@ func NewReconciler(
 		interval:            interval,
 		triggerCh:           make(chan struct{}, 1),
 		stopCh:              make(chan struct{}),
+		buildValuesStore:    providers.NewAddonSecretProvider,
 	}
 }
 
@@ -689,6 +705,25 @@ func (r *Reconciler) reconcile() {
 		return
 	}
 
+	// 1b. Where do the values come from? Read live (live_stores.go), so a
+	// store chosen in Settings after start is used by the very next pass.
+	// None chosen yet is a setup state, like no Git connection: skip
+	// quietly. A store that is chosen but cannot be opened is a real
+	// failure of this run, and lands in the status like a plan failure.
+	if _, _, storeErr := r.valuesStore(); storeErr != nil {
+		if errors.Is(storeErr, ErrNoSecretsStore) {
+			log.Info("[secrets] no secrets store chosen yet — skipping this pass")
+			return
+		}
+		stats.Errors = 1
+		r.recordRun(start, stats, []string{storeErr.Error()}, "")
+		log.Error("[secrets] could not open the secrets store — nothing was pushed this run", "error", storeErr)
+		metrics.ReconcilerRuns.WithLabelValues(engineAddonValues, "failure").Inc()
+		metrics.ReconcilerDuration.WithLabelValues(engineAddonValues).Observe(time.Since(start).Seconds())
+		metrics.ReconcilerLastRun.WithLabelValues(engineAddonValues).Set(float64(time.Now().Unix()))
+		return
+	}
+
 	// 2. Work out what should be pushed where, on whichever repo layout
 	// this is.
 	//
@@ -743,7 +778,7 @@ func (r *Reconciler) reconcile() {
 	var errCluster string
 	for _, w := range plan.work {
 		stats.Checked++
-		outcome, err := r.reconcileSecret(ctx, &stats, w.clusterName, w.credLookup, w.addon, w.push)
+		outcome, err := r.reconcileSecret(ctx, &stats, w.cluster(), w.addon, w.push)
 
 		key := ItemKey{Cluster: w.clusterName, Addon: w.addon}
 		rec := ItemRecord{LastChecked: time.Now(), Outcome: outcome, Push: w.push}
@@ -1011,8 +1046,18 @@ type secretWork struct {
 	// stored secretPath when the cluster record has one, else the plain
 	// name (shared resolver, V2-cleanup-55.1).
 	credLookup string
-	addon      string
-	push       models.AddonSecretRef
+	// credsSource and roleARN come from the cluster's record in Git: how
+	// its login was registered, and its own IAM role. The credential router
+	// needs both (live_stores.go).
+	credsSource string
+	roleARN     string
+	addon       string
+	push        models.AddonSecretRef
+}
+
+// cluster returns the cluster half of w, for the credential lookup.
+func (w secretWork) cluster() clusterRef {
+	return clusterRef{name: w.clusterName, credLookup: w.credLookup, credsSource: w.credsSource, roleARN: w.roleARN}
 }
 
 // pushPlan is everything one reconcile pass intends to do.
@@ -1058,6 +1103,14 @@ type pushPlan struct {
 type clusterRef struct {
 	name       string
 	credLookup string
+	// credsSource and roleARN: see secretWork.
+	credsSource string
+	roleARN     string
+}
+
+// clusterRefOf builds the clusterRef for one cluster record from Git.
+func clusterRefOf(c models.Cluster) clusterRef {
+	return clusterRef{name: c.Name, credLookup: c.CredentialLookupKey(), credsSource: c.CredsSource, roleARN: c.RoleARN}
 }
 
 // planPushes reads the connected repo and works out every secret that
@@ -1148,7 +1201,7 @@ func (r *Reconciler) planV3(ctx context.Context, gr GitReader, catalogData []byt
 		return plan, fmt.Errorf("could not read %s: %w", r.managedClustersPath, err)
 	}
 	for _, cluster := range clusters {
-		plan.clusters = append(plan.clusters, clusterRef{name: cluster.Name, credLookup: cluster.CredentialLookupKey()})
+		plan.clusters = append(plan.clusters, clusterRefOf(cluster))
 		for label, value := range cluster.Labels {
 			// Same reading the cluster reconciler uses: legacy "true" means
 			// enabled, "false" means disabled. Anything that does not say
@@ -1169,6 +1222,8 @@ func (r *Reconciler) planV3(ctx context.Context, gr GitReader, catalogData []byt
 				plan.work = append(plan.work, secretWork{
 					clusterName: cluster.Name,
 					credLookup:  cluster.CredentialLookupKey(),
+					credsSource: cluster.CredsSource,
+					roleARN:     cluster.RoleARN,
 					addon:       enabled.AddonName,
 					push:        ref,
 				})
@@ -1222,7 +1277,7 @@ func (r *Reconciler) planV4(ctx context.Context, gr GitReader, catalogData []byt
 		return plan, fmt.Errorf("could not read %s: %w", config.V4ManagedClustersPath, err)
 	}
 	for _, cluster := range clusters {
-		plan.clusters = append(plan.clusters, clusterRef{name: cluster.Name, credLookup: cluster.CredentialLookupKey()})
+		plan.clusters = append(plan.clusters, clusterRefOf(cluster))
 	}
 
 	for _, cluster := range clusters {
@@ -1268,6 +1323,8 @@ func (r *Reconciler) planV4(ctx context.Context, gr GitReader, catalogData []byt
 				plan.work = append(plan.work, secretWork{
 					clusterName: cluster.Name,
 					credLookup:  cluster.CredentialLookupKey(),
+					credsSource: cluster.CredsSource,
+					roleARN:     cluster.RoleARN,
 					addon:       addonName,
 					push:        ref,
 				})
@@ -1345,10 +1402,12 @@ func enabledAddonNames(spec models.ClusterAddonsSpec) []string {
 func (r *Reconciler) reconcileSecret(
 	ctx context.Context,
 	stats *ReconcileStats,
-	clusterName, credLookup, addonName string,
+	cluster clusterRef,
+	addonName string,
 	ref models.AddonSecretRef,
 ) (ItemOutcome, error) {
 	log := logging.LoggerFromContext(ctx)
+	clusterName := cluster.name
 
 	// A half-written definition would otherwise surface as a confusing
 	// Kubernetes API error (a Secret with no name, or no namespace to put
@@ -1361,7 +1420,7 @@ func (r *Reconciler) reconcileSecret(
 
 	// Get kubeconfig for the cluster.
 	log.Info("[reconciler] connecting to cluster", "cluster", clusterName)
-	creds, err := r.credProvider.GetCredentials(credLookup)
+	creds, err := r.clusterCredentials(cluster)
 	if err != nil {
 		return ItemOutcomeError, fmt.Errorf("getting credentials: %w", err)
 	}
@@ -1390,9 +1449,15 @@ func (r *Reconciler) reconcileSecret(
 	}
 
 	// Fetch desired values from the secrets provider and compute a hash.
+	// The store is read live, and its type is what the provenance
+	// annotation names, so the two can never disagree.
+	valuesStore, sourceType, err := r.valuesStore()
+	if err != nil {
+		return ItemOutcomeError, err
+	}
 	desiredData := make(map[string][]byte)
 	for key, providerPath := range ref.Keys {
-		val, err := r.secretProvider.GetSecretValue(ctx, providerPath)
+		val, err := valuesStore.GetSecretValue(ctx, providerPath)
 		if err != nil {
 			return ItemOutcomeError, fmt.Errorf("fetching %q from provider: %w", providerPath, err)
 		}
@@ -1411,7 +1476,7 @@ func (r *Reconciler) reconcileSecret(
 			"cluster", clusterName, "addon", addonName,
 			"secret", ref.SecretName, "namespace", ref.Namespace,
 		)
-		provenance := remoteclient.ValuesProvenanceAnnotations(addonName, r.sourceType, time.Now())
+		provenance := remoteclient.ValuesProvenanceAnnotations(addonName, sourceType, time.Now())
 		if createErr := remoteclient.EnsureSecret(ctx, client, ref.Namespace, ref.SecretName, desiredData, provenance); createErr != nil {
 			// A Secret that appeared between this Get and the create, owned
 			// by somebody else — the choke point refused it, and so does
@@ -1465,7 +1530,7 @@ func (r *Reconciler) reconcileSecret(
 	log.Warn("[secrets] the value in the store is different from the Secret on the cluster, updating",
 		"cluster", clusterName, "addon", addonName, "secret", ref.SecretName,
 	)
-	updateProvenance := remoteclient.ValuesProvenanceAnnotations(addonName, r.sourceType, time.Now())
+	updateProvenance := remoteclient.ValuesProvenanceAnnotations(addonName, sourceType, time.Now())
 	if updateErr := remoteclient.EnsureSecret(ctx, client, ref.Namespace, ref.SecretName, desiredData, updateProvenance); updateErr != nil {
 		// Belt and braces: the ownership gate above already returned for a
 		// foreign Secret, so this only fires if the label was stripped
@@ -1612,6 +1677,10 @@ func (r *Reconciler) CheckAll(ctx context.Context) error {
 	if gr == nil {
 		return ErrNoGitConnection
 	}
+	// No store chosen (or it cannot be opened): nothing can be checked.
+	if _, _, storeErr := r.valuesStore(); storeErr != nil {
+		return storeErr
+	}
 	plan, err := r.planPushes(ctx, gr)
 	if err != nil {
 		return fmt.Errorf("could not read the addon catalog or managed clusters list: %w", err)
@@ -1694,7 +1763,7 @@ func (r *Reconciler) checkWork(ctx context.Context, w secretWork) (ItemOutcome, 
 		return "", checkErr
 	}
 
-	creds, err := r.credProvider.GetCredentials(w.credLookup)
+	creds, err := r.clusterCredentials(w.cluster())
 	if err != nil {
 		// The %w wrap stays, so itemFailureReason still buckets this as
 		// "credentials" and the caller still sees the typed cause. What
@@ -1749,9 +1818,14 @@ func (r *Reconciler) checkWork(ctx context.Context, w secretWork) (ItemOutcome, 
 		return ItemOutcomeForeign, nil
 	}
 
+	valuesStore, _, storeErr := r.valuesStore()
+	if storeErr != nil {
+		r.recordItemCheck(clusterName, addonName, w.push, ItemOutcomeError, storeErr.Error())
+		return "", storeErr
+	}
 	desiredData := make(map[string][]byte, len(w.push.Keys))
 	for key, providerPath := range w.push.Keys {
-		val, valErr := r.secretProvider.GetSecretValue(ctx, providerPath)
+		val, valErr := valuesStore.GetSecretValue(ctx, providerPath)
 		if valErr != nil {
 			checkErr := fmt.Errorf("fetching %q from the secrets provider: %w", providerPath, valErr)
 			r.recordItemCheck(clusterName, addonName, w.push, ItemOutcomeError, checkErr.Error())

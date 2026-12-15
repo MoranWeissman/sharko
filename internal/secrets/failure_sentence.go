@@ -35,6 +35,12 @@ func FailureSentence(raw string) string {
 	switch {
 	case raw == "":
 		return ""
+	// The two store cases come first: their raw text can contain the word
+	// "provider", which the generic store-fetch case below matches on.
+	case strings.Contains(raw, "no secrets store is chosen yet"):
+		return "No secrets store is chosen yet. Choose one in Settings → Secrets Provider."
+	case strings.Contains(raw, "could not open the secrets store"):
+		return "Sharko couldn't open the secrets store chosen in Settings → Secrets Provider. Check that setting, then click Refresh."
 	case strings.Contains(raw, "the secret definition in the catalog has no"):
 		return "One of the secret definitions in the catalog is incomplete. Fix it in the catalog, then click Refresh."
 	case strings.Contains(raw, "skip certificate checks"):

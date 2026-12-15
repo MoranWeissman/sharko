@@ -300,7 +300,11 @@ import (
 // workers) and cmd/sharko/catalog_verify.go (runs that check in the
 // background after the port opens). Both log, and their sites that carry an
 // error are in the list below. Neither searches for credential characters.
-const wantSweptGoFiles = 494
+//
+// 495 since v4.2.1 (F-421) made the add-on secret delivery job read its
+// stores live: internal/secrets/live_stores.go. It logs nothing and does not
+// search for credential characters.
+const wantSweptGoFiles = 495
 
 // logGuardSites is THE LIST. Every slog call in the swept directories that
 // touches an error or an opaque payload appears here exactly once, keyed by
@@ -567,6 +571,7 @@ var logGuardSites = []logGuardSite{
 	{file: "internal/api/catalog_org.go", fn: "handleDeleteOrgCatalogAddon", msg: "[catalog] could not remove every Secret of the add-on being removed — those stay as leftovers", carriers: "ident:cerr", verdict: "sink"},
 	{file: "internal/secrets/reconciler.go", fn: "CheckAll", msg: "[secrets] could not check this addon-values secret — carrying on with the rest", carriers: "ident:checkErr", verdict: "sink"},
 	{file: "internal/secrets/reconciler.go", fn: "reconcile", msg: "[secrets] could not work out which secrets to push — nothing was pushed this run", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/secrets/reconciler.go", fn: "reconcile", msg: "[secrets] could not open the secrets store — nothing was pushed this run", carriers: "ident:storeErr", verdict: "sink"},
 	{file: "internal/secrets/scan_namespaces.go", fn: "loadNamespaceRecord", msg: "[secrets] orphan scan: could not read the saved list of addon secret namespaces — using what this server has seen so far, and not saving until it can be read", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/secrets/scan_namespaces.go", fn: "saveNamespaceRecord", msg: "[secrets] orphan scan: could not save the list of addon secret namespaces — it is kept in memory and saved on a later pass", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/service/addon.go", fn: "GetAddonDetail", msg: "could not fetch applicationset status", carriers: "ident:err", verdict: "sink"},

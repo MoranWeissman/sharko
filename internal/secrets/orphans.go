@@ -125,7 +125,7 @@ func (r *Reconciler) scanOrphans(ctx context.Context, plan pushPlan, mayDelete b
 			continue
 		}
 
-		creds, err := r.credProvider.GetCredentials(c.credLookup)
+		creds, err := r.clusterCredentials(c)
 		if err != nil {
 			// A credentials-backend error's own text never reaches this log
 			// line; credsafe.Sentence swaps in the fixed sentence for exactly
@@ -333,15 +333,15 @@ func (r *Reconciler) DeleteOrphanedSecret(ctx context.Context, clusterName, name
 	// own) — falls back to the cluster's own name when a fresh read no
 	// longer lists it (e.g. deregistered since the scan), matching the
 	// no-SecretPath-override default everywhere else in this file.
-	credLookup := clusterName
+	target := clusterRef{name: clusterName, credLookup: clusterName}
 	for _, c := range plan.clusters {
 		if c.name == clusterName {
-			credLookup = c.credLookup
+			target = c
 			break
 		}
 	}
 
-	creds, err := r.credProvider.GetCredentials(credLookup)
+	creds, err := r.clusterCredentials(target)
 	if err != nil {
 		return fmt.Errorf("getting credentials for cluster %q: %w", clusterName, err)
 	}
@@ -464,7 +464,7 @@ func (r *Reconciler) CleanUpSwitchedOffAddon(ctx context.Context, addon string) 
 		if len(namespaces) == 0 {
 			continue
 		}
-		creds, err := r.credProvider.GetCredentials(c.credLookup)
+		creds, err := r.clusterCredentials(c)
 		if err != nil {
 			log.Warn("[secrets] clean-up of a removed addon: could not get credentials — leaving this cluster's Secret as a leftover",
 				"cluster", c.name, "addon", addon, "error", credsafe.Sentence(err))

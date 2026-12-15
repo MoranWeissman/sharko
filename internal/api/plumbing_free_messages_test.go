@@ -54,8 +54,18 @@ func TestPlumbingFreeMessages_ExactText(t *testing.T) {
 		{
 			name:  "secretsEngineNotRunningHint",
 			got:   secretsEngineNotRunningHint,
-			want:  "Choose a secrets backend in Settings → Secrets Provider, or POST /api/v1/connections/ with the backend config. The engine that reads addon secrets from Git starts once a backend is configured.",
+			want:  "Outside a Kubernetes cluster, this part runs only if a secrets store was chosen before Sharko started. Choose one in Settings → Secrets Provider and restart Sharko, or install Sharko in a cluster with its Helm chart, where it always runs.",
 			outOf: "the git-backed secrets engine starts with it",
+		},
+		{
+			// v4.2.1: the hint before this one promised something the code
+			// did not do — the engine did NOT start when a backend was
+			// configured later, only after a restart (RC-420, finding 2).
+			// Banned by its exact words so it cannot come back.
+			name:  "secretsEngineNotRunningHint (v4.2.1)",
+			got:   secretsEngineNotRunningHint,
+			want:  "Outside a Kubernetes cluster, this part runs only if a secrets store was chosen before Sharko started. Choose one in Settings → Secrets Provider and restart Sharko, or install Sharko in a cluster with its Helm chart, where it always runs.",
+			outOf: "starts once a backend is configured",
 		},
 	}
 

@@ -50,7 +50,7 @@ var ErrAddonNotInGit = errors.New("Git does not define an addon-values secret fo
 // into ErrForeignSecret; SyncCluster leaves the row alone and moves on).
 func (r *Reconciler) syncWork(ctx context.Context, w secretWork) (ItemOutcome, error) {
 	stats := &ReconcileStats{}
-	outcome, syncErr := r.reconcileSecret(ctx, stats, w.clusterName, w.credLookup, w.addon, w.push)
+	outcome, syncErr := r.reconcileSecret(ctx, stats, w.cluster(), w.addon, w.push)
 
 	// credsafe.Sentence, not syncErr.Error(). This is the third writer of
 	// ItemRecord.Error and it was the only one that skipped it — the periodic
