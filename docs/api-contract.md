@@ -1534,13 +1534,21 @@ Aggregated cluster health.
 
 ### GET /api/v1/providers — List Secrets Providers
 
+`configured_provider` is the store Sharko reads cluster logins from. `addon_secret_provider` is the store add-on secret values come from (`null` when none is chosen).
+
 **Response (200 OK):**
 ```json
 {
   "configured_provider": {
     "type": "aws-sm",
     "region": "eu-west-1",
+    "prefix": "sharko/",
     "status": "connected"
+  },
+  "addon_secret_provider": {
+    "type": "aws-sm",
+    "region": "eu-west-1",
+    "prefix": "sharko/"
   },
   "available_types": ["aws-sm", "k8s-secrets"]
 }
