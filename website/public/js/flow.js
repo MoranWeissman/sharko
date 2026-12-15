@@ -87,6 +87,7 @@
       sc.clusters[name] = { a: a, title: $('title', a), rect: $('.plabel rect', a), text: $('.plabel text', a), ring: ring, branch: $('[data-flow-branches] path[data-cluster="' + name + '"]', svg), t: t };
     });
     $$('a[data-part]', svg).forEach(function (a) { sc.parts[a.getAttribute('data-part')] = a; });
+    $$('.focus-ring', svg).forEach(function (r) { r.setAttribute('height', +r.getAttribute('height') + 10); r.setAttribute('y', +r.getAttribute('y') - 3); });
     sc.argo = $('.argo', svg);
     sc.gitText = $('[data-v="gitfile"]', svg);
     sc.lbl = $('.tag-lbl', svg);
@@ -162,7 +163,9 @@
         o.a.classList.toggle('picked', on);
         o.rect.setAttribute('class', on ? 'tg tg-brass' : 'pl-bg');
         o.text.setAttribute('class', 'tl mid' + (on ? ' tl-ink' : ''));
-        o.title.textContent = c + (on ? ': gets ' + S.addon + '. Read what a cluster is.' : ': not changed. Read what a cluster is.');
+        var nm = c + (on ? ': gets ' + S.addon : ': not changed');
+        o.title.textContent = nm + '. Read what a cluster is.';
+        o.a.setAttribute('aria-label', nm);
       });
     });
   }
@@ -308,6 +311,7 @@
   var closeBtn = h('button', 'btn btn-alt btn-sm panel-close', panel, 'Close'); closeBtn.type = 'button';
   status = h('p', 'panel-status', panel);
   panel.insertBefore(status, panel.querySelector('dl'));
+  panel.insertBefore(closeBtn, panel.firstChild);
   function showPanel(key, from) {
     openKey = key; openFrom = from;
     dts.forEach(function (d, i) { var on = d.getAttribute('data-part') === key; d.hidden = !on; dds[i].hidden = !on; });
@@ -317,6 +321,7 @@
       status.textContent = c + (S.picked[c] ? ': gets ' + S.addon + '. ArgoCD installs it here after the merge.' : ': not picked, so it stays as it is.');
       status.hidden = false;
     } else status.hidden = true;
+    panel.classList.toggle('is-cluster', key === 'cluster');
     panel.classList.add('open'); hint.hidden = true;
     $$('a[data-part]').forEach(function (a) { a.setAttribute('aria-expanded', String(a === from)); });
   }
