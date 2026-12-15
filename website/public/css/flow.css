@@ -1,0 +1,110 @@
+/* The "how it works" picture: controls, motion, panel. Loads after site.css.
+   With JavaScript off none of the .flow-on rules apply and the page reads as a list. */
+
+.nojs-only { display: inline; }
+.js-only[hidden], .nojs-only[hidden] { display: none; }
+
+/* ---------- controls ---------- */
+.flow-controls { margin-top: 28px; }
+.ctl-row { display: flex; flex-wrap: wrap; gap: 20px 48px; }
+.ctl-label { font: 700 var(--step-m1)/1.3 Quicksand, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
+:root[data-theme="dark"] .ctl-label { color: var(--body); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ctl-label { color: var(--body); } }
+.chips { display: flex; flex-wrap: wrap; gap: 10px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 18px 8px 14px;
+  background: var(--bg); color: var(--head); border: 2px solid var(--line); border-radius: 999px; cursor: pointer;
+  font: 700 var(--step-0)/1 Quicksand, sans-serif;
+  transition: transform 300ms var(--ease-pop), box-shadow 250ms, background-color 150ms;
+}
+.chip .mono { font: 600 var(--step-m1)/1 var(--mono); }
+.chip-dot { width: 16px; height: 16px; flex: none; border: 2px solid var(--line); border-radius: 50%; background: transparent; position: relative; }
+.chip-dot.sq { border-radius: 5px; }
+.chip:hover { transform: translateY(-3px); box-shadow: 0 4px 0 var(--shadow); background: var(--hover); }
+.chip[aria-pressed="true"] { background: var(--brass); color: #0a2a4a; border-color: #0a2a4a; transform: translateY(2px); box-shadow: inset 0 2px 0 rgb(10 42 74 / 0.25); }
+.chip[aria-pressed="true"] .chip-dot { background: #0a2a4a; border-color: #0a2a4a; }
+.chip[aria-pressed="true"] .chip-dot::after { content: ""; position: absolute; left: 3.5px; top: 1px; width: 4px; height: 8px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.chip.bump { animation: bump 400ms var(--ease-pop) 1; }
+@keyframes bump { 0% { transform: translateY(2px) scale(1); } 40% { transform: translateY(2px) scale(1.08); } 100% { transform: translateY(2px) scale(1); } }
+
+/* ---------- transport: one row at every width ---------- */
+.flow-transport { display: flex; flex-wrap: wrap; gap: 10px 8px; align-items: center; }
+.flow-transport[hidden] { display: none; }
+.flow-transport > .btn { flex: 0 0 auto; margin: 0; }
+.flow-transport .t-play { flex: 1 1 auto; min-width: 132px; }
+.stabs { display: flex; flex: 1 0 100%; gap: 8px; margin-top: 2px; }
+.stab { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; min-width: 44px; padding: 4px; justify-content: center; background: transparent; border: 0; border-radius: 999px; cursor: pointer; color: var(--head); font: 700 var(--step-m1)/1.1 Quicksand, sans-serif; }
+.stab-n { width: 36px; height: 36px; display: grid; place-items: center; border: 2px solid var(--line); border-radius: 50%; background: var(--bg); font-size: var(--step-0); transition: transform 250ms var(--ease-pop), background-color 150ms; }
+.stab:hover .stab-n { transform: translateY(-2px); background: var(--hover); }
+.stab[aria-current="step"] .stab-n { background: var(--brass); color: #0a2a4a; border-color: #0a2a4a; }
+.stab-t { display: none; }
+@media (min-width: 560px) { .stab { padding-right: 12px; } .stab-t { display: inline; } }
+
+/* ---------- layout while the controls are on ---------- */
+.flow-on .flow-pre, .flow-on .flow-steps, .flow-on .parts-h { display: none; }
+.flow-on [data-flow-ready]:not([hidden]) { display: none; }
+.flow-on #flow-live { margin-top: 18px; padding-left: 16px; border-left: 4px solid var(--brass); min-height: 6.5em; max-width: 56ch; }
+.flow-on #flow-live h3 { font-size: var(--step-1); margin-bottom: 4px; }
+.flow-on #flow-live code { background: var(--code-bg); color: var(--code-text); padding: 1px 6px; overflow-wrap: anywhere; }
+.flow-on #flow-live strong { color: var(--head); }
+.flow-on .flow-stage { margin-top: 24px; }
+.flow-on .flow-parts { max-width: none; }
+.flow-on .flow-parts:not(.open) dl, .flow-on .flow-parts:not(.open) .panel-close { display: none; }
+.panel-hint { color: var(--body); max-width: 40ch; padding: 14px 0 0; }
+.flow-parts.open { position: relative; background: var(--bg); border: 2px solid var(--line); border-radius: 14px; padding: 18px 20px 20px; box-shadow: 0 5px 0 var(--shadow); animation: panelin 300ms var(--ease-pop) 1; max-width: 62ch; }
+@keyframes panelin { from { transform: translateY(14px); opacity: 0; } to { transform: none; opacity: 1; } }
+.flow-parts.open dt { margin-top: 0; font-size: var(--step-1); padding-right: 96px; }
+.flow-parts.open dd { margin-top: 6px; }
+.flow-parts .panel-status { font-weight: 600; color: var(--head); margin-top: 0; padding-right: 96px; }
+.flow-parts .panel-status + dl dt { display: none; }
+.flow-parts.open .panel-close { position: absolute; top: 12px; right: 12px; }
+.flow-parts .more { display: inline-block; margin-top: 8px; }
+.flow-parts[hidden] { display: none; }
+@media (min-width: 760px) and (max-width: 999px) { .flow-on .flow-stage > .flow-parts { grid-column: 1 / -1; } }
+
+/* ---------- the picture while the controls are on ---------- */
+.flow-on .tag-pr, .flow-on .flow-svg .ln.tag-pr { display: none; }
+.flow-on .flow-svg { --d: 0; }
+.flow-on .tag-lbl { opacity: 0; transform: translateY(6px); transition: opacity 300ms, transform 400ms var(--ease-pop); }
+.flow-on [data-step="3"] .tag-lbl, .flow-on [data-step="4"] .tag-lbl { opacity: 1; transform: none; }
+.flow-on .argo { transition: fill 300ms; }
+.flow-on [data-step="3"] .argo { fill: var(--cyan); }
+.flow-on [data-step="3"] .argo + .argo-in + text, .flow-on [data-step="3"] text.fs-22 { fill: #0a2a4a; }
+.flow-svg a[role="button"] { cursor: pointer; }
+.flow-svg a:hover .focus-ring { stroke: var(--wave); stroke-width: 2; stroke-dasharray: 6 6; }
+.flow-svg a[aria-expanded="true"] .focus-ring { stroke: var(--brass); stroke-width: 3; stroke-dasharray: none; }
+.flow-svg a:focus-visible .focus-ring { stroke: var(--focus); stroke-width: 4; stroke-dasharray: none; }
+.flow-svg a:hover .lift, .flow-svg a:focus-visible .lift { transform: translateY(-4px); }
+.flow-svg .isl-on { opacity: 0; transition: opacity 250ms; }
+.flow-svg .picked .isl-on { opacity: 0.55; stroke: var(--brass); }
+.flow-svg .wbr { transition: opacity 400ms; }
+.flow-svg .wbr:not(.on) { opacity: 0.35; }
+
+.flow-svg .rider { pointer-events: none; }
+.flow-svg .fin { transform-box: fill-box; }
+.flow-svg .rtag { opacity: 0; transition: opacity 250ms; }
+.flow-svg .rtag.show { opacity: 1; }
+.flow-svg .rtag-in { transition: transform 450ms var(--ease-pop); transform-box: fill-box; transform-origin: 20% 100%; transform: scale(0.4); }
+.flow-svg .rtag.show .rtag-in { transform: none; }
+.flow-svg .stamp-in { transform-box: fill-box; transform-origin: center; transform: scale(1.8) rotate(-12deg); opacity: 0; transition: transform 350ms var(--ease-pop), opacity 120ms; }
+.flow-svg .stamp.stamped .stamp-in { transform: rotate(-12deg); opacity: 1; }
+.flow-svg .tl-ink { fill: #0a2a4a; }
+.flow-svg .pods .pod-g { transform-box: fill-box; transform-origin: center; transform: scale(0); transition: transform 380ms var(--ease-pop); transition-delay: calc(var(--i) * 180ms); }
+.flow-svg[data-step="4"] .picked .pod-g { transform: scale(1); }
+.flow-svg .bub { fill: none; stroke: var(--pod); stroke-width: 1.6; opacity: 0; }
+.flow-svg[data-step="4"] .picked .bub { animation: rise 1.8s ease-out 2 both; animation-delay: calc(var(--i, 0) * 0s + var(--d) + 0.5s); }
+@keyframes rise { 0% { transform: translateY(4px) scale(0.6); opacity: 0; } 25% { opacity: 1; } 100% { transform: translateY(-26px) scale(1.15); opacity: 0; } }
+.flow-svg .ring { fill: none; stroke: var(--pod); stroke-width: 3; opacity: 0; transform-box: fill-box; transform-origin: center; }
+.flow-svg[data-step="4"] .picked .ring { animation: ripple 1.4s ease-out 1 both; }
+@keyframes ripple { 0% { transform: scale(0.4); opacity: 0.9; } 100% { transform: scale(2.6); opacity: 0; } }
+.flow-svg.no-anim *, .flow-svg.no-anim { transition: none !important; animation-duration: 0.001ms !important; animation-delay: 0s !important; }
+
+/* ---------- reduced motion: steps change, nothing moves ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .flow-svg *, .chip, .stab-n, .flow-parts.open { animation: none !important; transition: none !important; }
+  .flow-svg a:hover .lift, .flow-svg a:focus-visible .lift, .chip:hover { transform: none; box-shadow: none; }
+  .flow-svg .rtag-in { transform: none; }
+  .flow-svg .stamp-in { transform: rotate(-12deg); }
+  .flow-svg[data-step="4"] .picked .bub { opacity: 0.85; transform: translateY(-14px); }
+  .flow-svg .ring { display: none; }
+}

@@ -129,12 +129,12 @@ h3 { font: 600 var(--step-2)/1.15 Quicksand, sans-serif; color: var(--head); }
   :root:not([data-theme="light"]) .i-sun { display: block; }
   :root:not([data-theme="light"]) .i-moon { display: none; }
 }
-.head-line { position: relative; height: 16px; margin-top: -2px; pointer-events: none; overflow: hidden; }
+.head-line { position: relative; height: 16px; margin-top: -2px; pointer-events: none; overflow: visible; }
 .head-line svg { width: 100%; height: 100%; overflow: visible; }
 .head-line path { fill: none; vector-effect: non-scaling-stroke; stroke-linecap: round; }
 .head-line .lo { stroke: var(--wave); stroke-width: 4px; }
 .head-line .hi { stroke: var(--wave-hi); stroke-width: 1px; }
-.scroll-fin { position: absolute; left: 0; bottom: 4px; width: 28px; height: 17px; will-change: transform; display: none; }
+.scroll-fin { position: absolute; left: 0; bottom: 3px; width: 28px; height: 17px; will-change: transform; display: none; }
 .js .scroll-fin { display: block; }
 
 /* ---------- buttons ---------- */

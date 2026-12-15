@@ -41,7 +41,7 @@
     var max = root.scrollHeight - innerHeight;
     var p = max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : 0;
     var w = line.clientWidth, h = line.clientHeight, fw = 28;
-    var x = 6 + p * (w - fw - 12);
+    var x = 14 + p * (w - fw - 28);
     var dy = (curveY(p * 1200) - 30) * (h / 24);
     fin.style.transform = 'translate(' + x.toFixed(1) + 'px,' + dy.toFixed(1) + 'px)';
   }
