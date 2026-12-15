@@ -328,15 +328,24 @@ large fleets (100 or more clusters), think about raising the memory limit.
 
 ## Probes
 
-The liveness and readiness probes call `/api/v1/health`. The defaults work
-for most installs:
+The startup, liveness and readiness probes call `/api/v1/health`. The
+defaults work for most installs:
 
 | Value | Default |
 |-------|---------|
+| `startupProbe.periodSeconds` | `5` |
+| `startupProbe.failureThreshold` | `36` |
 | `livenessProbe.initialDelaySeconds` | `5` |
 | `livenessProbe.periodSeconds` | `10` |
 | `readinessProbe.initialDelaySeconds` | `3` |
 | `readinessProbe.periodSeconds` | `5` |
+
+The startup probe (new in chart v4.2.1) gives Sharko up to 3 minutes (5
+seconds × 36 tries) to start before Kubernetes restarts it. The liveness
+probe only begins once the startup probe has passed, so a slow first start,
+for example on a slow network, no longer gets the pod killed after a few
+seconds. Once Sharko is up, the liveness probe works as before. To turn the
+startup probe off, set `startupProbe: null`.
 
 ## Security Context
 
@@ -811,7 +820,7 @@ These chart values exist and are not described elsewhere on this page. Defaults 
 | `nameOverride`, `fullnameOverride` | empty | Change the names the chart gives its objects. |
 | `imagePullSecrets` | empty list | Pull secrets for the Sharko image. |
 | `service.type`, `service.port` | `ClusterIP`, `80` | The Service in front of the pod. |
-| `livenessProbe`, `readinessProbe` | health check on `/api/v1/health` | See [Probes](#probes). |
+| `startupProbe`, `livenessProbe`, `readinessProbe` | health check on `/api/v1/health`; the startup probe allows 3 minutes | See [Probes](#probes). |
 | `monitoring.prometheusRules.enabled`, `.namespace`, `.labels` | `false`, release namespace, none | Renders a `PrometheusRule` (needs the Prometheus operator). `labels` is for matching your Prometheus rule selector. |
 | `connection.git.organization`, `.project`, `.repository` | empty | The Azure DevOps names of the addons repo. For GitHub use `owner` and `repo`. |
 

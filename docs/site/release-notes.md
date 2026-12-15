@@ -14,6 +14,17 @@ the PR. Append new releases at the TOP of the v2.x stream so the most
 recent release is the first thing readers see.
 -->
 
+## Unreleased
+
+These fixes are on `main` and will be in the next release (planned as v4.2.1).
+
+### Bug fixes
+
+- **Sharko opens its port before it checks catalog signatures.** Sharko used to check every signed catalog entry, one by one, before it answered anything. On a slow or blocked network that took minutes, the liveness probe killed the pod, and it never started. Now the check runs in the background after the port is open, with 4 at a time, at most 10 seconds per request to Sigstore, and at most two minutes in all. If Sharko cannot get Sigstore's trusted keys, it does not try to download any signature. The Marketplace's **Signed only** box says **checking signatures** while the check runs. The warning for a failed download now has `stage` and `reason` fields in plain words, because Sharko never logs an error's own text. See [Signed catalog entries all show as not verified](operator/catalog-trust-root-unavailable.md).
+- **The Helm chart has a startup probe.** It gives Sharko up to 3 minutes to start before Kubernetes restarts it. A healthy pod is not slowed down. Set `startupProbe: null` to turn it off. See [Probes](operator/configuration.md#probes).
+- **Addon secrets reach your clusters on a fresh install without a restart.** The part of Sharko that delivers addon secrets used to start only if a secrets store was already chosen when Sharko started, and it kept using the store it started with. On a fresh install, every secret action answered "not running" until a restart, and choosing a new store in Settings did nothing until a restart. Inside a cluster it now always runs, uses the store chosen in Settings from its very next pass, and skips quietly while none is chosen. It also reads each cluster's login the way that cluster was registered, the same way the rest of Sharko does.
+- **The Secrets Provider page shows one store's name beside that same store's status.** It used to show the addon secrets store's name next to the cluster login store's "Connected", so a store that was never checked could look connected. The card's Type and Status are now both about the store Sharko reads cluster logins from, and a separate line says where addon secret values come from. In the API, `GET /api/v1/providers` reports the addon secrets store on its own in a new `addon_secret_provider` field.
+
 ## v4.2.0 — Users that survive a rollback, a tested install path, and many fixes
 
 Sharko is a server that manages add-ons (cert-manager, metrics-server and so on) on your Kubernetes clusters, on top of ArgoCD. You change things through pull requests in Git, and ArgoCD applies them.
