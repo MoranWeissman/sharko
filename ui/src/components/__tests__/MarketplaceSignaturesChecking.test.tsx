@@ -115,20 +115,31 @@ describe('MarketplaceBrowseTab — reads the list again until the check ends', (
     })
     expect(listMock).toHaveBeenCalledTimes(1)
 
-    await act(async () => {
-      vi.advanceTimersByTime(10_000)
+    // The re-read timer is set by an effect after the note shows. Wait until
+    // it exists, so the step below can never run before it is set.
+    await waitFor(() => {
+      expect(vi.getTimerCount()).toBeGreaterThan(0)
     })
 
+    // Run the 10 s timer and everything it starts (the second read and the
+    // state updates that follow it) inside one awaited step, then wait for
+    // the second read itself instead of guessing how long it takes.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000)
+    })
+    await waitFor(() => {
+      expect(listMock).toHaveBeenCalledTimes(2)
+    })
+    expect(await screen.findByRole('checkbox', { name: 'Signed only' })).toBeInTheDocument()
     await waitFor(() => {
       expect(screen.queryByTestId('f-signed-only-note')).not.toBeInTheDocument()
     })
-    expect(listMock).toHaveBeenCalledTimes(2)
     const row = screen.getByRole('checkbox', { name: 'Signed only' }).closest('label')
     expect(row?.textContent).toContain('1')
 
     // Done checking: no more reads.
     await act(async () => {
-      vi.advanceTimersByTime(30_000)
+      await vi.advanceTimersByTimeAsync(30_000)
     })
     expect(listMock).toHaveBeenCalledTimes(2)
   })
