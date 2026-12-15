@@ -378,25 +378,20 @@ var serveCmd = &cobra.Command{
 		// instead of shipping a broken trust policy that silently rejects
 		// every signature.
 		//
-		// We load the Sigstore public-good trust root via TUF and wire it
-		// into the verifier with WithTrustedMaterial. TUF fetch failures are
-		// non-fatal so air-gapped deployments still boot — we log a WARN and
-		// continue with the unconfigured verifier (every signed entry then
-		// surfaces Verified=false, which is the correct conservative outcome
-		// offline).
+		// The Sigstore public-good trust root is downloaded via TUF in the
+		// BACKGROUND, after the port is open (see startCatalogVerification
+		// below and RC-420): doing it here, before listening, is what made a
+		// new pod crash-loop behind a slow proxy. The verifier is built now
+		// with a PendingTrust that the background job fills in; every check
+		// waits for it. A failed download is non-fatal, so air-gapped
+		// deployments still boot — the job logs a WARN, every signed entry
+		// stays Verified=false (the correct conservative outcome offline),
+		// and no signature file is downloaded at all.
 		//
-		// nil http.Client means the verifier uses a sane 30s default for
+		// nil http.Client means the verifier uses a sane 10s default for
 		// bundle fetches.
-		var verifierOpts []signing.VerifierOption
-		trustRoot, trustRootErr := signing.LoadProductionTrustedRoot(context.Background())
-		if trustRootErr != nil {
-			slog.Warn("sigstore trust root unavailable; signed entries will surface as unverified",
-				"err", trustRootErr.Error())
-		} else {
-			verifierOpts = append(verifierOpts, signing.WithTrustedMaterial(trustRoot))
-			slog.Info("sigstore trust root loaded")
-		}
-		catalogVerifier := signing.NewVerifier(nil /* http client */, verifierOpts...)
+		catalogTrustRoot := signing.NewPendingTrust()
+		catalogVerifier := signing.NewVerifier(nil /* http client */, signing.WithPendingTrust(catalogTrustRoot))
 		// TWO policies, deliberately — see cmd/sharko/catalog_trust.go for
 		// why Sharko's own catalogue is held to a stricter rule than
 		// everybody else's, and why mixing the two up would refuse every
@@ -422,23 +417,34 @@ var serveCmd = &cobra.Command{
 
 		// Load the embedded curated catalog. Failure here is fatal — a
 		// malformed catalog indicates a build-time regression, not a runtime
-		// problem operators can work around. The catalog is loaded through
-		// LoadBytesWithVerifier so that any future signing of embedded
-		// entries lights up the verified path automatically.
+		// problem operators can work around.
+		//
+		// It is loaded WITHOUT checking signatures, so every entry starts as
+		// Verified=false (the safe answer), and published at once. The
+		// signatures are checked in the background (startCatalogVerification),
+		// which writes each answer into the catalog as it gets it; while it
+		// runs, GET /marketplace/addons says signatures_checking: true.
 		//
 		// catalogTrust.Embedded, never catalogTrust.ThirdParty: this is the
 		// catalogue Sharko's own release workflow signed, so the certificate
 		// must claim the commit this binary was released from.
-		cat, err := catalog.LoadBytesWithVerifier(
-			context.Background(),
-			catalogembed.AddonsYAML(),
-			catalogVerifier.VerifyEntryFunc(catalogTrust.Embedded),
-		)
+		cat, err := catalog.LoadBytes(catalogembed.AddonsYAML())
 		if err != nil {
 			return fmt.Errorf("load curated catalog: %w", err)
 		}
-		slog.Info("curated catalog loaded", "entries", cat.Len())
+		slog.Info("curated catalog loaded", "entries", cat.Len(), "signed", cat.SignedEntryCount())
 		srv.SetCatalog(cat)
+		catalogVerifyCtx, stopCatalogVerify := context.WithCancel(context.Background())
+		defer stopCatalogVerify()
+		startCatalogVerification(
+			catalogVerifyCtx,
+			cat,
+			catalogTrustRoot,
+			signing.LoadProductionTrustedRoot,
+			catalogVerifier.VerifyEntryFunc(catalogTrust.Embedded),
+			catalogSignatureWorkers,
+			catalogSignatureCheckLimit,
+		)
 		// v4 Wave 1 Story 4.2: AddonService.GetVersionMatrix's v4 branch
 		// needs the shipped curated catalog to merge a caller's
 		// catalog.yaml delta the same way handleListMergedCatalogDelta

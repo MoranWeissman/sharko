@@ -55,12 +55,19 @@ func (s *Server) SourcesFetcher() *sources.Fetcher {
 type catalogListResponse struct {
 	Addons []catalog.CatalogEntry `json:"addons"`
 	Total  int                    `json:"total"`
+	// SignaturesChecking is true while Sharko is still checking the
+	// signatures of the catalog it ships. The check runs in the background
+	// after startup, so until it ends an entry with verified=false may just
+	// not have been checked yet. The UI shows "checking signatures" instead
+	// of a count of signed entries while this is true.
+	SignaturesChecking bool `json:"signatures_checking"`
 }
 
 // handleListCatalogAddons godoc
 //
 // @Summary List curated catalog addons
 // @Description Returns the Sharko-native curated catalog of addons that ships embedded in the binary. The list is filterable by category, curated_by tag, license, minimum OpenSSF Scorecard score, and by free-text over name/description/maintainers. Read-only; requires authentication.
+// @Description signatures_checking is true while Sharko is still checking the catalog's signatures after startup; until then an entry with verified=false may not have been checked yet.
 // @Tags catalog
 // @Produce json
 // @Security BearerAuth
@@ -118,8 +125,9 @@ func (s *Server) handleListCatalogAddons(w http.ResponseWriter, r *http.Request)
 	// `source` field.
 	entries := catalog.ListFrom(s.mergedCatalogEntries(), q)
 	writeJSON(w, http.StatusOK, catalogListResponse{
-		Addons: entries,
-		Total:  len(entries),
+		Addons:             entries,
+		Total:              len(entries),
+		SignaturesChecking: s.catalog.SignaturesChecking(),
 	})
 }
 
