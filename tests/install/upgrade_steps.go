@@ -445,7 +445,7 @@ func (u *up) stepP5() {
 // ---------------------------------------------------------------------------
 
 // chartVersion is the version in the candidate chart's own Chart.yaml. The
-// docs line says --version 4.2.0 (an example); the run binds it to this.
+// docs line says --version 4.2.1 (an example); the run binds it to this.
 func (s *suite) candidateChartVersion() string {
 	if v := os.Getenv("INSTALL_CHART_VERSION"); v != "" {
 		return v // the release lane packs the chart with the tag's version
