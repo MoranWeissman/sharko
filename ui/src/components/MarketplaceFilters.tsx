@@ -78,7 +78,16 @@ export interface MarketplaceFiltersProps {
   availableLicenses: string[]
   /** Distinct categories actually present in the loaded catalog — for badge counts. */
   catalogEntries: CatalogEntry[]
+  /**
+   * True while the server is still checking signatures. The "Signed only"
+   * row then shows a short note instead of a count that is still going up.
+   */
+  signaturesChecking?: boolean
 }
+
+/** Shown next to "Signed only" while the server is still checking signatures. */
+export const SIGNATURES_CHECKING_NOTE = 'checking signatures'
+
 
 function toggle<T>(arr: T[], v: T): T[] {
   return arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]
@@ -89,6 +98,7 @@ export function MarketplaceFilters({
   onChange,
   availableLicenses,
   catalogEntries,
+  signaturesChecking = false,
 }: MarketplaceFiltersProps) {
   const [searchDraft, setSearchDraft] = useState(value.q)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -225,6 +235,7 @@ export function MarketplaceFilters({
           id="f-signed-only"
           label="Signed only"
           count={signedCount}
+          countNote={signaturesChecking ? SIGNATURES_CHECKING_NOTE : undefined}
           checked={value.signedOnly}
           onChange={() =>
             onChange({ ...value, signedOnly: !value.signedOnly })
@@ -320,12 +331,15 @@ function FilterCheckbox({
   id,
   label,
   count,
+  countNote,
   checked,
   onChange,
 }: {
   id: string
   label: string
   count: number
+  /** Shown instead of the count when the count is not final yet. */
+  countNote?: string
   checked: boolean
   onChange: () => void
 }) {
@@ -347,9 +361,19 @@ function FilterCheckbox({
           {label}
         </span>
       </span>
-      <span aria-hidden="true" className="text-xs text-[#3a6a8a] dark:text-gray-500">
-        {count}
-      </span>
+      {countNote ? (
+        <span
+          role="status"
+          data-testid={`${id}-note`}
+          className="text-xs italic text-[#3a6a8a] dark:text-gray-400"
+        >
+          {countNote}
+        </span>
+      ) : (
+        <span aria-hidden="true" className="text-xs text-[#3a6a8a] dark:text-gray-500">
+          {count}
+        </span>
+      )}
     </label>
   )
 }

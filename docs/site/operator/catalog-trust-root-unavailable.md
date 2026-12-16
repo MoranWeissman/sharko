@@ -1,6 +1,6 @@
 # Signed catalog entries all show as not verified
 
-When Sharko starts, it downloads a small file from Sigstore that it needs to check catalog signatures. If that download fails, Sharko still starts, but it can't check any signature. Every signed catalog entry then shows as not verified.
+When Sharko starts, it downloads a small file from Sigstore that it needs to check catalog signatures. Since v4.2.1 this happens in the background, after Sharko is already up and answering, so a slow or blocked download never holds up the start. If that download fails, Sharko keeps running, but it can't check any signature. Every signed catalog entry then shows as not verified.
 
 **How urgent:** Medium. Addons still work. Nothing is blocked. But "verified" no longer tells you anything until you fix this.
 
@@ -9,6 +9,8 @@ Before you start, set up the shell variables from [First checks](troubleshooting
 ## What you see
 
 - In the Marketplace, the **Signature** filter has a **Signed only** box with a count next to it. That count drops to 0.
+
+  For the first moments after a start, the same box says **checking signatures** and the count is still 0. That is normal: the check is still running. It goes away by itself, within two minutes at most. Only a 0 with no **checking signatures** note is this problem.
 - The API shows no verified entries, even though some entries are signed:
 
   ```sh
@@ -25,24 +27,38 @@ Before you start, set up the shell variables from [First checks](troubleshooting
   ```
 
   ```json
-  {"level":"WARN","msg":"sigstore trust root unavailable; signed entries will surface as unverified","err":"tuf.New: ..."}
+  {"level":"WARN","msg":"sigstore trust root unavailable; signed entries will surface as unverified","stage":"tuf.New","reason":"cache folder cannot be written","err":"unclassified chain=..."}
   ```
 
-  The `err` field holds the real reason. It starts with one of these:
+  Sharko never writes an error's own text into its logs, because that text can carry addresses and tokens. So the `err` field only names the kind of error. Two fields say what went wrong in plain words. The `stage` field says which step failed:
 
-  | Start of `err` | What it means |
+  | `stage` | What it means |
   |---|---|
-  | `tuf.New: ...` | Sharko could not set up the download. Often the cache folder can't be written, for example `mkdir /tmp/sigstore-tuf: read-only file system`, or the Sigstore server can't be reached. |
-  | `tuf GetTarget(trusted_root.json): ...` | Sharko reached Sigstore but could not get the file. |
-  | `parse trusted_root.json: ...` | Sharko got the file but could not read it. |
+  | `tuf.New` | Sharko could not set up the download. Often the cache folder can't be written. |
+  | `tuf GetTarget(trusted_root.json)` | Sharko could not get the file from Sigstore. |
+  | `parse trusted_root.json` | Sharko got the file but could not read it. |
+  | `time limit` | The download did not finish within two minutes, so Sharko stopped waiting. |
 
-- After that, each signed entry adds its own warning, `catalog entry signature verification errored`. Those are a result of this problem, not a separate one.
+  The `reason` field says why:
+
+  | `reason` | What it means | Go to |
+  |---|---|---|
+  | `cache folder cannot be written` | The folder Sharko saves the file in is read-only or not allowed. | [step 2](#2-if-the-cache-folder-cant-be-written) |
+  | `certificate not trusted` | Something between Sharko and Sigstore, usually a company proxy, showed a certificate Sharko does not trust. | [step 3](#3-if-sigstore-cant-be-reached) |
+  | `host name not found` | The pod could not look up `tuf-repo-cdn.sigstore.dev`. | [step 3](#3-if-sigstore-cant-be-reached) |
+  | `network timeout` | A request got no answer within 10 seconds. | [step 3](#3-if-sigstore-cant-be-reached) |
+  | `connection failed` | The connection was refused, reset, or the network could not be reached. | [step 3](#3-if-sigstore-cant-be-reached) |
+  | `server answered with an error` | Sigstore, or a proxy on the way, answered with an HTTP error. | [step 3](#3-if-sigstore-cant-be-reached) |
+  | `time limit reached` | The whole download took more than two minutes. | [step 3](#3-if-sigstore-cant-be-reached) |
+  | `other` | None of the above, or the file could not be read. | [step 4](#4-if-the-file-cant-be-read) |
+
+- Right after it, Sharko logs `catalog signature check skipped: no trust root, so no signature was downloaded`. Sharko does not try to check each entry without the file, so you do not get one warning per entry.
 
 When the download works, Sharko logs `sigstore trust root loaded` at startup instead.
 
 ## Why it happens
 
-Catalog entries can carry a signature made with Sigstore, a free public service for signing software. To check a signature, Sharko needs Sigstore's list of trusted keys. It downloads that list once, at startup, from `https://tuf-repo-cdn.sigstore.dev` (TUF is the name of the safe-download method Sigstore uses). It saves a copy in a cache folder, `/tmp/sigstore-tuf` by default.
+Catalog entries can carry a signature made with Sigstore, a free public service for signing software. To check a signature, Sharko needs Sigstore's list of trusted keys. It downloads that list once, right after it starts, from `https://tuf-repo-cdn.sigstore.dev` (TUF is the name of the safe-download method Sigstore uses). It saves a copy in a cache folder, `/tmp/sigstore-tuf` by default.
 
 The common reasons it fails:
 
@@ -51,7 +67,7 @@ The common reasons it fails:
 - **A company proxy opens HTTPS traffic** and signs it with its own certificate, which Sharko does not trust. See [Corporate TLS inspection](corporate-mitm-tls.md).
 - **Sigstore itself has a problem** for a while.
 
-Sharko only tries at startup. Even after the cause is gone, the entries stay not verified until Sharko restarts.
+Sharko only tries once, right after it starts. Each request to Sigstore may take at most 10 seconds, and the whole signature check at most two minutes. Even after the cause is gone, the entries stay not verified until Sharko restarts.
 
 "Verified" is only shown as information. Sharko never blocks an addon because it is not verified, so there is nothing to switch off while you fix this.
 
@@ -59,11 +75,11 @@ Sharko only tries at startup. Even after the cause is gone, the entries stay not
 
 ### 1. Read the reason
 
-Run the log command from [What you see](#what-you-see) and look at the `err` field. It tells you which of the steps below you need.
+Run the log command from [What you see](#what-you-see) and look at the `stage` and `reason` fields. The `reason` table says which of the steps below you need.
 
 ### 2. If the cache folder can't be written
 
-You see `read-only file system` in `err`. Do one of these:
+You see `"reason":"cache folder cannot be written"`. Do one of these:
 
 - Upgrade to Helm chart v4.0.3 or later. It mounts a writable `/tmp`.
 - Or keep your chart, and point the cache at the data folder, which is always writable. Add this to your values file:
@@ -120,11 +136,11 @@ They must allow outbound port 443 to that host.
 
 ### 4. If the file can't be read
 
-You see `parse trusted_root.json` in `err`. This is rare. It can be a short problem on Sigstore's side, or a proxy that changes the file on the way. Restart Sharko (step 5). If it keeps happening, check for a proxy, as in step 3.
+You see `"stage":"parse trusted_root.json"`. This is rare. It can be a short problem on Sigstore's side, or a proxy that changes the file on the way. Restart Sharko (step 5). If it keeps happening, check for a proxy, as in step 3.
 
 ### 5. Restart Sharko
 
-Sharko only downloads the file at startup, so restart it after any fix. A Helm upgrade that changes the pod settings already does this for you.
+Sharko only downloads the file right after it starts, so restart it after any fix. A Helm upgrade that changes the pod settings already does this for you.
 
 ```sh
 kubectl -n "$SHARKO_NS" rollout restart deploy/sharko

@@ -294,7 +294,17 @@ import (
 // internal/orchestrator/values_chart_schema.go (checks that file against the
 // new chart's values.schema.json). Neither logs anything nor searches for
 // credential characters.
-const wantSweptGoFiles = 492
+//
+// 494 since v4.2.1 (F-421) moved the catalog signature check off the start
+// path: internal/catalog/signature_check.go (checks signed entries with a few
+// workers) and cmd/sharko/catalog_verify.go (runs that check in the
+// background after the port opens). Both log, and their sites that carry an
+// error are in the list below. Neither searches for credential characters.
+//
+// 495 since v4.2.1 (F-421) made the add-on secret delivery job read its
+// stores live: internal/secrets/live_stores.go. It logs nothing and does not
+// search for credential characters.
+const wantSweptGoFiles = 495
 
 // logGuardSites is THE LIST. Every slog call in the swept directories that
 // touches an error or an opaque payload appears here exactly once, keyed by
@@ -314,6 +324,7 @@ const wantSweptGoFiles = 492
 // read.
 var logGuardSites = []logGuardSite{
 	{file: "cmd/schema-gen/main.go", fn: "main", msg: "schema generation failed", carriers: "ident:err", verdict: "sink"},
+	{file: "cmd/sharko/catalog_verify.go", fn: "startCatalogVerification", msg: "sigstore trust root unavailable; signed entries will surface as unverified", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/ai/agent.go", fn: "Chat", msg: "agent tool failed", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/addon_ops_v4.go", fn: "pushSecretSource", msg: "[secrets] could not open the secrets store to check an addon's secret", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/api/adopt_finish.go", fn: "finishAdoptCluster", msg: "adopt finish: adopted, but the waiting mark could not be taken off", carriers: "ident:err", verdict: "sink"},
@@ -407,6 +418,8 @@ var logGuardSites = []logGuardSite{
 	{file: "internal/catalog/freshness.go", fn: "refresh", msg: "[freshness] engine pin check failed", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/catalog/loader.go", fn: "LoadBytesWithVerifierAndSource", msg: "catalog entry canonical serialization failed", carriers: "ident:cerr", verdict: "sink"},
 	{file: "internal/catalog/loader.go", fn: "LoadBytesWithVerifierAndSource", msg: "catalog entry signature verification errored", carriers: "ident:verr", verdict: "sink"},
+	{file: "internal/catalog/signature_check.go", fn: "VerifySignatures", msg: "catalog entry canonical serialization failed", carriers: "ident:cerr", verdict: "sink"},
+	{file: "internal/catalog/signature_check.go", fn: "VerifySignatures", msg: "catalog entry signature verification errored", carriers: "ident:verr", verdict: "sink"},
 	{file: "internal/catalog/scorecard.go", fn: "Refresh", msg: "catalog: scorecard refresh failed", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/catalog/signing/verify.go", fn: "logFailure", msg: "catalog signature verification failed", carriers: "call:credsafe.PublicSourceLabel", verdict: "safe", reason: "internal/credsafe owns what may be said about a catalog source address, and the answer is always the fixed word “redacted” — the address is sensitive by type, PublicSourceLabel does not even take it any more, and nothing derived from it (no hash, no length, no partial) can come out of a function that never sees it."},
 	{file: "internal/catalog/signing/verify.go", fn: "verifyEntity", msg: "catalog signature verified", carriers: "call:credsafe.PublicSourceLabel", verdict: "safe", reason: "internal/credsafe owns what may be said about a catalog source address, and the answer is always the fixed word “redacted” — the address is sensitive by type, PublicSourceLabel does not even take it any more, and nothing derived from it (no hash, no length, no partial) can come out of a function that never sees it."},
@@ -558,6 +571,7 @@ var logGuardSites = []logGuardSite{
 	{file: "internal/api/catalog_org.go", fn: "handleDeleteOrgCatalogAddon", msg: "[catalog] could not remove every Secret of the add-on being removed — those stay as leftovers", carriers: "ident:cerr", verdict: "sink"},
 	{file: "internal/secrets/reconciler.go", fn: "CheckAll", msg: "[secrets] could not check this addon-values secret — carrying on with the rest", carriers: "ident:checkErr", verdict: "sink"},
 	{file: "internal/secrets/reconciler.go", fn: "reconcile", msg: "[secrets] could not work out which secrets to push — nothing was pushed this run", carriers: "ident:err", verdict: "sink"},
+	{file: "internal/secrets/reconciler.go", fn: "reconcile", msg: "[secrets] could not open the secrets store — nothing was pushed this run", carriers: "ident:storeErr", verdict: "sink"},
 	{file: "internal/secrets/scan_namespaces.go", fn: "loadNamespaceRecord", msg: "[secrets] orphan scan: could not read the saved list of addon secret namespaces — using what this server has seen so far, and not saving until it can be read", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/secrets/scan_namespaces.go", fn: "saveNamespaceRecord", msg: "[secrets] orphan scan: could not save the list of addon secret namespaces — it is kept in memory and saved on a later pass", carriers: "ident:err", verdict: "sink"},
 	{file: "internal/service/addon.go", fn: "GetAddonDetail", msg: "could not fetch applicationset status", carriers: "ident:err", verdict: "sink"},

@@ -37,12 +37,11 @@ func (NoopScorecardMetrics) SetLastRefreshTimestamp(time.Time) {}
 // aggregate score, and updates the in-memory catalog.
 //
 // The scheduler is started once at server boot and stopped on shutdown. It
-// holds a pointer to the Catalog; Catalog.UpdateScore is safe to call from
-// this goroutine because the other Catalog read paths only read the struct
-// fields and do not race with scalar writes of the score (Go's word-size
-// writes are atomic for scalars; a lock would add ceremony without meaningful
-// benefit here). If we grow past word-size state this is the first place to
-// add a mutex.
+// holds a pointer to the Catalog; Catalog.UpdateScore takes the catalog's
+// write lock, so it is safe to call from this goroutine while request
+// handlers read the catalog. (An earlier comment here said no lock was
+// needed. That was wrong: the score is a struct of several fields, and
+// `go test -race` reports the unlocked write against a handler's copy.)
 type Scheduler struct {
 	cat         *Catalog
 	client      *http.Client

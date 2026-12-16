@@ -31,7 +31,14 @@ const secretsEngineNotRunning = "The part of Sharko that delivers addon secrets 
 // with the 503 above. It also used to write Git in lowercase, and the Git
 // guard could not see it: the guard reads a string as prose only when it opens
 // with a capital letter, and this one opened with "configure".
-const secretsEngineNotRunningHint = "Choose a secrets backend in Settings → Secrets Provider, or POST /api/v1/connections/ with the backend config. The engine that reads addon secrets from Git starts once a backend is configured."
+//
+// v4.2.1 (RC-420, finding 2): the old hint promised the engine "starts once a
+// backend is configured". It did not — it started only if a backend was
+// already configured when Sharko started, so on a fresh install every secret
+// action answered this 503 until a restart. Now the job always runs when
+// Sharko runs inside a Kubernetes cluster, and reads the store live, so this
+// 503 is only reachable outside a cluster. The hint says exactly that.
+const secretsEngineNotRunningHint = "Outside a Kubernetes cluster, this part runs only if a secrets store was chosen before Sharko started. Choose one in Settings → Secrets Provider and restart Sharko, or install Sharko in a cluster with its Helm chart, where it always runs."
 
 // handleTriggerReconcile godoc
 //

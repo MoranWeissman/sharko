@@ -382,7 +382,7 @@ func TestReconcileV4_HalfWrittenPushSaysWhatIsMissing(t *testing.T) {
 	)
 
 	stats := ReconcileStats{}
-	outcome, err := r.reconcileSecret(context.Background(), &stats, work.clusterName, work.credLookup, work.addon, work.push)
+	outcome, err := r.reconcileSecret(context.Background(), &stats, work.cluster(), work.addon, work.push)
 	if err == nil {
 		t.Fatal("expected the incomplete definition to be refused")
 	}

@@ -552,6 +552,29 @@ securityContext:
 # ---------------------------------------------------------------------------
 # Probes
 # ---------------------------------------------------------------------------
+# startupProbe gives Sharko time to start before the liveness probe counts.
+# Until it passes once, Kubernetes does not run the liveness or readiness
+# probes, so a slow start is not killed. It checks the same health page every
+# 5 seconds and allows 36 misses: Sharko has 3 minutes to open its port.
+# A healthy pod is not slowed down — the probe passes as soon as the port
+# answers, usually within a few seconds.
+#
+# Why it is here (v4.2.1): some start steps wait on the network before the port
+# opens (reading Git, the first pull request check). Behind a slow company
+# proxy those took longer than the liveness probe allows (about 35 seconds),
+# so a new pod was killed again and again before it ever started. Signature
+# checks no longer hold the start at all; they run after the port is open.
+#
+# To change the time Sharko has, change failureThreshold (time = 5 s x
+# failureThreshold). To switch it off, set `startupProbe: null`.
+startupProbe:
+  httpGet:
+    path: /api/v1/health
+    port: http
+  periodSeconds: 5
+  timeoutSeconds: 3
+  failureThreshold: 36
+
 livenessProbe:
   httpGet:
     path: /api/v1/health

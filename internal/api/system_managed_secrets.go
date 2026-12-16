@@ -1331,6 +1331,14 @@ func addonValuesSecretCheckFailureSentence(errMsg string) string {
 	// default.
 	case strings.Contains(errMsg, "no Git connection is configured"):
 		return "Sharko has no Git connection configured — there is nothing to check."
+	// v4.2.1: the add-on secret store is read live now, so a row can be
+	// checked before any store is chosen, or while the chosen one cannot be
+	// opened. Checked before the "provider" case below, which the raw text
+	// of a store that cannot be opened can also match.
+	case strings.Contains(errMsg, "no secrets store is chosen yet"):
+		return "No secrets store is chosen yet. Choose one in Settings → Secrets Provider."
+	case strings.Contains(errMsg, "could not open the secrets store"):
+		return "Sharko couldn't open the secrets store chosen in Settings → Secrets Provider. Check that setting, then try again."
 	case strings.Contains(errMsg, "could not read the addon catalog or managed clusters list"):
 		return "Sharko couldn't read the addon catalog or managed-clusters file in Git. Check that Sharko can reach your Git host, then try again."
 	case strings.Contains(errMsg, "no addon-values secret is defined for"):

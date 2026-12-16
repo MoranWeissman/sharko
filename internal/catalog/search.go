@@ -39,6 +39,8 @@ func (c *Catalog) List(q Query) []CatalogEntry {
 	if c == nil {
 		return nil
 	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
 	return ListFrom(c.entries, q)
 }
 
