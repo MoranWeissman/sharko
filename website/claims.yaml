@@ -69,6 +69,14 @@
   text: 'Sharko opens one pull request per cluster'
   source: 'internal/orchestrator/addon_ops_v4.go:298'
   checked_at: a39946a3957e8e71c107c6dac375f436887407a8
+- id: pic-pr-title
+  text: 'Enable cert-manager on dev-us'
+  source: 'internal/orchestrator/addon_ops_v4.go:441'
+  checked_at: a39946a3957e8e71c107c6dac375f436887407a8
+- id: pic-automerge
+  text: 'or auto-merge, off by default'
+  source: 'docs/site/user-guide/connections.md:160'
+  checked_at: a39946a3957e8e71c107c6dac375f436887407a8
 - id: flow-1d
   text: 'Nothing changes on a cluster yet.'
   source: 'README.md:22'
