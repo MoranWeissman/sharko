@@ -101,8 +101,8 @@
     sc.tagBody = el('g', { 'class': 'rtag-in' }, sc.tag);
     sc.tagPath = el('path', { 'class': 'tg tg-brass' }, sc.tagBody);
     sc.tagHole = el('circle', { 'class': 'hole', r: 5 }, sc.tagBody);
-    sc.t1 = el('text', { 'class': 'tl tl-ink', vars: { 'font-size': fs + 'px' } }, sc.tagBody);
-    sc.t2 = el('text', { 'class': 'tl tl-ink', vars: { 'font-size': fs + 'px' } }, sc.tagBody);
+    sc.tl = [];
+    for (var li = 0; li < 6; li++) sc.tl.push(el('text', { 'class': 'tl tl-ink', vars: { 'font-size': fs + 'px' } }, sc.tagBody));
     sc.stamp = el('g', { 'class': 'stamp' }, sc.tag);
     var sin = el('g', { 'class': 'stamp-in' }, sc.stamp);
     el('circle', { 'class': 'tg tg-brass', r: 27 }, sin);
@@ -128,19 +128,35 @@
     if (y < 2) y = 2;
     sc.tag.setAttribute('transform', 'translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ')');
   }
+  /* What the pull request tag shows: the real file name, and under the add-on name the real line, enabled: true.
+     One cluster is one pull request. More clusters are one pull request each, so the tag says so and lists each file. */
+  function tagLines() {
+    var names = list();
+    if (names.length === 1) return [{ t: 'cluster-addons/' + names[0] + '.yaml', i: 0 }, { t: S.addon + ':', i: 1 }, { t: '+ enabled: true', i: 2 }];
+    var out = [{ t: '\u00d7' + names.length + ' pull requests, one for each cluster', i: 0 }];
+    names.forEach(function (c) { out.push({ t: 'cluster-addons/' + c + '.yaml', i: 0 }); });
+    out.push({ t: '+ enabled: true under ' + S.addon, i: 0 });
+    return out;
+  }
   function paintTag(sc) {
-    var names = list(), l1 = names.length === 1 ? 'cluster-addons/' + names[0] + '.yaml' : names.length + ' files in cluster-addons/';
-    var l2 = '+ ' + S.addon + ': enabled';
-    var fs = sc.fs, cw = fs * 0.61, n = Math.max(l1.length, l2.length);
-    var w = Math.round(n * cw + 54), th = Math.round(fs * 2.9 + 12);
+    var names = list(), lines = tagLines(), n = lines.length;
+    var fs = sc.fs, cw = fs * 0.61, mx = 0;
+    lines.forEach(function (l) { mx = Math.max(mx, l.t.length + l.i * 2); });
+    var w = Math.round(mx * cw + 54), th = Math.round(fs * 1.3 * n + fs * 0.6 + 12);
     sc.tagW = w; sc.tagH = th;
     var r = 8, k = 14;
     sc.tagPath.setAttribute('d', 'M' + k + ',0 H' + (w - r) + ' A' + r + ',' + r + ' 0 0 1 ' + w + ',' + r + ' V' + (th - r) + ' A' + r + ',' + r + ' 0 0 1 ' + (w - r) + ',' + th + ' H' + k + ' L0,' + th / 2 + ' Z');
     sc.tagHole.setAttribute('cx', 16); sc.tagHole.setAttribute('cy', th / 2);
-    sc.t1.setAttribute('x', 30); sc.t1.setAttribute('y', th / 2 - fs * 0.25); sc.t1.textContent = l1;
-    sc.t2.setAttribute('x', 30); sc.t2.setAttribute('y', th / 2 + fs * 1.05); sc.t2.textContent = l2;
+    sc.tl.forEach(function (t, i) {
+      var l = lines[i];
+      if (!l) { t.textContent = ''; t.setAttribute('visibility', 'hidden'); return; }
+      t.removeAttribute('visibility');
+      t.setAttribute('x', 30 + l.i * 2 * cw);
+      t.setAttribute('y', (th / 2 + (i - (n - 1) / 2) * 1.3 * fs + fs * 0.35).toFixed(1));
+      t.textContent = l.t;
+    });
     sc.stamp.setAttribute('transform', 'translate(' + (w - 8) + ' ' + (th - 4) + ')');
-    sc.gitText && (sc.gitText.textContent = names.length === 1 ? l1 : 'cluster-addons/*.yaml');
+    sc.gitText && (sc.gitText.textContent = names.length === 1 ? lines[0].t : 'cluster-addons/*.yaml');
     sc.lblText.textContent = 'addons.sharko.dev/' + S.addon + ': enabled';
   }
 
@@ -154,8 +170,11 @@
       if (e.namespaceURI === NS) return;
       if (k === 'addon') e.textContent = S.addon;
       else if (k === 'clusters') e.textContent = joinNames(names);
-      else if (k === 'files') e.textContent = files.length > 2 ? files.length + ' files in cluster-addons/' : files.join(' and ');
+      else if (k === 'files') e.textContent = files[0];
     });
+    // one cluster is one pull request; more clusters are one pull request each
+    $$('[data-one]').forEach(function (e) { e.hidden = names.length > 1; });
+    $$('[data-many]').forEach(function (e) { e.hidden = names.length < 2; });
     scenes.forEach(function (sc) {
       paintTag(sc);
       CLUSTERS.forEach(function (c) {
