@@ -1,0 +1,147 @@
+name: Welcome page
+
+# Publishes the sharko.dev welcome page (the website/public folder) with GitHub Pages.
+#
+# - A pull request that touches the page runs `check` only. It never deploys.
+# - A push to main that touches the page runs `check`, and then `deploy`.
+# - It is NOT a required check. It only starts when these paths change, and a
+#   required check that does not start would leave every other pull request
+#   waiting. The page's Go tests (tests/website) also run inside the required
+#   Go Build & Test job, so the text and link rules are enforced there too.
+# - Every action is pinned to a full commit SHA, with the tag in a comment next
+#   to it. The deploy job can publish to our domain, so a moved tag must never
+#   change what it runs. To update one: look up the new tag's commit and change
+#   both the SHA and the comment.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'website/**'
+      - 'tests/website/**'
+      - 'catalog/schema.json'
+      - 'scripts/website-check/**'
+      - '.github/workflows/pages.yml'
+  pull_request:
+    paths:
+      - 'website/**'
+      - 'tests/website/**'
+      - 'catalog/schema.json'
+      - 'scripts/website-check/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check the welcome page
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Page tests (text, claims, links, sizes of the files)
+        run: go test ./tests/website/... ./tests/contentsweep/...
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: scripts/website-check/package-lock.json
+
+      - name: Install the browser checks (own lock file, never the repo root)
+        working-directory: scripts/website-check
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+
+      - name: Browser checks (axe, Lighthouse, keyboard, JS off, reduced motion)
+        working-directory: scripts/website-check
+        # bash (not the default shell) so a failing run.mjs is not hidden by the pipe into tee.
+        shell: bash
+        run: node run.mjs --json "$RUNNER_TEMP/website-check.json" | tee "$RUNNER_TEMP/website-check.txt"
+
+      - name: Put the numbers in the run summary
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/website-check.txt" ]; then
+            {
+              echo '### Welcome page checks'
+              echo '```'
+              cat "$RUNNER_TEMP/website-check.txt"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  deploy:
+    name: Publish the welcome page
+    # Only from main, from a push or a manual run. A pull request never gets here.
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Stage the site
+        env:
+          BUILD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/site"
+          rm -rf "$out"
+          mkdir -p "$out/schemas/catalog"
+          cp -R website/public/. "$out/"
+          # The catalog schema's own $id is https://sharko.dev/schemas/catalog/addons.json,
+          # so it is published there. It is copied at deploy time, so it cannot drift.
+          cp catalog/schema.json "$out/schemas/catalog/addons.json"
+          # Write the build SHA into the meta tag (the page can then say which build it is).
+          case "$BUILD_SHA" in
+            *[!0-9a-f]*|"") echo "BUILD_SHA is not a commit id: $BUILD_SHA" >&2; exit 1 ;;
+          esac
+          sed "s/__BUILD_SHA__/${BUILD_SHA}/" "$out/index.html" > "$out/index.html.new"
+          mv "$out/index.html.new" "$out/index.html"
+          grep -q "name=\"sharko-build\" content=\"${BUILD_SHA}\"" "$out/index.html"
+          if grep -rq '__BUILD_SHA__' "$out"; then
+            echo "the build SHA placeholder is still in the staged site" >&2
+            exit 1
+          fi
+          test -s "$out/index.html" && test -s "$out/schemas/catalog/addons.json"
+          echo "Staged $(find "$out" -type f | wc -l) files for ${BUILD_SHA}"
+          echo "SITE_DIR=$out" >> "$GITHUB_ENV"
+
+      - name: Set up Pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: ${{ env.SITE_DIR }}
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
