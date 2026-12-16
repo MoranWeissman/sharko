@@ -319,7 +319,7 @@
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: sec-3
   text: 'Sharko keeps passwords and API keys only as bcrypt hashes, with one exception: the first admin password.'
-  source: 'docs/site/operator/security.md:93'
+  source: 'docs/site/operator/security.md:97'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: sec-3b
   text: 'A hash is a one-way scramble that cannot be turned back into the password.'
@@ -327,7 +327,7 @@
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: sec-3c
   text: 'In a cluster, the first admin password sits in plain text in the sharko-initial-admin-secret Secret, so you can read it once. Sharko deletes that Secret when you pick a new password.'
-  source: 'docs/site/operator/security.md:96'
+  source: 'docs/site/operator/security.md:99'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: sec-8
   text: 'Sharko does not keep add-on secret values. It reads each one from your secrets store when it sends it to a cluster. It never writes the value to Git and never sends it to ArgoCD.'
