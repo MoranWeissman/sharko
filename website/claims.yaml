@@ -38,13 +38,17 @@
   source: 'charts/sharko/Chart.yaml:6'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: problem-1
-  text: 'To keep the same add-ons on many clusters, you edit YAML files by hand. That is slow and easy to get wrong.'
+  text: 'Without Sharko, keeping the same add-ons on many clusters means editing YAML by hand. That is slow and easy to get wrong.'
   source: 'docs/site/user-guide/why-sharko.md:41'
-  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+  checked_at: 30f4efb2391386826e70b6ed3f38feaeaf64f239
 - id: problem-10
   text: 'Each one records who asked for the change.'
   source: 'README.md:46'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: problem-10b
+  text: 'Only cluster connections and add-on secrets do not go through Git.'
+  source: 'docs/site/operator/removing-sharko.md#What stops working over time'
+  checked_at: 30f4efb2391386826e70b6ed3f38feaeaf64f239
 - id: does-11
   text: 'Sharko can work with an ArgoCD you already run, without taking over what is already there.'
   source: 'README.md:46'
@@ -58,9 +62,9 @@
   source: 'docs/site/operator/removing-sharko.md#Leaving is plain ArgoCD, not a migration'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: flow-1b
-  text: 'It turns the add-on on in cluster-addons/dev-us.yaml.'
+  text: 'Sharko edits cluster-addons/dev-us.yaml.'
   source: 'docs/site/getting-started/quickstart.md#Quick Start'
-  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+  checked_at: 30f4efb2391386826e70b6ed3f38feaeaf64f239
 - id: flow-1b-many
   text: 'Each one turns the add-on on in that cluster''s own file in cluster-addons/.'
   source: 'internal/orchestrator/addon_ops_v4.go:405'
@@ -78,9 +82,9 @@
   source: 'docs/site/user-guide/connections.md:160'
   checked_at: a39946a3957e8e71c107c6dac375f436887407a8
 - id: flow-1d
-  text: 'Nothing changes on a cluster yet.'
+  text: 'No cluster changes yet.'
   source: 'README.md:22'
-  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+  checked_at: 30f4efb2391386826e70b6ed3f38feaeaf64f239
 - id: flow-2b
   text: 'Or Sharko merges it for you, if auto-merge is on.'
   source: 'docs/site/user-guide/connections.md:160'
@@ -94,13 +98,13 @@
   source: 'docs/site/user-guide/connections.md:160'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: flow-4a
-  text: 'ArgoCD installs the add-on''s Helm chart on dev-us, and the pods start there.'
+  text: 'ArgoCD installs the chart on dev-us.'
   source: 'docs/site/getting-started/quickstart.md#Quick Start'
-  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+  checked_at: 30f4efb2391386826e70b6ed3f38feaeaf64f239
 - id: flow-4b
-  text: 'The other clusters are not changed.'
+  text: 'Other clusters stay the same.'
   source: 'charts/sharko-engine/templates/appset.yaml:124'
-  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+  checked_at: 30f4efb2391386826e70b6ed3f38feaeaf64f239
 - id: part-sharko
   text: 'Sharko runs on one main cluster, next to ArgoCD, and writes your choices into Git as a pull request.'
   source: 'docs/site/index.md#How it works'

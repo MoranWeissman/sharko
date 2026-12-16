@@ -319,7 +319,7 @@ if (only.includes('reading')) {
 // ------------------------------------------------- the picture's text follows the picks
 if (only.includes('picture')) {
   const { ctx, page } = await open({ viewport: DESKTOP });
-  const sentence = 'The other clusters are not changed';
+  const sentence = 'Other clusters stay the same';
   const step4 = async () => {
     await page.evaluate(() => window.__flow.go(4, false));
     return page.evaluate((t) => {
@@ -335,7 +335,7 @@ if (only.includes('picture')) {
     return t.includes('the others stay as they were');
   };
   const one = await step4();
-  record('picture: with one cluster picked, step 4 says the other clusters are not changed', one.says && await note(), JSON.stringify(one));
+  record('picture: with one cluster picked, step 4 says the other clusters stay the same', one.says && await note(), JSON.stringify(one));
   for (const c of ['staging-eu', 'prod-eu']) await page.locator('#flow-controls .chip', { hasText: c }).click();
   const all = await step4();
   record('picture: with every cluster picked, step 4 does not say it', !all.says && !(await note()), JSON.stringify(all));
@@ -364,6 +364,25 @@ if (only.includes('flow')) {
     const fits = r.banner.t >= 0 && r.pic.b <= r.vh && r.play.b <= r.vh;
     record(`flow ${vname}: step title, picture and Play button are on one screen`, fits, JSON.stringify(r));
     record(`flow ${vname}: the step number and title are shown big (>= ${minPx} px), and the picture is at most 460 px tall on a phone`, parseFloat(r.title) >= minPx && /Step 2 of 4/.test(r.num) && /pull request/.test(r.titleText) && (vp.width > 800 || r.pic.h <= 460), `${r.title}, "${r.num}" "${r.titleText}", picture ${Math.round(r.pic.h)} px tall`);
+    await ctx.close();
+  }
+  // Next must never leave the step line under the sticky top bar
+  for (const [vname, vp] of [['390x844', { width: 390, height: 844 }], ['1440x900', { width: 1440, height: 900 }]]) {
+    const { ctx, page } = await open({ viewport: vp });
+    await page.evaluate(() => { const e = document.getElementById('flow-banner'); scrollTo({ top: e.getBoundingClientRect().top + scrollY - 40, behavior: 'instant' }); });
+    await page.waitForTimeout(300);
+    const nb = await page.locator('.flow-transport .btn', { hasText: 'Next' }).boundingBox();
+    await page.mouse.click(nb.x + 10, nb.y + 10);
+    await page.waitForTimeout(1500);
+    const m = await page.evaluate(() => ({ top: document.getElementById('flow-banner').getBoundingClientRect().top, bar: document.querySelector('.site-head').getBoundingClientRect().bottom }));
+    record(`flow ${vname}: after Next the step line is below the top bar`, m.top >= m.bar, JSON.stringify(m));
+    await ctx.close();
+  }
+  // on a phone the Copy button must not sit on top of the command
+  {
+    const { ctx, page } = await open({ viewport: { width: 390, height: 844 } });
+    const m = await page.evaluate(() => [...document.querySelectorAll('.code')].map((c) => { const b = c.querySelector('.copy').getBoundingClientRect(), p = c.querySelector('pre').getBoundingClientRect(); return b.bottom <= p.top + 1 || b.left >= p.right - 1; }));
+    record('quick start 390: the Copy button does not cover the command in any box', m.length === 3 && m.every(Boolean), JSON.stringify(m));
     await ctx.close();
   }
   for (const w of [320, 390, 1440]) {

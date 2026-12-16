@@ -299,7 +299,12 @@ h3 { font: 600 var(--step-2)/1.15 var(--f); letter-spacing: -0.015em; color: var
   background: var(--code-bg); color: var(--code-text); border: 2px solid var(--line); border-radius: 8px;
   padding: 16px 16px; font: 500 var(--step-m1)/1.6 var(--mono); overflow-x: auto; white-space: pre; tab-size: 2;
 }
-.js .code pre { padding-right: 112px; }
+@media (min-width: 640px) { .js .code pre { padding-right: 112px; } }
+/* on a phone the Copy button sits above the code, so it never covers a command */
+@media (max-width: 639px) {
+  .js .code { display: flex; flex-direction: column; }
+  .js .copy { position: static; order: -1; align-self: flex-end; margin-bottom: 8px; }
+}
 .copy { display: none; position: absolute; top: 10px; right: 10px; min-height: 44px; min-width: 88px; padding: 6px 14px; background: var(--raised); color: var(--head); border: 2px solid var(--line); border-radius: 10px; cursor: pointer; font: 600 var(--step-m1)/1 var(--f); transition: transform 250ms var(--ease-pop), background-color 150ms; }
 .js .copy { display: inline-flex; align-items: center; justify-content: center; }
 .copy:hover { background: var(--hover); }

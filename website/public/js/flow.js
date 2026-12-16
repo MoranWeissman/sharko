@@ -166,7 +166,7 @@
       x = Math.max(6, Math.min(geo.vw - 6 - W, cx - W / 2));
       y = bottomY - H;
       if (y < 2) y = 2;
-    } else { x = 8; y = 98; }
+    } else { x = 8; y = 108; }
     sc.prs.setAttribute('transform', 'translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ')');
     // notes sit under the card on a phone, and in the empty corner on the wide picture
     if (!sc.wide) {
@@ -326,6 +326,12 @@
     S.playing = false; paintPlay();
   }
 
+  // the sticky top bar must never cover the step line: if it would, scroll so the banner sits just under the bar
+  function keepBannerClear() {
+    var bar = document.querySelector('.site-head'), r = banner.getBoundingClientRect(), barH = bar ? bar.getBoundingClientRect().height : 0, min = barH + 18;
+    if (r.top < min || r.top > window.innerHeight - 90) window.scrollTo({ top: Math.max(0, window.scrollY + r.top - min), behavior: reduce() ? 'auto' : 'smooth' });
+  }
+
   /* ---------- controls ---------- */
   var controls = $('#flow-controls'), transport = $('#flow-transport');
   var playBtn, back, next;
@@ -363,9 +369,9 @@
     back = h('button', 'btn btn-alt btn-sm', transport, 'Back'); back.type = 'button';
     playBtn = h('button', 'btn btn-main btn-sm t-play', transport); playBtn.type = 'button';
     next = h('button', 'btn btn-alt btn-sm', transport, 'Next'); next.type = 'button';
-    playBtn.addEventListener('click', play);
-    back.addEventListener('click', function () { go(S.step - 1, false); });
-    next.addEventListener('click', function () { go(S.step + 1, true); });
+    playBtn.addEventListener('click', function () { keepBannerClear(); play(); });
+    back.addEventListener('click', function () { keepBannerClear(); go(S.step - 1, false); });
+    next.addEventListener('click', function () { keepBannerClear(); go(S.step + 1, true); });
     controls.hidden = false; transport.hidden = false;
     $$('.nojs-only').forEach(function (e) { e.hidden = true; });
     $$('.js-only').forEach(function (e) { e.hidden = false; });
