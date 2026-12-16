@@ -48,24 +48,24 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## Quicksand and Inter fonts (`website/public/fonts/`)
+## Geist and Geist Mono fonts (`website/public/fonts/`)
 
 The welcome page at sharko.dev (the `website/public/` folder) ships two web fonts,
 served from the same site (no font CDN):
 
-- **Quicksand** (headings), woff2, Latin subset. Copyright 2019 The Quicksand Project Authors
-  (<https://github.com/andrew-paglinawan/QuicksandFamily.git>), with Reserved Font Name "Quicksand".
-- **Inter** (body text), woff2, Latin subset. Copyright 2016 The Inter Project Authors
-  (<https://github.com/rsms/inter>).
+- **Geist** (headings and text), woff2, Latin subset. Copyright 2024 The Geist Project Authors
+  (<https://github.com/vercel/geist-font>).
+- **Geist Mono** (labels, badge and code), woff2, Latin subset. Copyright 2024 The Geist Project Authors
+  (<https://github.com/vercel/geist-font.git>).
 - **License:** SIL Open Font License, Version 1.1, for both.
 
-The same texts sit next to the font files, in `website/public/fonts/LICENSE-quicksand.txt` and
-`website/public/fonts/LICENSE-inter.txt`.
+The same texts sit next to the font files, in `website/public/fonts/LICENSE-geist.txt` and
+`website/public/fonts/LICENSE-geist-mono.txt`.
 
-### SIL Open Font License 1.1 text, Quicksand
+### SIL Open Font License 1.1 text, Geist
 
 ```
-Copyright 2019 The Quicksand Project Authors (https://github.com/andrew-paglinawan/QuicksandFamily.git), with Reserved Font Name "Quicksand"
+Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font) Geist-Italic[wght].ttf: Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
@@ -158,13 +158,12 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
-
 ```
 
-### SIL Open Font License 1.1 text, Inter
+### SIL Open Font License 1.1 text, Geist Mono
 
 ```
-Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter) Inter-Italic[opsz,wght].ttf: Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
+Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font.git) GeistMono-Italic[wght].ttf: Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font.git)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
@@ -257,5 +256,4 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
-
 ```

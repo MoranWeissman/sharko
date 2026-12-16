@@ -120,7 +120,7 @@
     var sin = el('g', { 'class': 'stamp-in' }, sc.stamp);
     el('circle', { 'class': 'tg tg-brass', r: 27 }, sin);
     el('circle', { fill: 'none', stroke: '#0a2a4a', 'stroke-width': 1.5, r: 22 }, sin);
-    el('text', { 'class': 'tl tl-ink mid', y: 4, vars: { 'font-size': '10.5px', 'font-family': 'Quicksand, sans-serif' }, 'font-family': 'Quicksand, sans-serif', 'font-weight': 700 }, sin, 'MERGED');
+    el('text', { 'class': 'tl tl-ink mid', y: 4, vars: { 'font-size': '10.5px', 'font-family': 'Geist, sans-serif' }, 'font-family': 'Geist, sans-serif', 'font-weight': 700 }, sin, 'MERGED');
     // the shark is about 3x the old fin (48 wide): 144 wide in the wide picture, 100 wide in the narrow one
     sc.ax = wide ? 0.3 : 0; // how much of the shark sits left of the wave point
     // Where the shark sits next to each stop, so it never covers a label or the Git icon or an island.
@@ -296,7 +296,7 @@
   var controls = $('#flow-controls'), transport = $('#flow-transport');
   var playBtn, back, next;
   function paintPlay() {
-    playBtn.textContent = S.playing ? 'Pause' : (S.step >= 4 ? 'Play again' : (S.step > 0 ? 'Keep playing' : 'Play the flow'));
+    playBtn.textContent = S.playing ? 'Pause' : (S.step >= 4 ? 'Replay' : 'Play');
   }
   function buildControls() {
     var row = h('div', 'ctl-row', controls);
@@ -312,7 +312,7 @@
         render(0); say(a + ' picked.');
       });
     });
-    var g2 = h('div', 'ctl-group', row), l2 = h('p', 'ctl-label', g2, 'Clusters that get it'); l2.id = 'ctl-cl';
+    var g2 = h('div', 'ctl-group', row), l2 = h('p', 'ctl-label', g2, 'Clusters'); l2.id = 'ctl-cl';
     var cl = h('div', 'chips', g2); cl.setAttribute('role', 'group'); cl.setAttribute('aria-labelledby', 'ctl-cl');
     CLUSTERS.forEach(function (c) {
       var b = h('button', 'chip cl', cl); b.type = 'button'; b.setAttribute('aria-pressed', String(!!S.picked[c]));

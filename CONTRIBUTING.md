@@ -467,7 +467,7 @@ commit id, so when you update one, change the id and the tag comment together.
 the version in `charts/sharko/Chart.yaml` changes, the page test fails on purpose. Read each
 claim again, fix what changed, then update the version and the dates in `claims.yaml`.
 
-**Fonts.** Quicksand and Inter are served from the page itself (SIL Open Font License, see
+**Fonts.** Geist and Geist Mono are served from the page itself (SIL Open Font License, see
 `THIRD-PARTY-NOTICES.md`). Do not add a font from another site.
 
 ## Release Process

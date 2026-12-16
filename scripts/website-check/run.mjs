@@ -371,11 +371,11 @@ if (only.includes('motion')) {
   const running = () => page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && a.effect && a.effect.getComputedTiming().iterations === Infinity).map((a) => (a.effect.target && (a.effect.target.className || a.effect.target.tagName)) + ':' + (a.animationName || a.transitionProperty || '')));
   const idle = await running();
   record('reduced motion: nothing loops on its own', idle.length === 0, JSON.stringify(idle));
-  await page.getByRole('button', { name: 'Play the flow' }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
   await page.waitForTimeout(500);
   const moving = await page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length);
   const step = await page.evaluate(() => window.__flow.state.step);
-  record('reduced motion: "Play the flow" changes the step with no movement', moving === 0 && step >= 1, `${moving} running animations, step ${step}`);
+  record('reduced motion: "Play" changes the step with no movement', moving === 0 && step >= 1, `${moving} running animations, step ${step}`);
   await page.getByRole('button', { name: /Pause/ }).click();
   // the shark in the picture: it sits at each step but never turns or slides when motion is reduced
   const sharkTurn = await page.evaluate(async () => {
