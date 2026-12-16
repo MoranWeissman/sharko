@@ -33,16 +33,15 @@
 .flow-transport > .btn { flex: 0 0 auto; margin: 0; }
 .flow-transport .t-play { flex: 1 1 auto; min-width: 132px; }
 .stabs { display: flex; flex: 1 0 100%; gap: 8px; margin-top: 2px; }
-.stab { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; min-width: 44px; padding: 4px; justify-content: center; background: transparent; border: 0; border-radius: 999px; cursor: pointer; color: var(--head); font: 700 var(--step-m1)/1.1 Quicksand, sans-serif; }
+.stab { position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; min-width: 44px; padding: 4px; justify-content: center; background: transparent; border: 0; border-radius: 999px; cursor: pointer; color: var(--head); font: 700 var(--step-m1)/1.1 Quicksand, sans-serif; }
 .stab-n { width: 36px; height: 36px; display: grid; place-items: center; border: 2px solid var(--line); border-radius: 50%; background: var(--bg); font-size: var(--step-0); transition: transform 250ms var(--ease-pop), background-color 150ms; }
 .stab:hover .stab-n { transform: translateY(-2px); background: var(--hover); }
 .stab[aria-current="step"] .stab-n { background: var(--brass); color: #0a2a4a; border-color: #0a2a4a; }
-.stab-t { display: none; }
-@media (min-width: 560px) { .stab { padding-right: 12px; } .stab-t { display: inline; } }
+.stab-t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (min-width: 560px) and (max-width: 759px), (min-width: 1000px) { .stab { padding-right: 12px; } .stab-t { position: static; width: auto; height: auto; overflow: visible; clip-path: none; } }
 
 /* ---------- layout while the controls are on ---------- */
 .flow-on .flow-pre, .flow-on .flow-steps, .flow-on .parts-h { display: none; }
-.flow-on [data-flow-ready]:not([hidden]) { display: none; }
 .flow-on #flow-live { margin-top: 18px; padding-left: 16px; border-left: 4px solid var(--brass); min-height: 6.5em; max-width: 56ch; }
 .flow-on #flow-live h3 { font-size: var(--step-1); margin-bottom: 4px; }
 .flow-on #flow-live code { background: var(--code-bg); color: var(--code-text); padding: 1px 6px; overflow-wrap: anywhere; }
@@ -60,7 +59,12 @@
 .flow-parts.open .panel-close { position: absolute; top: 12px; right: 12px; }
 .flow-parts .more { display: inline-block; margin-top: 8px; }
 .flow-parts[hidden] { display: none; }
-@media (min-width: 760px) and (max-width: 999px) { .flow-on .flow-stage > .flow-parts { grid-column: 1 / -1; } }
+@media (min-width: 760px) and (max-width: 999px) {
+  .flow-on .flow-stage { grid-template-columns: minmax(0, 1fr); }
+  .flow-on .flow-stage > * { width: min(100%, 560px); margin-inline: auto; }
+  .flow-on .flow-v { margin-inline: auto; }
+}
+@media (max-width: 360px) { .flow-transport > .btn { padding-inline: 12px; font-size: 0.95rem; } .flow-transport .t-play { min-width: 0; } .chip { padding-inline: 10px 12px; } }
 
 /* ---------- the picture while the controls are on ---------- */
 .flow-on .tag-pr, .flow-on .flow-svg .ln.tag-pr { display: none; }
@@ -91,7 +95,7 @@
 .flow-svg .tl-ink { fill: #0a2a4a; }
 .flow-svg .pods .pod-g { transform-box: fill-box; transform-origin: center; transform: scale(0); transition: transform 380ms var(--ease-pop); transition-delay: calc(var(--i) * 180ms); }
 .flow-svg[data-step="4"] .picked .pod-g { transform: scale(1); }
-.flow-svg .bub { fill: none; stroke: var(--pod); stroke-width: 1.6; opacity: 0; }
+.flow-svg .bub { transform-box: fill-box; transform-origin: center; fill: none; stroke: var(--pod); stroke-width: 1.6; opacity: 0; }
 .flow-svg[data-step="4"] .picked .bub { animation: rise 1.8s ease-out 2 both; animation-delay: calc(var(--i, 0) * 0s + var(--d) + 0.5s); }
 @keyframes rise { 0% { transform: translateY(4px) scale(0.6); opacity: 0; } 25% { opacity: 1; } 100% { transform: translateY(-26px) scale(1.15); opacity: 0; } }
 .flow-svg .ring { fill: none; stroke: var(--pod); stroke-width: 3; opacity: 0; transform-box: fill-box; transform-origin: center; }

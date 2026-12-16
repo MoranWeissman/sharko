@@ -84,7 +84,7 @@
         for (var b = 0; b < 2; b++) el('circle', { 'class': 'bub', cx: p.x + dx + (b ? 5 : -5), cy: p.y + dy - p.r - 2, r: 2.6, vars: { '--d': (b * 0.5 + i * 0.2).toFixed(1) + 's' } }, g);
       });
       var ring = el('ellipse', { 'class': 'ring', cx: t.x + 85 * t.s, cy: t.y + 50 * t.s, rx: 20 * t.s, ry: 8 * t.s }, lift);
-      sc.clusters[name] = { a: a, title: $('title', a), rect: $('.plabel rect', a), text: $('.plabel text', a), ring: ring, branch: $('[data-flow-branches] path[data-cluster="' + name + '"]', svg), t: t };
+      sc.clusters[name] = { a: a, title: { }, rect: $('.plabel rect', a), text: $('.plabel text', a), ring: ring, branch: $('[data-flow-branches] path[data-cluster="' + name + '"]', svg), t: t };
     });
     $$('a[data-part]', svg).forEach(function (a) { sc.parts[a.getAttribute('data-part')] = a; });
     $$('.focus-ring', svg).forEach(function (r) { r.setAttribute('height', +r.getAttribute('height') + 10); r.setAttribute('y', +r.getAttribute('y') - 3); });
@@ -287,7 +287,7 @@
     next = h('button', 'btn btn-alt btn-sm', tp, 'Next'); next.type = 'button';
     var tabs = h('div', 'stabs', tp); tabs.setAttribute('role', 'group'); tabs.setAttribute('aria-label', 'Steps');
     ['Pull request', 'Merge', 'ArgoCD syncs', 'Pods start'].forEach(function (t, i) {
-      var b = h('button', 'stab', tabs); b.type = 'button'; b.setAttribute('aria-label', 'Step ' + (i + 1) + ': ' + t);
+      var b = h('button', 'stab', tabs); b.type = 'button';
       h('span', 'stab-n', b, String(i + 1)); h('span', 'stab-t', b, t);
       b.addEventListener('click', function () { go(i + 1, false); });
     });
@@ -348,7 +348,8 @@
     $$('a[data-part]', sc.svg).forEach(function (a) {
       a.removeAttribute('href');
       a.setAttribute('role', 'button'); a.setAttribute('tabindex', '0'); a.setAttribute('aria-expanded', 'false'); a.setAttribute('aria-controls', 'flow-parts');
-      var t = $('title', a); a.setAttribute('aria-label', t.textContent.replace(/\.\s*Read.*$/, ''));
+      var t = $('title', a); a.setAttribute('aria-label', t.textContent.replace(/\.\s*Read.*$/, '')); a.removeChild(t);
+      $$('[data-v="gitfile"]', a).forEach(function (g) { a.parentNode.insertBefore(g.parentNode, a.nextSibling); });
       a.addEventListener('click', function () {
         var key = a.getAttribute('data-part');
         if (panel.classList.contains('open') && opener === a) closePanel(); else openPanel(key, a);
