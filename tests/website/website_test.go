@@ -305,6 +305,8 @@ var bannedPhrases = []string{
 	"never as plain text",                                                    // the first admin password is kept in plain text until it is changed
 	"labels and connections", "argocd's cluster labels", "argocd connection", // one name: ArgoCD's record of each cluster
 	"(first-run setup", // the first-run step is a sentence of its own, not a bracket after "only two things"
+	// S6 text fixes: idioms and wording that was not plain
+	"keep up", "sits on top of", "walked by hand", "both helm charts", "is refused", "tested only with fakes", // plain words only
 }
 
 var starRatingRe = regexp.MustCompile(`[★☆⭐]|\bstars?\b|\bstar rating|\b\d(\.\d)?\s*(/|out of)\s*5\b|\brated\b`)

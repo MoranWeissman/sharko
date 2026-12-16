@@ -157,7 +157,7 @@ h3 { font: 600 var(--step-2)/1.15 Quicksand, sans-serif; color: var(--head); }
   position: relative; display: inline-flex; align-items: center;
   min-height: 40px; padding: 6px 18px 6px 40px;
   background: var(--fill); color: var(--ink); border: 2px solid #0a2a4a; border-radius: 6px 12px 12px 6px;
-  font-weight: 600; font-size: var(--step-m1); line-height: 1.35;
+  font-weight: 600; font-size: var(--step-m1); line-height: 1.35; gap: 0.5em;
 }
 .tag::after {
   content: ""; position: absolute; left: 12px; top: 50%; width: 12px; height: 12px; margin-top: -6px;
@@ -217,6 +217,10 @@ h3 { font: 600 var(--step-2)/1.15 Quicksand, sans-serif; color: var(--head); }
   font: 700 var(--step-0)/1 Quicksand, sans-serif;
 }
 .raised .stops li::before { background: var(--bg); }
+/* plain dots, for lists that are not steps */
+.stops.dots li::before { content: ""; width: 16px; height: 16px; left: 12px; top: 6px; background: var(--brass); border-color: #0a2a4a; }
+.stops.dots li:not(:last-child)::after { display: none; }
+.stops.dots li { padding-left: 52px; min-height: 0; }
 .stops li:not(:last-child)::after { content: ""; position: absolute; left: 18px; top: 46px; bottom: -22px; width: 4px; border-radius: 2px; background: var(--wave); opacity: 0.55; }
 .stops h3 { font-size: var(--step-1); margin-bottom: 4px; }
 .stops p { max-width: 54ch; }
@@ -320,6 +324,8 @@ h3 { font: 600 var(--step-2)/1.15 Quicksand, sans-serif; color: var(--head); }
 /* ---------- quick start code ---------- */
 .steps-code { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; margin-top: 12px; max-width: 760px; }
 .code-label { font: 700 var(--step-0)/1.3 Quicksand, sans-serif; color: var(--head); margin-bottom: 8px; }
+.steps-code .muted { margin-top: 14px; font-size: var(--step-0); }
+.shot-link { display: block; border-radius: 6px; }
 .code { position: relative; }
 .code pre {
   background: var(--code-bg); color: var(--code-text); border: 2px solid var(--line); border-radius: 8px;

@@ -193,6 +193,7 @@
       if (e.namespaceURI === NS) return;
       if (k === 'addon') e.textContent = S.addon;
       else if (k === 'clusters') e.textContent = joinNames(names);
+      else if (k === 'gets') e.textContent = names.length > 1 ? 'get' : 'gets';
       else if (k === 'files') e.textContent = files[0];
     });
     // one cluster is one pull request; more clusters are one pull request each
@@ -277,7 +278,7 @@
     return true;
   }
   function stopAll() { S.playing = false; S.run++; paintPlay(); }
-  function go(n, anim) { stopAll(); n = Math.max(0, Math.min(4, n)); if (anim && n === S.step + 1) animateTo(n); else render(n); }
+  function go(n, anim) { stopAll(); n = Math.max(0, Math.min(4, n)); if (anim && n === S.step + 1) animateTo(n).then(paintPlay); else { render(n); paintPlay(); } }
   async function play() {
     if (S.playing) { S.playing = false; paintPlay(); return; }
     S.playing = true;

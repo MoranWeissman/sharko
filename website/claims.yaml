@@ -17,6 +17,10 @@
   text: 'Sharko manages add-ons on Kubernetes clusters, and it is built on ArgoCD.'
   source: 'README.md:8'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: hero-5
+  text: 'It is for teams who run ArgoCD on many clusters.'
+  source: 'docs/site/index.md:38'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: does-1
   text: 'You pick add-ons for each cluster on a web page, in a command line tool, or through a REST API.'
   source: 'docs/site/index.md:19'
@@ -42,8 +46,8 @@
   source: 'charts/sharko/Chart.yaml:6'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: problem-1
-  text: 'Sharko helps you run the same add-ons on many Kubernetes clusters.'
-  source: 'docs/site/index.md:19'
+  text: 'To keep the same add-ons on many clusters, you edit YAML files by hand. That is slow and easy to get wrong.'
+  source: 'docs/site/user-guide/why-sharko.md:41'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: problem-2
   text: 'Add-ons are things like cert-manager, monitoring and logging.'
@@ -66,11 +70,11 @@
   source: 'README.md:44'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: problem-7
-  text: 'Sharko does not replace it. It sits on top of the same pattern.'
+  text: 'Sharko does not replace it. It uses the same pattern.'
   source: 'README.md:44'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: problem-8
-  text: 'Sharko adds a web page and a REST API that people who did not write the repo can use safely.'
+  text: 'Sharko adds a web page and a REST API, so people who did not set up the repo can still make changes safely.'
   source: 'README.md:46'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: problem-9
@@ -90,7 +94,7 @@
   source: 'docs/site/index.md#Why use it'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: does-2
-  text: 'All three ways run the same steps and open the same kind of pull request.'
+  text: 'The web page, the command line tool and the API all open the same kind of pull request.'
   source: 'docs/site/index.md#How it works'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: argocd-def
@@ -110,7 +114,7 @@
   source: 'README.md:22'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: does-4
-  text: 'Before a pull request opens, you can see the exact file changes, with secret values hidden.'
+  text: 'Before a pull request opens, you can see the exact file changes.'
   source: 'docs/site/index.md#Why use it'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: does-10
@@ -133,16 +137,12 @@
   text: 'See every cluster and which add-on version runs where.'
   source: 'docs/site/index.md#Why use it'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
-- id: does-3
-  text: 'Sharko opens a pull request for each change, so you can look at it first.'
-  source: 'docs/site/index.md#Why use it'
-  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: does-14
-  text: 'It holds a few small YAML files, not templates you have to keep up.'
+  text: 'It holds a few small YAML files, not templates you have to look after.'
   source: 'docs/site/index.md#Why use it'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: does-8
-  text: 'Leaving Sharko is plain ArgoCD, not a migration: there is nothing to export and no hidden state to undo.'
+  text: 'If you stop using Sharko, ArgoCD keeps running everything. There is nothing to export.'
   source: 'docs/site/operator/removing-sharko.md#Leaving is plain ArgoCD, not a migration'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: flow-cap-1
@@ -150,7 +150,7 @@
   source: 'docs/site/getting-started/quickstart.md#Quick Start'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: flow-cap-2
-  text: 'ArgoCD sees the change and installs the add-on on the chosen cluster.'
+  text: 'ArgoCD sees the change and installs the add-on on the cluster or clusters you picked.'
   source: 'docs/site/index.md#How it works'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: flow-cap-3
@@ -174,7 +174,7 @@
   source: 'internal/orchestrator/addon_ops_v4.go:405'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: flow-1c
-  text: 'If the add-on is not in your catalog.yaml yet, Sharko can add it in the same pull request. It does this only when you ask: use "Also enable on a cluster" in the Marketplace, or --enable-on in the command line tool.'
+  text: 'If the add-on is not in your catalog.yaml yet, Sharko can add it to the catalog and turn it on for one cluster in the same pull request. It does this only when you ask: use "Also enable on a cluster" in the Marketplace, or --enable-on in the command line tool.'
   source: 'cmd/sharko/catalog_add.go:74'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: flow-1d
@@ -185,8 +185,16 @@
   text: 'Someone reviews the pull request and merges it in Git.'
   source: 'docs/site/user-guide/connections.md:160'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: flow-2a-many
+  text: 'Someone reviews each pull request and merges it in Git.'
+  source: 'docs/site/user-guide/connections.md:160'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: flow-2b
   text: 'Or Sharko merges it for you, if auto-merge is on.'
+  source: 'docs/site/user-guide/connections.md:160'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: flow-2b-many
+  text: 'Or Sharko merges them for you, if auto-merge is on.'
   source: 'docs/site/user-guide/connections.md:160'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: flow-2c
@@ -278,7 +286,7 @@
   source: 'docs/site/user-guide/clusters.md#Viewing Cluster Status'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: git-record
-  text: 'Your Git repo says what should run where.'
+  text: 'What runs where, and how it stays safe.'
   source: 'docs/site/architecture/overview.md#GitOps Flow'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: record-1
@@ -294,7 +302,7 @@
   source: 'docs/site/index.md#How it works'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: built-7
-  text: 'When a new engine comes out, you get a small pull request that changes one version number.'
+  text: 'When a new engine chart comes out, you get a small pull request that changes one version number.'
   source: 'docs/site/index.md#How it works'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: limit-1
@@ -354,8 +362,8 @@
   source: 'docs/site/index.md#How it works'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: built-9a
-  text: 'Every Sharko release is signed: the container image, both Helm charts, and the command line tool downloads.'
-  source: 'docs/site/operator/supply-chain.md:3'
+  text: 'Every Sharko release is signed: the container image, the Sharko chart and the engine chart, and the command line tool downloads.'
+  source: 'docs/site/operator/supply-chain.md:22'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: built-9b
   text: 'A signature lets you check that a release really came from this project.'
@@ -430,11 +438,11 @@
   source: 'docs/site/release-notes.md:28'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: tested-3
-  text: 'GitHub.com was walked by hand on the 4.1 release, not yet on this one.'
+  text: 'GitHub.com was tested by hand on 4.1, not yet on 4.2.1.'
   source: 'docs/site/technical-preview.md:67'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: tested-5a
-  text: 'Azure DevOps as the Git host, and the AI helper with real providers, are tested only with fakes.'
+  text: 'Azure DevOps as the Git host, and the optional AI helper that looks for problems, are tested only against fake services, not the real ones.'
   source: 'docs/site/technical-preview.md:68'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: hosts-1
@@ -442,7 +450,7 @@
   source: 'README.md:110'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: hosts-2
-  text: 'GitHub Enterprise Server is refused.'
+  text: 'GitHub Enterprise Server does not work with Sharko.'
   source: 'docs/site/technical-preview.md#What we tested, and how'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: stores-1
@@ -486,7 +494,7 @@
   source: 'docs/site/operator/security-threat-model.md:84'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: qs-1
-  text: 'You need a Kubernetes cluster with ArgoCD on it, and Helm 3.'
+  text: 'You need a Kubernetes cluster with ArgoCD on it, plus Helm 3 and kubectl.'
   source: 'docs/site/index.md:38'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: qs-2a
