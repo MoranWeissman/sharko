@@ -101,7 +101,7 @@ describe('ClusterDetail — inline-credentials migrate nudge (V2-cleanup-89.6)',
     );
     expect(within(note).getByRole('link', { name: 'Move it to a secrets store' })).toHaveAttribute(
       'href',
-      'https://sharko.readthedocs.io/en/latest/operator/migrate-inline-credentials/',
+      'https://docs.sharko.dev/en/latest/operator/migrate-inline-credentials/',
     );
     expect(document.body.textContent).not.toContain('consider migrating');
   });

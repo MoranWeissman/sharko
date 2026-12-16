@@ -343,7 +343,7 @@ describe('ClusterDetail — HD1 Diagnostics section (V3)', () => {
     });
     expect(docs).toHaveAttribute(
       'href',
-      'https://sharko.readthedocs.io/en/latest/operator/configuration/#aws-login',
+      'https://docs.sharko.dev/en/latest/operator/configuration/#aws-login',
     );
     expect(AWS_LOGIN_DOCS_URL).toBe(docs.getAttribute('href'));
     // ep4 round S, S5: the old title told EKS users the page was not for them.

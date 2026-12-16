@@ -133,7 +133,7 @@ function PerClusterAddonOverridesEditorImpl({
           These values apply only to <span className="font-mono">{clusterName}</span>. Save
           opens a pull request.{' '}
           <a
-            href="https://sharko.readthedocs.io/en/latest/user-guide/values-editing/"
+            href="https://docs.sharko.dev/en/latest/user-guide/values-editing/"
             target="_blank"
             rel="noopener noreferrer"
             className="font-medium text-teal-600 underline hover:text-teal-700 dark:text-teal-400 dark:hover:text-teal-300"

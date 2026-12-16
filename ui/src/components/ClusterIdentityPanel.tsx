@@ -21,7 +21,7 @@ import type { SystemCapabilitiesResponse } from '@/services/models';
 // readthedocs pattern as the values-editing docs link on the Config tab
 // (see PerClusterAddonOverridesEditor.tsx).
 export const IDENTITY_DOCS_URL =
-  'https://sharko.readthedocs.io/en/latest/operator/eks-hub-and-spoke-identity/';
+  'https://docs.sharko.dev/en/latest/operator/eks-hub-and-spoke-identity/';
 
 // LO-23: the full identity holds the AWS account number, so the server sends
 // it to admins only. Everyone else sees that Sharko has an AWS identity, and

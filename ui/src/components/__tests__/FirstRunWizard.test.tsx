@@ -2040,7 +2040,7 @@ describe('FirstRunWizard — ArgoCD address and test results (VF-1)', () => {
     )
     expect(screen.getByRole('link', { name: 'Make the ArgoCD token first' })).toHaveAttribute(
       'href',
-      'https://sharko.readthedocs.io/en/latest/getting-started/first-run/#make-the-argocd-token-first',
+      'https://docs.sharko.dev/en/latest/getting-started/first-run/#make-the-argocd-token-first',
     )
     expect(screen.queryByText(/ARGOCD_TOKEN/)).toBeNull()
   })

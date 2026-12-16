@@ -12,7 +12,7 @@
   <a href="https://github.com/MoranWeissman/sharko/releases"><img src="https://img.shields.io/github/v/release/MoranWeissman/sharko" alt="Release"></a>
   <a href="https://github.com/MoranWeissman/sharko/blob/main/LICENSE"><img src="https://img.shields.io/github/license/MoranWeissman/sharko" alt="License"></a>
   <a href="https://github.com/MoranWeissman/sharko/actions/workflows/ci.yml"><img src="https://github.com/MoranWeissman/sharko/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://sharko.readthedocs.io/"><img src="https://img.shields.io/badge/docs-readthedocs-blue" alt="Docs"></a>
+  <a href="https://docs.sharko.dev/"><img src="https://img.shields.io/badge/docs-docs.sharko.dev-blue" alt="Docs"></a>
 </p>
 
 ---
@@ -25,7 +25,7 @@
   <img src="docs/site/assets/gifs/add-addon.gif" alt="Adding kyverno from the Marketplace: search, select, preview file changes, and open a pull request" width="960">
 </p>
 
-Full documentation: **https://sharko.readthedocs.io/**
+Website: **https://sharko.dev** | Full documentation: **https://docs.sharko.dev/**
 
 Sharko's deploy logic lives in one place: [`sharko-engine`](charts/sharko-engine), a versioned, signed Helm chart published next to the server image. Your repo pins one version of it; when Sharko ships new deploy logic, you get a small pin-bump PR to review, not a migration. Everything else in your repo is small, readable data files — no template logic to write or maintain. Your repo, Sharko's format: read it any time, write through Sharko.
 
@@ -297,7 +297,7 @@ swag init -g cmd/sharko/serve.go -o docs/swagger --parseDependency --parseIntern
 
 ## Documentation
 
-The full documentation site is at **https://sharko.readthedocs.io/**:
+The full documentation site is at **https://docs.sharko.dev/**:
 
 | Document | Description |
 |----------|-------------|

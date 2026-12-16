@@ -1027,7 +1027,7 @@ describe('ClusterDetail', () => {
       expect(banner).not.toHaveTextContent(/kind|minikube/i);
 
       const link = screen.getByRole('link', { name: /Open IAM setup guide/i });
-      expect(link).toHaveAttribute('href', 'https://sharko.readthedocs.io/en/latest/operator/aws-iam-cluster-auth/');
+      expect(link).toHaveAttribute('href', 'https://docs.sharko.dev/en/latest/operator/aws-iam-cluster-auth/');
       expect(link.getAttribute('href')).not.toMatch(/^\/docs\//);
     });
 

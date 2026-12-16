@@ -74,8 +74,9 @@ number. When a new engine comes out, you get a small pull request that changes t
 number.
 
 Apart from its own settings, Sharko changes only two things directly, without Git: the Argo CD
-connection for each managed cluster, and the secrets that some addons need. Every change to
-your addons goes to Git first.
+connection for each managed cluster, and the secrets that some addons need. First-run setup
+also adds your repo connection and the engine app to Argo CD once. Every change to your addons
+goes to Git first.
 
 You can make changes from the web UI, the command line tool, or the REST API. All three run the
 same steps and open the same kind of pull request. [See the same change made three ways](getting-started/three-doors.md).

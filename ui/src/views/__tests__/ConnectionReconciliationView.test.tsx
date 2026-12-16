@@ -1200,7 +1200,7 @@ describe('Recent activity since Sharko started', () => {
 
 describe('the migration doc link', () => {
   it('carries the /en/latest/ readthedocs prefix — the unprefixed form hard-404s (composed-review blocker 1)', () => {
-    expect(MIGRATE_CREDENTIALS_DOC_URL).toBe('https://sharko.readthedocs.io/en/latest/operator/migrate-inline-credentials/')
+    expect(MIGRATE_CREDENTIALS_DOC_URL).toBe('https://docs.sharko.dev/en/latest/operator/migrate-inline-credentials/')
     expect(MIGRATE_CREDENTIALS_DOC_URL).toContain('/en/latest/')
   })
 })
