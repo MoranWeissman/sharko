@@ -58,13 +58,23 @@
     var vb = svg.viewBox.baseVal;
     var sc = { svg: svg, wide: wide, vw: vb.width, vh: vb.height, wave: $('.wmain', svg), clusters: {}, parts: {} };
     sc.len = sc.wave.getTotalLength();
+    // getPointAtLength is slow, so a stop is found in two passes: a coarse walk along the wave, then a fine
+    // look around the best coarse point. (The wave only ever moves one way across x, or down the page across y,
+    // so the coarse best point is always next to the true one.) Asking for every 2 units, once per stop,
+    // made the page freeze for a moment on a phone.
+    var memo = {};
+    function pt(l) { return memo[l] || (memo[l] = sc.wave.getPointAtLength(l)); }
     function at(axis, v) { // length along the wave where it crosses x or y = v
-      var best = 0, bd = 1e9;
-      for (var l = 0; l <= sc.len; l += 2) {
-        var p = sc.wave.getPointAtLength(l), d = Math.abs((axis === 'x' ? p.x : p.y) - v);
-        if (d < bd) { bd = d; best = l; }
+      function best(from, to, step) {
+        var bl = from, bd = 1e9;
+        for (var l = from; l <= to; l += step) {
+          var p = pt(l), d = Math.abs((axis === 'x' ? p.x : p.y) - v);
+          if (d < bd) { bd = d; bl = l; }
+        }
+        return bl;
       }
-      return best;
+      var c = best(0, sc.len, 8);
+      return best(Math.max(0, c - 8), Math.min(sc.len, c + 8), 2);
     }
     sc.stop = wide ? [at('x', 200), at('x', 478), at('x', 596), at('x', 880)] : [at('y', 112), at('y', 282), at('y', 334), at('y', 550)];
     // clusters: islands, labels, pods, bubbles
@@ -175,6 +185,8 @@
     // one cluster is one pull request; more clusters are one pull request each
     $$('[data-one]').forEach(function (e) { e.hidden = names.length > 1; });
     $$('[data-many]').forEach(function (e) { e.hidden = names.length < 2; });
+    // the sentence about the other clusters is only true when some clusters are not picked
+    $$('[data-rest]').forEach(function (e) { e.hidden = names.length === CLUSTERS.length; });
     scenes.forEach(function (sc) {
       paintTag(sc);
       CLUSTERS.forEach(function (c) {

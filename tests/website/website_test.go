@@ -454,10 +454,10 @@ func TestPageVersionIsTheChartAppVersion(t *testing.T) {
 // --------------------------------------------------------------------- links
 
 // allowedHosts are the only other sites the page may link to.
-// sharko.readthedocs.io stays until S7 moves the docs to docs.sharko.dev.
+// Docs links use sharko.readthedocs.io until the docs domain (docs.sharko.dev)
+// is live. S7 adds docs.sharko.dev here and moves the links, in one change.
 var allowedHosts = map[string]bool{
 	"github.com":               true,
-	"docs.sharko.dev":          true,
 	"sharko.readthedocs.io":    true,
 	"sharko.dev":               true, // the page's own address (canonical link, og:url, og:image)
 	"youtube.com":              true,
