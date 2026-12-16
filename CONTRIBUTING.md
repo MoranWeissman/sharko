@@ -19,6 +19,7 @@ file security issues as public GitHub issues.
 - [Coding Conventions](#coding-conventions)
 - [AI-Agent Collaborators](#ai-agent-collaborators)
 - [Documentation](#documentation)
+- [The welcome page](#the-welcome-page)
 - [Release Process](#release-process)
 - [Response Cadence](#response-cadence)
 
@@ -212,7 +213,8 @@ make test-e2e
 # the literal strings in this doc.
 grep -rn -f <(sed -n '/FORBIDDEN_PATTERNS=(/,/)/p' .github/workflows/ci.yml \
     | grep -oE '"[^"]+"' | tr -d '"') \
-  --include="*.go" --include="*.ts" --include="*.yaml" . | \
+  --include="*.go" --include="*.ts" --include="*.yaml" \
+  --include="*.html" --include="*.css" --include="*.js" --include="*.svg" . | \
   grep -v node_modules | grep -v .git/
 # (Must return empty.)
 ```
@@ -420,6 +422,53 @@ not enough — write the steps as you run them.
 The docs site is built with `mkdocs build --strict`. Strict mode
 fails on unresolved internal links, missing nav entries, and orphan
 pages. Run it locally before pushing doc changes; CI mirrors this.
+
+## The welcome page
+
+The page at https://sharko.dev is a plain folder of files in this repo: `website/public/`
+(HTML, CSS and a little JavaScript, with no build step). What is in that folder is what
+gets published. `website/claims.yaml` sits next to it and is not published. It lists every
+fact the page states and the file in this repo that proves it.
+
+**Look at it on your computer.** Serve the folder and open it in a browser:
+
+```bash
+cd website/public && python3 -m http.server 8000   # then open http://127.0.0.1:8000
+```
+
+**What the tests check.** `go test ./tests/website/...` runs inside the normal Go tests. It
+checks that each claim sentence on the page is word for word the one in `claims.yaml` (which
+names its source file and the commit it was checked against), that every link and picture exists or is on a short list of allowed sites, that the
+page loads nothing from other sites when it opens, and that it names the same version as
+`charts/sharko/Chart.yaml`. Links to the docs use `https://sharko.readthedocs.io/en/latest/...`
+until the docs move to docs.sharko.dev.
+
+**The browser checks.** `scripts/website-check/` has its own `package.json` and lock file, so
+install it there and never at the repo root:
+
+```bash
+cd scripts/website-check
+npm ci --ignore-scripts
+npx playwright install chromium   # only if you have no Playwright browser yet
+node run.mjs                      # axe in both themes, Lighthouse on a phone (3 runs), keyboard,
+                                  # JavaScript off, reduced motion, sizes
+```
+
+The speed and accessibility limits are written at the top of `run.mjs`. The same checks run
+in GitHub on every pull request that touches the page (`.github/workflows/pages.yml`). That
+check is advice only, not a required check.
+
+**Publishing.** When a change to the page is merged to `main`, the same workflow copies
+`website/public/` (plus `catalog/schema.json`, published as `/schemas/catalog/addons.json`) to
+GitHub Pages. Nobody deploys by hand. Every action in that workflow is pinned to a full
+commit id, so when you update one, change the id and the tag comment together.
+
+**New release: re-check the page.** The page says which version it was checked against. When
+the version in `charts/sharko/Chart.yaml` changes, the page test fails on purpose. Read each
+claim again, fix what changed, then update the version and the dates in `claims.yaml`.
+
+**Fonts.** Quicksand and Inter are served from the page itself (SIL Open Font License, see
+`THIRD-PARTY-NOTICES.md`). Do not add a font from another site.
 
 ## Release Process
 

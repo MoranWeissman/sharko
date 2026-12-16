@@ -580,6 +580,7 @@ jobs:
           FOUND=0
           for pattern in "${FORBIDDEN_PATTERNS[@]}"; do
             MATCHES=$(grep -r --include="*.go" --include="*.ts" --include="*.tsx" --include="*.yaml" --include="*.yml" \
+              --include="*.html" --include="*.css" --include="*.js" --include="*.svg" \
               -l "$pattern" . \
               --exclude-dir=".git" \
               --exclude-dir="node_modules" \
