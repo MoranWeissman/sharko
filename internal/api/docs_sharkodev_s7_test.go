@@ -15,6 +15,8 @@ func TestDocsSharkoDevS7Pins(t *testing.T) {
 		"docs/site/technical-preview.md",
 		"docs/site/index.md",
 		"docs/site/architecture/overview.md",
+		"docs/site/user-guide/upgrades.md",
+		"docs/site/getting-started/quickstart.md",
 		"docs/site/release-notes.md",
 	} {
 		docs[p] = flatDoc(readDocForKindPins(t, p))
@@ -25,6 +27,8 @@ func TestDocsSharkoDevS7Pins(t *testing.T) {
 		{"docs/site/technical-preview.md", "The EKS run used Sharko's REST API with Gitea as the Git host, not the web page"},
 		{"docs/site/index.md", "First-run setup also adds your repo connection and the engine app to Argo CD once."},
 		{"docs/site/architecture/overview.md", "it writes two things directly, without Git: the ArgoCD cluster Secret for each managed cluster, and the secrets that some addons need. First-run setup also adds your repo connection and the engine app to ArgoCD once."},
+		{"docs/site/user-guide/upgrades.md", "Sharko changes an addon only through that pull request. It writes only two things directly, without Git: the ArgoCD cluster connection and the addon secrets."},
+		{"docs/site/getting-started/quickstart.md", "Sharko writes only the ArgoCD cluster connection and the addon secrets directly."},
 		{"docs/site/release-notes.md", "## Unreleased"},
 	}
 	for _, m := range must {
@@ -37,6 +41,8 @@ func TestDocsSharkoDevS7Pins(t *testing.T) {
 		{"docs/site/technical-preview.md", "(the release before this one)"},
 		{"docs/site/technical-preview.md", "A person ran it, start to finish, and watched."},
 		{"docs/site/architecture/overview.md", "Sharko never changes your cluster or your Git repo directly"},
+		{"docs/site/user-guide/upgrades.md", "Sharko never changes a cluster directly"},
+		{"docs/site/getting-started/quickstart.md", "never changes your cluster behind your back"},
 	}
 	for _, b := range banned {
 		if strings.Contains(docs[b.doc], b.text) {
