@@ -441,8 +441,7 @@ cd website/public && python3 -m http.server 8000   # then open http://127.0.0.1:
 checks that each claim sentence on the page is word for word the one in `claims.yaml` (which
 names its source file and the commit it was checked against), that every link and picture exists or is on a short list of allowed sites, that the
 page loads nothing from other sites when it opens, and that it names the same version as
-`charts/sharko/Chart.yaml`. Links to the docs use `https://sharko.readthedocs.io/en/latest/...`
-until the docs move to docs.sharko.dev.
+`charts/sharko/Chart.yaml`. Links to the docs use `https://docs.sharko.dev/en/latest/...`.
 
 **The browser checks.** `scripts/website-check/` has its own `package.json` and lock file, so
 install it there and never at the repo root:

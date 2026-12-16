@@ -40,7 +40,7 @@
       <span class="brand-word">Sharko</span>
     </a>
     <nav class="head-nav" aria-label="Main">
-      <a href="https://sharko.readthedocs.io/en/latest/">Docs</a>
+      <a href="https://docs.sharko.dev/en/latest/">Docs</a>
       <a href="https://github.com/MoranWeissman/sharko">GitHub</a>
       <button class="icon-btn theme-toggle" type="button" aria-label="Switch to dark theme" aria-pressed="false">
         <svg class="i-moon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z"/></svg>
@@ -67,7 +67,7 @@
       <p class="lead"><span data-claim="hero-1">Sharko manages add-ons on Kubernetes clusters, and it is built on ArgoCD.</span> <span data-claim="hero-5">It is for teams who run ArgoCD on many clusters.</span> <span data-claim="does-1">You pick add-ons for each cluster on a web page, in a command line tool, or through a REST API.</span> <span data-claim="hero-3">Sharko opens a pull request for each change.</span> <span data-claim="hero-4">After it is merged, ArgoCD installs the add-on.</span></p>
       <div class="btns">
         <a class="btn btn-main" href="#quick-start">Quick start</a>
-        <a class="btn btn-alt" href="https://sharko.readthedocs.io/en/latest/">Docs</a>
+        <a class="btn btn-alt" href="https://docs.sharko.dev/en/latest/">Docs</a>
         <a class="btn btn-alt" href="https://github.com/MoranWeissman/sharko">GitHub</a>
       </div>
       <p class="meta"><span class="tag"><span data-claim="hero-open">Open source</span> &middot; <span data-claim="hero-license">Apache-2.0</span> &middot; <span data-claim="hero-version">v4.2.1</span></span></p>
@@ -179,15 +179,15 @@
         <h3 class="parts-h">The parts</h3>
         <dl>
           <dt id="flow-part-sharko" data-part="sharko">Sharko</dt>
-          <dd data-part="sharko"><span data-claim="part-sharko">Sharko runs on one main cluster, next to ArgoCD, and writes your choices into Git as a pull request.</span> <span data-claim="does-1c">You can pick on a web page, in the command line tool or through the API.</span> <span data-claim="flow-1c">If the add-on is not in your <code>catalog.yaml</code> yet, Sharko can add it to the catalog and turn it on for one cluster in the same pull request. It does this only when you ask: use "Also enable on a cluster" in the Marketplace, or <code>--enable-on</code> in the command line tool.</span> <a class="more" href="https://sharko.readthedocs.io/en/latest/getting-started/three-doors/">Read more in the docs<span class="sr-only">: the same change made three ways</span></a></dd>
+          <dd data-part="sharko"><span data-claim="part-sharko">Sharko runs on one main cluster, next to ArgoCD, and writes your choices into Git as a pull request.</span> <span data-claim="does-1c">You can pick on a web page, in the command line tool or through the API.</span> <span data-claim="flow-1c">If the add-on is not in your <code>catalog.yaml</code> yet, Sharko can add it to the catalog and turn it on for one cluster in the same pull request. It does this only when you ask: use "Also enable on a cluster" in the Marketplace, or <code>--enable-on</code> in the command line tool.</span> <a class="more" href="https://docs.sharko.dev/en/latest/getting-started/three-doors/">Read more in the docs<span class="sr-only">: the same change made three ways</span></a></dd>
           <dt id="flow-part-git" data-part="git">Git repository</dt>
           <dd data-part="git"><span data-claim="part-git">Your Git repo says what should run where.</span> <span data-claim="part-git-2">Sharko changes it only through pull requests.</span> It holds small files:
             <ul class="files"><li data-claim="files-catalog"><code>catalog.yaml</code>: the add-ons your team has approved</li><li data-claim="files-managed"><code>managed-clusters.yaml</code>: the clusters Sharko looks after</li><li data-claim="files-cluster"><code>cluster-addons/&lt;cluster&gt;.yaml</code>: which add-ons are on for each cluster</li><li data-claim="files-values"><code>values/</code>: the Helm settings for each add-on</li><li data-claim="files-engine"><code>sharko-engine.yaml</code>: which version of the engine chart to use</li></ul>
-            <a class="more" href="https://sharko.readthedocs.io/en/latest/architecture/repo-structure/">Read more in the docs<span class="sr-only">: what is in the repo</span></a></dd>
+            <a class="more" href="https://docs.sharko.dev/en/latest/architecture/repo-structure/">Read more in the docs<span class="sr-only">: what is in the repo</span></a></dd>
           <dt id="flow-part-argo" data-part="argo">ArgoCD</dt>
-          <dd data-part="argo"><span data-claim="part-argocd">ArgoCD reads the repo and installs the add-ons on each cluster Sharko looks after.</span> <span data-claim="flow-3c">After the merge, Sharko puts a label on ArgoCD's record of that cluster, for example <code>addons.sharko.dev/<span data-v="addon">cert-manager</span>: enabled</code>.</span> <span data-claim="flow-3d">ArgoCD then makes the app and installs it by itself.</span> <a class="more" href="https://sharko.readthedocs.io/en/latest/architecture/overview/">Read more in the docs<span class="sr-only">: how the parts fit together</span></a></dd>
+          <dd data-part="argo"><span data-claim="part-argocd">ArgoCD reads the repo and installs the add-ons on each cluster Sharko looks after.</span> <span data-claim="flow-3c">After the merge, Sharko puts a label on ArgoCD's record of that cluster, for example <code>addons.sharko.dev/<span data-v="addon">cert-manager</span>: enabled</code>.</span> <span data-claim="flow-3d">ArgoCD then makes the app and installs it by itself.</span> <a class="more" href="https://docs.sharko.dev/en/latest/architecture/overview/">Read more in the docs<span class="sr-only">: how the parts fit together</span></a></dd>
           <dt id="flow-part-cluster" data-part="cluster">Clusters</dt>
-          <dd data-part="cluster"><span data-claim="part-cluster">A cluster runs the add-ons that its own file in Git turns on.</span> In the picture, <span data-v="clusters">dev-us</span> <span data-v="gets">gets</span> the add-on<span data-rest>, and the others stay as they were</span>. <a class="more" href="https://sharko.readthedocs.io/en/latest/user-guide/clusters/">Read more in the docs<span class="sr-only">: working with clusters</span></a></dd>
+          <dd data-part="cluster"><span data-claim="part-cluster">A cluster runs the add-ons that its own file in Git turns on.</span> In the picture, <span data-v="clusters">dev-us</span> <span data-v="gets">gets</span> the add-on<span data-rest>, and the others stay as they were</span>. <a class="more" href="https://docs.sharko.dev/en/latest/user-guide/clusters/">Read more in the docs<span class="sr-only">: working with clusters</span></a></dd>
         </dl>
       </div>
     </div>
@@ -231,7 +231,7 @@
       <p><span data-claim="record-1">Sharko has no database of its own.</span> <span data-claim="record-2">It keeps its own settings, such as users and saved connections, in Kubernetes Secrets and ConfigMaps in its own namespace.</span></p>
       <p><span data-claim="built-6b">Your repo holds only small data files.</span> <span data-claim="built-7">When a new engine chart comes out, you get a small pull request that changes one version number.</span></p>
       <p><span data-claim="limit-1">The supported setup is one Sharko, one team, one ArgoCD and one add-ons repo.</span></p>
-      <p><a href="https://sharko.readthedocs.io/en/latest/architecture/overview/">Read how it is built</a></p>
+      <p><a href="https://docs.sharko.dev/en/latest/architecture/overview/">Read how it is built</a></p>
       <h3 class="sub-h">Logins and secrets</h3>
       <ul class="limits">
         <li><span data-claim="sec-1">Sharko has local users and API keys, with three roles: viewer, operator and admin.</span></li>
@@ -287,7 +287,7 @@
       <li><span data-claim="lim-5a">You sign in with local users and API keys.</span> <span data-claim="limit-4">Roles apply to the whole install: everyone who can sign in can see every cluster.</span> <span data-claim="lim-5b">Sign-in through a company login system, such as SSO, SAML or OIDC, is not supported yet.</span></li>
       <li><span data-claim="lim-6a">No outside security review of Sharko has been done.</span> <span data-claim="lim-6b">Only the project's own maintainer has reviewed the code.</span></li>
     </ul>
-    <p><a href="https://sharko.readthedocs.io/en/latest/technical-preview/">What we tested and the current limits, in full</a></p>
+    <p><a href="https://docs.sharko.dev/en/latest/technical-preview/">What we tested and the current limits, in full</a></p>
   </div>
   <svg class="edge to-bg" viewBox="300 0 1200 60" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="fill" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 C1400,50 1600,10 1800,30 L1800,60 L0,60 Z"/><path class="hi" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 C1400,50 1600,10 1800,30"/></svg>
 </section>
@@ -320,7 +320,7 @@
         <p class="muted">Then open <code>http://localhost:8080</code>.</p>
       </div>
     </div>
-    <p class="more-link"><a href="https://sharko.readthedocs.io/en/latest/getting-started/quickstart/">The full quick start, with every step</a></p>
+    <p class="more-link"><a href="https://docs.sharko.dev/en/latest/getting-started/quickstart/">The full quick start, with every step</a></p>
     <p class="sr-only" role="status" id="copy-status"></p>
   </div>
   <svg class="edge to-raised" viewBox="300 0 1200 60" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="fill" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 C1400,50 1600,10 1800,30 L1800,60 L0,60 Z"/><path class="hi" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 C1400,50 1600,10 1800,30"/></svg>
@@ -333,8 +333,8 @@
     <nav aria-label="Footer">
       <ul class="foot-links">
         <li><a href="https://github.com/MoranWeissman/sharko">GitHub</a></li>
-        <li><a href="https://sharko.readthedocs.io/en/latest/">Docs</a></li>
-        <li><a href="https://sharko.readthedocs.io/en/latest/videos/">Videos</a></li>
+        <li><a href="https://docs.sharko.dev/en/latest/">Docs</a></li>
+        <li><a href="https://docs.sharko.dev/en/latest/videos/">Videos</a></li>
         <li><a href="https://github.com/MoranWeissman/sharko/blob/main/LICENSE" data-claim="foot-license">License (Apache-2.0)</a></li>
         <li><a href="https://github.com/MoranWeissman/sharko/blob/main/SECURITY.md">Security policy</a></li>
       </ul>
