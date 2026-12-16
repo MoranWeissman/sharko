@@ -1,0 +1,507 @@
+# Every factual sentence on the page, with where it comes from.
+# The tests in tests/website/ check this file against index.html:
+#   id          the data-claim name used in the HTML
+#   text        the sentence, exactly as shown (extra spaces ignored)
+#   source      a file in this repo, optionally with :line or #heading
+#   checked_at  the commit of origin/main the sentence was checked against
+
+- id: hero-label
+  text: 'Add-on manager for Kubernetes'
+  source: 'README.md:8'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: hero-title
+  text: 'The add-ons on all your clusters, managed through Git.'
+  source: 'docs/site/index.md#What is Sharko?'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: hero-1
+  text: 'Sharko manages add-ons on Kubernetes clusters, and it is built on ArgoCD.'
+  source: 'README.md:8'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: does-1
+  text: 'You pick add-ons for each cluster on a web page, in a command line tool, or through a REST API.'
+  source: 'docs/site/index.md:19'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: hero-3
+  text: 'Sharko opens a pull request for each change.'
+  source: 'README.md:22'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: hero-4
+  text: 'After it is merged, ArgoCD installs the add-on.'
+  source: 'README.md:22'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: hero-open
+  text: 'Open source'
+  source: 'README.md:20'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: hero-license
+  text: 'Apache-2.0'
+  source: 'LICENSE:1'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: hero-version
+  text: 'v4.2.1'
+  source: 'charts/sharko/Chart.yaml:6'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: problem-1
+  text: 'Sharko helps you run the same add-ons on many Kubernetes clusters.'
+  source: 'docs/site/index.md:19'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: problem-2
+  text: 'Add-ons are things like cert-manager, monitoring and logging.'
+  source: 'docs/site/index.md:19'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: problem-3
+  text: 'cert-manager looks after TLS certificates.'
+  source: 'catalog/addons.yaml:39'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: problem-4
+  text: 'You can build this yourself with ArgoCD ApplicationSets, cluster labels and a values file for each cluster.'
+  source: 'README.md:44'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: problem-5
+  text: 'An ApplicationSet is an ArgoCD object that makes many apps from one template.'
+  source: 'docs/site/glossary.md#ApplicationSet'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: problem-6
+  text: 'That is a fair choice.'
+  source: 'README.md:44'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: problem-7
+  text: 'Sharko does not replace it. It sits on top of the same pattern.'
+  source: 'README.md:44'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: problem-8
+  text: 'Sharko adds a web page and a REST API that people who did not write the repo can use safely.'
+  source: 'README.md:46'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: problem-9
+  text: 'A pull request is a suggested change to a Git repo, which people can look at before it is merged.'
+  source: 'docs/site/glossary.md#PR (pull request)'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: problem-10
+  text: 'Each one records who asked for the change.'
+  source: 'README.md:46'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: does-11
+  text: 'Sharko can join an ArgoCD you already run, as a guest, without taking ownership.'
+  source: 'README.md:46'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: what-title
+  text: 'You pick. Git records it. ArgoCD installs it.'
+  source: 'docs/site/index.md#Why use it'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: does-1b
+  text: 'You choose which add-ons go on which cluster, from a web page, a command line tool or a REST API.'
+  source: 'docs/site/index.md:19'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: does-2
+  text: 'All three ways run the same steps and open the same kind of pull request.'
+  source: 'docs/site/index.md#How it works'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: argocd-def
+  text: 'ArgoCD is an open-source tool that makes a Kubernetes cluster match what is written in a Git repo.'
+  source: 'docs/site/glossary.md#Argo CD'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: does-5a
+  text: 'Sharko does not install add-ons itself.'
+  source: 'docs/site/index.md:23'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: does-5b
+  text: 'It writes small files into your Git repo, and ArgoCD reads that repo and does the installing.'
+  source: 'docs/site/index.md:23'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: does-6
+  text: 'Nothing reaches a cluster until the pull request is merged.'
+  source: 'README.md:22'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: does-4
+  text: 'Before a pull request opens, you can see the exact file changes, with secret values hidden.'
+  source: 'docs/site/index.md#Why use it'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: does-10
+  text: 'Apart from its own settings, Sharko changes only two things directly, without Git: the ArgoCD connection for each cluster it looks after, and the secrets some add-ons need.'
+  source: 'docs/site/index.md#How it works'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: does-7
+  text: 'If you remove Sharko, every add-on keeps running, because ArgoCD was always the one installing them from Git.'
+  source: 'docs/site/operator/removing-sharko.md#Nothing stops when Sharko stops'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: does-9
+  text: 'Two background jobs stop: delivering add-on secrets, and keeping cluster labels and connections in step with Git.'
+  source: 'docs/site/operator/removing-sharko.md#What stops working over time'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: does-13
+  text: 'See every cluster and which add-on version runs where.'
+  source: 'docs/site/index.md#Why use it'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: does-3
+  text: 'Sharko opens a pull request for each change, so you can look at it first.'
+  source: 'docs/site/index.md#Why use it'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: does-14
+  text: 'It holds a few small YAML files, not templates you have to keep up.'
+  source: 'docs/site/index.md#Why use it'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: does-8
+  text: 'Leaving Sharko is plain ArgoCD, not a migration: there is nothing to export and no hidden state to undo.'
+  source: 'docs/site/operator/removing-sharko.md#Leaving is plain ArgoCD, not a migration'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: flow-cap-1
+  text: 'Sharko opens a pull request in Git.'
+  source: 'docs/site/getting-started/quickstart.md#Quick Start'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: flow-cap-2
+  text: 'ArgoCD sees the change and installs the add-on on the chosen cluster.'
+  source: 'docs/site/index.md#How it works'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: flow-cap-3
+  text: 'The other clusters are not changed.'
+  source: 'docs/site/operator/removing-sharko.md#Nothing stops when Sharko stops'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: flow-1a
+  text: 'Sharko opens one pull request in your Git repo.'
+  source: 'docs/site/getting-started/quickstart.md#Quick Start'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: flow-1b
+  text: 'It turns the add-on on in cluster-addons/dev-us.yaml.'
+  source: 'docs/site/getting-started/quickstart.md#Quick Start'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: flow-1c
+  text: 'If the add-on is new to your repo, the same pull request adds it to catalog.yaml.'
+  source: 'docs/site/getting-started/quickstart.md#Quick Start'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: flow-1d
+  text: 'Nothing changes on a cluster yet.'
+  source: 'README.md:22'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: flow-2a
+  text: 'Someone reviews the pull request and merges it in Git.'
+  source: 'docs/site/architecture/overview.md#GitOps Flow'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: flow-2b
+  text: 'Or Sharko merges it, when auto-merge is on.'
+  source: 'docs/site/architecture/overview.md#GitOps Flow'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: flow-2c
+  text: 'Auto-merge is off by default.'
+  source: 'docs/site/user-guide/connections.md:160'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: flow-3a
+  text: 'After the merge, Sharko puts a label on ArgoCD''s record of dev-us: addons.sharko.dev/cert-manager: enabled.'
+  source: 'charts/sharko-engine/templates/appset.yaml:120'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: flow-3b
+  text: 'ArgoCD then makes an app for the add-on and syncs it by itself.'
+  source: 'charts/sharko-engine/templates/appset.yaml:139'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: flow-4a
+  text: 'ArgoCD installs the add-on''s Helm chart on dev-us, and the pods start there.'
+  source: 'docs/site/getting-started/quickstart.md#Quick Start'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: flow-4b
+  text: 'The other clusters are not changed.'
+  source: 'docs/site/operator/removing-sharko.md#Nothing stops when Sharko stops'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: part-sharko
+  text: 'Sharko runs on one main cluster, next to ArgoCD, and writes your choices into Git as a pull request.'
+  source: 'docs/site/index.md#How it works'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: does-1c
+  text: 'You can pick on a web page, in the command line tool or through the API.'
+  source: 'docs/site/index.md#How it works'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: part-git
+  text: 'Your Git repo says what should run where.'
+  source: 'docs/site/architecture/overview.md#GitOps Flow'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: part-git-2
+  text: 'Sharko changes it only through pull requests.'
+  source: 'docs/site/technical-preview.md#What we tested, and how'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: files-catalog
+  text: 'catalog.yaml: the add-ons your team has approved'
+  source: 'docs/site/index.md#How it works'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: files-managed
+  text: 'managed-clusters.yaml: the clusters Sharko looks after'
+  source: 'docs/site/index.md#How it works'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: files-cluster
+  text: 'cluster-addons/<cluster>.yaml: which add-ons are on for each cluster'
+  source: 'docs/site/index.md#How it works'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: files-values
+  text: 'values/: the Helm settings for each add-on'
+  source: 'docs/site/index.md#How it works'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: files-engine
+  text: 'sharko-engine.yaml: which version of the engine chart to use'
+  source: 'docs/site/index.md#How it works'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: part-argocd
+  text: 'ArgoCD reads the repo and installs the add-ons on each cluster Sharko looks after.'
+  source: 'docs/site/index.md#How it works'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: flow-3c
+  text: 'After the merge, Sharko puts a label on ArgoCD''s record for that cluster, for example addons.sharko.dev/cert-manager: enabled.'
+  source: 'charts/sharko-engine/templates/appset.yaml:120'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: flow-3d
+  text: 'ArgoCD then makes the app and installs it by itself.'
+  source: 'charts/sharko-engine/templates/appset.yaml:139'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: part-cluster
+  text: 'A cluster runs the add-ons that its own file in Git turns on.'
+  source: 'docs/site/operator/removing-sharko.md#Nothing stops when Sharko stops'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: app-demo
+  text: 'These are screenshots of Sharko, with demo data.'
+  source: 'docs/site/index.md#Features'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: app-cap-dash
+  text: 'The dashboard: the health of each cluster, which add-on version runs where, and recent pull requests.'
+  source: 'docs/site/index.md#Features'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: app-cap-market
+  text: 'The Marketplace: browse curated add-ons, search them, and add one to your catalog.'
+  source: 'docs/site/user-guide/marketplace.md'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: app-cap-clusters
+  text: 'The clusters page: the clusters Sharko looks after, how each one is connected, and its add-ons.'
+  source: 'docs/site/user-guide/clusters.md'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: git-record
+  text: 'Your Git repo says what should run where.'
+  source: 'docs/site/architecture/overview.md#GitOps Flow'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: record-1
+  text: 'Sharko has no database of its own.'
+  source: 'docs/site/operator/removing-sharko.md:33'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: record-2
+  text: 'It keeps its own settings, such as users and saved connections, in Kubernetes Secrets and ConfigMaps in its own namespace.'
+  source: 'docs/site/technical-preview.md#What we tested, and how'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: built-6b
+  text: 'Your repo holds only small data files.'
+  source: 'docs/site/index.md#How it works'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: built-7
+  text: 'When a new engine comes out, you get a small pull request that changes one version number.'
+  source: 'docs/site/index.md#How it works'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: limit-1
+  text: 'The supported setup is one Sharko, one team, one ArgoCD and one add-ons repo.'
+  source: 'docs/site/technical-preview.md:8'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: sec-1
+  text: 'Sharko has local users and API keys, with three roles: viewer, operator and admin.'
+  source: 'docs/site/technical-preview.md#What we tested, and how'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: sec-2
+  text: 'Sharko never runs without a login: on first start it makes an admin user with a random password, and asks you to pick a new one at the first login.'
+  source: 'docs/site/operator/security.md'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: sec-3
+  text: 'Passwords and API keys are kept only as bcrypt hashes, never as plain text.'
+  source: 'docs/site/operator/security.md'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: sec-3b
+  text: 'A hash is a one-way scramble that cannot be turned back into the password.'
+  source: 'docs/site/operator/security.md:98'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: sec-8
+  text: 'Sharko does not store add-on secret values: it reads each one from your secrets store when it delivers it, and never writes it to Git or sends it to ArgoCD.'
+  source: 'docs/site/operator/security-threat-model.md'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: sec-12
+  text: 'Someone who takes over the Sharko pod can read the login for every cluster ArgoCD knows and can write to your add-ons repo, so give Sharko a namespace of its own.'
+  source: 'docs/site/technical-preview.md#What we tested, and how'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: built-1a
+  text: 'Sharko is one server that runs in your cluster.'
+  source: 'README.md:34'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: built-1b
+  text: 'Its REST API is what the web page, the command line tool and your own tools all use.'
+  source: 'docs/site/api/overview.md'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: built-3
+  text: 'A dashboard, a Marketplace, cluster pages, an activity page, and a setup wizard that connects Git and ArgoCD.'
+  source: 'docs/site/index.md#Features'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: built-4
+  text: 'The sharko command line tool uses the same API, the way kubectl does for Kubernetes.'
+  source: 'docs/site/cli/overview.md:3'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: built-6a
+  text: 'All the deploy logic is in one signed, versioned Helm chart that ArgoCD runs.'
+  source: 'docs/site/index.md#How it works'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: built-9a
+  text: 'Every Sharko release is signed: the container image, both Helm charts, and the command line archives.'
+  source: 'docs/site/operator/supply-chain.md:3'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: built-9b
+  text: 'A signature lets you check that a release really came from this project.'
+  source: 'docs/site/glossary.md#Sigstore and cosign'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: built-10
+  text: 'The server is written in Go and the web page in React with TypeScript.'
+  source: 'README.md:186'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: ep1-n
+  text: 'Episode 1'
+  source: 'docs/site/videos.md'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: ep1-t
+  text: 'What is Sharko?'
+  source: 'docs/site/videos.md'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: ep2-n
+  text: 'Episode 2'
+  source: 'docs/site/videos.md'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: ep2-t
+  text: 'Install Sharko from zero: ArgoCD, setup wizard and first cluster'
+  source: 'docs/site/videos.md'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: ep3-n
+  text: 'Episode 3'
+  source: 'docs/site/videos.md'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: ep3-t
+  text: 'Adopt a cluster ArgoCD already knows, without breaking apps'
+  source: 'docs/site/videos.md'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: ep4-n
+  text: 'Episode 4'
+  source: 'docs/site/videos.md'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: ep4-t
+  text: 'Connect clusters with AWS Secrets Manager and a real EKS cluster'
+  source: 'docs/site/videos.md'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: ep5-n
+  text: 'Episode 5'
+  source: 'docs/site/videos.md'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: ep5-t
+  text: 'Four ways a cluster connection breaks, and what Sharko does'
+  source: 'docs/site/videos.md'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: video-2
+  text: 'The videos were recorded on earlier 4.0 builds, so a few screens may look a little different.'
+  source: 'docs/site/videos.md:11'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: page-no-youtube
+  text: 'Nothing loads from YouTube until you open a link.'
+  source: 'website/public/index.html'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: tested-1a
+  text: 'A release is not published unless a suite of install-and-use tests passes on it.'
+  source: 'docs/site/technical-preview.md:66'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: tested-1b
+  text: 'The tests run on Kubernetes 1.31 on kind clusters, with Gitea as the Git host, Kubernetes Secrets as the secrets store, and ArgoCD v3.3 to v3.5.'
+  source: 'docs/site/technical-preview.md:66'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: tested-4a
+  text: 'AWS Secrets Manager with EKS and Pod Identity (no access keys) was tested live on 4.2.1 on two real EKS clusters.'
+  source: 'docs/site/technical-preview.md:67'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: tested-4b
+  text: 'A person ran it, start to finish, and watched. No automatic test repeats it for AWS.'
+  source: 'docs/site/technical-preview.md:67'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: tested-3
+  text: 'GitHub.com was walked by hand on the release before this one, not yet on this release.'
+  source: 'docs/site/technical-preview.md:67'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: tested-5a
+  text: 'Azure DevOps as the Git host, and the AI helper with real providers, are tested only with fakes.'
+  source: 'docs/site/technical-preview.md:68'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: tested-5b
+  text: 'They have never been run against the real services.'
+  source: 'docs/site/technical-preview.md:68'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: hosts-1
+  text: 'Sharko works with GitHub (github.com only), Azure DevOps and Gitea.'
+  source: 'README.md:110'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: hosts-2
+  text: 'GitHub Enterprise Server is refused.'
+  source: 'docs/site/technical-preview.md#What we tested, and how'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: stores-1
+  text: 'Cluster logins and add-on secrets can come from AWS Secrets Manager or Kubernetes Secrets.'
+  source: 'docs/site/operator/security-threat-model.md:82'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: stores-2
+  text: 'Azure Key Vault and Google Secret Manager do not work yet, and HashiCorp Vault is not supported.'
+  source: 'docs/site/operator/security-threat-model.md:83'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: catalog-3
+  text: 'Sharko only handles Helm add-ons, by choice.'
+  source: 'docs/site/community/roadmap.md:69'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: limit-2
+  text: 'Sharko runs as exactly one pod, so it cannot be made highly available today.'
+  source: 'docs/site/technical-preview.md:46'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: limit-3
+  text: 'A restart signs everyone out and empties the activity history, but your clusters and your repo are not affected.'
+  source: 'docs/site/technical-preview.md#What we tested, and how'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: limit-4
+  text: 'Roles apply to the whole install: everyone who can sign in can see every cluster.'
+  source: 'docs/site/technical-preview.md:44'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: lim-5a
+  text: 'You sign in with local users and API keys.'
+  source: 'docs/site/operator/security-threat-model.md:70'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: lim-5b
+  text: 'Sign-in through a company login system, such as SSO, SAML or OIDC, is not supported yet.'
+  source: 'docs/site/community/roadmap.md'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: lim-6a
+  text: 'No outside security review of Sharko has been done.'
+  source: 'docs/site/technical-preview.md:13'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: lim-6b
+  text: 'The project has only reviewed its own code.'
+  source: 'docs/site/technical-preview.md:13'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: lim-7
+  text: 'Expect bugs and changes between releases, and read the release notes.'
+  source: 'docs/site/technical-preview.md:57'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: lim-8
+  text: 'Good places to start are a test or staging setup, a small group of clusters run by one team, or an ArgoCD you already run, just to look.'
+  source: 'docs/site/technical-preview.md#Suitable today'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: qs-1
+  text: 'You need a Kubernetes cluster with ArgoCD on it, and Helm 3.'
+  source: 'docs/site/index.md:38'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: qs-2a
+  text: 'Then log in as admin with the password from the second command.'
+  source: 'docs/site/getting-started/installation.md'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: qs-2b
+  text: 'Sharko first asks you to pick a new password.'
+  source: 'docs/site/getting-started/installation.md'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: foot-license
+  text: 'License (Apache-2.0)'
+  source: 'LICENSE:1'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: foot-5a
+  text: 'No cookies. No tracking.'
+  source: 'website/public/index.html'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: foot-5b
+  text: 'This page loads nothing from other sites until you open a link.'
+  source: 'website/public/index.html'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa

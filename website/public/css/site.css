@@ -364,3 +364,6 @@ h3 { font: 600 var(--step-2)/1.15 Quicksand, sans-serif; color: var(--head); }
 .flow-parts ul.files li { margin-top: 4px; }
 .flow-parts code { background: var(--code-bg); color: var(--code-text); padding: 1px 6px; overflow-wrap: anywhere; }
 .steps-code > div { min-width: 0; }
+
+/* small headings inside a prose block (the lists under "what we tested") */
+.sub-h { font-size: var(--step-1); margin: 28px 0 10px; }

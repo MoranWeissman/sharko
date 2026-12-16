@@ -63,16 +63,15 @@
 <section class="hero" aria-labelledby="hero-h">
   <div class="wrap hero-grid">
     <div class="hero-copy">
-      <p class="label">Add-on manager for Kubernetes, built on ArgoCD</p>
-      <h1 id="hero-h">The add&#8209;ons on all your clusters, managed through Git.</h1>
-      <!-- DRAFT -->
-      <p class="lead">Sharko is an open-source add-on manager for Kubernetes, built on ArgoCD. You pick add-ons for each cluster on a web page, in the CLI or through the API. Sharko opens a pull request, and ArgoCD installs them.</p>
+      <p class="label" data-claim="hero-label">Add-on manager for Kubernetes</p>
+      <h1 id="hero-h" data-claim="hero-title">The add&#8209;ons on all your clusters, managed through Git.</h1>
+      <p class="lead"><span data-claim="hero-1">Sharko manages add-ons on Kubernetes clusters, and it is built on ArgoCD.</span> <span data-claim="does-1">You pick add-ons for each cluster on a web page, in a command line tool, or through a REST API.</span> <span data-claim="hero-3">Sharko opens a pull request for each change.</span> <span data-claim="hero-4">After it is merged, ArgoCD installs the add-on.</span></p>
       <div class="btns">
         <a class="btn btn-main" href="#quick-start">Quick start</a>
         <a class="btn btn-alt" href="https://docs.sharko.dev/en/latest/">Docs</a>
         <a class="btn btn-alt" href="https://github.com/MoranWeissman/sharko">GitHub</a>
       </div>
-      <p class="meta"><span class="tag">Open source &middot; Apache-2.0 &middot; v4.2.1</span></p>
+      <p class="meta"><span class="tag"><span data-claim="hero-open">Open source</span> &middot; <span data-claim="hero-license">Apache-2.0</span> &middot; <span data-claim="hero-version">v4.2.1</span></span></p>
     </div>
     <div class="hero-art">
       <svg class="rings" viewBox="0 0 640 560" preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false">
@@ -94,16 +93,15 @@
   <div class="wrap split">
     <div class="text prose">
       <p class="label">The problem</p>
-      <h2 id="problem-h">The same add-ons on many clusters, set up by hand.</h2>
-      <!-- DRAFT -->
-      <p>An add-on is an extra tool that a Kubernetes cluster needs, like cert-manager (for certificates), monitoring or logging. Most teams run the same add-ons on more than one cluster. Setting each one up by hand is slow. Over time the clusters stop matching, and nobody is sure which version runs where.</p>
+      <h2 id="problem-h">The same add-ons on many clusters.</h2>
+      <p><span data-claim="problem-1">Sharko helps you run the same add-ons on many Kubernetes clusters.</span> <span data-claim="problem-2">Add-ons are things like cert-manager, monitoring and logging.</span> <span data-claim="problem-3">cert-manager looks after TLS certificates.</span></p>
+      <p><span data-claim="problem-4">You can build this yourself with ArgoCD ApplicationSets, cluster labels and a values file for each cluster.</span> <span data-claim="problem-5">An ApplicationSet is an ArgoCD object that makes many apps from one template.</span> <span data-claim="problem-6">That is a fair choice.</span> <span data-claim="problem-7">Sharko does not replace it. It sits on top of the same pattern.</span></p>
     </div>
     <div class="media">
-      <!-- DRAFT -->
       <ol class="stops">
-        <li><h3>You set up an add-on on one cluster</h3><p>It works, so you copy the steps to the next cluster.</p></li>
-        <li><h3>The copies slowly change</h3><p>A setting is fixed in one place and forgotten in another.</p></li>
-        <li><h3>Nobody can see everything in one place</h3><p>To know what runs where, you have to look at each cluster.</p></li>
+        <li><h3>A web page and an API</h3><p><span data-claim="problem-8">Sharko adds a web page and a REST API that people who did not write the repo can use safely.</span></p></li>
+        <li><h3>Every change is a pull request</h3><p><span data-claim="problem-9">A pull request is a suggested change to a Git repo, which people can look at before it is merged.</span> <span data-claim="problem-10">Each one records who asked for the change.</span></p></li>
+        <li><h3>Join what you already run</h3><p><span data-claim="does-11">Sharko can join an ArgoCD you already run, as a guest, without taking ownership.</span></p></li>
       </ol>
     </div>
   </div>
@@ -115,20 +113,18 @@
   <div class="wrap split flip">
     <div class="text prose">
       <p class="label">What Sharko does</p>
-      <h2 id="what-h">You pick. Git records it. ArgoCD installs it.</h2>
-      <!-- DRAFT -->
-      <p>Sharko helps you run the same add-ons on many clusters. You choose which add-ons go on which cluster, from a web page, a command line tool or a REST API.</p>
-      <p>ArgoCD is a tool that reads a Git repo and installs things on Kubernetes clusters. A pull request is a change that someone reviews before it goes into the repo.</p>
-      <p>Sharko does not install add-ons itself. It writes small files into your Git repo as a pull request, and ArgoCD reads that repo, syncs by itself, and does the installing.</p>
-      <p class="path-note">If you remove Sharko, every add-on keeps running, because ArgoCD was always the one installing them from Git.</p>
+      <h2 id="what-h" data-claim="what-title">You pick. Git records it. ArgoCD installs it.</h2>
+      <p><span data-claim="does-1b">You choose which add-ons go on which cluster, from a web page, a command line tool or a REST API.</span> <span data-claim="does-2">All three ways run the same steps and open the same kind of pull request.</span></p>
+      <p><span data-claim="argocd-def">ArgoCD is an open-source tool that makes a Kubernetes cluster match what is written in a Git repo.</span> <span data-claim="does-5a">Sharko does not install add-ons itself.</span> <span data-claim="does-5b">It writes small files into your Git repo, and ArgoCD reads that repo and does the installing.</span> <span data-claim="does-6">Nothing reaches a cluster until the pull request is merged.</span></p>
+      <p><span data-claim="does-4">Before a pull request opens, you can see the exact file changes, with secret values hidden.</span> <span data-claim="does-10">Apart from its own settings, Sharko changes only two things directly, without Git: the ArgoCD connection for each cluster it looks after, and the secrets some add-ons need.</span></p>
+      <p class="path-note"><span data-claim="does-7">If you remove Sharko, every add-on keeps running, because ArgoCD was always the one installing them from Git.</span> <span data-claim="does-9">Two background jobs stop: delivering add-on secrets, and keeping cluster labels and connections in step with Git.</span></p>
     </div>
     <div class="media">
-      <!-- DRAFT -->
       <ol class="stops">
-        <li><h3>One place for all your clusters</h3><p>See every cluster and which add-on version runs on it.</p></li>
-        <li><h3>Every add-on change is a pull request</h3><p>You can read the exact file changes before anything is installed.</p></li>
-        <li><h3>Your repo stays simple</h3><p>It holds a few small YAML files, not templates you have to keep up.</p></li>
-        <li><h3>You can stop using Sharko</h3><p>Every add-on keeps running, because ArgoCD installs them from Git.</p></li>
+        <li><h3>One place for all your clusters</h3><p><span data-claim="does-13">See every cluster and which add-on version runs where.</span></p></li>
+        <li><h3>Every change goes through Git</h3><p><span data-claim="does-3">Sharko opens a pull request for each change, so you can look at it first.</span></p></li>
+        <li><h3>Your repo stays simple</h3><p><span data-claim="does-14">It holds a few small YAML files, not templates you have to keep up.</span></p></li>
+        <li><h3>You can stop using Sharko</h3><p><span data-claim="does-8">Leaving Sharko is plain ArgoCD, not a migration: there is nothing to export and no hidden state to undo.</span></p></li>
       </ol>
     </div>
   </div>
@@ -140,7 +136,7 @@
   <div class="wrap" id="flow" data-flow data-flow-addon="cert-manager" data-flow-cluster="dev-us">
     <header class="flow-head">
       <p class="label">How it works</p>
-      <h2 id="how-h">From one click to running pods.</h2>
+      <h2 id="how-h">From your choice to running pods.</h2>
       <p class="flow-intro" id="flow-desc"><span class="nojs-only">The picture follows one add-on, cert-manager, going onto one cluster, dev-us. The names are examples. Each part links to a short note about it.</span><span class="js-only" hidden>Pick an add-on and the clusters that should get it. Then play the flow, one step at a time. Each part in the picture is a button. Press one to read what it does.</span></p>
     </header>
 
@@ -154,7 +150,7 @@
         <svg class="flow-svg flow-h" id="flow-svg-h" data-flow-scene="h" viewBox="0 0 1200 470" role="group" aria-labelledby="flow-title flow-desc">
 <defs><clipPath id="clipH"><rect x="0" y="0" width="880" height="470"/></clipPath></defs>
 <g data-flow-branches><path class="wbr on" data-cluster="dev-us" d="M880,241 C930,241 910,90 956,90"/><path class="wbr" data-cluster="staging-eu" d="M880,241 C930,241 910,240 956,240"/><path class="wbr" data-cluster="prod-eu" d="M880,241 C930,241 910,390 956,390"/></g><g clip-path="url(#clipH)"><path class="whi" transform="translate(0 -3)" d="M0,235 C200,355 400,115 600,235 C800,355 1000,115 1200,235"/><path class="wmain" id="flow-wave-h" d="M0,235 C200,355 400,115 600,235 C800,355 1000,115 1200,235"/></g><circle class="knot" cx="880" cy="241" r="7"/><a href="#flow-part-sharko" data-part="sharko"><title>Sharko. Read what it does.</title><g class="lift"><circle class="dock" cx="120" cy="269.6" r="52"/><image href="img/icon-128.webp" x="88" y="237.60000000000002" width="64" height="64" alt=""/></g><g class="plabel"><rect class="pl-bg" x="82.5" y="329.6" width="75" height="27" rx="5"/><text class="" x="120" y="351.6" >Sharko</text></g><rect class="focus-ring" x="56" y="205" width="128" height="140" rx="12"/></a><a href="#flow-part-git" data-part="git"><title>Git repository. Read what it does.</title><g class="lift"><g transform="translate(362 154.4)"><path class="sh" d="M22,22 H62 L78,38 V92 H22 Z"/><path class="sh" d="M14,13 H54 L70,29 V83 H14 Z"/><path class="sh" d="M6,4 H46 L62,20 V74 H6 Z"/><path class="fold" d="M46,4 V20 H62"/><path class="ln" d="M16,38 H44 M16,50 H50 M16,62 H38"/></g></g><g class="plabel"><rect class="pl-bg" x="332" y="266.4" width="156" height="27" rx="5"/><text class="" x="410" y="288.4" >Git repository</text></g><g><text class="tl fs-14 mid" x="410" y="310.4" data-v="gitfile">cluster-addons/dev-us.yaml</text></g><rect class="focus-ring" x="330" y="146" width="160" height="190" rx="12"/></a><a href="#flow-part-argo" data-part="argo"><title>ArgoCD. Read what it does.</title><g class="lift"><rect class="argo" x="630" y="224.3" width="140" height="88"/><rect class="argo-in" x="638" y="232.3" width="124" height="72"/><text class="fs-22" x="700" y="275.3">ArgoCD</text></g><rect class="focus-ring" x="620" y="214" width="160" height="108" rx="12"/></a><a href="#flow-part-cluster" data-part="cluster" data-cluster="dev-us"><title>dev-us: gets the add-on. Read what a cluster is.</title><g class="lift"><g transform="translate(955 51) scale(1)"><path class="isl-on" d="M2,64 C8,34 22,22 44,22 H126 C148,22 162,34 168,64 Z"/><path class="isl" d="M2,64 C8,34 22,22 44,22 H126 C148,22 162,34 168,64 Z"/><path class="sq" d="M0,70 q10,-7 20,0 t20,0 t20,0 t20,0 t20,0 t20,0 t20,0 t20,0 t10,0"/></g><circle class="pod" cx="1012" cy="60" r="11"/><circle class="pod" cx="1040" cy="60" r="11"/><circle class="pod" cx="1068" cy="60" r="11"/></g><g class="plabel"><rect class="tg tg-brass" x="1005.5" y="138" width="69" height="24" rx="5"/><text class="tl mid tl-ink" x="1040" y="157" text-anchor="middle">dev-us</text></g><rect class="focus-ring" x="949" y="21" width="182" height="168" rx="10"/></a><a href="#flow-part-cluster" data-part="cluster" data-cluster="staging-eu"><title>staging-eu: not changed. Read what a cluster is.</title><g class="lift"><g transform="translate(955 201) scale(1)"><path class="isl" d="M2,64 C8,34 22,22 44,22 H126 C148,22 162,34 168,64 Z"/><path class="sq" d="M0,70 q10,-7 20,0 t20,0 t20,0 t20,0 t20,0 t20,0 t20,0 t20,0 t10,0"/></g></g><g class="plabel"><rect class="pl-bg" x="987.5" y="288" width="105" height="24" rx="5"/><text class="tl mid" x="1040" y="307" text-anchor="middle">staging-eu</text></g><rect class="focus-ring" x="949" y="171" width="182" height="168" rx="10"/></a><a href="#flow-part-cluster" data-part="cluster" data-cluster="prod-eu"><title>prod-eu: not changed. Read what a cluster is.</title><g class="lift"><g transform="translate(955 351) scale(1)"><path class="isl" d="M2,64 C8,34 22,22 44,22 H126 C148,22 162,34 168,64 Z"/><path class="sq" d="M0,70 q10,-7 20,0 t20,0 t20,0 t20,0 t20,0 t20,0 t20,0 t20,0 t10,0"/></g></g><g class="plabel"><rect class="pl-bg" x="1001" y="438" width="78" height="24" rx="5"/><text class="tl mid" x="1040" y="457" text-anchor="middle">prod-eu</text></g><rect class="focus-ring" x="949" y="321" width="182" height="168" rx="10"/></a><g class="tag-g tag-pr"><path class="tg tg-brass" d="M324,92 H622 V130 H324 L310,111 Z"/><circle class="hole" cx="335" cy="111" r="5"/><text class="tl tl-ink fs-15" x="350" y="116.25">enable cert-manager on dev-us</text></g><path class="ln tag-pr" d="M335,130 L380,154"/><g class="tag-g tag-lbl"><path class="tg tg-cyan" d="M484,344 H873 V382 H484 L470,363 Z"/><circle class="hole" cx="495" cy="363" r="5"/><text class="tl tl-ink fs-15" x="510" y="368.25">addons.sharko.dev/cert-manager: enabled</text></g></svg>
-        <figcaption class="sr-only">Sharko opens a pull request in Git. ArgoCD sees the change and installs the add-on on the chosen cluster. The other clusters are not changed.</figcaption>
+        <figcaption class="sr-only"><span data-claim="flow-cap-1">Sharko opens a pull request in Git.</span> <span data-claim="flow-cap-2">ArgoCD sees the change and installs the add-on on the chosen cluster.</span> <span data-claim="flow-cap-3">The other clusters are not changed.</span></figcaption>
       </figure>
 
       <div class="flow-cap" data-flow-cap>
@@ -165,19 +161,19 @@
         <ol class="flow-steps" id="flow-steps" data-flow-steps>
           <li data-step="1">
             <h3>Sharko opens a pull request</h3>
-            <p>Sharko opens one pull request in your Git repo. It turns the add-on on in <code data-v="files">cluster-addons/dev-us.yaml</code>. If the add-on is new to your repo, the same pull request adds it to <code>catalog.yaml</code>. Nothing changes on a cluster yet.</p>
+            <p><span data-claim="flow-1a">Sharko opens one pull request in your Git repo.</span> <span data-claim="flow-1b">It turns the add-on on in <code data-v="files">cluster-addons/dev-us.yaml</code>.</span> <span data-claim="flow-1c">If the add-on is new to your repo, the same pull request adds it to <code>catalog.yaml</code>.</span> <span data-claim="flow-1d">Nothing changes on a cluster yet.</span></p>
           </li>
           <li data-step="2">
             <h3>Someone merges it</h3>
-            <p>Someone reviews the pull request and merges it in Git. Or Sharko merges it, when auto-merge is on. It is off by default.</p>
+            <p><span data-claim="flow-2a">Someone reviews the pull request and merges it in Git.</span> <span data-claim="flow-2b">Or Sharko merges it, when auto-merge is on.</span> <span data-claim="flow-2c">Auto-merge is off by default.</span></p>
           </li>
           <li data-step="3">
             <h3>ArgoCD syncs it</h3>
-            <p>After the merge, Sharko puts a label on ArgoCD's record of <span data-v="clusters">dev-us</span>: <code>addons.sharko.dev/<span data-v="addon">cert-manager</span>: enabled</code>. ArgoCD sees the change, makes the app for it and syncs it by itself.</p>
+            <p><span data-claim="flow-3a">After the merge, Sharko puts a label on ArgoCD's record of <span data-v="clusters">dev-us</span>: <code>addons.sharko.dev/<span data-v="addon">cert-manager</span>: enabled</code>.</span> <span data-claim="flow-3b">ArgoCD then makes an app for the add-on and syncs it by itself.</span></p>
           </li>
           <li data-step="4">
             <h3>Pods start on the clusters</h3>
-            <p>ArgoCD installs the add-on's Helm chart on <span data-v="clusters">dev-us</span>, and the pods start there. The clusters you did not pick stay as they were.</p>
+            <p><span data-claim="flow-4a">ArgoCD installs the add-on's Helm chart on <span data-v="clusters">dev-us</span>, and the pods start there.</span> <span data-claim="flow-4b">The other clusters are not changed.</span></p>
           </li>
         </ol>
       </div>
@@ -185,19 +181,15 @@
         <h3 class="parts-h">The parts</h3>
         <dl>
           <dt id="flow-part-sharko" data-part="sharko">Sharko</dt>
-          <!-- DRAFT -->
-          <dd data-part="sharko">Sharko runs on one main cluster, next to ArgoCD, and writes your choices into Git as a pull request. You can pick on a web page, in the CLI or through the API. <a class="more" href="https://docs.sharko.dev/en/latest/getting-started/three-doors/">Read more in the docs<span class="sr-only">: the same change made three ways</span></a></dd>
+          <dd data-part="sharko"><span data-claim="part-sharko">Sharko runs on one main cluster, next to ArgoCD, and writes your choices into Git as a pull request.</span> <span data-claim="does-1c">You can pick on a web page, in the command line tool or through the API.</span> <a class="more" href="https://docs.sharko.dev/en/latest/getting-started/three-doors/">Read more in the docs<span class="sr-only">: the same change made three ways</span></a></dd>
           <dt id="flow-part-git" data-part="git">Git repository</dt>
-          <!-- DRAFT -->
-          <dd data-part="git">Your Git repo says what should run where. Sharko changes it only through pull requests. It holds small files:
-            <ul class="files"><li><code>catalog.yaml</code>: the add-ons your team approved</li><li><code>managed-clusters.yaml</code>: the clusters Sharko looks after</li><li><code>cluster-addons/&lt;cluster&gt;.yaml</code>: which add-ons are on for each cluster</li><li><code>values/</code>: the Helm settings</li><li><code>sharko-engine.yaml</code>: which version of the engine chart to use</li></ul>
+          <dd data-part="git"><span data-claim="part-git">Your Git repo says what should run where.</span> <span data-claim="part-git-2">Sharko changes it only through pull requests.</span> It holds small files:
+            <ul class="files"><li data-claim="files-catalog"><code>catalog.yaml</code>: the add-ons your team has approved</li><li data-claim="files-managed"><code>managed-clusters.yaml</code>: the clusters Sharko looks after</li><li data-claim="files-cluster"><code>cluster-addons/&lt;cluster&gt;.yaml</code>: which add-ons are on for each cluster</li><li data-claim="files-values"><code>values/</code>: the Helm settings for each add-on</li><li data-claim="files-engine"><code>sharko-engine.yaml</code>: which version of the engine chart to use</li></ul>
             <a class="more" href="https://docs.sharko.dev/en/latest/architecture/repo-structure/">Read more in the docs<span class="sr-only">: what is in the repo</span></a></dd>
           <dt id="flow-part-argo" data-part="argo">ArgoCD</dt>
-          <!-- DRAFT -->
-          <dd data-part="argo">ArgoCD reads the repo and installs the add-ons on each managed cluster. After the merge, Sharko puts a label on ArgoCD's record for that cluster, for example <code>addons.sharko.dev/<span data-v="addon">cert-manager</span>: enabled</code>. ArgoCD then makes the app and installs it by itself. <a class="more" href="https://docs.sharko.dev/en/latest/architecture/overview/">Read more in the docs<span class="sr-only">: how the parts fit together</span></a></dd>
+          <dd data-part="argo"><span data-claim="part-argocd">ArgoCD reads the repo and installs the add-ons on each cluster Sharko looks after.</span> <span data-claim="flow-3c">After the merge, Sharko puts a label on ArgoCD's record for that cluster, for example <code>addons.sharko.dev/<span data-v="addon">cert-manager</span>: enabled</code>.</span> <span data-claim="flow-3d">ArgoCD then makes the app and installs it by itself.</span> <a class="more" href="https://docs.sharko.dev/en/latest/architecture/overview/">Read more in the docs<span class="sr-only">: how the parts fit together</span></a></dd>
           <dt id="flow-part-cluster" data-part="cluster">Clusters</dt>
-          <!-- DRAFT -->
-          <dd data-part="cluster">A cluster runs the add-ons that its own file in Git turns on. Each cluster gets only the add-ons chosen for it. In the picture, <span data-v="clusters">dev-us</span> gets the add-on; the others stay as they were. <a class="more" href="https://docs.sharko.dev/en/latest/user-guide/clusters/">Read more in the docs<span class="sr-only">: working with clusters</span></a></dd>
+          <dd data-part="cluster"><span data-claim="part-cluster">A cluster runs the add-ons that its own file in Git turns on.</span> In the picture, <span data-v="clusters">dev-us</span> gets the add-on, and the others stay as they were. <a class="more" href="https://docs.sharko.dev/en/latest/user-guide/clusters/">Read more in the docs<span class="sr-only">: working with clusters</span></a></dd>
         </dl>
       </div>
     </div>
@@ -212,24 +204,20 @@
     <div class="prose">
       <p class="label">The real app</p>
       <h2 id="app-h">This is the web page you use.</h2>
-      <!-- DRAFT -->
-      <p>These are screenshots of Sharko, with demo data.</p>
+      <p><span data-claim="app-demo">These are screenshots of Sharko, with demo data.</span></p>
     </div>
     <div class="shots">
       <figure class="shot shot-a">
         <img src="img/app-dashboard.webp" width="1000" height="625" loading="lazy" decoding="async" alt="The Sharko dashboard. Charts show how many clusters are connected and how many add-on applications are healthy, and a table lists open pull requests.">
-        <!-- DRAFT -->
-        <figcaption>The dashboard: the state of your clusters and the open pull requests.</figcaption>
+        <figcaption><span data-claim="app-cap-dash">The dashboard: the health of each cluster, which add-on version runs where, and recent pull requests.</span></figcaption>
       </figure>
       <figure class="shot shot-b">
         <img src="img/app-marketplace-browse.webp" width="1000" height="625" loading="lazy" decoding="async" alt="The Sharko marketplace. A grid of add-on cards with search and category filters on the left.">
-        <!-- DRAFT -->
-        <figcaption>The marketplace: browse add-ons and pick one.</figcaption>
+        <figcaption><span data-claim="app-cap-market">The Marketplace: browse curated add-ons, search them, and add one to your catalog.</span></figcaption>
       </figure>
       <figure class="shot shot-c">
         <img src="img/app-cluster-detail.webp" width="1000" height="625" loading="lazy" decoding="async" alt="The Sharko clusters page. A row of cluster status counts, then a table of managed clusters with their connection status and add-ons.">
-        <!-- DRAFT -->
-        <figcaption>The clusters page: every cluster and its connection.</figcaption>
+        <figcaption><span data-claim="app-cap-clusters">The clusters page: the clusters Sharko looks after, how each one is connected, and its add-ons.</span></figcaption>
       </figure>
     </div>
   </div>
@@ -241,20 +229,28 @@
   <div class="wrap split">
     <div class="text prose">
       <p class="label">How it is built</p>
-      <h2 id="built-h">Your Git repo holds the truth.</h2>
-      <!-- DRAFT -->
-      <p>Your Git repo holds a few small YAML files: the add-ons your team approved, the clusters Sharko looks after, and which add-ons are on for each cluster. Sharko changes those files through pull requests.</p>
-      <p>The web page, the CLI and the REST API all run the same steps and open the same kind of pull request.</p>
-      <p>Sharko runs as one instance, for one team, with one ArgoCD and one add-ons repo. That is the setup Sharko is made for.</p>
+      <h2 id="built-h" data-claim="git-record">Your Git repo says what should run where.</h2>
+      <p><span data-claim="record-1">Sharko has no database of its own.</span> <span data-claim="record-2">It keeps its own settings, such as users and saved connections, in Kubernetes Secrets and ConfigMaps in its own namespace.</span></p>
+      <p><span data-claim="built-6b">Your repo holds only small data files.</span> <span data-claim="built-7">When a new engine comes out, you get a small pull request that changes one version number.</span></p>
+      <p><span data-claim="limit-1">The supported setup is one Sharko, one team, one ArgoCD and one add-ons repo.</span></p>
       <p><a href="https://docs.sharko.dev/en/latest/architecture/overview/">Read how it is built</a></p>
+      <h3 class="sub-h">Logins and secrets</h3>
+      <ul class="limits">
+        <li><span data-claim="sec-1">Sharko has local users and API keys, with three roles: viewer, operator and admin.</span></li>
+        <li><span data-claim="sec-2">Sharko never runs without a login: on first start it makes an admin user with a random password, and asks you to pick a new one at the first login.</span></li>
+        <li><span data-claim="sec-3">Passwords and API keys are kept only as bcrypt hashes, never as plain text.</span> <span data-claim="sec-3b">A hash is a one-way scramble that cannot be turned back into the password.</span></li>
+        <li><span data-claim="sec-8">Sharko does not store add-on secret values: it reads each one from your secrets store when it delivers it, and never writes it to Git or sends it to ArgoCD.</span></li>
+        <li><span data-claim="sec-12">Someone who takes over the Sharko pod can read the login for every cluster ArgoCD knows and can write to your add-ons repo, so give Sharko a namespace of its own.</span></li>
+      </ul>
     </div>
     <div class="media">
       <dl class="parts">
-        <!-- DRAFT -->
-        <div><dt>Server and API</dt><dd>Does the work and opens the pull requests.</dd></div>
-        <div><dt>Web page</dt><dd>The screens you saw above.</dd></div>
-        <div><dt>CLI</dt><dd>The same steps from a terminal.</dd></div>
-        <div><dt>Engine chart</dt><dd>A signed, versioned Helm chart that turns your files into ArgoCD applications.</dd></div>
+        <div><dt>Server and API</dt><dd><span data-claim="built-1a">Sharko is one server that runs in your cluster.</span> <span data-claim="built-1b">Its REST API is what the web page, the command line tool and your own tools all use.</span></dd></div>
+        <div><dt>Web page</dt><dd><span data-claim="built-3">A dashboard, a Marketplace, cluster pages, an activity page, and a setup wizard that connects Git and ArgoCD.</span></dd></div>
+        <div><dt>Command line tool</dt><dd><span data-claim="built-4">The <code>sharko</code> command line tool uses the same API, the way <code>kubectl</code> does for Kubernetes.</span></dd></div>
+        <div><dt>Engine chart</dt><dd><span data-claim="built-6a">All the deploy logic is in one signed, versioned Helm chart that ArgoCD runs.</span></dd></div>
+        <div><dt>Signed releases</dt><dd><span data-claim="built-9a">Every Sharko release is signed: the container image, both Helm charts, and the command line archives.</span> <span data-claim="built-9b">A signature lets you check that a release really came from this project.</span></dd></div>
+        <div><dt>Made with</dt><dd><span data-claim="built-10">The server is written in Go and the web page in React with TypeScript.</span></dd></div>
       </dl>
     </div>
   </div>
@@ -269,13 +265,13 @@
       <h2 id="videos-h">Watch Sharko work.</h2>
     </div>
     <ol class="eps">
-      <li><a href="https://www.youtube.com/watch?v=i4k-v_CWi1I"><span class="ep-n">Episode 1</span><span class="ep-t">What is Sharko?</span><span class="ep-go">Watch on YouTube</span></a></li>
-      <li><a href="https://www.youtube.com/watch?v=x3V-5r-LBwM"><span class="ep-n">Episode 2</span><span class="ep-t">Install Sharko from zero: ArgoCD, setup wizard and first cluster</span><span class="ep-go">Watch on YouTube</span></a></li>
-      <li><a href="https://www.youtube.com/watch?v=4d-ZIrhXjOE"><span class="ep-n">Episode 3</span><span class="ep-t">Adopt a cluster ArgoCD already knows, without breaking apps</span><span class="ep-go">Watch on YouTube</span></a></li>
-      <li><a href="https://www.youtube.com/watch?v=4773NKTR1rA"><span class="ep-n">Episode 4</span><span class="ep-t">Connect clusters with AWS Secrets Manager and a real EKS cluster</span><span class="ep-go">Watch on YouTube</span></a></li>
-      <li><a href="https://www.youtube.com/watch?v=0lyDcELtMTs"><span class="ep-n">Episode 5</span><span class="ep-t">Four ways a cluster connection breaks, and what Sharko does</span><span class="ep-go">Watch on YouTube</span></a></li>
+      <li><a href="https://www.youtube.com/watch?v=i4k-v_CWi1I"><span class="ep-n" data-claim="ep1-n">Episode 1</span><span class="ep-t" data-claim="ep1-t">What is Sharko?</span><span class="ep-go">Watch on YouTube</span></a></li>
+      <li><a href="https://www.youtube.com/watch?v=x3V-5r-LBwM"><span class="ep-n" data-claim="ep2-n">Episode 2</span><span class="ep-t" data-claim="ep2-t">Install Sharko from zero: ArgoCD, setup wizard and first cluster</span><span class="ep-go">Watch on YouTube</span></a></li>
+      <li><a href="https://www.youtube.com/watch?v=4d-ZIrhXjOE"><span class="ep-n" data-claim="ep3-n">Episode 3</span><span class="ep-t" data-claim="ep3-t">Adopt a cluster ArgoCD already knows, without breaking apps</span><span class="ep-go">Watch on YouTube</span></a></li>
+      <li><a href="https://www.youtube.com/watch?v=4773NKTR1rA"><span class="ep-n" data-claim="ep4-n">Episode 4</span><span class="ep-t" data-claim="ep4-t">Connect clusters with AWS Secrets Manager and a real EKS cluster</span><span class="ep-go">Watch on YouTube</span></a></li>
+      <li><a href="https://www.youtube.com/watch?v=0lyDcELtMTs"><span class="ep-n" data-claim="ep5-n">Episode 5</span><span class="ep-t" data-claim="ep5-t">Four ways a cluster connection breaks, and what Sharko does</span><span class="ep-go">Watch on YouTube</span></a></li>
     </ol>
-    <p class="video-note">The videos were recorded on earlier 4.0 builds, so a few screens may look a little different. Nothing loads from YouTube until you open a link.</p>
+    <p class="video-note"><span data-claim="video-2">The videos were recorded on earlier 4.0 builds, so a few screens may look a little different.</span> <span data-claim="page-no-youtube">Nothing loads from YouTube until you open a link.</span></p>
   </div>
   <svg class="edge to-raised" viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="fill" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 L1200,60 L0,60 Z"/><path class="hi" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30"/></svg>
 </section>
@@ -285,14 +281,31 @@
   <div class="wrap prose">
     <p class="label">What we tested and the limits</p>
     <h2 id="limits-h">Read this before you run it.</h2>
-    <!-- DRAFT -->
+    <h3 class="sub-h">What we tested</h3>
     <ul class="limits">
-      <li>Sharko is built for one instance, one team, one ArgoCD and one add-ons repo.</li>
-      <li>The activity history is held in memory only, so it does not survive a restart.</li>
-      <li>High availability is not supported yet: Sharko runs as a single pod.</li>
-      <li>No independent external security assessment has been completed.</li>
-      <li>A test or staging environment is the easiest place to start.</li>
+      <li><span data-claim="tested-1a">A release is not published unless a suite of install-and-use tests passes on it.</span></li>
+      <li><span data-claim="tested-1b">The tests run on Kubernetes 1.31 on kind clusters, with Gitea as the Git host, Kubernetes Secrets as the secrets store, and ArgoCD v3.3 to v3.5.</span></li>
+      <li><span data-claim="tested-4a">AWS Secrets Manager with EKS and Pod Identity (no access keys) was tested live on 4.2.1 on two real EKS clusters.</span> <span data-claim="tested-4b">A person ran it, start to finish, and watched. No automatic test repeats it for AWS.</span></li>
+      <li><span data-claim="tested-3">GitHub.com was walked by hand on the release before this one, not yet on this release.</span></li>
+      <li><span data-claim="tested-5a">Azure DevOps as the Git host, and the AI helper with real providers, are tested only with fakes.</span> <span data-claim="tested-5b">They have never been run against the real services.</span></li>
     </ul>
+    <h3 class="sub-h">What it works with</h3>
+    <ul class="limits">
+      <li><span data-claim="hosts-1">Sharko works with GitHub (github.com only), Azure DevOps and Gitea.</span> <span data-claim="hosts-2">GitHub Enterprise Server is refused.</span></li>
+      <li><span data-claim="stores-1">Cluster logins and add-on secrets can come from AWS Secrets Manager or Kubernetes Secrets.</span></li>
+      <li><span data-claim="stores-2">Azure Key Vault and Google Secret Manager do not work yet, and HashiCorp Vault is not supported.</span></li>
+      <li><span data-claim="catalog-3">Sharko only handles Helm add-ons, by choice.</span></li>
+    </ul>
+    <h3 class="sub-h">Limits today</h3>
+    <ul class="limits">
+      <li><span data-claim="limit-2">Sharko runs as exactly one pod, so it cannot be made highly available today.</span></li>
+      <li><span data-claim="limit-3">A restart signs everyone out and empties the activity history, but your clusters and your repo are not affected.</span></li>
+      <li><span data-claim="limit-4">Roles apply to the whole install: everyone who can sign in can see every cluster.</span></li>
+      <li><span data-claim="lim-5a">You sign in with local users and API keys.</span> <span data-claim="lim-5b">Sign-in through a company login system, such as SSO, SAML or OIDC, is not supported yet.</span></li>
+      <li><span data-claim="lim-6a">No outside security review of Sharko has been done.</span> <span data-claim="lim-6b">The project has only reviewed its own code.</span></li>
+      <li><span data-claim="lim-7">Expect bugs and changes between releases, and read the release notes.</span></li>
+    </ul>
+    <p><span data-claim="lim-8">Good places to start are a test or staging setup, a small group of clusters run by one team, or an ArgoCD you already run, just to look.</span></p>
     <p><a href="https://docs.sharko.dev/en/latest/technical-preview/">What we tested and the current limits, in full</a></p>
   </div>
   <svg class="edge to-bg" viewBox="300 0 1200 60" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="fill" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 C1400,50 1600,10 1800,30 L1800,60 L0,60 Z"/><path class="hi" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 C1400,50 1600,10 1800,30"/></svg>
@@ -304,24 +317,23 @@
     <div class="prose">
       <p class="label">Quick start</p>
       <h2 id="qs-h">Install it in three commands.</h2>
-      <!-- DRAFT -->
-      <p>You need a Kubernetes cluster with ArgoCD on it, and Helm 3. Then log in as <code>admin</code> with the password from the second command. Sharko first asks you to pick a new password.</p>
+      <p><span data-claim="qs-1">You need a Kubernetes cluster with ArgoCD on it, and Helm 3.</span> <span data-claim="qs-2a">Then log in as <code>admin</code> with the password from the second command.</span> <span data-claim="qs-2b">Sharko first asks you to pick a new password.</span></p>
     </div>
     <div class="steps-code">
       <div>
-        <p class="code-label" id="qs-l1">1. Install Sharko</p>
+        <p class="code-label" id="qs-l1">First, install Sharko</p>
         <div class="code"><pre data-verify="install-sharko" tabindex="0" aria-labelledby="qs-l1">helm install sharko oci://ghcr.io/moranweissman/sharko/sharko \
   --namespace sharko --create-namespace
 </pre><button class="copy" type="button" aria-label="Copy the install command"><img class="peek" src="img/fin-sm.webp" width="28" height="17" alt=""><span class="copy-text">Copy</span></button></div>
       </div>
       <div>
-        <p class="code-label" id="qs-l2">2. Read the admin password</p>
+        <p class="code-label" id="qs-l2">Next, read the admin password</p>
         <div class="code"><pre data-verify="admin-password" tabindex="0" aria-labelledby="qs-l2">kubectl get secret sharko-initial-admin-secret -n sharko \
   -o jsonpath='{.data.password}' | base64 -d
 </pre><button class="copy" type="button" aria-label="Copy the password command"><img class="peek" src="img/fin-sm.webp" width="28" height="17" alt=""><span class="copy-text">Copy</span></button></div>
       </div>
       <div>
-        <p class="code-label" id="qs-l3">3. Open the web page</p>
+        <p class="code-label" id="qs-l3">Then, open the web page</p>
         <div class="code"><pre data-verify="sharko-port-forward" tabindex="0" aria-labelledby="qs-l3">kubectl port-forward svc/sharko 8080:80 -n sharko
 </pre><button class="copy" type="button" aria-label="Copy the port-forward command"><img class="peek" src="img/fin-sm.webp" width="28" height="17" alt=""><span class="copy-text">Copy</span></button></div>
         <p class="muted">Then open <code>http://localhost:8080</code>.</p>
@@ -342,12 +354,11 @@
         <li><a href="https://github.com/MoranWeissman/sharko">GitHub</a></li>
         <li><a href="https://docs.sharko.dev/en/latest/">Docs</a></li>
         <li><a href="https://docs.sharko.dev/en/latest/videos/">Videos</a></li>
-        <li><a href="https://github.com/MoranWeissman/sharko/blob/main/LICENSE">Licence (Apache-2.0)</a></li>
+        <li><a href="https://github.com/MoranWeissman/sharko/blob/main/LICENSE" data-claim="foot-license">License (Apache-2.0)</a></li>
         <li><a href="https://github.com/MoranWeissman/sharko/blob/main/SECURITY.md">Security policy</a></li>
       </ul>
     </nav>
-    <!-- DRAFT -->
-    <p class="foot-note">No cookies. No tracking. This page loads nothing from other sites until you open a link.</p>
+    <p class="foot-note"><span data-claim="foot-5a">No cookies. No tracking.</span> <span data-claim="foot-5b">This page loads nothing from other sites until you open a link.</span></p>
   </div>
 </footer>
 <script src="js/main.js" defer></script>
