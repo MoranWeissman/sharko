@@ -141,10 +141,6 @@
   text: 'sharko-engine.yaml: which version of the engine chart to use'
   source: 'docs/site/index.md#How it works'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
-- id: part-argocd
-  text: 'ArgoCD reads the repo and installs the add-ons on each cluster Sharko looks after.'
-  source: 'docs/site/index.md#How it works'
-  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: flow-3c
   text: 'After the merge, Sharko puts a label on ArgoCD''s record of that cluster, for example addons.sharko.dev/cert-manager: enabled.'
   source: 'docs/site/operator/removing-sharko.md:27'

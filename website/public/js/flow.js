@@ -262,7 +262,7 @@
     sc.notes.classList.toggle('show', n >= 3 && list().length > 0);
     if (n >= 2) pos(sc, 1); else pos(sc, 0);
     paintStatus(sc, n);
-    sc.pulses.forEach(function (p) { p.dot.classList.remove('go'); });
+    sc.pulses.forEach(function (p) { p.dot.classList.remove('go'); p.dot.style.opacity = ''; });
   }
   function render(n, quick) {
     S.step = n;
@@ -301,7 +301,7 @@
       var picked = CLUSTERS.map(function (c, i) { return S.picked[c] ? i : -1; }).filter(function (i) { return i >= 0; });
       picked.forEach(function (i) { sc.pulses[i].dot.classList.add('go'); });
       if (!(await tween(1300, id, function (e) {
-        picked.forEach(function (i) { var p = sc.pulses[i], pt = p.path.getPointAtLength(p.len * e); p.dot.setAttribute('cx', pt.x.toFixed(1)); p.dot.setAttribute('cy', pt.y.toFixed(1)); });
+        picked.forEach(function (i) { var p = sc.pulses[i], pt = p.path.getPointAtLength(p.len * e); p.dot.setAttribute('cx', pt.x.toFixed(1)); p.dot.setAttribute('cy', pt.y.toFixed(1)); p.dot.style.opacity = e > 0.8 ? Math.max(0, (1 - e) / 0.2).toFixed(2) : ''; });
       }, function (t) { return t; }))) return false;
       sc.svg.setAttribute('data-step', 4);
       paintStatus(sc, 4);
