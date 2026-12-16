@@ -114,7 +114,11 @@
   source: 'docs/site/index.md#Why use it'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: does-10
-  text: 'Sharko changes only two things directly, without Git: the ArgoCD connection for each cluster it looks after, and the secrets some add-ons need. (First-run setup also adds your repo and the engine app to ArgoCD once.)'
+  text: 'Outside Git, Sharko changes only two things: ArgoCD''s record of each cluster (its connection and its labels), and the secrets some add-ons need.'
+  source: 'docs/site/operator/removing-sharko.md#What stops working over time'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: does-10b
+  text: 'On first-run setup it also adds your repo and the engine app to ArgoCD, once.'
   source: 'internal/orchestrator/init.go:86'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: does-7
@@ -122,7 +126,7 @@
   source: 'docs/site/operator/removing-sharko.md#Nothing stops when Sharko stops'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: does-9
-  text: 'But two background jobs stop: Sharko no longer delivers add-on secrets, and no longer copies changes in Git onto ArgoCD''s cluster labels and connections.'
+  text: 'But two background jobs stop: Sharko no longer delivers add-on secrets, and no longer copies changes in Git onto ArgoCD''s record of each cluster.'
   source: 'docs/site/operator/removing-sharko.md#What stops working over time'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: does-13
@@ -246,7 +250,7 @@
   source: 'docs/site/index.md#How it works'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: flow-3c
-  text: 'After the merge, Sharko puts a label on ArgoCD''s record for that cluster, for example addons.sharko.dev/cert-manager: enabled.'
+  text: 'After the merge, Sharko puts a label on ArgoCD''s record of that cluster, for example addons.sharko.dev/cert-manager: enabled.'
   source: 'docs/site/operator/removing-sharko.md:27'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: flow-3d
@@ -306,12 +310,16 @@
   source: 'docs/site/operator/security.md'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: sec-3
-  text: 'Passwords and API keys are kept only as bcrypt hashes, never as plain text.'
-  source: 'docs/site/operator/security.md'
+  text: 'Sharko keeps passwords and API keys only as bcrypt hashes, with one exception: the first admin password.'
+  source: 'docs/site/operator/security.md:93'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: sec-3b
   text: 'A hash is a one-way scramble that cannot be turned back into the password.'
   source: 'docs/site/operator/security.md:98'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: sec-3c
+  text: 'In a cluster, the first admin password sits in plain text in the sharko-initial-admin-secret Secret, so you can read it once. Sharko deletes that Secret when you pick a new password.'
+  source: 'docs/site/operator/security.md:96'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: sec-8
   text: 'Sharko does not keep add-on secret values. It reads each one from your secrets store when it sends it to a cluster. It never writes the value to Git and never sends it to ArgoCD.'
@@ -338,7 +346,11 @@
   source: 'docs/site/cli/overview.md:3'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: built-6a
-  text: 'One Helm chart, the engine chart, turns your files into ArgoCD apps. ArgoCD runs it. It is signed and has a version number.'
+  text: 'The engine is one Helm chart that turns your files into ArgoCD apps.'
+  source: 'docs/site/index.md#How it works'
+  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: built-6c
+  text: 'ArgoCD runs it. It is signed and has a version number.'
   source: 'docs/site/index.md#How it works'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: built-9a

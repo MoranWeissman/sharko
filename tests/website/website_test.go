@@ -301,6 +301,10 @@ var bannedPhrases = []string{
 	"production-ready", "production-grade", "battle-tested", "zero downtime", "zero-downtime",
 	"secure by default", "security audited", "no lock-in", "highly available by", "scales out",
 	"multi-tenant", "cncf sandbox", "cncf project", "works with flux", "any gitops tool",
+	// S6 fixes: false or confusing sentences that must not come back
+	"never as plain text",                                                    // the first admin password is kept in plain text until it is changed
+	"labels and connections", "argocd's cluster labels", "argocd connection", // one name: ArgoCD's record of each cluster
+	"(first-run setup", // the first-run step is a sentence of its own, not a bracket after "only two things"
 }
 
 var starRatingRe = regexp.MustCompile(`[★☆⭐]|\bstars?\b|\bstar rating|\b\d(\.\d)?\s*(/|out of)\s*5\b|\brated\b`)

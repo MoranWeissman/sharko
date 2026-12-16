@@ -68,6 +68,8 @@ jobs:
 
       - name: Browser checks (axe, Lighthouse, keyboard, JS off, reduced motion)
         working-directory: scripts/website-check
+        # bash (not the default shell) so a failing run.mjs is not hidden by the pipe into tee.
+        shell: bash
         run: node run.mjs --json "$RUNNER_TEMP/website-check.json" | tee "$RUNNER_TEMP/website-check.txt"
 
       - name: Put the numbers in the run summary
