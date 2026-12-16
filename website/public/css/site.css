@@ -157,8 +157,9 @@ h3 { font: 600 var(--step-2)/1.15 Quicksand, sans-serif; color: var(--head); }
   position: relative; display: inline-flex; align-items: center;
   min-height: 40px; padding: 6px 18px 6px 40px;
   background: var(--fill); color: var(--ink); border: 2px solid #0a2a4a; border-radius: 6px 12px 12px 6px;
-  font-weight: 600; font-size: var(--step-m1); line-height: 1.35; gap: 0.5em;
+  font-weight: 600; font-size: var(--step-m1); line-height: 1.35; gap: 0 0.5em; flex-wrap: wrap;
 }
+.tag > span { white-space: nowrap; }
 .tag::after {
   content: ""; position: absolute; left: 12px; top: 50%; width: 12px; height: 12px; margin-top: -6px;
   border: 2px solid #0a2a4a; border-radius: 50%; background: var(--hole);
