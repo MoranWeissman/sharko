@@ -14,9 +14,9 @@
   source: 'README.md:8'
   checked_at: a39946a3957e8e71c107c6dac375f436887407a8
 - id: hero-5
-  text: 'It is for teams who run ArgoCD on many clusters.'
-  source: 'docs/site/index.md:38'
-  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+  text: 'It is for teams who use one ArgoCD to run add-ons on many clusters.'
+  source: 'docs/site/technical-preview.md:8'
+  checked_at: 645b07937244c80b2eb7570a4ebded90fecedc41
 - id: hero-3
   text: 'Sharko opens a pull request for each change.'
   source: 'README.md:22'

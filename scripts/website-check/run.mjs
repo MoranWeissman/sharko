@@ -169,6 +169,17 @@ if (only.includes('keys')) {
     await ctx.close();
   }
   // the picture, with the keyboard only
+  // phone and tablet picture: with all 3 clusters picked, the note under the pull request cards must clear the ArgoCD box
+  for (const w of [320, 390, 768]) {
+    const { ctx, page } = await open({ viewport: { width: w, height: 900 } });
+    for (const c of ['staging-eu', 'prod-eu']) await page.locator('#flow-controls .chip', { hasText: c }).click();
+    for (const st of [3, 4]) {
+      await page.evaluate((n) => window.__flow.go(n, false), st); await page.waitForTimeout(250);
+      const gap = await page.evaluate(() => { const sv = [...document.querySelectorAll('svg.flow-svg')].find((e) => e.getBoundingClientRect().width > 0); const n = sv.querySelector('.n2').getBBox(); const a = sv.querySelector('.argo').getBBox(); return a.y - (n.y + n.height); });
+      record(`picture ${w}: 3 pull requests, step ${st}: the note is at least 24 px above the ArgoCD box`, gap >= 24, `gap ${gap.toFixed(1)}`);
+    }
+    await ctx.close();
+  }
   {
     const { ctx, page } = await open({ viewport: DESKTOP });
     await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); // skip link
@@ -192,6 +203,12 @@ if (only.includes('keys')) {
     await page.keyboard.press('Enter'); await page.waitForTimeout(900);
     const step1 = await page.evaluate(() => window.__flow && window.__flow.state.step);
     record('keyboard: Next moves the picture on', step1 === 1, `step ${step1}`);
+    // after the last Next, Next turns off; focus must go to Replay, not drop to the page
+    await page.evaluate(() => window.__flow.go(3, false));
+    await page.getByRole('button', { name: 'Next', exact: true }).focus();
+    await page.keyboard.press('Enter'); await page.waitForTimeout(900);
+    const afterLast = await page.evaluate(() => document.activeElement && document.activeElement.textContent.trim());
+    record('keyboard: after the last Next, focus moves to Replay', afterLast === 'Replay', `focus on "${afterLast}"`);
     const part = page.locator('svg.flow-svg:visible a[data-part="argo"]').first();
     await part.focus(); await page.keyboard.press('Enter');
     const isOpen = await page.evaluate(() => document.getElementById('flow-parts').classList.contains('open'));

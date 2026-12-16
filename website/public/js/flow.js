@@ -138,7 +138,7 @@
       c.bg.setAttribute('width', W); H = c.h;
       sc.badges = [bd];
     } else {
-      var hf = wide ? 16.5 : 14.5, hh = wide ? 26 : 22, gap = wide ? 5 : 4, ch = wide ? 32 : 28;
+      var hf = wide ? 16.5 : 14.5, hh = wide ? 26 : 22, gap = wide ? 5 : 3, ch = wide ? 32 : 24;
       var head = el('text', { 'class': 'prh', x: 2, y: hh - 8 }, root_, 'One pull request per cluster');
       var hw = textW(head, 'One pull request per cluster', hf);
       var bd2 = badge(root_, merged, Math.round(hw + 14), wide ? -2 : -1, wide ? 16.5 : 14.5, wide ? 24 : 22);
@@ -149,7 +149,7 @@
       H = hh + names.length * (ch + gap) - gap;
       sc.badges = [bd2];
     }
-    sc.cardBox = { w: W, h: H };
+    sc.cardBox = { w: W, h: H, multi: multi };
     if (!wide) {
       // a small notch points up at the Git label, so the card reads as "in the repo"
       var top = el('path', { 'class': 'pnotch', d: 'M' + (geo.git[0] - 8 - 8) + ',' + (multi ? -2 : 0) + ' l8,-8 l8,8' }, root_);
@@ -166,12 +166,12 @@
       x = Math.max(6, Math.min(geo.vw - 6 - W, cx - W / 2));
       y = bottomY - H;
       if (y < 2) y = 2;
-    } else { x = 8; y = 108; }
+    } else { x = 8; y = sc.cardBox.multi ? 98 : 108; }
     sc.prs.setAttribute('transform', 'translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ')');
     // notes sit under the card on a phone, and in the empty corner on the wide picture
     if (!sc.wide) {
-      var ny = y + H + 20;
-      sc.n1.setAttribute('y', ny); sc.n2.setAttribute('y', ny + 19);
+      var ny = y + H + (sc.cardBox.multi ? 18 : 20), nd = sc.cardBox.multi ? 17 : 19;
+      sc.n1.setAttribute('y', ny); sc.n2.setAttribute('y', ny + nd);
     }
   }
   function sharkAt(sc, cx, by) {
@@ -226,7 +226,11 @@
     banner.classList.toggle('idle', n === 0);
     steps.forEach(function (li) { var on = +li.getAttribute('data-step') === n; li.classList.toggle('now', on); if (on) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current'); });
     var none = !list().length;
-    back.disabled = n === 0; next.disabled = n === 4 || none;
+    back.disabled = n === 0;
+    var ae = document.activeElement;
+    next.disabled = n === 4 || none;
+    // a button that turns off while it has focus drops focus to the page; keep it on Play / Replay
+    if ((ae === next && next.disabled) || (ae === back && back.disabled)) playBtn.focus();
     playBtn.setAttribute('aria-disabled', none ? 'true' : 'false');
     paintPlay();
   }
