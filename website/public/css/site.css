@@ -247,7 +247,7 @@ h3 { font: 600 var(--step-2)/1.15 Quicksand, sans-serif; color: var(--head); }
 .flow-svg text { fill: var(--head); font-family: Quicksand, sans-serif; font-weight: 700; font-size: 18px; text-anchor: middle; }
 .flow-svg .tl { font-family: var(--mono); font-weight: 600; font-size: 15px; text-anchor: start; }
 .flow-svg .tl.mid { text-anchor: middle; }
-.flow-svg .tl.fs-14, .flow-svg .tl.fs-12 { fill: var(--head); }
+.flow-svg .tl.fs-14:not(.tl-ink), .flow-svg .tl.fs-12:not(.tl-ink) { fill: var(--head); }
 .flow-svg .tl-ink { fill: #0a2a4a; }
 .flow-svg .fs-12 { font-size: 12px; } .flow-svg .fs-14 { font-size: 14px; } .flow-svg .fs-15 { font-size: 15px; } .flow-svg .fs-22 { font-size: 22px; }
 .flow-svg .argo-in { fill: none; stroke: var(--line); stroke-width: 2; }

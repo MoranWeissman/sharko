@@ -104,7 +104,10 @@
     // the label tag text
     sc.lblText = $('text', sc.lbl);
     // the fin and the pull request tag ride together
-    var rider = el('g', { 'class': 'rider' }, svg);
+    var rider = el('g', { 'class': 'rider', 'aria-hidden': 'true' }, svg);
+    // The tags and the rider are for the eye. The step caption says the same in words, at the right time.
+    // (They stay readable with JavaScript off: this file does not run then.)
+    $$('.tag-lbl, .tag-pr', svg).forEach(function (g) { g.setAttribute('aria-hidden', 'true'); });
     sc.tag = el('g', { 'class': 'rtag' }, rider);
     var fs = wide ? 14 : 11.5;
     sc.fs = fs;
@@ -372,7 +375,10 @@
       back_ = $$('a[data-part="' + k + '"]').filter(function (a) { return a.getClientRects().length && (!c || a.getAttribute('data-cluster') === c); })[0];
     }
     opener = null;
-    if (back_) back_.focus({ preventScroll: true });
+    if (back_) { // on a narrow screen the note sat far below the picture: bring the part into view, then focus it
+      back_.scrollIntoView({ block: 'center', behavior: 'auto' });
+      back_.focus({ preventScroll: true });
+    }
   }
   closeBtn.addEventListener('click', closePanel);
   scenes.forEach(function (sc) {

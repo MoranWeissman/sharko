@@ -2,7 +2,7 @@
 // Browser checks for the sharko.dev welcome page.
 //
 //   node run.mjs                    run everything against ../../website/public
-//   node run.mjs --only axe,keys    run some of them (requests, axe, keys, picture, nojs, motion, sizes, lighthouse)
+//   node run.mjs --only axe,keys    run some of them (requests, axe, keys, picture, tags, reading, nojs, motion, sizes, lighthouse)
 //   node run.mjs --dir <folder>     check another folder (the deploy job checks the staged site)
 //   node run.mjs --runs 3           Lighthouse runs per page (the median counts)
 //   node run.mjs --json out.json    also write the numbers to a file
@@ -22,7 +22,7 @@ const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf('--' + name); return i >= 0 ? args[i + 1] : def; };
 const dir = path.resolve(opt('dir', path.join(here, '../../website/public')));
 const runs = Number(opt('runs', '3'));
-const only = opt('only', 'requests,axe,keys,picture,nojs,motion,sizes,lighthouse').split(',');
+const only = opt('only', 'requests,axe,keys,picture,tags,reading,nojs,motion,sizes,lighthouse').split(',');
 const jsonOut = opt('json', '');
 
 // ---- the speed budget (epic: "Speed budget") ----
@@ -196,6 +196,81 @@ if (only.includes('keys')) {
     record('keyboard: Escape closes the note and puts focus back on the part', closed && back === 'argo', `focus on ${back}`);
     await ctx.close();
   }
+  // after Close or Escape, the part that gets focus is in view and below the sticky header
+  // (phone, and 200% zoom = 720 px wide at 2x, where the note sits far under the picture)
+  for (const [vname, vp, dsf] of [['390', { width: 390, height: 844 }, 1], ['720@2x', { width: 720, height: 800 }, 2]]) {
+    const { ctx, page } = await open({ viewport: vp, deviceScaleFactor: dsf });
+    const bad = [];
+    for (const [part, how] of [['sharko', 'Escape'], ['git', 'Close'], ['argo', 'Escape'], ['cluster', 'Close']]) {
+      const a = page.locator(`svg.flow-svg:visible a[data-part="${part}"]`).first();
+      await a.focus(); await page.keyboard.press('Enter');
+      await page.waitForTimeout(700);
+      if (how === 'Escape') await page.keyboard.press('Escape'); else await page.locator('.panel-close').click();
+      for (let k = 0, last = -1; k < 40; k++) { const y = await page.evaluate(() => scrollY); if (y === last) break; last = y; await page.waitForTimeout(120); }
+      const r = await page.evaluate(() => {
+        const e = document.activeElement, b = e.getBoundingClientRect(), hd = document.querySelector('header').getBoundingClientRect();
+        return { part: e.getAttribute('data-part'), top: Math.round(b.top), bottom: Math.round(b.bottom), headerBottom: Math.round(hd.bottom), vh: innerHeight };
+      });
+      if (r.part !== part || r.top < r.headerBottom - 1 || r.bottom > r.vh + 1) bad.push(`${part} via ${how}: ${JSON.stringify(r)}`);
+    }
+    record(`keyboard ${vname}: after the note closes, the focused part is in view and below the header`, bad.length === 0, bad.join('; '));
+    await ctx.close();
+  }
+}
+
+// ------------------------------------------- text inside the picture (axe cannot see SVG text)
+function ratio(a, b) {
+  const lum = ([r, g, bl]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(bl); };
+  const [x, y] = [lum(a), lum(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+const tagTexts = () => [...document.querySelectorAll('svg.flow-svg text')].filter((t) => t.textContent.trim()).map((t) => {
+  const box = t.closest('.stamp, .tag-g, .rtag, .plabel');
+  const shape = box && box.querySelector('.stamp-in circle.tg, path.tg, rect.tg, rect.pl-bg, circle.tg');
+  if (!box || !shape) return null;
+  const rgb = (c) => (c.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
+  return { text: t.textContent.trim().slice(0, 34), fg: rgb(getComputedStyle(t).fill), bg: rgb(getComputedStyle(shape).fill), scene: t.closest('svg').id };
+}).filter(Boolean);
+if (only.includes('tags')) {
+  const bad = []; let n = 0;
+  for (const theme of ['light', 'dark']) {
+    for (const [vname, vp] of [['390', MOBILE], ['1440', { width: 1440, height: 900 }]]) {
+      for (const js of [true, false]) {
+        const ctx = await browser.newContext({ viewport: vp, colorScheme: theme, javaScriptEnabled: js });
+        if (js) await ctx.addInitScript((t) => { try { localStorage.setItem('sharko-theme', t); } catch (e) {} }, theme);
+        const page = await ctx.newPage();
+        await page.goto(srv.url, { waitUntil: 'load' });
+        if (js) { await page.getByRole('button', { name: /Pods start/ }).click(); await page.waitForTimeout(300); }
+        const rows = await page.evaluate(tagTexts);
+        for (const r of rows) { n++; const c = ratio(r.fg, r.bg); if (c < 4.5) bad.push(`${theme}/${vname}/${js ? 'JS' : 'no JS'} ${r.scene} "${r.text}" ${c.toFixed(2)}:1`); }
+        await ctx.close();
+      }
+    }
+  }
+  numbers.tagContrast = { texts: n, failing: bad.length };
+  record('picture text: every tag, label and stamp text is >= 4.5:1 on its own shape (both themes, 390 and 1440, JS on and off)', bad.length === 0 && n > 40, `${n} texts checked; ${bad.slice(0, 6).join('; ')}`);
+}
+
+// --------------------------------- what a screen reader hears in the picture (hidden things stay hidden)
+if (only.includes('reading')) {
+  const { ctx, page } = await open({ viewport: DESKTOP });
+  const pic = page.locator('#flow-picture');
+  const snap0 = await pic.ariaSnapshot();
+  const words = ['MERGED', 'enabled', 'enable cert-manager', 'pull requests, one for each'];
+  const heard0 = words.filter((w) => snap0.includes(w));
+  record('screen reader: the picture at step 0 does not read the tags or the MERGED stamp', heard0.length === 0, heard0.join(', '));
+  for (const c of ['staging-eu', 'prod-eu']) await page.getByRole('button', { name: c, exact: true }).click();
+  await page.getByRole('button', { name: /Pods start/ }).click();
+  await page.waitForTimeout(300);
+  const snap4 = await pic.ariaSnapshot();
+  const heard4 = words.filter((w) => snap4.includes(w));
+  record('screen reader: the picture at step 4 with 3 clusters does not read the hidden tags either', heard4.length === 0, heard4.join(', '));
+  const mob = await open({ viewport: MOBILE });
+  const snapM = await mob.page.locator('#flow-picture').ariaSnapshot();
+  const heardM = words.filter((w) => snapM.includes(w));
+  record('screen reader: same on a phone', heardM.length === 0, heardM.join(', '));
+  await mob.ctx.close();
+  await ctx.close();
 }
 
 // ------------------------------------------------- the picture's text follows the picks
