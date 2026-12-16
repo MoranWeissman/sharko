@@ -455,7 +455,7 @@ func TestLastReconcileMessage_NeverPairsSucceededWithFailureDefault(t *testing.T
 		"drift corrected — Git-desired addon labels converged",
 		"orphaned Secret already removed",
 		"orphaned Secret removed",
-		"something else keeps overwriting Sharko's addon labels on this cluster's self-managed ArgoCD secret (reverted 3 checks in a row) — likely the ArgoCD application that renders this secret from Git fighting with Sharko over it. Sharko will keep re-applying its labels every tick; see https://sharko.readthedocs.io/en/latest/operator/self-managed-connections/.",
+		"something else keeps overwriting Sharko's addon labels on this cluster's self-managed ArgoCD secret (reverted 3 checks in a row) — likely the ArgoCD application that renders this secret from Git fighting with Sharko over it. Sharko will keep re-applying its labels every tick; see https://docs.sharko.dev/en/latest/operator/self-managed-connections/.",
 	}
 	for _, msg := range succeededMessages {
 		rec := clusterreconciler.ClusterReconcileRecord{

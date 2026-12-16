@@ -152,7 +152,7 @@ describe('ClustersOverview — two-layer registration dialog (V2-cleanup-88.5)',
     const guideLink = screen.getByRole('link', { name: /see the setup guide/i });
     expect(guideLink).toHaveAttribute(
       'href',
-      'https://sharko.readthedocs.io/en/latest/operator/eks-hub-and-spoke-identity/',
+      'https://docs.sharko.dev/en/latest/operator/eks-hub-and-spoke-identity/',
     );
     expect(screen.queryByTestId('identity-strip-detected')).not.toBeInTheDocument();
   });

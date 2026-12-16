@@ -281,7 +281,7 @@ export const CONN_OWNERSHIP_HINTS: Record<ConnOwnership, ReactNode> = {
       puts its addon labels on it. Adopt and Take ownership, for a cluster ArgoCD already has, work
       differently. Their windows say what they change.{' '}
       <a
-        href="https://sharko.readthedocs.io/en/latest/operator/self-managed-connections/"
+        href="https://docs.sharko.dev/en/latest/operator/self-managed-connections/"
         target="_blank"
         rel="noopener noreferrer"
         className="text-teal-600 hover:underline dark:text-teal-400"

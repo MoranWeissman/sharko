@@ -24,7 +24,7 @@ import { SHARKO_CONN_LABEL, SHARKO_CONN_TOOLTIP } from '@/components/WhoseConnec
 // (Moved into the modal by V2-cleanup-91.1/F5 — the Test-connection result,
 // including this typed guidance, now lives in TestConnectionModal.)
 // /en/latest/ is the readthedocs version prefix. Without it the page is a 404.
-const AWS_IAM_DOC_URL = 'https://sharko.readthedocs.io/en/latest/operator/aws-iam-cluster-auth/';
+const AWS_IAM_DOC_URL = 'https://docs.sharko.dev/en/latest/operator/aws-iam-cluster-auth/';
 
 function TestUnavailableBanner({ result }: { result: TestClusterUnavailable }) {
   let title: string;

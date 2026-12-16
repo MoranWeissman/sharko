@@ -141,7 +141,7 @@ export const MIGRATE_CREDENTIALS_DOC_PATH = '/operator/migrate-inline-credential
 // the unprefixed form of a published page hard-404s. Same prefix every other
 // UI doc link uses (AuditViewer, ClusterIdentityPanel,
 // PerClusterAddonOverridesEditor).
-export const MIGRATE_CREDENTIALS_DOC_URL = `https://sharko.readthedocs.io/en/latest${MIGRATE_CREDENTIALS_DOC_PATH}`
+export const MIGRATE_CREDENTIALS_DOC_URL = `https://docs.sharko.dev/en/latest${MIGRATE_CREDENTIALS_DOC_PATH}`
 export const MIGRATE_CREDENTIALS_LINK_LABEL = 'How to move this credential to a supported provider'
 
 /**

@@ -745,7 +745,7 @@ describe('SystemView — Sharko identity section (V2-cleanup-89.2)', () => {
     const guideLink = screen.getByRole('link', { name: /see the setup guide/i })
     expect(guideLink).toHaveAttribute(
       'href',
-      'https://sharko.readthedocs.io/en/latest/operator/eks-hub-and-spoke-identity/',
+      'https://docs.sharko.dev/en/latest/operator/eks-hub-and-spoke-identity/',
     )
   })
 
@@ -764,7 +764,7 @@ describe('SystemView — Sharko identity section (V2-cleanup-89.2)', () => {
     expect(screen.queryByText(/hub cluster|spoke cluster|IAM role/)).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: /read the full guide/i })).toHaveAttribute(
       'href',
-      'https://sharko.readthedocs.io/en/latest/operator/eks-hub-and-spoke-identity/',
+      'https://docs.sharko.dev/en/latest/operator/eks-hub-and-spoke-identity/',
     )
   })
 

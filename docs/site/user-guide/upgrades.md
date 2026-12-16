@@ -18,7 +18,7 @@ This page shows you how to move an addon to a new version, on all clusters or on
 
 ## How upgrades work
 
-Every upgrade is a pull request in your Git repo. Sharko never changes a cluster directly.
+Every upgrade is a pull request in your Git repo. Sharko changes an addon only through that pull request. It writes only two things directly, without Git: the ArgoCD cluster connection and the addon secrets.
 
 1. Sharko checks that the version exists in the addon's chart repository. If it does not, nothing is opened.
 2. Sharko opens one pull request that moves the version (auto-merged if auto-merge is on, see below).

@@ -1,6 +1,6 @@
 site_name: Sharko - Addon management for Kubernetes clusters
 site_description: Addon management for Kubernetes clusters, built on ArgoCD
-site_url: https://sharko.readthedocs.io/en/latest/
+site_url: https://docs.sharko.dev/en/latest/
 repo_url: https://github.com/MoranWeissman/sharko
 repo_name: MoranWeissman/sharko
 edit_uri: edit/main/docs/site/
@@ -35,6 +35,9 @@ theme:
     - search.highlight
   icon:
     repo: fontawesome/brands/github
+
+extra:
+  homepage: https://sharko.dev
 
 extra_css:
   - stylesheets/extra.css

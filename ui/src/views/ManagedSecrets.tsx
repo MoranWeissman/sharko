@@ -2985,7 +2985,7 @@ const AREA_HEADER: Record<SecretsArea, { title: string; description: string }> =
 // ClusterIdentityPanel's own doc link already use.
 // /en/latest/ is the readthedocs language/version prefix — the unprefixed
 // form of a published page hard-404s.
-const SECRET_SYNC_DOC_URL = 'https://sharko.readthedocs.io/en/latest/user-guide/secret-sync/'
+const SECRET_SYNC_DOC_URL = 'https://docs.sharko.dev/en/latest/user-guide/secret-sync/'
 const SECRET_SYNC_DOC_LINK_TEXT = 'How Sharko manages secrets'
 
 export function ManagedSecrets({ area }: { area?: SecretsArea } = {}) {

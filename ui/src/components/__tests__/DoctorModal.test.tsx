@@ -50,7 +50,7 @@ const warnOnlyReport: DoctorClusterResponse = {
       id: 'secret-ownership',
       status: 'warn',
       detail: 'Cluster "prod-eu"\'s connection secret may be managed by ArgoCD application or Helm release "my-helm-release" — the signal isn\'t strong enough to be sure it\'s ArgoCD.',
-      fix: 'If an ArgoCD application named "my-helm-release" renders this secret from Git, make sure its manifest doesn\'t define Sharko\'s addon labels and doesn\'t use the Replace sync option. See https://sharko.readthedocs.io/en/latest/operator/self-managed-connections/.',
+      fix: 'If an ArgoCD application named "my-helm-release" renders this secret from Git, make sure its manifest doesn\'t define Sharko\'s addon labels and doesn\'t use the Replace sync option. See https://docs.sharko.dev/en/latest/operator/self-managed-connections/.',
     },
   ],
 };
@@ -166,7 +166,7 @@ describe('DoctorModal', () => {
     // The fix line renders on warn, not just on fail.
     const fix = screen.getByTestId('doctor-fix-secret-ownership');
     expect(fix).toHaveTextContent(/Replace sync option/);
-    expect(fix).toHaveTextContent('https://sharko.readthedocs.io/en/latest/operator/self-managed-connections/');
+    expect(fix).toHaveTextContent('https://docs.sharko.dev/en/latest/operator/self-managed-connections/');
   });
 
   it('renders the all-fail overall verdict and fix lines on every failed check', async () => {

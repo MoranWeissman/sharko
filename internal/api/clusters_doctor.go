@@ -35,7 +35,7 @@ import (
 // exported from one place, since the two packages must not share an import
 // edge — matches the base every other in-app readthedocs link uses (see
 // e.g. ui/src/components/ClusterIdentityPanel.tsx).
-const selfManagedConnectionsDocURL = "https://sharko.readthedocs.io/en/latest/operator/self-managed-connections/"
+const selfManagedConnectionsDocURL = "https://docs.sharko.dev/en/latest/operator/self-managed-connections/"
 
 // Connection doctor (V2-cleanup-88.4) — an attempt-based permission
 // preflight for a cluster's connection. Unlike the IAM diagnose tool

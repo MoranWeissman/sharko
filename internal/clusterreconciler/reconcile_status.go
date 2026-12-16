@@ -700,7 +700,7 @@ func (r *Reconciler) recordFightCheck(name string, desired, observedLive map[str
 
 	if state.reverts >= fightRevertThreshold {
 		warning = fmt.Sprintf(
-			"something else keeps overwriting Sharko's addon labels on this cluster's self-managed ArgoCD secret (reverted %d checks in a row) — likely the ArgoCD application that renders this secret from Git fighting with Sharko over it. Sharko will keep re-applying its labels every tick; see https://sharko.readthedocs.io/en/latest/operator/self-managed-connections/.",
+			"something else keeps overwriting Sharko's addon labels on this cluster's self-managed ArgoCD secret (reverted %d checks in a row) — likely the ArgoCD application that renders this secret from Git fighting with Sharko over it. Sharko will keep re-applying its labels every tick; see https://docs.sharko.dev/en/latest/operator/self-managed-connections/.",
 			state.reverts,
 		)
 		// V3 E1: emit a DriftDetected Warning event once per fight — the
@@ -711,7 +711,7 @@ func (r *Reconciler) recordFightCheck(name string, desired, observedLive map[str
 		if !state.fightEventEmitted && r.eventRecorder != nil {
 			r.eventRecorder.Eventf(
 				events.ReasonDriftDetected,
-				"Cluster %s: something else keeps overwriting Sharko's addon labels on its self-managed ArgoCD secret (reverted %d checks in a row). See https://sharko.readthedocs.io/en/latest/operator/self-managed-connections/.",
+				"Cluster %s: something else keeps overwriting Sharko's addon labels on its self-managed ArgoCD secret (reverted %d checks in a row). See https://docs.sharko.dev/en/latest/operator/self-managed-connections/.",
 				events.EventTypeWarning,
 				name, state.reverts,
 			)
