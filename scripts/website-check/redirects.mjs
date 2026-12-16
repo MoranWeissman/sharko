@@ -26,15 +26,49 @@ const args = process.argv.slice(2)
 const tagAt = args.indexOf('--tag')
 const TAG = tagAt >= 0 ? args[tagAt + 1] : 'v4.2.1'
 const LIST_ONLY = args.includes('--list')
+const SELF_TEST = args.includes('--self-test')
 if (!TAG) {
   console.error('--tag needs a value, for example --tag v4.2.1')
   process.exit(2)
 }
 
+// Pulls every old-host URL out of one line of text. A URL stops at a character
+// that cannot end a URL in markdown or code: ] ) ( " ' ` < > or whitespace,
+// and a trailing . , ; : * is dropped. Returns the URLs in order, no cleanup of
+// template strings or fragments (findOldLinks does that).
+const URL_RE = new RegExp(`https?://${OLD_HOST.replace(/\./g, '\\.')}[^\\s\\]\\)\\("'\`<>]*`, 'g')
+function extractUrls(line) {
+  return (line.match(URL_RE) || []).map((m) => m.replace(/[.,;:*]+$/, ''))
+}
+
+function selfTest() {
+  const cases = [
+    ['markdown link with a URL as its text',
+      '[https://sharko.readthedocs.io/en/latest/release-notes/](https://sharko.readthedocs.io/en/latest/release-notes/)',
+      ['https://sharko.readthedocs.io/en/latest/release-notes/', 'https://sharko.readthedocs.io/en/latest/release-notes/']],
+    ['URL in backticks', 'see `https://sharko.readthedocs.io/en/latest/a/` now',
+      ['https://sharko.readthedocs.io/en/latest/a/']],
+    ['URL followed by a full stop', 'Read https://sharko.readthedocs.io/en/latest/b/.',
+      ['https://sharko.readthedocs.io/en/latest/b/']],
+    ['URL inside a Go string', 'const u = "https://sharko.readthedocs.io/en/latest/c/#x"',
+      ['https://sharko.readthedocs.io/en/latest/c/#x']],
+  ]
+  let bad = 0
+  for (const [name, line, want] of cases) {
+    const got = extractUrls(line)
+    const same = JSON.stringify(got) === JSON.stringify(want)
+    if (!same) bad++
+    console.log(`${same ? 'ok  ' : 'FAIL'} ${name}${same ? '' : `\n     wanted ${JSON.stringify(want)}\n     got    ${JSON.stringify(got)}`}`)
+  }
+  console.log(`\n${cases.length - bad} ok, ${bad} failed`)
+  process.exit(bad ? 1 : 0)
+}
+if (SELF_TEST) selfTest()
+
 function findOldLinks() {
   let out
   try {
-    out = execFileSync('git', ['grep', '-h', '-o', '-E', `https?://${OLD_HOST.replace(/\./g, '\\.')}[^[:space:]\`'")<>]*`, TAG], {
+    out = execFileSync('git', ['grep', '-h', '-o', '-E', `https?://${OLD_HOST.replace(/\./g, '\\.')}[^[:space:]]*`, TAG], {
       encoding: 'utf8',
       maxBuffer: 64 * 1024 * 1024,
     })
@@ -45,9 +79,7 @@ function findOldLinks() {
     process.exit(2)
   }
   const urls = new Set()
-  for (const line of out.split('\n')) {
-    const raw = line.trim().replace(/[.,;:*]+$/, '')
-    if (!raw) continue
+  for (const raw of out.split('\n').flatMap(extractUrls)) {
     // A link built from a template string (${...}) is not a real address.
     // (The one such link, migrate-inline-credentials, also appears written out in full.)
     if (raw.includes('$') || raw.includes('%7B')) continue
