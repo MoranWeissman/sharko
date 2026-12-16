@@ -1,0 +1,19 @@
+{
+  "name": "sharko-website-check",
+  "private": true,
+  "type": "module",
+  "description": "Browser checks for the sharko.dev welcome page (website/public): axe, Lighthouse, keyboard walk, JS off, reduced motion.",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "check": "node run.mjs"
+  },
+  "dependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "axe-core": "4.14.1",
+    "chrome-launcher": "1.2.3",
+    "lighthouse": "13.8.0",
+    "playwright": "1.64.0"
+  }
+}
