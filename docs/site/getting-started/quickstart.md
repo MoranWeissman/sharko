@@ -5,7 +5,7 @@
     [latest published v4 release](https://github.com/MoranWeissman/sharko/releases/latest).
     Before you run it, read [what we tested and the current limits](../technical-preview.md).
 
-**Sharko is a GitOps agent with an API: your portal or pipeline asks for "a cluster with these addons," and Sharko opens a pull request — it never changes your cluster behind your back.**
+**Sharko is a GitOps agent with an API: your portal or pipeline asks for "a cluster with these addons," and Sharko opens a pull request. Addons change only through that pull request. Sharko writes only the ArgoCD cluster connection and the addon secrets directly.**
 
 Registering a cluster is an API call that tells ArgoCD about a new cluster and its addons. Get Sharko running on your cluster.
 

@@ -336,7 +336,7 @@ export const DIAGNOSTICS_SECRETS_FIX_SENTENCE =
   'Check your secrets store settings in Settings → Secrets Provider, then test it there.';
 /** The docs page that shows how to give Sharko an AWS login off EKS. */
 export const AWS_LOGIN_DOCS_URL =
-  'https://sharko.readthedocs.io/en/latest/operator/configuration/#aws-login';
+  'https://docs.sharko.dev/en/latest/operator/configuration/#aws-login';
 export const AWS_LOGIN_DOCS_LINK_TEXT = 'Give Sharko an AWS login';
 /** The remove window's box that keeps the cluster's ArgoCD connection (LO-51). */
 export const KEEP_ARGO_CONNECTION_LABEL = "Keep this cluster's connection in ArgoCD"
@@ -345,7 +345,7 @@ export const KEEP_ARGO_CONNECTION_HELP =
 
 /** The docs page that moves a pasted kubeconfig into a secrets store. */
 export const INLINE_MIGRATE_DOCS_URL =
-  'https://sharko.readthedocs.io/en/latest/operator/migrate-inline-credentials/';
+  'https://docs.sharko.dev/en/latest/operator/migrate-inline-credentials/';
 export const INLINE_MIGRATE_LINK_TEXT = 'Move it to a secrets store';
 /** Header line for a cluster whose login is a pasted kubeconfig. Pinned by exact text. */
 export const INLINE_CREDS_NOTE =

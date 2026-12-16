@@ -271,7 +271,7 @@ Every write operation that changes fleet state:
 4. ArgoCD watches the repo and syncs the ApplicationSet after the PR is merged
 5. The ApplicationSet generates ArgoCD Applications per-cluster, per-addon
 
-Sharko never changes your cluster or your Git repo directly — it opens a pull request instead. The diagram below traces this end to end for a cluster registration: the orchestrator commits and opens the PR, the merge (manual or auto-merge) wakes the cluster reconciler, and the reconciler is what actually writes the ArgoCD cluster Secret and addon labels that the ApplicationSet reads.
+Sharko changes your addons only through a pull request. Apart from its own settings, it writes two things directly, without Git: the ArgoCD cluster Secret for each managed cluster, and the secrets that some addons need. First-run setup also adds your repo connection and the engine app to ArgoCD once. The diagram below traces this end to end for a cluster registration: the orchestrator commits and opens the PR, the merge (manual or auto-merge) wakes the cluster reconciler, and the reconciler is what actually writes the ArgoCD cluster Secret and addon labels that the ApplicationSet reads.
 
 ![UI/API request flows through the orchestrator to a Git PR; once the PR merges, the cluster reconciler writes the ArgoCD cluster Secret and addon labels, and the ApplicationSet generates the Application that deploys the addon.](../assets/diagrams/02-pr-write-path.drawio.svg)
 

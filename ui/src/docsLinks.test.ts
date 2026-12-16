@@ -4,7 +4,7 @@
 // clicking it, so this test finds it first.
 //
 // Rules:
-//  - https://sharko.readthedocs.io/en/latest/<path>/  ->  docs/site/<path>.md
+//  - https://docs.sharko.dev/en/latest/<path>/  ->  docs/site/<path>.md
 //    or docs/site/<path>/index.md (mkdocs docs_dir is docs/site). A #fragment
 //    must match a heading in that page.
 //  - https://github.com/<owner>/sharko/(blob|tree)/main/<path>  ->  <path>
@@ -146,9 +146,10 @@ interface Found {
 
 // Find links in any form a person could write: http or https, with or without
 // www., any capital letters in the host and in the word "sharko".
-const DOCS_HOST = 'sharko.readthedocs.io'
+const DOCS_HOST = 'docs.sharko.dev'
+const OLD_DOCS_HOST_RE = /sharko\.readthedocs\.io/i
 const DOCS_PREFIX = `https://${DOCS_HOST}/en/latest/`
-const DOCS_RE = /https?:\/\/(?:www\.)?sharko\.readthedocs\.io[^\s'"`)<>]*/gi
+const DOCS_RE = /https?:\/\/(?:www\.)?docs\.sharko\.dev[^\s'"`)<>]*/gi
 const GITHUB_RE = /https?:\/\/(?:www\.)?github\.com\/([\w.-]+)\/sharko(?![\w.-])[^\s'"`)<>]*/gi
 
 // Turn a found link into one standard form (https, no www., lower-case host)
@@ -156,7 +157,7 @@ const GITHUB_RE = /https?:\/\/(?:www\.)?github\.com\/([\w.-]+)\/sharko(?![\w.-])
 // keeps its capital letters: file names on GitHub and the docs site are
 // case-sensitive, so a wrong-case path really is a dead link.
 function normaliseDocs(url: string): string {
-  return url.replace(/^https?:\/\/(?:www\.)?sharko\.readthedocs\.io/i, `https://${DOCS_HOST}`)
+  return url.replace(/^https?:\/\/(?:www\.)?docs\.sharko\.dev/i, `https://${DOCS_HOST}`)
 }
 function normaliseGithub(url: string): string {
   return url.replace(/^https?:\/\/(?:www\.)?github\.com\/([\w.-]+)\/sharko(?![\w.-])/i, 'https://github.com/$1/sharko')
@@ -185,10 +186,17 @@ describe('links to the Sharko docs and repo', () => {
     expect(repoFileSet.has('catalog/addons.yaml')).toBe(true)
   })
 
+  it('no link uses the old docs host (the docs moved to docs.sharko.dev)', () => {
+    const old = Object.entries(sources)
+      .filter(([, text]) => OLD_DOCS_HOST_RE.test(text))
+      .map(([file]) => `${file} still names the old docs host; use ${DOCS_HOST}`)
+    expect(old, `Old docs host:\n${old.join('\n')}`).toEqual([])
+  })
+
   it('every docs site link points at a page that exists in docs/site', () => {
     const bad: string[] = []
     for (const { file, url } of docs) {
-      const m = /^https:\/\/sharko\.readthedocs\.io\/en\/latest\/([^#?]*)(?:\?[^#]*)?(?:#(.*))?$/.exec(url)
+      const m = /^https:\/\/docs\.sharko\.dev\/en\/latest\/([^#?]*)(?:\?[^#]*)?(?:#(.*))?$/.exec(url)
       if (!m) {
         bad.push(`${url} (in ${file}) does not start with ${DOCS_PREFIX}`)
         continue

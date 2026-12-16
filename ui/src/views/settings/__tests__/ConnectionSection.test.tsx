@@ -109,7 +109,7 @@ describe('ConnectionSection — ArgoCD token help line', () => {
     const link = screen.getByRole('link', { name: 'Make the ArgoCD token first' })
     expect(link).toHaveAttribute(
       'href',
-      'https://sharko.readthedocs.io/en/latest/getting-started/first-run/#make-the-argocd-token-first',
+      'https://docs.sharko.dev/en/latest/getting-started/first-run/#make-the-argocd-token-first',
     )
     expect(screen.queryByText(/ARGOCD_TOKEN/)).toBeNull()
   })

@@ -341,7 +341,7 @@ export function AuditViewer() {
           Showing the last <strong>1000 in-memory events</strong>. The buffer is wiped on pod restart —
           see{' '}
           <a
-            href="https://sharko.readthedocs.io/en/latest/operator/audit-log/"
+            href="https://docs.sharko.dev/en/latest/operator/audit-log/"
             target="_blank"
             rel="noopener noreferrer"
             className="underline decoration-dotted underline-offset-2 hover:text-teal-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-500 dark:hover:text-teal-300"

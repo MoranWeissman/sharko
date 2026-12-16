@@ -13,7 +13,7 @@ import (
 // warning in the UI or CLI can click (V2-cleanup-90.1, review finding part
 // of M6/L4). Matches the base every other in-app readthedocs link uses
 // (see e.g. ui/src/components/ClusterIdentityPanel.tsx).
-const selfManagedConnectionsDocURL = "https://sharko.readthedocs.io/en/latest/operator/self-managed-connections/"
+const selfManagedConnectionsDocURL = "https://docs.sharko.dev/en/latest/operator/self-managed-connections/"
 
 // foreignOwnerConfidence mirrors argosecrets.OwnerConfidence's two string
 // values locally so this package never imports internal/argosecrets (see

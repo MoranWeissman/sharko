@@ -339,8 +339,9 @@ for AI-assisted commits, please do **not** carry that habit here.
   (`apiVersion: sharko.dev/v1`, `kind: ...`, `metadata: {...}`,
   `spec: {...}`). The `sharko.dev/v1` group name is a
   Kubernetes-convention identifier under the maintainer-owned
-  `sharko.dev` domain, not a web address — nothing is ever fetched
-  from it. Files written before the group rename carry the old
+  `sharko.dev` domain. The domain now also hosts the Sharko welcome
+  page (`sharko.dev`) and the docs (`docs.sharko.dev`), but the group name
+  is still not a web address — nothing in Sharko ever fetches from it. Files written before the group rename carry the old
   `sharko.io/v1` group; the readers still accept it for compatibility
   (writers always emit `sharko.dev/v1`).
 - Always read via the envelope-aware loaders

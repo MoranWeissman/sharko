@@ -14,6 +14,10 @@ the PR. Append new releases at the TOP of the v2.x stream so the most
 recent release is the first thing readers see.
 -->
 
+## Unreleased
+
+- **The docs have a new address: `docs.sharko.dev`.** The old Read the Docs address still works and sends you to the same page on the new one, so saved links keep working. Links inside Sharko now use the new address. `sharko.dev` is now a small welcome page too.
+
 ## v4.2.1 — Starts on slow networks, live secrets stores, one store on the providers page
 
 This is a fix release after v4.2.0. There is nothing you must change before you upgrade, but read the two notes below if you use `helm upgrade --reuse-values` or read `GET /api/v1/providers`.

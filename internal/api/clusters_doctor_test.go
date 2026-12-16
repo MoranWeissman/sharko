@@ -739,7 +739,7 @@ func TestDoctorCheckSecretOwnership_Fail_ForeignMarkerFound(t *testing.T) {
 	if check.Fix == "" {
 		t.Fatal("expected a non-empty Fix on failure")
 	}
-	const wantFix = "In application \"cluster-secrets-app\"'s manifest, make sure it doesn't define Sharko's addon labels and doesn't use the Replace sync option, or they will fight over this secret. See https://sharko.readthedocs.io/en/latest/operator/self-managed-connections/."
+	const wantFix = "In application \"cluster-secrets-app\"'s manifest, make sure it doesn't define Sharko's addon labels and doesn't use the Replace sync option, or they will fight over this secret. See https://docs.sharko.dev/en/latest/operator/self-managed-connections/."
 	if check.Fix != wantFix {
 		t.Errorf("Fix drifted:\n got: %q\nwant: %q", check.Fix, wantFix)
 	}
@@ -775,7 +775,7 @@ func TestDoctorCheckSecretOwnership_Warn_LabelOnlyMatch(t *testing.T) {
 	if check.Detail != wantDetail {
 		t.Errorf("Detail drifted:\n got: %q\nwant: %q", check.Detail, wantDetail)
 	}
-	const wantFix = "If an ArgoCD application named \"my-helm-release\" renders this secret from Git, make sure its manifest doesn't define Sharko's addon labels and doesn't use the Replace sync option. See https://sharko.readthedocs.io/en/latest/operator/self-managed-connections/."
+	const wantFix = "If an ArgoCD application named \"my-helm-release\" renders this secret from Git, make sure its manifest doesn't define Sharko's addon labels and doesn't use the Replace sync option. See https://docs.sharko.dev/en/latest/operator/self-managed-connections/."
 	if check.Fix != wantFix {
 		t.Errorf("Fix drifted:\n got: %q\nwant: %q", check.Fix, wantFix)
 	}

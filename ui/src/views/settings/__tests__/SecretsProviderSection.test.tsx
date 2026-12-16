@@ -775,7 +775,7 @@ describe('SecretsProviderSection', () => {
       const link = screen.getByRole('link', { name: /Learn how this works/i })
       expect(link).toBeInTheDocument()
       // A real page on the docs site. The old in-app path did not exist.
-      expect(link).toHaveAttribute('href', 'https://sharko.readthedocs.io/en/latest/user-guide/secrets-provider/')
+      expect(link).toHaveAttribute('href', 'https://docs.sharko.dev/en/latest/user-guide/secrets-provider/')
       expect(link.getAttribute('href')).not.toBe('/user-guide/secrets-provider/')
     })
   })

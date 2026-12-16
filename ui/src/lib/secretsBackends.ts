@@ -75,4 +75,4 @@ export const PREFIX_PROVIDERS: ReadonlySet<ProviderType> = new Set<ProviderType>
 // Only Kubernetes Secrets reads secrets from a namespace.
 export const NAMESPACE_PROVIDERS: ReadonlySet<ProviderType> = new Set<ProviderType>(['k8s-secrets'])
 
-export const SECRETS_PROVIDER_DOC_URL = 'https://sharko.readthedocs.io/en/latest/user-guide/secrets-provider/'
+export const SECRETS_PROVIDER_DOC_URL = 'https://docs.sharko.dev/en/latest/user-guide/secrets-provider/'
