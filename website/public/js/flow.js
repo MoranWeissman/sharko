@@ -103,7 +103,7 @@
     sc.lbl = $('.tag-lbl', svg);
     // the label tag text
     sc.lblText = $('text', sc.lbl);
-    // the fin and the pull request tag ride together
+    // the Sharko shark and the pull request tag ride together
     var rider = el('g', { 'class': 'rider', 'aria-hidden': 'true' }, svg);
     // The tags and the rider are for the eye. The step caption says the same in words, at the right time.
     // (They stay readable with JavaScript off: this file does not run then.)
@@ -121,7 +121,12 @@
     el('circle', { 'class': 'tg tg-brass', r: 27 }, sin);
     el('circle', { fill: 'none', stroke: '#0a2a4a', 'stroke-width': 1.5, r: 22 }, sin);
     el('text', { 'class': 'tl tl-ink mid', y: 4, vars: { 'font-size': '10.5px', 'font-family': 'Quicksand, sans-serif' }, 'font-family': 'Quicksand, sans-serif', 'font-weight': 700 }, sin, 'MERGED');
-    sc.fin = el('image', { 'class': 'fin', href: 'img/fin.webp', width: 48, height: 29, x: -24, y: -26 }, rider);
+    // the shark is about 3x the old fin (48 wide): 144 wide in the wide picture, 100 wide in the narrow one
+    sc.ax = wide ? 0.3 : 0; // how much of the shark sits left of the wave point
+    // Where the shark sits next to each stop, so it never covers a label or the Git icon or an island.
+    sc.offs = wide ? [{ x: 0, y: 0 }, { x: 14, y: 0 }, { x: 14, y: 0 }, { x: -45, y: 0 }] : [{ x: 62, y: -8 }, { x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 36 }];
+    sc.sw = wide ? 144 : 92; sc.sh = Math.round(sc.sw * 237 / 288);
+    sc.fin = el('image', { 'class': 'shark', href: 'img/rider.webp', width: sc.sw, height: sc.sh, x: -sc.sw * sc.ax, y: -sc.sh + 12 }, rider);
     sc.rider = rider;
     return sc;
   }
@@ -130,14 +135,19 @@
     return { x: +m[1], y: +m[2], s: m[3] ? +m[3] : 1 };
   }
 
-  /* put the fin on the wave at length l; the tag rides above it */
+  /* put the shark on the wave at length l; the tag rides above it */
   function ride(sc, l, tilt) {
     var p = sc.wave.getPointAtLength(l), q = sc.wave.getPointAtLength(Math.min(sc.len, l + 6));
     var ang = Math.max(-28, Math.min(28, Math.atan2(q.y - p.y, q.x - p.x) * 57.3));
-    sc.fin.setAttribute('transform', 'translate(' + p.x.toFixed(1) + ' ' + p.y.toFixed(1) + ') rotate(' + (tilt ? ang.toFixed(1) : 0) + ')');
+    // the offset follows the stops: between two stops it slides from one offset to the next
+    var i = 0; while (i < 2 && l > sc.stop[i + 1]) i++;
+    var a = sc.offs[i], b = sc.offs[i + 1], f = Math.max(0, Math.min(1, (l - sc.stop[i]) / ((sc.stop[i + 1] - sc.stop[i]) || 1)));
+    var ox = a.x + (b.x - a.x) * f, oy = a.y + (b.y - a.y) * f;
+    var sx = p.x + ox, sy = p.y + oy;
+    sc.fin.setAttribute('transform', 'translate(' + sx.toFixed(1) + ' ' + sy.toFixed(1) + ') rotate(' + (tilt ? ang.toFixed(1) : 0) + ')');
     var w = sc.tagW, th = sc.tagH;
-    var x = Math.max(6, Math.min(sc.vw - 6 - w - 20, p.x - 24));
-    var y = p.y - 34 - th;
+    var x = Math.max(6, Math.min(sc.vw - 6 - w - 20, sx - 24));
+    var y = sy - sc.sh + 12 - 4 - th; // the tag sits just above the shark's head
     if (y < 2) y = 2;
     sc.tag.setAttribute('transform', 'translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ')');
   }

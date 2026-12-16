@@ -3,7 +3,6 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   var root = document.documentElement;
-  var reduce = matchMedia('(prefers-reduced-motion: reduce)');
 
   /* ---------- theme toggle ---------- */
   var tbtn = $('.theme-toggle');
@@ -26,30 +25,6 @@
     });
     if (darkMq.addEventListener) darkMq.addEventListener('change', paintToggle);
     paintToggle();
-  }
-
-  /* ---------- the little fin on the header wave: you drive it by scrolling ---------- */
-  var fin = $('.scroll-fin'), line = $('.head-line');
-  function curveY(x) { // same curve as the wave, in its own 0-60 units
-    var t = (x % 600) / 600, u = 1 - t;
-    return 30 * u * u * u + 150 * u * u * t + 30 * u * t * t + 30 * t * t * t;
-  }
-  var ticking = false;
-  function placeFin() {
-    ticking = false;
-    if (!fin || reduce.matches) return;
-    var max = root.scrollHeight - innerHeight;
-    var p = max > 0 ? Math.min(1, Math.max(0, scrollY / max)) : 0;
-    var w = line.clientWidth, h = line.clientHeight, fw = 28;
-    var x = 14 + p * (w - fw - 28);
-    var dy = (curveY(p * 1200) - 30) * (h / 24);
-    fin.style.transform = 'translate(' + x.toFixed(1) + 'px,' + dy.toFixed(1) + 'px)';
-  }
-  function queue() { if (!ticking) { ticking = true; requestAnimationFrame(placeFin); } }
-  if (fin) {
-    addEventListener('scroll', queue, { passive: true });
-    addEventListener('resize', queue);
-    placeFin();
   }
 
   /* ---------- copy buttons ---------- */

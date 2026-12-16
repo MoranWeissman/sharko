@@ -85,7 +85,7 @@
 .flow-svg .wbr:not(.on) { opacity: 0.35; }
 
 .flow-svg .rider { pointer-events: none; }
-.flow-svg .fin { transform-box: fill-box; }
+.flow-svg .shark { pointer-events: none; }
 .flow-svg .rtag { opacity: 0; transition: opacity 250ms; }
 .flow-svg .rtag.show { opacity: 1; }
 .flow-svg .rtag-in { transition: transform 450ms var(--ease-pop); transform-box: fill-box; transform-origin: 20% 100%; transform: scale(0.4); }

@@ -18,7 +18,7 @@
 <meta property="og:image" content="https://sharko.dev/img/og-image.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Sharko, a friendly cartoon shark, steering a ship's wheel, next to a blue shark fin.">
+<meta property="og:image:alt" content="Sharko, a friendly cartoon shark, steering a ship's wheel.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png">
 <link rel="icon" type="image/png" sizes="64x64" href="img/favicon-64.png">
@@ -53,7 +53,6 @@
       <path class="hi" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30" transform="translate(0 -1.6)"/>
       <path class="lo" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30"/>
     </svg>
-    <img class="scroll-fin" src="img/fin-sm.webp" width="28" height="17" alt="">
   </div>
 </header>
 
@@ -307,18 +306,18 @@
         <p class="code-label" id="qs-l1">First, install Sharko</p>
         <div class="code"><pre data-verify="install-sharko" tabindex="0" aria-labelledby="qs-l1">helm install sharko oci://ghcr.io/moranweissman/sharko/sharko \
   --namespace sharko --create-namespace
-</pre><button class="copy" type="button" aria-label="Copy the install command"><img class="peek" src="img/fin-sm.webp" width="28" height="17" alt=""><span class="copy-text">Copy</span></button></div>
+</pre><button class="copy" type="button" aria-label="Copy the install command"><span class="copy-text">Copy</span></button></div>
       </div>
       <div>
         <p class="code-label" id="qs-l2">Next, read the admin password</p>
         <div class="code"><pre data-verify="admin-password" tabindex="0" aria-labelledby="qs-l2">kubectl get secret sharko-initial-admin-secret -n sharko \
   -o jsonpath='{.data.password}' | base64 -d
-</pre><button class="copy" type="button" aria-label="Copy the password command"><img class="peek" src="img/fin-sm.webp" width="28" height="17" alt=""><span class="copy-text">Copy</span></button></div>
+</pre><button class="copy" type="button" aria-label="Copy the password command"><span class="copy-text">Copy</span></button></div>
       </div>
       <div>
         <p class="code-label" id="qs-l3">Then, open the web page</p>
         <div class="code"><pre data-verify="sharko-port-forward" tabindex="0" aria-labelledby="qs-l3">kubectl port-forward svc/sharko 8080:80 -n sharko
-</pre><button class="copy" type="button" aria-label="Copy the port-forward command"><img class="peek" src="img/fin-sm.webp" width="28" height="17" alt=""><span class="copy-text">Copy</span></button></div>
+</pre><button class="copy" type="button" aria-label="Copy the port-forward command"><span class="copy-text">Copy</span></button></div>
         <p class="muted">Then open <code>http://localhost:8080</code>.</p>
       </div>
     </div>

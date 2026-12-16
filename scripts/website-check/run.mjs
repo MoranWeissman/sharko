@@ -2,7 +2,7 @@
 // Browser checks for the sharko.dev welcome page.
 //
 //   node run.mjs                    run everything against ../../website/public
-//   node run.mjs --only axe,keys    run some of them (requests, axe, keys, picture, tags, reading, nojs, motion, sizes, lighthouse)
+//   node run.mjs --only axe,keys    run some of them (requests, axe, keys, picture, tags, mascot, reading, nojs, motion, sizes, lighthouse)
 //   node run.mjs --dir <folder>     check another folder (the deploy job checks the staged site)
 //   node run.mjs --runs 3           Lighthouse runs per page (the median counts)
 //   node run.mjs --json out.json    also write the numbers to a file
@@ -22,7 +22,7 @@ const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf('--' + name); return i >= 0 ? args[i + 1] : def; };
 const dir = path.resolve(opt('dir', path.join(here, '../../website/public')));
 const runs = Number(opt('runs', '3'));
-const only = opt('only', 'requests,axe,keys,picture,tags,reading,nojs,motion,sizes,lighthouse').split(',');
+const only = opt('only', 'requests,axe,keys,picture,tags,mascot,reading,nojs,motion,sizes,lighthouse').split(',');
 const jsonOut = opt('json', '');
 
 // ---- the speed budget (epic: "Speed budget") ----
@@ -251,6 +251,33 @@ if (only.includes('tags')) {
   record('picture text: every tag, label and stamp text is >= 4.5:1 on its own shape (both themes, 390 and 1440, JS on and off)', bad.length === 0 && n > 40, `${n} texts checked; ${bad.slice(0, 6).join('; ')}`);
 }
 
+// ---------------------- the shark never covers the Sharko label or the Git icon (every step)
+if (only.includes('mascot')) {
+  const bad = []; let looked = 0, sizeInfo = '';
+  for (const w of [320, 390, 1440]) {
+    const { ctx, page } = await open({ viewport: { width: w, height: 900 }, reducedMotion: 'reduce' });
+    for (let n = 0; n <= 4; n++) {
+      await page.evaluate((k) => window.__flow.go(k, false), n);
+      await page.waitForTimeout(80);
+      const r = await page.evaluate(() => {
+        const svg = [...document.querySelectorAll('svg.flow-svg')].find((v) => v.getBoundingClientRect().width > 0);
+        const box = (e) => { const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom }; };
+        const shark = svg.querySelector('image.shark');
+        return { scene: svg.id, shark: box(shark), w: box(shark).r - box(shark).l, svgW: svg.getBoundingClientRect().width,
+          label: box(svg.querySelector('a[data-part="sharko"] .plabel')), git: box(svg.querySelector('a[data-part="git"] .lift')) };
+      });
+      const hit = (a, b) => a.l < b.r - 1 && a.r > b.l + 1 && a.t < b.b - 1 && a.b > b.t + 1;
+      looked++;
+      if (hit(r.shark, r.label)) bad.push(`${w}px step ${n}: the shark covers the Sharko label`);
+      if (hit(r.shark, r.git)) bad.push(`${w}px step ${n}: the shark covers the Git icon`);
+      if (n === 0) sizeInfo += `${w}px: ${r.scene.replace('flow-svg-', '')} shark ${Math.round(r.w)} px wide in a ${Math.round(r.svgW)} px picture; `;
+    }
+    await ctx.close();
+  }
+  numbers.shark = sizeInfo;
+  record('picture: the shark never covers the Sharko label or the Git icon (320, 390, 1440; steps 0 to 4)', bad.length === 0 && looked === 15, bad.join('; ') || sizeInfo);
+}
+
 // --------------------------------- what a screen reader hears in the picture (hidden things stay hidden)
 if (only.includes('reading')) {
   const { ctx, page } = await open({ viewport: DESKTOP });
@@ -350,9 +377,16 @@ if (only.includes('motion')) {
   const step = await page.evaluate(() => window.__flow.state.step);
   record('reduced motion: "Play the flow" changes the step with no movement', moving === 0 && step >= 1, `${moving} running animations, step ${step}`);
   await page.getByRole('button', { name: /Pause/ }).click();
-  await page.evaluate(() => scrollTo(0, 800)); await page.waitForTimeout(200);
-  const fin = await page.evaluate(() => { const f = document.querySelector('.scroll-fin'); return f ? f.style.transform : ''; });
-  record('reduced motion: the header fin stays still when you scroll', fin === '', fin);
+  // the shark in the picture: it sits at each step but never turns or slides when motion is reduced
+  const sharkTurn = await page.evaluate(async () => {
+    const out = [];
+    for (let n = 1; n <= 4; n++) { window.__flow.go(n, true); await new Promise((r) => setTimeout(r, 120)); out.push(...[...document.querySelectorAll('image.shark')].map((i) => i.getAttribute('transform'))); }
+    return out.filter((t) => !/rotate\(0\)/.test(t));
+  });
+  record('reduced motion: the shark in the picture does not turn', sharkTurn.length === 0, sharkTurn.slice(0, 2).join(' | '));
+  const stills = await page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length);
+  record('reduced motion: nothing in the picture moves after a step is picked', stills === 0, `${stills} running animations`);
+  record('no fin pictures are left on the page', (await page.evaluate(() => document.querySelectorAll('.scroll-fin, .copy .peek, img[src*="fin"]').length)) === 0);
   const dur = await page.evaluate(() => {
     const bad = [];
     document.querySelectorAll('*').forEach((e) => { const s = getComputedStyle(e); const d = parseFloat(s.animationDuration) * (/ms/.test(s.animationDuration) ? 0.001 : 1); if (s.animationName !== 'none' && d > 0.01 && s.animationIterationCount === 'infinite') bad.push(e.tagName + '.' + e.getAttribute('class')); });
