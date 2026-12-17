@@ -46,17 +46,13 @@
   source: 'README.md:46'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: problem-10b
-  text: 'Only cluster connections and add-on secrets do not go through Git.'
-  source: 'docs/site/operator/removing-sharko.md#What stops working over time'
-  checked_at: 30f4efb2391386826e70b6ed3f38feaeaf64f239
+  text: 'Cluster logins and add-on secrets stay out of Git, on purpose.'
+  source: 'docs/site/operator/security-threat-model.md:22'
+  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
 - id: does-11
   text: 'Sharko can work with an ArgoCD you already run, without taking over what is already there.'
   source: 'README.md:46'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
-- id: does-10
-  text: 'Outside Git, Sharko writes to ArgoCD''s record of each cluster and delivers the secrets some add-ons need.'
-  source: 'docs/site/operator/removing-sharko.md#What stops working over time'
-  checked_at: a39946a3957e8e71c107c6dac375f436887407a8
 - id: does-8
   text: 'If you stop using Sharko, ArgoCD keeps running everything. There is nothing to export.'
   source: 'docs/site/operator/removing-sharko.md#Leaving is plain ArgoCD, not a migration'
@@ -154,9 +150,9 @@
   source: 'docs/site/operator/removing-sharko.md#Nothing stops when Sharko stops'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: app-demo
-  text: 'These pictures come from Sharko''s demo mode, which uses made-up clusters.'
+  text: 'Screens from Sharko''s demo mode, with made-up clusters.'
   source: 'docs/site/index.md#Try it without a cluster'
-  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
 - id: app-cap-dash
   text: 'The dashboard: connected clusters, healthy add-ons and open pull requests.'
   source: 'ui/src/views/Dashboard.tsx'
@@ -180,26 +176,6 @@
 - id: limit-1
   text: 'One Sharko is for one team, one ArgoCD and one add-ons repo.'
   source: 'docs/site/technical-preview.md:8'
-  checked_at: a39946a3957e8e71c107c6dac375f436887407a8
-- id: sec-2
-  text: 'Sharko always needs a login. On first start it makes an admin user with a random password. At the first login, it asks you to pick a new one.'
-  source: 'docs/site/operator/security.md'
-  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
-- id: sec-3
-  text: 'Sharko keeps passwords and API keys as bcrypt hashes.'
-  source: 'docs/site/operator/security.md:97'
-  checked_at: a39946a3957e8e71c107c6dac375f436887407a8
-- id: sec-3c
-  text: 'The first admin password is also kept in plain text in a Secret, until you change it.'
-  source: 'docs/site/operator/security.md:99'
-  checked_at: a39946a3957e8e71c107c6dac375f436887407a8
-- id: sec-8
-  text: 'Sharko never writes them to Git and never sends them to ArgoCD.'
-  source: 'docs/site/operator/security-threat-model.md:22'
-  checked_at: a39946a3957e8e71c107c6dac375f436887407a8
-- id: sec-12
-  text: 'Someone who takes over the Sharko pod gets the login for every cluster, and can write to your repo.'
-  source: 'docs/site/technical-preview.md#So the worst case is'
   checked_at: a39946a3957e8e71c107c6dac375f436887407a8
 - id: built-1a
   text: 'Sharko is one server that runs in your cluster.'
@@ -257,25 +233,9 @@
   text: 'Four ways a cluster connection breaks, and what Sharko does'
   source: 'docs/site/videos.md'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
-- id: video-2
-  text: 'The videos were recorded on earlier 4.0 builds, so a few screens may look a little different.'
-  source: 'docs/site/videos.md:11'
-  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: tested-1a
   text: 'A release is not published unless install-and-use tests pass on kind clusters.'
   source: 'docs/site/technical-preview.md:66'
-  checked_at: a39946a3957e8e71c107c6dac375f436887407a8
-- id: tested-4a
-  text: 'Tested live on 4.2.1: AWS Secrets Manager on two real EKS clusters, through the API only.'
-  source: 'docs/site/technical-preview.md:67'
-  checked_at: a39946a3957e8e71c107c6dac375f436887407a8
-- id: tested-3
-  text: 'GitHub.com was tested by hand on 4.1, not yet on 4.2.1.'
-  source: 'docs/site/technical-preview.md:67'
-  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
-- id: tested-5a
-  text: 'Azure DevOps is tested only against a fake service.'
-  source: 'docs/site/technical-preview.md:68'
   checked_at: a39946a3957e8e71c107c6dac375f436887407a8
 - id: stores-1
   text: 'Add-on secrets come from AWS Secrets Manager or Kubernetes Secrets.'
@@ -297,10 +257,6 @@
   text: 'There is no SSO, SAML or OIDC yet.'
   source: 'docs/site/community/roadmap.md:55'
   checked_at: a39946a3957e8e71c107c6dac375f436887407a8
-- id: lim-6a
-  text: 'No outside security review of Sharko has been done.'
-  source: 'docs/site/technical-preview.md:13'
-  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: qs-1
   text: 'You need a Kubernetes cluster with ArgoCD on it, plus Helm 3 and kubectl.'
   source: 'docs/site/index.md:38'
@@ -329,3 +285,35 @@
   text: 'This page loads nothing from other sites until you open a link.'
   source: 'website/public/index.html'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+- id: appsets-1
+  text: 'Already use ApplicationSets? Sharko adds a page to pick add-ons for each cluster,'
+  source: 'docs/site/user-guide/clusters.md:216'
+  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
+- id: appsets-2
+  text: 'a pull request that records who asked, a curated add-on catalog,'
+  source: 'README.md:46'
+  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
+- id: appsets-3
+  text: 'and the health of each cluster in one place.'
+  source: 'docs/site/user-guide/clusters.md:197'
+  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
+- id: rec-tag
+  text: 'Recorded on 4.0'
+  source: 'docs/site/videos.md:11'
+  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
+- id: sec-1
+  text: 'Sharko always needs a login.'
+  source: 'docs/site/operator/security.md:126'
+  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
+- id: ba-1
+  text: 'Sharko holds the logins for your clusters, the same ones ArgoCD holds, and it can write to your add-ons repo.'
+  source: 'docs/site/technical-preview.md:289'
+  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
+- id: ba-2
+  text: 'Keep its namespace locked down.'
+  source: 'docs/site/technical-preview.md:295'
+  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
+- id: ba-3
+  text: 'No outside security review has been done yet.'
+  source: 'docs/site/technical-preview.md:13'
+  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15

@@ -151,19 +151,13 @@ h3 { font: 600 var(--step-2)/1.15 var(--f); letter-spacing: -0.015em; color: var
 .btn-alt:active { transform: translateY(2px); box-shadow: none; transition-duration: 60ms; }
 .btn-sm { min-height: 44px; padding: 6px 16px; font-size: var(--step-0); }
 
-/* ---------- the luggage tag (hero meta; the same shape sits in the picture) ---------- */
+/* ---------- the version line (plain text, not a button) ---------- */
 .tag {
-  --fill: var(--brass); font-family: var(--mono);
-  position: relative; display: inline-flex; align-items: center;
-  min-height: 40px; padding: 6px 18px 6px 40px;
-  background: var(--fill); color: var(--ink); border: 2px solid #0a2a4a; border-radius: 6px 12px 12px 6px;
-  font-weight: 500; font-size: 0.8rem; line-height: 1.35; gap: 0 0.5em; flex-wrap: wrap;
+  font-family: var(--mono); color: var(--head);
+  display: inline-flex; align-items: center; flex-wrap: wrap; gap: 0 0.5em;
+  font-weight: 500; font-size: 0.85rem; line-height: 1.5;
 }
 .tag > span { white-space: nowrap; }
-.tag::after {
-  content: ""; position: absolute; left: 12px; top: 50%; width: 12px; height: 12px; margin-top: -6px;
-  border: 2px solid #0a2a4a; border-radius: 50%; background: var(--hole);
-}
 .meta { margin-top: 28px; }
 
 /* ---------- bands and wave edges ---------- */
@@ -262,11 +256,10 @@ h3 { font: 600 var(--step-2)/1.15 var(--f); letter-spacing: -0.015em; color: var
 .shot img { width: 100%; height: auto; border: 2px solid var(--line); background: var(--raised); box-shadow: 0 6px 0 var(--shadow); border-radius: 6px; }
 .shot figcaption { margin-top: 14px; max-width: 54ch; }
 @media (min-width: 900px) {
-  .shots { grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: 24px; }
-  .shot-a { grid-column: 1 / 8; grid-row: 1 / span 2; }
-  .shot-b { grid-column: 8 / 13; grid-row: 1; }
-  .shot-c { grid-column: 8 / 13; grid-row: 2; }
+  .shots { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; }
+  .shot-a { grid-column: 1 / -1; max-width: 1000px; justify-self: center; }
 }
+
 
 /* ---------- built: parts list ---------- */
 .parts { display: grid; gap: 22px; }
@@ -282,7 +275,8 @@ h3 { font: 600 var(--step-2)/1.15 var(--f); letter-spacing: -0.015em; color: var
 .eps .ep-n { grid-row: span 2; font: 500 0.8rem/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: #0a2a4a; background: var(--cyan); border: 2px solid #0a2a4a; border-radius: 999px; padding: 8px 12px; }
 .eps .ep-t { font: 600 var(--step-0)/1.3 var(--f); }
 .eps .ep-go { font-size: var(--step-m1); color: var(--link); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
-.video-note { margin-top: 20px; }
+.eps .rec { grid-column: 2; font: 500 var(--step-m1)/1.3 var(--mono); color: var(--muted); }
+.appsets { margin-top: 18px; max-width: 58ch; font-size: var(--step-0); }
 
 /* ---------- limits ---------- */
 .limits { list-style: none; padding: 0; display: grid; gap: 14px; max-width: 62ch; margin-bottom: 24px; }
@@ -293,7 +287,7 @@ h3 { font: 600 var(--step-2)/1.15 var(--f); letter-spacing: -0.015em; color: var
 .steps-code { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; margin-top: 12px; max-width: 760px; }
 .code-label { font: 600 var(--step-0)/1.3 var(--f); color: var(--head); margin-bottom: 8px; }
 .steps-code .muted { margin-top: 14px; font-size: var(--step-0); }
-.shot-link { display: block; border-radius: 6px; }
+.shot-link { display: block; border-radius: 6px; cursor: zoom-in; }
 .code { position: relative; }
 .code pre {
   background: var(--code-bg); color: var(--code-text); border: 2px solid var(--line); border-radius: 8px;
@@ -311,6 +305,7 @@ h3 { font: 600 var(--step-2)/1.15 var(--f); letter-spacing: -0.015em; color: var
 .copy:active { transform: translateY(2px); }
 .copy.done { background: var(--brass); color: #0a2a4a; border-color: #0a2a4a; }
 .more-link { margin-top: 28px; font-weight: 600; }
+.prose .more { display: block; margin-top: 4px; font-weight: 600; }
 
 /* ---------- footer ---------- */
 .site-foot { background: var(--raised); padding: 40px 0 56px; }
