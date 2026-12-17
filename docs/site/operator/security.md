@@ -105,8 +105,9 @@ kubectl get secret sharko-initial-admin-secret -n sharko \
   -o jsonpath='{.data.password}' | base64 -d
 ```
 
-Read it once. When you log in with it, Sharko asks you to pick a new
-password before it does anything else. Once you have, Sharko deletes the
+The first admin password sits in that Kubernetes Secret in plain text until
+you change it. Read it once. When you log in with it, Sharko asks you to pick
+a new password before it does anything else. Once you have, Sharko deletes the
 `sharko-initial-admin-secret` Secret, because the password in it no longer
 works.
 
