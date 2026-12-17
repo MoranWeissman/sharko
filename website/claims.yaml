@@ -313,3 +313,31 @@
   text: 'New to ArgoCD? You can try Sharko first on your own computer, with kind. That setup is for learning and testing only.'
   source: 'docs/site/getting-started/try-on-your-laptop.md:3'
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
+- id: hero-addons
+  text: 'Add-ons are cluster tools such as cert-manager, metrics-server and ingress-nginx.'
+  source: 'catalog/addons.yaml:434'
+  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
+- id: hero-new
+  text: 'New to ArgoCD? You can try Sharko first on your own computer, with kind.'
+  source: 'docs/site/getting-started/try-on-your-laptop.md:3'
+  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
+- id: vs-move-1
+  text: 'Taking over a cluster turns no add-on on.'
+  source: 'docs/site/operator/takeover-playbook.md:311'
+  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
+- id: vs-move-2
+  text: 'You move add-ons across one at a time: copy your values, turn the add-on on, check that it is healthy, then remove the old one so two do not manage it.'
+  source: 'docs/site/operator/takeover-playbook.md:326'
+  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
+- id: vs-move-3
+  text: 'These steps have not yet been tried on a real running fleet.'
+  source: 'docs/site/operator/takeover-playbook.md:3'
+  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
+- id: sec-report-1
+  text: 'Found a security problem? Report it in private, through GitHub.'
+  source: 'SECURITY.md:14'
+  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
+- id: sec-report-2
+  text: 'A first reply comes within 5 business days, as a best effort.'
+  source: 'SECURITY.md:34'
+  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
