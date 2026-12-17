@@ -42,8 +42,8 @@
   source: 'docs/site/user-guide/why-sharko.md:41'
   checked_at: 30f4efb2391386826e70b6ed3f38feaeaf64f239
 - id: problem-10
-  text: 'Each one records who asked for the change.'
-  source: 'README.md:46'
+  text: 'Each commit names who asked for the change.'
+  source: 'internal/service/tiered_git.go:118'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: problem-10b
   text: 'Cluster logins and add-on secrets stay out of Git, on purpose.'
@@ -258,8 +258,8 @@
   source: 'docs/site/user-guide/clusters.md:216'
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
 - id: appsets-2
-  text: 'a pull request that records who asked, a curated add-on catalog,'
-  source: 'README.md:46'
+  text: 'a commit that names who asked, a curated add-on catalog,'
+  source: 'internal/service/tiered_git.go:118'
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
 - id: appsets-3
   text: 'and the health of each cluster in one place.'
@@ -285,30 +285,6 @@
   text: 'No outside security review has been done yet.'
   source: 'docs/site/technical-preview.md:13'
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
-- id: who-2
-  text: 'If you run a separate ArgoCD on each cluster, Sharko is not built for that yet.'
-  source: 'docs/site/community/roadmap.md:56'
-  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
-- id: vs-hand
-  text: 'You write the ApplicationSet, the cluster labels and the values files. Each new add-on is a pull request into that YAML.'
-  source: 'docs/site/user-guide/comparison.md:9'
-  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
-- id: vs-sharko
-  text: 'You pick the add-on and the cluster. Sharko writes the files and opens the pull request.'
-  source: 'README.md:22'
-  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
-- id: vs-yours
-  text: 'Sharko only reads your ApplicationSets and never changes them. It makes its own, one for each add-on in your catalog.'
-  source: 'internal/appsets/appsets.go:31'
-  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
-- id: road-1
-  text: 'SSO and OIDC, and more than one ArgoCD, are on the roadmap.'
-  source: 'docs/site/community/roadmap.md:55'
-  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
-- id: road-2
-  text: 'The roadmap lists plans, not dates.'
-  source: 'docs/site/community/roadmap.md:5'
-  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
 - id: qs-new
   text: 'New to ArgoCD? You can try Sharko first on your own computer, with kind. That setup is for learning and testing only.'
   source: 'docs/site/getting-started/try-on-your-laptop.md:3'
@@ -316,28 +292,4 @@
 - id: hero-addons
   text: 'Add-ons are cluster tools such as cert-manager, metrics-server and ingress-nginx.'
   source: 'catalog/addons.yaml:434'
-  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
-- id: hero-new
-  text: 'New to ArgoCD? You can try Sharko first on your own computer, with kind.'
-  source: 'docs/site/getting-started/try-on-your-laptop.md:3'
-  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
-- id: vs-move-1
-  text: 'Taking over a cluster turns no add-on on.'
-  source: 'docs/site/operator/takeover-playbook.md:311'
-  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
-- id: vs-move-2
-  text: 'You move add-ons across one at a time: copy your values, turn the add-on on, check that it is healthy, then remove the old one so two do not manage it.'
-  source: 'docs/site/operator/takeover-playbook.md:326'
-  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
-- id: vs-move-3
-  text: 'These steps have not yet been tried on a real running fleet.'
-  source: 'docs/site/operator/takeover-playbook.md:3'
-  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
-- id: sec-report-1
-  text: 'Found a security problem? Report it in private, through GitHub.'
-  source: 'SECURITY.md:14'
-  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
-- id: sec-report-2
-  text: 'A first reply comes within 5 business days, as a best effort.'
-  source: 'SECURITY.md:34'
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15

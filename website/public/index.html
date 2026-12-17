@@ -64,17 +64,15 @@
       <h1 id="hero-h" data-claim="hero-title">Kubernetes add&#8209;ons, managed through Git</h1>
       <dl class="get">
         <div><dt>What</dt><dd><span data-claim="hero-1">Sharko is an add-on manager for Kubernetes clusters, built on ArgoCD.</span> <span data-claim="hero-addons">Add-ons are cluster tools such as cert-manager, metrics-server and ingress-nginx.</span></dd></div>
-        <div><dt>Who</dt><dd><span data-claim="hero-5">It is for teams who use one ArgoCD to run add-ons on many clusters.</span> <span data-claim="who-2">If you run a separate ArgoCD on each cluster, Sharko is not built for that yet.</span></dd></div>
+        <div><dt>Who</dt><dd><span data-claim="hero-5">It is for teams who use one ArgoCD to run add-ons on many clusters.</span></dd></div>
         <div><dt>How</dt><dd><span data-claim="hero-3">Sharko opens a pull request for each change.</span> <span data-claim="hero-4">After it is merged, ArgoCD installs the add-on.</span></dd></div>
         <div><dt>Why</dt><dd><span data-claim="problem-1">Without Sharko, keeping the same add-ons on many clusters means editing YAML by hand. That is slow and easy to get wrong.</span></dd></div>
       </dl>
-      <p class="appsets"><span data-claim="appsets-1">Already use ApplicationSets? Sharko adds a page to pick add-ons for each cluster,</span> <span data-claim="appsets-2">a pull request that records who asked, a curated add-on catalog,</span> <span data-claim="appsets-3">and the health of each cluster in one place.</span></p>
       <div class="btns">
         <a class="btn btn-main" href="#quick-start">Quick start</a>
         <a class="btn btn-alt" href="https://docs.sharko.dev/en/latest/">Docs</a>
         <a class="btn btn-alt" href="https://github.com/MoranWeissman/sharko">GitHub</a>
       </div>
-      <p class="newto"><span data-claim="hero-new">New to ArgoCD? You can try Sharko first on your own computer, with kind.</span> <a class="more" href="https://docs.sharko.dev/en/latest/getting-started/try-on-your-laptop/">Read more: try it on your laptop</a></p>
       <p class="meta"><span class="tag"><span data-claim="hero-open">Open source</span> &middot; <span data-claim="hero-license">Apache-2.0</span> &middot; <span data-claim="hero-version">v4.2.1</span></span></p>
     </div>
     <div class="hero-art">
@@ -157,19 +155,13 @@
   <div class="wrap split">
     <div class="text prose">
       <h2 id="why-h">Why use Sharko</h2>
-      <h3 class="vs-h">Already have hand-built ApplicationSets?</h3>
-      <dl class="vs">
-        <div><dt>By hand</dt><dd><span data-claim="vs-hand">You write the ApplicationSet, the cluster labels and the values files. Each new add-on is a pull request into that YAML.</span></dd></div>
-        <div><dt>With Sharko</dt><dd><span data-claim="vs-sharko">You pick the add-on and the cluster. Sharko writes the files and opens the pull request.</span></dd></div>
-        <div><dt>Yours</dt><dd><span data-claim="vs-yours">Sharko only reads your ApplicationSets and never changes them. It makes its own, one for each add-on in your catalog.</span></dd></div>
-        <div><dt>Moving over</dt><dd><span data-claim="vs-move-1">Taking over a cluster turns no add-on on.</span> <span data-claim="vs-move-2">You move add-ons across one at a time: copy your values, turn the add-on on, check that it is healthy, then remove the old one so two do not manage it.</span> <span data-claim="vs-move-3">These steps have not yet been tried on a real running fleet.</span></dd></div>
-      </dl>
+      <p class="appsets"><span data-claim="appsets-1">Already use ApplicationSets? Sharko adds a page to pick add-ons for each cluster,</span> <span data-claim="appsets-2">a commit that names who asked, a curated add-on catalog,</span> <span data-claim="appsets-3">and the health of each cluster in one place.</span></p>
       <p class="more-link"><a class="more" href="https://docs.sharko.dev/en/latest/operator/takeover-playbook/">Read more: take over clusters that already run add-ons</a></p>
       <p class="more-link"><a class="more" href="https://docs.sharko.dev/en/latest/user-guide/comparison/">Read more: Sharko compared with hand-built ApplicationSets</a></p>
     </div>
     <div class="media">
       <ul class="stops dots">
-        <li><h3>Every add-on change is a pull request</h3><p><span data-claim="problem-10">Each one records who asked for the change.</span> <span data-claim="problem-10b">Cluster logins and add-on secrets stay out of Git, on purpose.</span></p></li>
+        <li><h3>Every add-on change is a pull request</h3><p><span data-claim="problem-10">Each commit names who asked for the change.</span> <span data-claim="problem-10b">Cluster logins and add-on secrets stay out of Git, on purpose.</span></p></li>
         <li><h3>Works with the ArgoCD you run</h3><p><span data-claim="does-11">Sharko can work with an ArgoCD you already run, without taking over what is already there.</span></p></li>
         <li><h3>You can stop any time</h3><p><span data-claim="does-8">If you stop using Sharko, ArgoCD keeps running everything. There is nothing to export.</span></p></li>
       </ul>
@@ -249,8 +241,6 @@
       <li><span data-claim="lim-5a">Sign-in is local users and API keys only.</span> <span data-claim="lim-5b">There is no SSO, SAML or OIDC yet.</span> <span data-claim="limit-4">Everyone who can sign in can see every cluster.</span></li>
       <li><span data-claim="ba-1">Sharko holds the logins for your clusters, the same ones ArgoCD holds, and it can write to your add-ons repo.</span> <span data-claim="ba-2">Keep its namespace locked down.</span> <span data-claim="ba-3">No outside security review has been done yet.</span> <a href="https://docs.sharko.dev/en/latest/operator/security/">How Sharko protects them</a></li>
     </ul>
-    <p><span data-claim="road-1">SSO and OIDC, and more than one ArgoCD, are on the roadmap.</span> <span data-claim="road-2">The roadmap lists plans, not dates.</span> <a href="https://docs.sharko.dev/en/latest/community/roadmap/">The roadmap</a></p>
-    <p><span data-claim="sec-report-1">Found a security problem? Report it in private, through GitHub.</span> <span data-claim="sec-report-2">A first reply comes within 5 business days, as a best effort.</span> <a href="https://github.com/MoranWeissman/sharko/blob/main/SECURITY.md">How to report</a> &middot; <a href="https://github.com/MoranWeissman/sharko/releases">Release history</a></p>
     <p><a href="https://docs.sharko.dev/en/latest/technical-preview/">The current limits, in full</a></p>
   </div>
   <svg class="edge to-bg" viewBox="300 0 1200 60" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="fill" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 C1400,50 1600,10 1800,30 L1800,60 L0,60 Z"/><path class="hi" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 C1400,50 1600,10 1800,30"/></svg>
