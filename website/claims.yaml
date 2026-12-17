@@ -118,7 +118,7 @@
   source: 'docs/site/architecture/repo-structure.md:130'
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
 - id: app-demo
-  text: 'Screens from Sharko''s demo mode, with made-up clusters.'
+  text: 'Screens from Sharko''s demo mode, with made-up clusters and dates.'
   source: 'docs/site/index.md#Try it without a cluster'
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
 - id: app-cap-dash
@@ -284,4 +284,32 @@
 - id: ba-3
   text: 'No outside security review has been done yet.'
   source: 'docs/site/technical-preview.md:13'
+  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
+- id: who-2
+  text: 'If you run a separate ArgoCD on each cluster, Sharko is not built for that yet.'
+  source: 'docs/site/community/roadmap.md:56'
+  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
+- id: vs-hand
+  text: 'You write the ApplicationSet, the cluster labels and the values files. Each new add-on is a pull request into that YAML.'
+  source: 'docs/site/user-guide/comparison.md:9'
+  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
+- id: vs-sharko
+  text: 'You pick the add-on and the cluster. Sharko writes the files and opens the pull request.'
+  source: 'README.md:22'
+  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
+- id: vs-yours
+  text: 'Sharko only reads your ApplicationSets and never changes them. It makes its own, one for each add-on in your catalog.'
+  source: 'internal/appsets/appsets.go:31'
+  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
+- id: road-1
+  text: 'SSO and OIDC, and more than one ArgoCD, are on the roadmap.'
+  source: 'docs/site/community/roadmap.md:55'
+  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
+- id: road-2
+  text: 'The roadmap lists plans, not dates.'
+  source: 'docs/site/community/roadmap.md:5'
+  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
+- id: qs-new
+  text: 'New to ArgoCD? You can try Sharko first on your own computer, with kind. That setup is for learning and testing only.'
+  source: 'docs/site/getting-started/try-on-your-laptop.md:3'
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
