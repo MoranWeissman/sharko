@@ -80,7 +80,7 @@
 
 /* ---------- base ---------- */
 *, *::before, *::after { box-sizing: border-box; }
-html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; scroll-padding-top: 88px; }
+html { scrollbar-gutter: stable; scroll-behavior: smooth; -webkit-text-size-adjust: 100%; scroll-padding-top: 88px; }
 body {
   margin: 0; background: var(--bg); color: var(--body);
   font: 400 var(--step-0)/1.6 var(--f);
@@ -411,3 +411,19 @@ h3 { font: 600 var(--step-2)/1.15 var(--f); letter-spacing: -0.015em; color: var
 
 /* the pictures further down wait until you scroll near them, so they do not slow the shark on a slow phone */
 #app .shots { content-visibility: auto; contain-intrinsic-size: auto 2100px; }
+
+/* ---------- picture opened in the page ---------- */
+html.lightbox-open { overflow: hidden; }
+.lightbox { border: 0; padding: 0; margin: auto; background: transparent; max-width: 100vw; max-height: 100vh; max-height: 100dvh; overflow: visible; }
+.lightbox::backdrop { background: rgba(6, 36, 55, 0.88); }
+.lightbox-img { display: block; max-width: 92vw; max-height: 90vh; max-height: 90dvh; width: auto; height: auto; object-fit: contain; border: 2px solid var(--ink); border-radius: 6px; background: var(--raised); cursor: zoom-out; }
+.lightbox-close { position: absolute; top: -18px; right: -18px; width: 44px; height: 44px; display: grid; place-items: center; padding: 0 0 4px; border: 2px solid var(--ink); border-radius: 50%; background: #f0f7ff; color: var(--ink); font: 700 28px/1 var(--f); cursor: pointer; }
+.lightbox-close:hover { background: #d6eeff; }
+.lightbox-close:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; box-shadow: 0 0 0 6px #f0f7ff; }
+@media (max-width: 639px) { .lightbox-close { top: -14px; right: -6px; } }
+@media (prefers-reduced-motion: no-preference) {
+  .lightbox[open] { animation: lb-in 0.18s ease-out; }
+  .lightbox[open]::backdrop { animation: lb-fade 0.18s ease-out; }
+}
+@keyframes lb-in { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes lb-fade { from { opacity: 0; } to { opacity: 1; } }

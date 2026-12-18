@@ -2,7 +2,7 @@
 // Browser checks for the sharko.dev welcome page.
 //
 //   node run.mjs                    run everything against ../../website/public
-//   node run.mjs --only axe,keys    run some of them (requests, axe, keys, diagram, tags, nojs, motion, sizes, lighthouse)
+//   node run.mjs --only axe,keys    run some of them (requests, axe, keys, diagram, tags, nojs, lightbox, motion, sizes, lighthouse)
 //   node run.mjs --dir <folder>     check another folder (the deploy job checks the staged site)
 //   node run.mjs --runs 3           Lighthouse runs per page (the median counts)
 //   node run.mjs --json out.json    also write the numbers to a file
@@ -22,7 +22,7 @@ const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf('--' + name); return i >= 0 ? args[i + 1] : def; };
 const dir = path.resolve(opt('dir', path.join(here, '../../website/public')));
 const runs = Number(opt('runs', '3'));
-const only = opt('only', 'requests,axe,keys,diagram,tags,nojs,motion,sizes,lighthouse').split(',');
+const only = opt('only', 'requests,axe,keys,diagram,tags,nojs,lightbox,motion,sizes,lighthouse').split(',');
 const jsonOut = opt('json', '');
 
 // ---- the speed budget (epic: "Speed budget") ----
@@ -339,6 +339,8 @@ if (only.includes('nojs')) {
       };
     });
     record(`JS off (${theme}): headline, diagram (5 boxes), all 4 steps and the example card are shown`, !info.jsClass && info.h1 && info.nodesShown === 5 && info.steps === 4 && info.stepsShown === 4 && info.hiddenWithJs === 0 && info.card, JSON.stringify(info));
+    const shotLinks = await page.evaluate(() => [...document.querySelectorAll('.shot-link')].map((a) => ({ href: a.getAttribute('href'), img: !!a.querySelector('img'), dialogs: document.querySelectorAll('dialog').length })));
+    record(`JS off (${theme}): the 3 screenshots are still plain links to the picture file`, shotLinks.length === 3 && shotLinks.every((l) => /^img\/app-.*\.webp$/.test(l.href) && l.img && l.dialogs === 0), JSON.stringify(shotLinks));
     record(`JS off (${theme}): each video is still a plain link`, info.videoLinks >= 5, `${info.videoLinks} links`);
     await ctx.close();
     // axe itself needs JavaScript, so run it on a copy of the page where the site's own scripts are blocked
@@ -349,6 +351,86 @@ if (only.includes('nojs')) {
     const v = await new AxeBuilder({ page: page2 }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
     record(`JS off (${theme}): axe finds 0 violations`, v.violations.length === 0, v.violations.map((x) => x.id).join(', '));
     await ctx2.close();
+  }
+}
+
+// ------------------------------------------------- screenshots open inside the page
+if (only.includes('lightbox')) {
+  const dlgOpen = () => !!document.querySelector('dialog.lightbox[open]');
+  const state = () => {
+    const d = document.querySelector('dialog.lightbox'), i = d && d.querySelector('img'), b = d && d.querySelector('button'), r = i && i.getBoundingClientRect(), c = b && b.getBoundingClientRect();
+    const inside = (x) => !!x && x.left >= 0 && x.top >= 0 && x.right <= innerWidth && x.bottom <= innerHeight;
+    return { open: !!d && d.open, src: i ? new URL(i.src).pathname.split('/').pop() : '', alt: i ? i.alt : '', name: d ? d.getAttribute('aria-label') : '', loaded: !!i && i.complete && i.naturalWidth > 0,
+      imgFits: !!r && r.width <= innerWidth * 0.93 && r.height <= innerHeight * 0.91 && inside(r), closeFits: inside(c),
+      locked: getComputedStyle(document.documentElement).overflow, closeLabel: b ? b.getAttribute('aria-label') : '',
+      closeButtonFocusedOnOpen: document.activeElement === b, popup: document.querySelector('.shot-link').getAttribute('aria-haspopup') };
+  };
+  const loaded = (page) => page.waitForFunction(() => { const i = document.querySelector('dialog.lightbox[open] img'); return !!i && i.complete && i.naturalWidth > 0; });
+  const closed = (page) => page.waitForFunction(() => !document.querySelector('dialog.lightbox[open]') && !document.documentElement.classList.contains('lightbox-open'));
+  // open with the focus somewhere else, so only our script (not the browser) can put focus back on the link
+  const openFromElsewhere = async (page, link) => {
+    await page.evaluate(() => { document.activeElement && document.activeElement.blur(); });
+    await link.dispatchEvent('click');
+    await loaded(page);
+  };
+  for (const theme of ['light', 'dark']) {
+    const { ctx, page, errors } = await open({ viewport: DESKTOP }, theme);
+    const t = `lightbox (${theme})`;
+    const link = page.locator('.shot-link').first();
+    const href = await link.getAttribute('href');
+    const url0 = page.url();
+    await link.scrollIntoViewIfNeeded();
+    const y0 = await page.evaluate(() => scrollY);
+    const w0 = await page.evaluate(() => document.documentElement.clientWidth);
+    await link.click();
+    await loaded(page);
+    const st = await page.evaluate(state);
+    const w1 = await page.evaluate(() => document.documentElement.clientWidth);
+    record(`${t}: clicking the first picture opens it in the page (same address, a dialog is open)`, page.url() === url0 && st.open, `${url0} -> ${page.url()}, open=${st.open}`);
+    record(`${t}: the dialog shows the same picture, loaded, with a name; the picture and the Close button are fully on screen; the link says it opens a dialog`, st.src === href.split('/').pop() && st.loaded && st.imgFits && st.closeFits && !!st.name && !!st.alt && !!st.closeLabel && st.closeButtonFocusedOnOpen && st.popup === 'dialog', JSON.stringify(st));
+    record(`${t}: the page behind does not scroll and does not jump sideways`, st.locked === 'hidden' && w0 === w1, `${st.locked}, width ${w0} -> ${w1}`);
+    const v = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+    record(`${t}: axe finds 0 violations while the dialog is open`, v.violations.length === 0, v.violations.map((x) => x.id + ' ' + x.nodes.map((n) => n.target).join(',')).join('; '));
+    await page.keyboard.press('Escape');
+    await closed(page);
+    const focusInfo = () => ({ onLink: document.activeElement && document.activeElement.classList.contains('shot-link') && document.activeElement.getAttribute('href'), y: scrollY, locked: getComputedStyle(document.documentElement).overflow });
+    const afterEsc = await page.evaluate(focusInfo);
+    record(`${t}: Esc closes it and the scroll spot is the same`, afterEsc.y !== undefined && Math.abs(afterEsc.y - y0) < 2 && afterEsc.locked !== 'hidden', JSON.stringify({ ...afterEsc, y0 }));
+    await openFromElsewhere(page, link);
+    await page.keyboard.press('Escape');
+    await closed(page);
+    const f1 = await page.evaluate(focusInfo);
+    record(`${t}: after Esc, focus is back on the link that opened it (opened with focus elsewhere)`, f1.onLink === href, JSON.stringify(f1));
+    await openFromElsewhere(page, link);
+    await page.getByRole('button', { name: /close/i }).click();
+    await closed(page);
+    const f2 = await page.evaluate(focusInfo);
+    record(`${t}: the Close button closes it and focus is back on the link`, f2.onLink === href && page.url() === url0, JSON.stringify(f2));
+    await openFromElsewhere(page, link);
+    await page.locator('dialog.lightbox img').click();
+    await closed(page);
+    record(`${t}: a click on the picture itself closes it`, !(await page.evaluate(dlgOpen)), '');
+    await page.locator('.shot-link').nth(1).click();
+    await loaded(page);
+    await page.mouse.click(5, 5); // the dark area
+    await closed(page);
+    record(`${t}: a click on the dark area closes it`, !(await page.evaluate(dlgOpen)), '');
+    record(`${t}: no script errors`, errors.length === 0, errors.join(' | '));
+    await ctx.close();
+  }
+  {
+    const { ctx, page } = await open({ viewport: MOBILE }, 'light');
+    for (let n = 0; n < 3; n++) {
+      const link = page.locator('.shot-link').nth(n);
+      await link.scrollIntoViewIfNeeded();
+      await link.click();
+      await loaded(page);
+      const st = await page.evaluate(state);
+      record(`lightbox (phone, picture ${n + 1}): opens, and the picture and the Close button are fully on screen`, st.open && st.loaded && st.imgFits && st.closeFits, JSON.stringify({ ...st, alt: '' }));
+      await page.keyboard.press('Escape');
+      await closed(page);
+    }
+    await ctx.close();
   }
 }
 

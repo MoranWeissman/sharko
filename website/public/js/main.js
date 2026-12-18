@@ -57,4 +57,45 @@
       } else { done(fallbackCopy(text)); }
     });
   });
+  /* ---------- screenshots open in the page ---------- */
+  var shotLinks = $$('.shot-link');
+  if (shotLinks.length && window.HTMLDialogElement && typeof HTMLDialogElement.prototype.showModal === 'function') {
+    var dlg = document.createElement('dialog');
+    dlg.className = 'lightbox';
+    var big = document.createElement('img');
+    big.className = 'lightbox-img';
+    var closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'lightbox-close';
+    closeBtn.setAttribute('aria-label', 'Close the picture');
+    closeBtn.textContent = '\u00d7';
+    dlg.appendChild(big);
+    dlg.appendChild(closeBtn);
+    document.body.appendChild(dlg);
+    var opener = null;
+    var closeLb = function () { if (dlg.open) dlg.close(); };
+    dlg.addEventListener('close', function () {
+      root.classList.remove('lightbox-open');
+      big.removeAttribute('src');
+      if (opener) { try { opener.focus({ preventScroll: true }); } catch (e) { opener.focus(); } }
+      opener = null;
+    });
+    // a click on the dark area (the dialog itself), the picture or the Close button closes it
+    dlg.addEventListener('click', closeLb);
+    shotLinks.forEach(function (link) {
+      link.setAttribute('aria-haspopup', 'dialog');
+      link.addEventListener('click', function (e) {
+        if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        var thumb = $('img', link), cap = $('figcaption', link.parentNode);
+        e.preventDefault();
+        opener = link;
+        big.src = link.getAttribute('href');
+        big.alt = thumb ? thumb.alt : '';
+        dlg.setAttribute('aria-label', (cap ? cap.textContent.replace(/\s+/g, ' ').trim() : big.alt));
+        root.classList.add('lightbox-open');
+        dlg.showModal();
+        closeBtn.focus();
+      });
+    });
+  }
 })();
