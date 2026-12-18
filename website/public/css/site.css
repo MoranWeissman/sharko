@@ -224,7 +224,6 @@ h3 { font: 600 var(--step-2)/1.15 var(--f); letter-spacing: -0.015em; color: var
 
 /* ---------- how it works: one still diagram, plain boxes and arrows (no script) ---------- */
 .dg-head { max-width: 62ch; }
-.dg-intro { margin-top: 10px; max-width: 56ch; }
 .dg { margin-top: 28px; counter-reset: dga dgs; }
 .dg-flow { display: flex; flex-direction: column; align-items: stretch; max-width: 420px; margin-inline: auto; }
 .dg-node { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 12px; min-width: 0; padding: 10px 14px; text-align: center; background: var(--bg); border: 2px solid var(--line); border-radius: 12px; }
@@ -292,6 +291,7 @@ h3 { font: 600 var(--step-2)/1.15 var(--f); letter-spacing: -0.015em; color: var
 .eps .ep-t { font: 600 var(--step-0)/1.3 var(--f); }
 .eps .ep-go { font-size: var(--step-m1); color: var(--link); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 .eps .rec { grid-column: 2; font: 500 var(--step-m1)/1.3 var(--mono); color: var(--muted); }
+.raised .eps .rec { color: var(--body); }
 .appsets { margin-top: 18px; max-width: 58ch; font-size: var(--step-0); }
 
 /* ---------- limits ---------- */
@@ -348,12 +348,32 @@ h3 { font: 600 var(--step-2)/1.15 var(--f); letter-spacing: -0.015em; color: var
 .steps-code > div { min-width: 0; }
 
 /* the three lines at the top: what, who, how */
-.get { display: grid; gap: 14px; margin-top: 24px; max-width: 58ch; }
-.get > div { display: grid; grid-template-columns: 3.4rem minmax(0, 1fr); column-gap: 14px; align-items: baseline; }
-.get dt { font: 500 0.8rem/1.3 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--head); }
-.get dd { margin: 0; font-size: var(--step-0); }
 .after { list-style: none; padding: 0; display: grid; gap: 6px; margin-top: 28px; max-width: 62ch; }
 .after code { background: var(--code-bg); color: var(--code-text); padding: 1px 6px; }
 
 /* small headings inside a prose block (the lists under "what we tested") */
 .sub-h { font-size: var(--step-1); margin: 28px 0 10px; }
+
+/* ---------- what it does (three columns under the hero wave) ---------- */
+.what { background: var(--raised); position: relative; padding: clamp(20px, 3vw, 40px) 0 clamp(96px, 9vw, 130px); }
+.what-list { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.what-list li { padding: 8px clamp(18px, 2.6vw, 40px); border-left: 1px solid color-mix(in srgb, var(--line) 40%, transparent); }
+.what-list li:first-child { border-left: 0; padding-left: 0; }
+.what-list li:last-child { padding-right: 0; }
+.what-tile { width: 84px; height: 84px; display: grid; place-items: center; border-radius: 18px; margin-bottom: 18px;
+  background: color-mix(in srgb, var(--cyan) 24%, var(--raised)); border: 1px solid color-mix(in srgb, var(--cyan) 70%, var(--line)); }
+.what-ico { fill: none; stroke: var(--head); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; width: 56px; height: 56px; }
+.what-ico .acc { fill: color-mix(in srgb, var(--brass) 55%, transparent); }
+.what-ico .slash { stroke: var(--brass); stroke-width: 2.6; }
+.what h2 { font: 600 clamp(1.25rem, 1.15rem + 0.3vw, 1.4rem)/1.2 var(--f); letter-spacing: -0.015em; color: var(--head); margin: 6px 0 10px; text-wrap: balance; }
+.what p { font-size: max(17px, var(--step-0)); line-height: 1.55; text-wrap: pretty; }
+@media (max-width: 759px) {
+  .what-list { grid-template-columns: minmax(0, 1fr); row-gap: 32px; }
+  .what-list li, .what-list li:first-child, .what-list li:last-child { display: grid; grid-template-columns: 64px minmax(0, 1fr); column-gap: 16px; border-left: 0; padding: 0; }
+  .what-tile { width: 64px; height: 64px; border-radius: 15px; margin: 0; }
+  .what-ico { width: 42px; height: 42px; }
+  .what h2 { margin-top: 4px; }
+}
+
+/* the pictures further down wait until you scroll near them, so they do not slow the shark on a slow phone */
+#app .shots { content-visibility: auto; contain-intrinsic-size: auto 900px; }
