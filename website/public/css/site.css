@@ -80,7 +80,7 @@
 
 /* ---------- base ---------- */
 *, *::before, *::after { box-sizing: border-box; }
-html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; scroll-padding-top: 88px; }
+html { scrollbar-gutter: stable; scroll-behavior: smooth; -webkit-text-size-adjust: 100%; scroll-padding-top: 88px; }
 body {
   margin: 0; background: var(--bg); color: var(--body);
   font: 400 var(--step-0)/1.6 var(--f);
@@ -111,6 +111,7 @@ h3 { font: 600 var(--step-2)/1.15 var(--f); letter-spacing: -0.015em; color: var
 /* ---------- header ---------- */
 .site-head { position: sticky; top: 0; z-index: 50; background: var(--bg); }
 .head-row { display: flex; align-items: center; justify-content: space-between; min-height: 64px; }
+@media (max-width: 759px) { .head-row { min-height: 54px; } .head-line { height: 12px; } html { scroll-padding-top: 72px; } }
 .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: var(--head); }
 .brand:hover { color: var(--head); }
 .brand-word { font: 600 var(--step-1)/1 var(--f); }
@@ -151,19 +152,13 @@ h3 { font: 600 var(--step-2)/1.15 var(--f); letter-spacing: -0.015em; color: var
 .btn-alt:active { transform: translateY(2px); box-shadow: none; transition-duration: 60ms; }
 .btn-sm { min-height: 44px; padding: 6px 16px; font-size: var(--step-0); }
 
-/* ---------- the luggage tag (hero meta; the same shape sits in the picture) ---------- */
+/* ---------- the version line (plain text, not a button) ---------- */
 .tag {
-  --fill: var(--brass); font-family: var(--mono);
-  position: relative; display: inline-flex; align-items: center;
-  min-height: 40px; padding: 6px 18px 6px 40px;
-  background: var(--fill); color: var(--ink); border: 2px solid #0a2a4a; border-radius: 6px 12px 12px 6px;
-  font-weight: 500; font-size: 0.8rem; line-height: 1.35; gap: 0 0.5em; flex-wrap: wrap;
+  font-family: var(--mono); color: var(--head);
+  display: inline-flex; align-items: center; flex-wrap: wrap; gap: 0 0.5em;
+  font-weight: 500; font-size: 0.85rem; line-height: 1.5;
 }
 .tag > span { white-space: nowrap; }
-.tag::after {
-  content: ""; position: absolute; left: 12px; top: 50%; width: 12px; height: 12px; margin-top: -6px;
-  border: 2px solid #0a2a4a; border-radius: 50%; background: var(--hole);
-}
 .meta { margin-top: 28px; }
 
 /* ---------- bands and wave edges ---------- */
@@ -225,48 +220,63 @@ h3 { font: 600 var(--step-2)/1.15 var(--f); letter-spacing: -0.015em; color: var
 .stops li:not(:last-child)::after { content: ""; position: absolute; left: 18px; top: 46px; bottom: -22px; width: 4px; border-radius: 2px; background: var(--wave); opacity: 0.55; }
 .stops h3 { font-size: var(--step-1); margin-bottom: 4px; }
 .stops p { max-width: 54ch; }
+.stops .more { display: block; margin-top: 4px; font-weight: 600; }
 .path-note { margin-top: 28px; padding-left: 18px; border-left: 4px solid var(--brass); max-width: 56ch; }
 
-/* ---------- the picture (static, readable with JS off) ---------- */
-.flow-head { max-width: 62ch; }
-.flow-intro { margin-top: 10px; max-width: 56ch; }
-.flow-stage { margin-top: 32px; display: grid; gap: 28px; align-items: start; }
-.flow-svg { width: 100%; height: auto; overflow: visible; }
-.flow-v { display: block; max-width: 420px; margin-inline: auto; }
-.flow-h { display: none; }
-.flow-controls[hidden] { display: none; }
-.flow-steps { counter-reset: fs; list-style: none; padding: 0; display: grid; gap: 10px; max-width: 62ch; }
-.flow-steps li { position: relative; padding: 10px 12px 10px 60px; counter-increment: fs; border: 2px solid transparent; border-radius: 12px; }
-.flow-steps li::before { content: counter(fs); position: absolute; left: 12px; top: 10px; width: 36px; height: 36px; display: grid; place-items: center; border: 2px solid var(--line); border-radius: 50%; background: var(--bg); font: 600 var(--step-0)/1 var(--f); }
-.flow-steps h3 { font-size: var(--step-1); margin-bottom: 4px; }
-.flow-steps code { background: var(--code-bg); color: var(--code-text); padding: 1px 6px; overflow-wrap: anywhere; }
-.flow-parts { max-width: 62ch; }
-.flow-parts h3 { margin-bottom: 14px; }
-.flow-parts dt { font: 600 var(--step-0)/1.3 var(--f); color: var(--head); margin-top: 16px; }
-.flow-parts dd { margin-top: 2px; }
-.flow-parts a { font-weight: 600; }
-.flow-main { min-width: 0; }
-.flow-stage > .flow-parts { grid-column: 1 / -1; }
-@media (min-width: 760px) {
-  .flow-stage { grid-template-columns: minmax(0, 440px) minmax(0, 1fr); column-gap: 40px; row-gap: 32px; }
-  .flow-v { margin-inline: 0; }
-}
-@media (min-width: 1200px) {
-  .flow-stage { grid-template-columns: minmax(0, 1fr) 330px; column-gap: 40px; }
-  .flow-h { display: block; }
-  .flow-v { display: none; }
+/* ---------- how it works: one still diagram, plain boxes and arrows (no script) ---------- */
+.dg-head { max-width: 62ch; }
+.dg { margin-top: 28px; counter-reset: dga dgs; }
+.dg-flow { display: flex; flex-direction: column; align-items: stretch; max-width: 420px; margin-inline: auto; }
+.dg-node { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 12px; min-width: 0; padding: 10px 14px; text-align: center; background: var(--bg); border: 2px solid var(--line); border-radius: 12px; }
+.dg-name { font: 600 var(--step-0)/1.25 var(--f); color: var(--head); overflow-wrap: anywhere; }
+.dg-sub { font: 500 max(14px, var(--step-m1))/1.3 var(--mono); color: var(--body); }
+.dg-sharko img { flex: none; width: 40px; height: 40px; }
+.dg-clusters { flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 12px 12px; }
+.dg-cl { list-style: none; padding: 0; display: grid; gap: 6px; }
+.dg-cl li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; padding: 6px 10px; text-align: left; background: var(--raised); border: 2px solid var(--line); border-radius: 8px; }
+.dg-cl .dg-state { font: 500 max(14px, var(--step-m1))/1.3 var(--mono); color: var(--body); }
+.dg-cl .dg-hit { border-color: var(--brass); border-width: 3px; padding: 5px 9px; }
+.dg-cl .dg-hit .dg-state { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--head); }
+.dg-state svg { flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.dg-arrow { counter-increment: dga; position: relative; flex: none; height: 44px; background: linear-gradient(var(--line), var(--line)) center / 2px 100% no-repeat; }
+.dg-arrow::after { content: ""; position: absolute; left: 50%; bottom: 1px; width: 10px; height: 10px; border-right: 2px solid var(--line); border-bottom: 2px solid var(--line); transform: translateX(-50%) rotate(45deg); }
+.dg-arrow::before, .dg-steps li::before { content: counter(dga); display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--brass); color: var(--ink); border: 2px solid var(--ink); font: 700 16px/1 var(--f); }
+.dg-arrow::before { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+.dg-steps { list-style: none; padding: 0; display: grid; gap: 10px; margin-top: 28px; max-width: 62ch; }
+.dg-steps li { counter-increment: dgs; position: relative; min-height: 30px; padding: 3px 0 0 42px; font-size: var(--step-0); color: var(--head); }
+.dg-steps li::before { content: counter(dgs); position: absolute; left: 0; top: 0; }
+.dg-note { margin-top: 18px; max-width: 62ch; }
+.dg-pr { margin-top: 40px; max-width: 640px; background: var(--bg); border: 2px solid var(--line); border-radius: 12px; overflow: hidden; box-shadow: 0 6px 0 var(--shadow); }
+.dg-pr-top { display: grid; gap: 4px; padding: 14px 16px; border-bottom: 2px solid var(--line); }
+.dg-pr-label { font: 600 max(14px, var(--step-m1))/1.3 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--body); }
+.dg-pr-title code { font: 600 max(14px, var(--step-m1))/1.4 var(--mono); color: var(--head); overflow-wrap: anywhere; }
+.dg-file { padding: 12px 16px 8px; font: 500 max(14px, var(--step-m1))/1.4 var(--mono); color: var(--head); overflow-wrap: anywhere; }
+.dg-diff { padding: 8px 0 12px; overflow-x: auto; background: var(--code-bg); color: var(--code-text); border-block: 2px solid var(--line); font: 500 max(14px, var(--step-m1))/1.65 var(--mono); }
+.dg-file code, .dg-diff code { font-size: inherit; }
+.dg-diff code { display: block; width: max-content; min-width: 100%; }
+.dg-diff span { display: block; padding: 0 16px; white-space: pre; }
+.dg-diff .add { background: rgb(0 187 140 / 0.28); font-weight: 700; }
+.dg-pr-cap { padding: 12px 16px 14px; color: var(--body); }
+@media (min-width: 960px) {
+  .dg-flow { flex-direction: row; align-items: center; max-width: none; }
+  .dg-node { flex: 1 1 0; flex-direction: column; justify-content: center; gap: 4px; padding: 14px 10px; min-height: 96px; }
+  .dg-clusters { flex: 1.5 1 0; justify-content: flex-start; padding: 10px 12px 12px; }
+  .dg-arrow { width: 56px; height: 32px; background: linear-gradient(var(--line), var(--line)) center / 100% 2px no-repeat; }
+  .dg-arrow::after { left: auto; right: 1px; bottom: auto; top: 50%; transform: translateY(-50%) rotate(-45deg); }
+  .dg-steps { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; max-width: none; }
+  .dg-steps li { padding: 40px 0 0; }
 }
 
 /* ---------- real app screenshots ---------- */
 .shots { display: grid; gap: 28px; margin-top: 36px; grid-template-columns: minmax(0, 1fr); }
 .shot img { width: 100%; height: auto; border: 2px solid var(--line); background: var(--raised); box-shadow: 0 6px 0 var(--shadow); border-radius: 6px; }
 .shot figcaption { margin-top: 14px; max-width: 54ch; }
-@media (min-width: 900px) {
-  .shots { grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: 24px; }
-  .shot-a { grid-column: 1 / 8; grid-row: 1 / span 2; }
-  .shot-b { grid-column: 8 / 13; grid-row: 1; }
-  .shot-c { grid-column: 8 / 13; grid-row: 2; }
-}
+.shot { max-width: 1000px; }
+.shot-link { position: relative; }
+.shot-link::before, .shot-link::after { content: ""; position: absolute; pointer-events: none; }
+.shot-link::before { right: 22px; bottom: 22px; width: 22px; height: 22px; border: 3px solid #0a2a4a; border-radius: 50%; background: #f0f7ff; box-shadow: 0 0 0 4px #f0f7ff; }
+.shot-link::after { right: 14px; bottom: 12px; width: 4px; height: 12px; background: #0a2a4a; border-radius: 2px; transform: rotate(-45deg); box-shadow: 0 0 0 2px #f0f7ff; }
+
 
 /* ---------- built: parts list ---------- */
 .parts { display: grid; gap: 22px; }
@@ -275,17 +285,21 @@ h3 { font: 600 var(--step-2)/1.15 var(--f); letter-spacing: -0.015em; color: var
 .parts dd { margin-top: 4px; padding-left: 24px; max-width: 54ch; }
 
 /* ---------- videos ---------- */
-.eps { list-style: none; padding: 0; margin-top: 28px; display: grid; gap: 14px; max-width: 760px; }
-.eps a { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; align-items: center; padding: 14px 18px; background: var(--raised); border: 2px solid var(--line); border-radius: 12px; text-decoration: none; color: var(--head); transition: transform 250ms var(--ease-pop), box-shadow 250ms; }
+.eps { list-style: none; padding: 0; margin-top: 28px; display: grid; gap: 14px; }
+@media (min-width: 900px) { .eps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.eps a { position: relative; height: 100%; display: grid; grid-template-columns: auto 1fr auto; gap: 4px 16px; align-items: center; padding: 14px 18px; background: var(--raised); border: 2px solid var(--line); border-radius: 12px; text-decoration: none; color: var(--head); transition: transform 250ms var(--ease-pop), box-shadow 250ms; }
 .raised .eps a { background: var(--bg); }
 .eps a:hover { transform: translateY(-3px); box-shadow: 0 5px 0 var(--shadow); color: var(--head); background: var(--hover); }
 .eps .ep-n { grid-row: span 2; font: 500 0.8rem/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: #0a2a4a; background: var(--cyan); border: 2px solid #0a2a4a; border-radius: 999px; padding: 8px 12px; }
 .eps .ep-t { font: 600 var(--step-0)/1.3 var(--f); }
 .eps .ep-go { font-size: var(--step-m1); color: var(--link); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
-.video-note { margin-top: 20px; }
+.eps a::after { content: ""; grid-row: 1 / span 2; grid-column: 3; width: 44px; height: 44px; border-radius: 50%; background: var(--btn); box-shadow: 0 2px 0 var(--btn-edge); }
+.eps a::before { content: ""; grid-row: 1 / span 2; grid-column: 3; justify-self: center; align-self: center; z-index: 1; width: 0; height: 0; border-style: solid; border-width: 8px 0 8px 13px; border-color: transparent transparent transparent var(--btn-text); margin-left: 4px; }
+.appsets { margin-top: 18px; max-width: 58ch; font-size: var(--step-0); }
 
 /* ---------- limits ---------- */
 .limits { list-style: none; padding: 0; display: grid; gap: 14px; max-width: 62ch; margin-bottom: 24px; }
+@media (min-width: 900px) { .limits { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; max-width: none; } .limits li { max-width: none; } }
 .limits li { padding-left: 24px; position: relative; }
 .limits li::before { content: ""; position: absolute; left: 0; top: 0.55em; width: 12px; height: 12px; border-radius: 50%; background: var(--brass); border: 2px solid #0a2a4a; }
 
@@ -293,7 +307,7 @@ h3 { font: 600 var(--step-2)/1.15 var(--f); letter-spacing: -0.015em; color: var
 .steps-code { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; margin-top: 12px; max-width: 760px; }
 .code-label { font: 600 var(--step-0)/1.3 var(--f); color: var(--head); margin-bottom: 8px; }
 .steps-code .muted { margin-top: 14px; font-size: var(--step-0); }
-.shot-link { display: block; border-radius: 6px; }
+.shot-link { display: block; border-radius: 6px; cursor: zoom-in; }
 .code { position: relative; }
 .code pre {
   background: var(--code-bg); color: var(--code-text); border: 2px solid var(--line); border-radius: 8px;
@@ -302,8 +316,10 @@ h3 { font: 600 var(--step-2)/1.15 var(--f); letter-spacing: -0.015em; color: var
 @media (min-width: 640px) { .js .code pre { padding-right: 112px; } }
 /* on a phone the Copy button sits above the code, so it never covers a command */
 @media (max-width: 639px) {
+  .code pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   .js .code { display: flex; flex-direction: column; }
-  .js .copy { position: static; order: -1; align-self: flex-end; margin-bottom: 8px; }
+  .js .code pre { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+  .js .copy { position: static; width: 100%; border-top: 0; border-radius: 0 0 8px 8px; }
 }
 .copy { display: none; position: absolute; top: 10px; right: 10px; min-height: 44px; min-width: 88px; padding: 6px 14px; background: var(--raised); color: var(--head); border: 2px solid var(--line); border-radius: 10px; cursor: pointer; font: 600 var(--step-m1)/1 var(--f); transition: transform 250ms var(--ease-pop), background-color 150ms; }
 .js .copy { display: inline-flex; align-items: center; justify-content: center; }
@@ -311,6 +327,14 @@ h3 { font: 600 var(--step-2)/1.15 var(--f); letter-spacing: -0.015em; color: var
 .copy:active { transform: translateY(2px); }
 .copy.done { background: var(--brass); color: #0a2a4a; border-color: #0a2a4a; }
 .more-link { margin-top: 28px; font-weight: 600; }
+.prose .more, .stops .more { display: block; margin-top: 4px; font-weight: 600; }
+.more::after { content: "\2192"; text-decoration: none; display: inline-block; margin-left: 0.35em; }
+.more-row { display: flex; flex-wrap: wrap; gap: 6px 28px; }
+.more-row .more { margin-top: 0; }
+.limits .more { margin-top: 6px; }
+.open { margin-top: 14px; font: 600 var(--step-0)/1.3 var(--f); color: var(--head); }
+.open::before { content: "\2192"; margin-right: 0.5em; }
+.open code { font-weight: 700; font-size: var(--step-0); }
 
 /* ---------- footer ---------- */
 .site-foot { background: var(--raised); padding: 40px 0 56px; }
@@ -329,24 +353,77 @@ h3 { font: 600 var(--step-2)/1.15 var(--f); letter-spacing: -0.015em; color: var
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
-  .btn:hover, .btn:active, .eps a:hover, .icon-btn:active, .copy:active, .flow-svg a:hover .lift { transform: none; box-shadow: none; }
+  .btn:hover, .btn:active, .eps a:hover, .icon-btn:active, .copy:active { transform: none; box-shadow: none; }
   .btn-main:hover, .btn-alt:hover, .eps a:hover { outline: 2px solid var(--head); outline-offset: 0; }
 }
 
-/* parts list: file list inside the Git note */
-.flow-parts ul.files { margin: 8px 0; padding-left: 1.2em; }
-.flow-parts ul.files li { margin-top: 4px; }
-.flow-parts code { background: var(--code-bg); color: var(--code-text); padding: 1px 6px; overflow-wrap: anywhere; }
+/* quick start: let the code boxes shrink */
 .steps-code > div { min-width: 0; }
 
 /* the three lines at the top: what, who, how */
-.get { display: grid; gap: 14px; margin-top: 24px; max-width: 58ch; }
-.get > div { display: grid; grid-template-columns: 3.4rem minmax(0, 1fr); column-gap: 14px; align-items: baseline; }
-.get dt { font: 500 0.8rem/1.3 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--head); }
-.get dd { margin: 0; font-size: var(--step-0); }
-.flow-press { margin-top: 12px; font-size: var(--step-m1); color: var(--body); }
 .after { list-style: none; padding: 0; display: grid; gap: 6px; margin-top: 28px; max-width: 62ch; }
 .after code { background: var(--code-bg); color: var(--code-text); padding: 1px 6px; }
 
 /* small headings inside a prose block (the lists under "what we tested") */
 .sub-h { font-size: var(--step-1); margin: 28px 0 10px; }
+
+/* ---------- what it does (three columns under the hero wave) ---------- */
+.what { background: var(--raised); position: relative; padding: 0 0 clamp(96px, 9vw, 130px); }
+.what-list { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.what-list li { padding: 8px clamp(18px, 2.6vw, 40px); border-left: 1px solid color-mix(in srgb, var(--line) 40%, transparent); }
+.what-list li:first-child { border-left: 0; padding-left: 0; }
+.what-list li:last-child { padding-right: 0; }
+.what-tile { width: 68px; height: 68px; display: grid; place-items: center; border-radius: 16px; margin-bottom: 12px;
+  background: color-mix(in srgb, var(--cyan) 24%, var(--raised)); border: 1px solid color-mix(in srgb, var(--cyan) 70%, var(--line)); }
+.what-ico { fill: none; stroke: var(--head); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; width: 46px; height: 46px; }
+.what-ico .acc { fill: color-mix(in srgb, var(--brass) 55%, transparent); }
+.what-ico .slash { stroke: var(--brass); stroke-width: 2.6; }
+.what h2 { font: 600 clamp(1.25rem, 1.15rem + 0.3vw, 1.4rem)/1.2 var(--f); letter-spacing: -0.015em; color: var(--head); margin: 6px 0 10px; text-wrap: balance; }
+.what p { font-size: max(17px, var(--step-0)); line-height: 1.55; text-wrap: pretty; }
+@media (max-width: 759px) {
+  .what-list { grid-template-columns: minmax(0, 1fr); row-gap: 32px; }
+  .what-list li, .what-list li:first-child, .what-list li:last-child { display: grid; grid-template-columns: 64px minmax(0, 1fr); column-gap: 16px; border-left: 0; padding: 0; }
+  .what-tile { width: 64px; height: 64px; border-radius: 15px; margin: 0; }
+  .what-ico { width: 42px; height: 42px; }
+  .what h2 { margin-top: 4px; }
+}
+
+
+
+/* quick start: the text on the left, the three commands on the right */
+@media (min-width: 960px) {
+  #quick-start > .wrap { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); column-gap: 48px; align-content: start; }
+  #quick-start .steps-code { grid-column: 2; grid-row: 1 / span 4; max-width: none; margin-top: 0; }
+  #quick-start .prose, #quick-start .after, #quick-start .more-link { grid-column: 1; }
+  #quick-start .after { margin-top: 20px; }
+  #quick-start .more-link { margin-top: 20px; }
+}
+
+/* how it works: the steps on the left, the example pull request on the right */
+.dg-lower { margin-top: 28px; display: grid; gap: 28px; align-items: start; }
+.dg-lower .dg-steps, .dg-lower .dg-pr { margin-top: 0; }
+@media (min-width: 960px) {
+  .dg-lower { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; }
+  .dg-lower .dg-steps { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .dg-lower .dg-steps li { padding: 3px 0 0 42px; }
+  .dg-lower .dg-pr { max-width: none; }
+}
+
+/* the pictures further down wait until you scroll near them, so they do not slow the shark on a slow phone */
+#app .shots { content-visibility: auto; contain-intrinsic-size: auto 2100px; }
+
+/* ---------- picture opened in the page ---------- */
+html.lightbox-open { overflow: hidden; }
+.lightbox { border: 0; padding: 0; margin: auto; background: transparent; max-width: 100vw; max-height: 100vh; max-height: 100dvh; overflow: visible; }
+.lightbox::backdrop { background: rgba(6, 36, 55, 0.88); }
+.lightbox-img { display: block; max-width: 92vw; max-height: 90vh; max-height: 90dvh; width: auto; height: auto; object-fit: contain; border: 2px solid var(--ink); border-radius: 6px; background: var(--raised); cursor: zoom-out; }
+.lightbox-close { position: absolute; top: -18px; right: -18px; width: 44px; height: 44px; display: grid; place-items: center; padding: 0 0 4px; border: 2px solid var(--ink); border-radius: 50%; background: #f0f7ff; color: var(--ink); font: 700 28px/1 var(--f); cursor: pointer; }
+.lightbox-close:hover { background: #d6eeff; }
+.lightbox-close:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; box-shadow: 0 0 0 6px #f0f7ff; }
+@media (max-width: 639px) { .lightbox-close { top: -14px; right: -6px; } }
+@media (prefers-reduced-motion: no-preference) {
+  .lightbox[open] { animation: lb-in 0.18s ease-out; }
+  .lightbox[open]::backdrop { animation: lb-fade 0.18s ease-out; }
+}
+@keyframes lb-in { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes lb-fade { from { opacity: 0; } to { opacity: 1; } }

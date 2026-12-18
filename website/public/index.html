@@ -27,7 +27,6 @@
 <link rel="preload" href="fonts/geist-mono-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="img/mascot.webp" as="image" type="image/webp" fetchpriority="high">
 <link rel="stylesheet" href="css/site.css">
-<link rel="stylesheet" href="css/flow.css">
 <script src="js/theme.js"></script>
 </head>
 <body>
@@ -62,16 +61,9 @@
 <section class="hero" aria-labelledby="hero-h">
   <div class="wrap hero-grid">
     <div class="hero-copy">
-      <h1 id="hero-h" data-claim="hero-title">Kubernetes add&#8209;ons, managed through Git</h1>
-      <dl class="get">
-        <div><dt>What</dt><dd><span data-claim="hero-1">Sharko is an add-on manager for Kubernetes clusters, built on ArgoCD.</span></dd></div>
-        <div><dt>Who</dt><dd><span data-claim="hero-5">It is for teams who use one ArgoCD to run add-ons on many clusters.</span></dd></div>
-        <div><dt>How</dt><dd><span data-claim="hero-3">Sharko opens a pull request for each change.</span> <span data-claim="hero-4">After it is merged, ArgoCD installs the add-on.</span></dd></div>
-      </dl>
+      <h1 id="hero-h" data-claim="hero-title">Kubernetes add&#8209;ons on ArgoCD, managed through Git</h1>
       <div class="btns">
         <a class="btn btn-main" href="#quick-start">Quick start</a>
-        <a class="btn btn-alt" href="https://docs.sharko.dev/en/latest/">Docs</a>
-        <a class="btn btn-alt" href="https://github.com/MoranWeissman/sharko">GitHub</a>
       </div>
       <p class="meta"><span class="tag"><span data-claim="hero-open">Open source</span> &middot; <span data-claim="hero-license">Apache-2.0</span> &middot; <span data-claim="hero-version">v4.2.1</span></span></p>
     </div>
@@ -91,125 +83,114 @@
 </section>
 
 
-<!-- 2. How it works -->
-<section class="band raised" id="how" aria-labelledby="how-h">
-  <div class="wrap" id="flow" data-flow data-flow-addon="cert-manager" data-flow-cluster="dev-us">
-    <header class="flow-head">
+
+<!-- 2. What it does -->
+<section class="what" aria-label="What Sharko is">
+  <div class="wrap">
+    <ul class="what-list">
+      <li>
+        <span class="what-tile"><svg class="what-ico" viewBox="0 0 48 48" width="44" height="44" aria-hidden="true" focusable="false"><path d="M12 28.5l6.5 3.75v7.5l-6.5 3.75l-6.5-3.75v-7.5z"/><path d="M26 28.5l6.5 3.75v7.5l-6.5 3.75l-6.5-3.75v-7.5z"/><path d="M40 28.5l6.5 3.75v7.5l-6.5 3.75l-6.5-3.75v-7.5z"/><path d="M19 16.5l6.5 3.75v7.5l-6.5 3.75l-6.5-3.75v-7.5z"/><rect class="acc" x="28" y="5" width="14" height="14" rx="3"/><path d="M35 8.5v7M31.5 12h7"/></svg></span>
+        <div class="what-t"><h2>What it does</h2><p data-claim="band-what">Deploys the same add&#8209;ons across many clusters from one place.</p></div>
+      </li>
+      <li>
+        <span class="what-tile"><svg class="what-ico" viewBox="0 0 48 48" width="44" height="44" aria-hidden="true" focusable="false"><rect x="4" y="6" width="40" height="36" rx="5"/><path d="M4 14.5h40"/><path d="M8.5 10.2h.01M12.5 10.2h.01"/><rect x="8" y="20" width="9" height="16" rx="2"/><path d="M8 24.5h9"/><path d="M21.5 25l4 4-4 4M27.5 34h3.5"/><path d="M36 22.5c-2 0-2.5 1-2.5 3v2c0 1.2-.8 1.8-1.8 1.8 1 0 1.8.6 1.8 1.8v2c0 2 .5 3 2.5 3M41 22.5c2 0 2.5 1 2.5 3v2c0 1.2.8 1.8 1.8 1.8-1 0-1.8.6-1.8 1.8v2c0 2-.5 3-2.5 3" transform="translate(-2.5 0) scale(.92 1) translate(3 0)"/></svg></span>
+        <div class="what-t"><h2>Made for</h2><p data-claim="band-for">Platform engineering and internal developer platforms (IDP). Your portal, Terraform or a pipeline can ask for add&#8209;ons through the REST API.</p></div>
+      </li>
+      <li>
+        <span class="what-tile"><svg class="what-ico" viewBox="0 0 48 48" width="44" height="44" aria-hidden="true" focusable="false"><path d="M7 5h16l8 8v30H7z"/><path d="M23 5v8h8"/><path d="M12 26l4 4 8-8.5"/><path d="M33 42l1.6-5.2 8.4-8.4 3.6 3.6-8.4 8.4z"/><path d="M30 46L47 24" class="slash"/></svg></span>
+        <div class="what-t"><h2>No hand-written YAML</h2><p data-claim="band-why">Git stays the source of truth. Nobody has to learn the repo layout.</p></div>
+      </li>
+    </ul>
+  </div>
+  <svg class="edge to-bg" viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="fill" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 L1200,60 L0,60 Z"/><path class="hi" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30"/></svg>
+</section>
+
+<!-- 3. How it works -->
+<section class="band" id="how" aria-labelledby="how-h">
+  <div class="wrap">
+    <header class="dg-head">
       <h2 id="how-h">How it works</h2>
-      <p class="flow-intro" id="flow-desc"><span class="nojs-only">The picture follows one add-on, cert-manager, going onto one cluster, dev-us.</span><span class="js-only" hidden>Pick an add-on and the clusters that get it. Then press Play.</span></p>
     </header>
 
-    <div class="flow-controls" id="flow-controls" data-flow-controls hidden></div>
-
-    <div class="flow-stage" data-flow-stage>
-      <div class="flow-main">
-      <div class="flow-banner" id="flow-banner" aria-hidden="true" hidden><span class="bn-n"></span><span class="bn-t"></span></div>
-      <div id="flow-live" class="sr-only" data-flow-live aria-live="polite" aria-atomic="true"></div>
-      <figure id="flow-picture" data-flow-picture>
-        <span id="flow-title" class="sr-only">How an add-on gets onto a cluster</span>
-        <svg class="flow-svg flow-v" id="flow-svg-v" data-flow-scene="v" viewBox="0 0 360 450" role="group" aria-labelledby="flow-title flow-desc" aria-describedby="flow-steps" data-geo='{"wide":false,"vw":360,"vh":450,"s0":[180,60],"s1":[238,60],"sw":56,"sh":46,"git":[308,40],"box":[{"x":4,"y":352,"w":112,"h":92},{"x":124,"y":352,"w":112,"h":92},{"x":244,"y":352,"w":112,"h":92}],"pulse":["M308,40 H330 Q352,40 352,62 V283 H180 V324 H60 V352","M308,40 H330 Q352,40 352,62 V283 H180 V352","M308,40 H330 Q352,40 352,62 V283 H180 V324 H300 V352"]}'>
-<g class="track"><path class="wyou" d="M74,40 H146"/><path class="wmain" d="M210,40 H330 Q352,40 352,62 V283 H230"/><path class="wbr on" data-stem d="M180,304 V324"/><g data-flow-branches><path class="wbr on" data-cluster="dev-us" d="M180,324 H60 V352"/><path class="wbr" data-cluster="staging-eu" d="M180,324 V352"/><path class="wbr" data-cluster="prod-eu" d="M180,324 H300 V352"/></g></g>
-<circle class="knot" cx="180" cy="304" r="6"/>
-<g class="you" aria-hidden="true"><circle class="yh" cx="52" cy="28.84" r="7.4399999999999995"/><path class="yb" d="M38.36,56.120000000000005 C38.36,38.76 65.64,38.76 65.64,56.120000000000005 Z"/></g><text class="lb lb-you" x="52" y="90">You</text>
-<a href="#flow-part-sharko" data-part="sharko"><title>Sharko. Read what it does.</title><g class="lift"><circle class="dock" cx="180" cy="40" r="30"/></g><text class="lb" x="180" y="90">Sharko</text><rect class="focus-ring" x="146" y="4" width="68" height="94" rx="12"/><g class="imark" aria-hidden="true" transform="translate(206 14)"><circle r="9"/><circle class="idot" cy="-3.6" r="1.5"/><path d="M0,-0.2 V5"/></g></a>
-<a href="#flow-part-git" data-part="git"><title>Git repo. Read what it does.</title><g class="lift"><g transform="translate(282.0 10.2) scale(0.62)"><path class="sh" d="M22,22 H62 L78,38 V92 H22 Z"/><path class="sh" d="M14,13 H54 L70,29 V83 H14 Z"/><path class="sh" d="M6,4 H46 L62,20 V74 H6 Z"/><path class="fold" d="M46,4 V20 H62"/><path class="ln" d="M16,38 H44 M16,50 H50 M16,62 H38"/></g></g><text class="lb" x="308" y="90">Git repo</text><rect class="focus-ring" x="274" y="4" width="70" height="94" rx="12"/><g class="imark" aria-hidden="true" transform="translate(334 12)"><circle r="9"/><circle class="idot" cy="-3.6" r="1.5"/><path d="M0,-0.2 V5"/></g></a>
-<a href="#flow-part-argo" data-part="argo"><title>ArgoCD. Read what it does.</title><g class="lift"><rect class="argo" x="130" y="262" width="100" height="42"/><rect class="argo-in" x="136" y="268" width="88" height="30"/><text class="argo-t" x="180" y="289">ArgoCD</text></g><rect class="focus-ring" x="122" y="254" width="116" height="58" rx="12"/><g class="imark" aria-hidden="true" transform="translate(228 264)"><circle r="9"/><circle class="idot" cy="-3.6" r="1.5"/><path d="M0,-0.2 V5"/></g></a>
-<text class="lb-cl" x="120" y="344" text-anchor="middle">Your clusters</text>
-<a href="#flow-part-cluster" data-part="cluster" data-cluster="dev-us"><title>dev-us: gets cert-manager. Read what a cluster is.</title><g class="lift"><rect class="cbox picked" x="4" y="352" width="112" height="92" rx="12"/><text class="cname" x="12" y="376">dev-us</text><g class="cstat"><text class="cs1" x="12" y="404">cert-manager</text><g class="chk" transform="translate(20 425)"><circle r="8"/><path d="M-4,0 L-1,3 L4.5,-3.5"/></g><text class="cs2" x="34" y="430">running</text></g><text class="cnone" x="12" y="414" display="none">No change</text></g><rect class="focus-ring" x="-1" y="347" width="122" height="102" rx="14"/><g class="imark" aria-hidden="true" transform="translate(110 358)"><circle r="9"/><circle class="idot" cy="-3.6" r="1.5"/><path d="M0,-0.2 V5"/></g></a>
-<a href="#flow-part-cluster" data-part="cluster" data-cluster="staging-eu"><title>staging-eu: not changed. Read what a cluster is.</title><g class="lift"><rect class="cbox" x="124" y="352" width="112" height="92" rx="12"/><text class="cname" x="132" y="376">staging-eu</text><g class="cstat" display="none"><text class="cs1" x="132" y="404">cert-manager</text><g class="chk" transform="translate(140 425)"><circle r="8"/><path d="M-4,0 L-1,3 L4.5,-3.5"/></g><text class="cs2" x="154" y="430">running</text></g><text class="cnone" x="132" y="414">No change</text></g><rect class="focus-ring" x="119" y="347" width="122" height="102" rx="14"/><g class="imark" aria-hidden="true" transform="translate(230 358)"><circle r="9"/><circle class="idot" cy="-3.6" r="1.5"/><path d="M0,-0.2 V5"/></g></a>
-<a href="#flow-part-cluster" data-part="cluster" data-cluster="prod-eu"><title>prod-eu: not changed. Read what a cluster is.</title><g class="lift"><rect class="cbox" x="244" y="352" width="112" height="92" rx="12"/><text class="cname" x="252" y="376">prod-eu</text><g class="cstat" display="none"><text class="cs1" x="252" y="404">cert-manager</text><g class="chk" transform="translate(260 425)"><circle r="8"/><path d="M-4,0 L-1,3 L4.5,-3.5"/></g><text class="cs2" x="274" y="430">running</text></g><text class="cnone" x="252" y="414">No change</text></g><rect class="focus-ring" x="239" y="347" width="122" height="102" rx="14"/><g class="imark" aria-hidden="true" transform="translate(350 358)"><circle r="9"/><circle class="idot" cy="-3.6" r="1.5"/><path d="M0,-0.2 V5"/></g></a>
-<g class="rider" aria-hidden="true"><image class="shark" href="img/rider.webp" x="224.0" y="17.0" width="56" height="46" alt=""/></g>
-<g class="prs" aria-hidden="true" transform="translate(8 98)"><g class="prc"><rect class="prbg" width="344" height="62" rx="9"/><path class="pnotch" d="M292,0 l8,-8 l8,8"/><g transform="translate(12 12)"><g class="pri"><circle cx="3" cy="3" r="2.6"/><circle cx="3" cy="17" r="2.6"/><path d="M3,5.6 V14.4"/><circle cx="17" cy="17" r="2.6"/><path d="M17,14.4 V8 Q17,5 14,5 H9 M11.8,2.4 L9,5 L11.8,7.6"/></g></g><text class="prt" x="40" y="26" data-claim="pic-pr-title">Enable cert-manager on dev-us</text><g class="badge merged" transform="translate(40 34)"><rect width="92" height="22" rx="11"/><path class="bchk" d="M9,11 L12.5,14.5 L19,7.5"/><text x="24" y="16">Merged</text></g></g></g>
-<g class="notes" aria-hidden="true"><text class="n1" x="8" y="180">You review and merge</text><text class="n2" x="8" y="199" data-claim="pic-automerge">or auto-merge, off by default</text></g>
-</svg>
-        <svg class="flow-svg flow-h" id="flow-svg-h" data-flow-scene="h" viewBox="0 0 860 470" role="group" aria-labelledby="flow-title flow-desc" aria-describedby="flow-steps" data-geo='{"wide":true,"vw":860,"vh":470,"s0":[170,284.5],"s1":[314,192],"sw":84,"sh":69,"git":[330,250],"box":[{"x":612,"y":74,"w":240,"h":104},{"x":612,"y":198,"w":240,"h":104},{"x":612,"y":322,"w":240,"h":104}],"pulse":["M330,250 H566 V126 H612","M330,250 H612","M330,250 H566 V374 H612"]}'>
-<g class="track"><path class="wyou" d="M70,250 H124"/><path class="wmain" d="M214,250 H520"/><g data-flow-branches><path class="wbr on" data-cluster="dev-us" d="M520,250 H566 V126 H612"/><path class="wbr" data-cluster="staging-eu" d="M520,250 H612"/><path class="wbr" data-cluster="prod-eu" d="M520,250 H566 V374 H612"/></g></g>
-<circle class="knot" cx="520" cy="250" r="7"/>
-<g class="you" aria-hidden="true"><circle class="yh" cx="44" cy="232" r="12"/><path class="yb" d="M22,276 C22,248 66,248 66,276 Z"/></g><text class="lb lb-you" x="44" y="322">You</text>
-<a href="#flow-part-sharko" data-part="sharko"><title>Sharko. Read what it does.</title><g class="lift"><circle class="dock" cx="170" cy="250" r="44"/></g><text class="lb" x="170" y="322">Sharko</text><rect class="focus-ring" x="118" y="200" width="104" height="134" rx="12"/><g class="imark" aria-hidden="true" transform="translate(210 210)"><circle r="9"/><circle class="idot" cy="-3.6" r="1.5"/><path d="M0,-0.2 V5"/></g></a>
-<a href="#flow-part-git" data-part="git"><title>Git repo. Read what it does.</title><g class="lift"><g transform="translate(292.2 206.8) scale(0.9)"><path class="sh" d="M22,22 H62 L78,38 V92 H22 Z"/><path class="sh" d="M14,13 H54 L70,29 V83 H14 Z"/><path class="sh" d="M6,4 H46 L62,20 V74 H6 Z"/><path class="fold" d="M46,4 V20 H62"/><path class="ln" d="M16,38 H44 M16,50 H50 M16,62 H38"/></g></g><text class="lb" x="330" y="322">Git repo</text><rect class="focus-ring" x="284" y="200" width="92" height="134" rx="12"/><g class="imark" aria-hidden="true" transform="translate(366 210)"><circle r="9"/><circle class="idot" cy="-3.6" r="1.5"/><path d="M0,-0.2 V5"/></g></a>
-<a href="#flow-part-argo" data-part="argo"><title>ArgoCD. Read what it does.</title><g class="lift"><rect class="argo" x="420" y="218" width="100" height="64"/><rect class="argo-in" x="426" y="224" width="88" height="52"/><text class="argo-t" x="470" y="256">ArgoCD</text></g><rect class="focus-ring" x="410" y="206" width="120" height="88" rx="12"/><g class="imark" aria-hidden="true" transform="translate(518 220)"><circle r="9"/><circle class="idot" cy="-3.6" r="1.5"/><path d="M0,-0.2 V5"/></g></a>
-<text class="lb-cl" x="612" y="54" >Your clusters</text>
-<a href="#flow-part-cluster" data-part="cluster" data-cluster="dev-us"><title>dev-us: gets cert-manager. Read what a cluster is.</title><g class="lift"><rect class="cbox picked" x="612" y="74" width="240" height="104" rx="12"/><rect class="nd" x="788" y="90" width="11" height="11" rx="2"/><rect class="nd" x="805" y="90" width="11" height="11" rx="2"/><rect class="nd" x="822" y="90" width="11" height="11" rx="2"/><text class="cname" x="628" y="108">dev-us</text><g class="cstat"><text class="cs1" x="628" y="140">cert-manager</text><g class="chk" transform="translate(636 159)"><circle r="9"/><path d="M-4,0 L-1,3 L4.5,-3.5"/></g><text class="cs2" x="652" y="164">running</text></g><text class="cnone" x="628" y="148" display="none">No change</text></g><rect class="focus-ring" x="607" y="69" width="250" height="114" rx="14"/><g class="imark" aria-hidden="true" transform="translate(844 82)"><circle r="9"/><circle class="idot" cy="-3.6" r="1.5"/><path d="M0,-0.2 V5"/></g></a>
-<a href="#flow-part-cluster" data-part="cluster" data-cluster="staging-eu"><title>staging-eu: not changed. Read what a cluster is.</title><g class="lift"><rect class="cbox" x="612" y="198" width="240" height="104" rx="12"/><rect class="nd" x="788" y="214" width="11" height="11" rx="2"/><rect class="nd" x="805" y="214" width="11" height="11" rx="2"/><rect class="nd" x="822" y="214" width="11" height="11" rx="2"/><text class="cname" x="628" y="232">staging-eu</text><g class="cstat" display="none"><text class="cs1" x="628" y="264">cert-manager</text><g class="chk" transform="translate(636 283)"><circle r="9"/><path d="M-4,0 L-1,3 L4.5,-3.5"/></g><text class="cs2" x="652" y="288">running</text></g><text class="cnone" x="628" y="272">No change</text></g><rect class="focus-ring" x="607" y="193" width="250" height="114" rx="14"/><g class="imark" aria-hidden="true" transform="translate(844 206)"><circle r="9"/><circle class="idot" cy="-3.6" r="1.5"/><path d="M0,-0.2 V5"/></g></a>
-<a href="#flow-part-cluster" data-part="cluster" data-cluster="prod-eu"><title>prod-eu: not changed. Read what a cluster is.</title><g class="lift"><rect class="cbox" x="612" y="322" width="240" height="104" rx="12"/><rect class="nd" x="788" y="338" width="11" height="11" rx="2"/><rect class="nd" x="805" y="338" width="11" height="11" rx="2"/><rect class="nd" x="822" y="338" width="11" height="11" rx="2"/><text class="cname" x="628" y="356">prod-eu</text><g class="cstat" display="none"><text class="cs1" x="628" y="388">cert-manager</text><g class="chk" transform="translate(636 407)"><circle r="9"/><path d="M-4,0 L-1,3 L4.5,-3.5"/></g><text class="cs2" x="652" y="412">running</text></g><text class="cnone" x="628" y="396">No change</text></g><rect class="focus-ring" x="607" y="317" width="250" height="114" rx="14"/><g class="imark" aria-hidden="true" transform="translate(844 330)"><circle r="9"/><circle class="idot" cy="-3.6" r="1.5"/><path d="M0,-0.2 V5"/></g></a>
-<g class="rider" aria-hidden="true"><image class="shark" href="img/rider.webp" x="288.0" y="135.0" width="84" height="69" alt=""/></g>
-<g class="prs" aria-hidden="true" transform="translate(110 85)"><g class="prc"><rect class="prbg" width="440" height="44" rx="9"/><g transform="translate(12 12)"><g class="pri"><circle cx="3" cy="3" r="2.6"/><circle cx="3" cy="17" r="2.6"/><path d="M3,5.6 V14.4"/><circle cx="17" cy="17" r="2.6"/><path d="M17,14.4 V8 Q17,5 14,5 H9 M11.8,2.4 L9,5 L11.8,7.6"/></g></g><text class="prt" x="40" y="29" data-claim="pic-pr-title">Enable cert-manager on dev-us</text><g class="badge merged" transform="translate(317 10)"><rect width="104" height="24" rx="12"/><path class="bchk" d="M10,12 L14,16 L21,8"/><text x="27" y="17.5">Merged</text></g></g></g>
-<g class="notes" aria-hidden="true"><text class="n1" x="20" y="160">You review and merge</text><text class="n2" x="20" y="184" data-claim="pic-automerge">or auto-merge, off by default</text></g>
-</svg>
-        <p class="flow-press js-only" hidden>Press any part of the picture to read about it.</p>
-      </figure>
-      <div class="flow-transport" id="flow-transport" data-flow-transport hidden></div>
+    <figure class="dg" aria-labelledby="dg-title">
+      <figcaption id="dg-title" class="sr-only">How an add-on gets onto one cluster: you, Sharko, your Git repo, ArgoCD, your clusters</figcaption>
+      <div class="dg-flow">
+        <div class="dg-node dg-you"><span class="dg-name">You</span><span class="dg-sub" data-claim="dg-you">web page, CLI or API</span></div>
+        <div class="dg-arrow" aria-hidden="true"></div>
+        <div class="dg-node dg-sharko"><img src="img/icon-64.webp" width="40" height="40" alt=""><span class="dg-name">Sharko</span></div>
+        <div class="dg-arrow" aria-hidden="true"></div>
+        <div class="dg-node dg-git"><span class="dg-name">Your Git repo</span></div>
+        <div class="dg-arrow" aria-hidden="true"></div>
+        <div class="dg-node dg-argo"><span class="dg-name">ArgoCD</span></div>
+        <div class="dg-arrow" aria-hidden="true"></div>
+        <div class="dg-node dg-clusters">
+          <span class="dg-sub dg-cl-h">Your clusters</span>
+          <ul class="dg-cl">
+            <li class="dg-hit"><span class="dg-name">dev-us</span><span class="dg-state" data-claim="dg-added"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3 8.5l3.2 3.2L13 4.8"/></svg>cert-manager added</span></li>
+            <li><span class="dg-name">staging-eu</span><span class="dg-state" data-claim="dg-same-1">no change</span></li>
+            <li><span class="dg-name">prod-eu</span><span class="dg-state" data-claim="dg-same-2">no change</span></li>
+          </ul>
+        </div>
       </div>
 
-      <div class="flow-cap" data-flow-cap>
-        <p data-flow-ready hidden>Press <strong>Play</strong>, or <strong>Next</strong>, to see what happens.</p>
-        <ol class="flow-steps" id="flow-steps" data-flow-steps>
-          <li data-step="1">
-            <h3>You pick</h3>
-            <p><span data-claim="does-1c">You can pick on a web page, in the command line tool or through the API.</span></p>
-          </li>
-          <li data-step="2">
-            <h3><span data-one>Sharko opens a pull request</span><span data-many data-claim="flow-t2-many" hidden>Sharko opens one pull request per cluster</span></h3>
-            <p><span data-one data-claim="flow-1b">Sharko edits <code data-v="files">cluster-addons/dev-us.yaml</code>.</span><span data-many data-claim="flow-1b-many" hidden>Each one turns the add-on on in that cluster's own file in <code>cluster-addons/</code>.</span> <span data-claim="flow-1d">No cluster changes yet.</span></p>
-          </li>
-          <li data-step="3">
-            <h3><span data-one>Someone merges it</span><span data-many hidden>Someone merges them</span></h3>
-            <p><span data-one data-claim="flow-2b">Or Sharko merges it for you, if auto-merge is on.</span><span data-many data-claim="flow-2b-many" hidden>Or Sharko merges them for you, if auto-merge is on.</span> <span data-claim="flow-2c">Auto-merge is off by default.</span></p>
-          </li>
-          <li data-step="4">
-            <h3>ArgoCD installs it</h3>
-            <p><span data-claim="flow-4a">ArgoCD installs the chart on <span data-v="clusters">dev-us</span>.</span> <span data-rest data-claim="flow-4b">Other clusters stay the same.</span></p>
-          </li>
-        </ol>
+      <div class="dg-lower">
+      <div class="dg-lower-text">
+      <ol class="dg-steps">
+        <li><span data-claim="dg-s1">You pick an add-on and a cluster.</span></li>
+        <li><span data-claim="dg-s2">Sharko opens a pull request.</span></li>
+        <li><span data-claim="dg-s3">You review and merge it.</span></li>
+        <li><span data-claim="dg-s4">ArgoCD installs it on that cluster only.</span></li>
+      </ol>
+      <p class="dg-note"><span data-claim="dg-hub">ArgoCD runs on one cluster. Sharko registers the other clusters with it,</span> <span data-claim="dg-hub-2">or adopts connections that already exist.</span> <span data-claim="dg-note-2">Auto-merge is off by default.</span></p>
       </div>
 
-      <div class="flow-parts" id="flow-parts" data-flow-parts>
-        <h3 class="parts-h">The parts</h3>
-        <dl>
-          <dt id="flow-part-sharko" data-part="sharko">Sharko</dt>
-          <dd data-part="sharko"><span data-claim="part-sharko">Sharko runs on one main cluster, next to ArgoCD, and writes your choices into Git as a pull request.</span> <a class="more" href="https://docs.sharko.dev/en/latest/getting-started/three-doors/">Read more: the same change, made three ways</a></dd>
-          <dt id="flow-part-git" data-part="git">Git repository</dt>
-          <dd data-part="git"><span data-claim="part-git">Your Git repo says what should run where.</span> <span data-claim="part-git-2">Sharko changes it only through pull requests.</span> It holds small files:
-            <ul class="files"><li data-claim="files-catalog"><code>catalog.yaml</code>: the add-ons your team has approved</li><li data-claim="files-managed"><code>managed-clusters.yaml</code>: the clusters Sharko looks after</li><li data-claim="files-cluster"><code>cluster-addons/&lt;cluster&gt;.yaml</code>: which add-ons are on for each cluster</li><li data-claim="files-values"><code>values/</code>: the Helm settings for each add-on</li><li data-claim="files-engine"><code>sharko-engine.yaml</code>: which version of the engine chart to use</li></ul>
-            <a class="more" href="https://docs.sharko.dev/en/latest/architecture/repo-structure/">Read more: what is in the repo</a></dd>
-          <dt id="flow-part-argo" data-part="argo">ArgoCD</dt>
-          <dd data-part="argo"><span data-claim="flow-3c">After the merge, Sharko puts a label on ArgoCD's record of that cluster, for example <code>addons.sharko.dev/<span data-v="addon">cert-manager</span>: enabled</code>.</span> <span data-claim="flow-3d">ArgoCD then makes the app and installs it by itself.</span> <a class="more" href="https://docs.sharko.dev/en/latest/architecture/overview/">Read more: how the parts fit together</a></dd>
-          <dt id="flow-part-cluster" data-part="cluster">Clusters</dt>
-          <dd data-part="cluster"><span data-claim="part-cluster">A cluster runs the add-ons that its own file in Git turns on.</span> In the picture, <span data-v="clusters">dev-us</span> <span data-v="gets">gets</span> the add-on<span data-rest>, and the others stay as they were</span>. <a class="more" href="https://docs.sharko.dev/en/latest/user-guide/clusters/">Read more: working with clusters</a></dd>
-        </dl>
+    <div class="dg-pr" role="group" aria-labelledby="dg-pr-h">
+      <div class="dg-pr-top">
+        <h3 id="dg-pr-h" class="dg-pr-label">Example pull request</h3>
+        <p class="dg-pr-title"><code data-claim="dg-pr-title">sharko: enable addon cert-manager on cluster dev-us</code></p>
       </div>
+      <p class="dg-file"><code data-claim="dg-file">cluster-addons/dev-us.yaml</code></p>
+      <pre class="dg-diff"><code><span class="ctx">  apiVersion: sharko.dev/v1</span
+><span class="ctx">  kind: ClusterAddons</span
+><span class="ctx">  cluster: dev-us</span
+><span class="ctx">  addons:</span
+><span class="add">+     cert-manager:</span
+><span class="add">+         enabled: true</span
+><span class="ctx">      metrics-server:</span
+><span class="ctx">          enabled: true</span></code></pre>
+      <p class="dg-pr-cap"><span data-claim="dg-pr-cap-2">The first time an add-on goes on a cluster, the pull request also adds a values file for it.</span></p>
     </div>
+      </div>
+    </figure>
+    <p class="more-link"><a class="more" href="https://docs.sharko.dev/en/latest/architecture/repo-structure/">What is in the repo</a></p>
+  </div>
+  <svg class="edge to-raised" viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="fill" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 C1400,50 1600,10 1800,30 L1800,60 L0,60 Z"/><path class="hi" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 C1400,50 1600,10 1800,30"/></svg>
+</section>
 
+<!-- 4. Why use Sharko -->
+<section class="band raised" id="why" aria-labelledby="why-h">
+  <div class="wrap split">
+    <div class="text prose">
+      <h2 id="why-h">Already use ApplicationSets?</h2>
+      <p class="appsets"><span data-claim="appsets-1">Sharko adds a page to pick add-ons per cluster,</span> <span data-claim="appsets-2">a commit that names who asked, a curated catalog,</span> <span data-claim="appsets-3">and the health of every cluster.</span></p>
+      <p class="more-link more-row"><a class="more" href="https://docs.sharko.dev/en/latest/user-guide/comparison/">How the two compare</a> <a class="more" href="https://docs.sharko.dev/en/latest/operator/takeover-playbook/">Moving a running fleet to Sharko</a></p>
+    </div>
+    <div class="media">
+      <ul class="stops dots">
+        <li><h3>Fits the ArgoCD you run</h3><p><span data-claim="does-11">Sharko joins it as a guest and never takes ownership.</span></p></li>
+        <li><h3>You can stop any time</h3><p><span data-claim="does-8">ArgoCD keeps running everything. There is nothing to export.</span></p></li>
+      </ul>
+    </div>
   </div>
   <svg class="edge to-bg" viewBox="300 0 1200 60" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="fill" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 C1400,50 1600,10 1800,30 L1800,60 L0,60 Z"/><path class="hi" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 C1400,50 1600,10 1800,30"/></svg>
 </section>
 
-<!-- 3. Why use Sharko -->
-<section class="band" id="why" aria-labelledby="why-h">
-  <div class="wrap split">
-    <div class="text prose">
-      <h2 id="why-h">Why use Sharko</h2>
-      <p><span data-claim="problem-1">Without Sharko, keeping the same add-ons on many clusters means editing YAML by hand. That is slow and easy to get wrong.</span></p>
-      <p class="more-link"><a class="more" href="https://docs.sharko.dev/en/latest/user-guide/comparison/">Read more: Sharko compared with hand-built ApplicationSets</a></p>
-    </div>
-    <div class="media">
-      <ul class="stops dots">
-        <li><h3>Every add-on change is a pull request</h3><p><span data-claim="problem-10">Each one records who asked for the change.</span> <span data-claim="problem-10b">Only cluster connections and add-on secrets do not go through Git.</span></p></li>
-        <li><h3>Works with the ArgoCD you run</h3><p><span data-claim="does-11">Sharko can work with an ArgoCD you already run, without taking over what is already there.</span></p></li>
-        <li><h3>You can stop any time</h3><p><span data-claim="does-8">If you stop using Sharko, ArgoCD keeps running everything. There is nothing to export.</span></p></li>
-      </ul>
-    </div>
-  </div>
-  <svg class="edge to-raised" viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="fill" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 L1200,60 L0,60 Z"/><path class="hi" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30"/></svg>
-</section>
-
 <!-- 4. The real app -->
-<section class="band raised" id="app" aria-labelledby="app-h">
+<section class="band" id="app" aria-labelledby="app-h">
   <div class="wrap">
     <div class="prose">
       <h2 id="app-h">The real app</h2>
-      <p><span data-claim="app-demo">These pictures come from Sharko's demo mode, which uses made-up clusters.</span></p>
+      <p><span data-claim="app-demo">Screens from Sharko's demo mode, with made-up clusters and dates.</span></p>
     </div>
     <div class="shots">
       <figure class="shot shot-a">
@@ -222,19 +203,19 @@
       </figure>
       <figure class="shot shot-c">
         <a class="shot-link" href="img/app-cluster-detail.webp" aria-label="Open the cluster page picture at full size"><img src="img/app-cluster-detail.webp" width="1000" height="625" loading="lazy" decoding="async" alt="The Sharko page for one cluster, prod-eu, in demo mode. It shows the cluster is connected, and a table lists its four add-ons, cert-manager, external-dns, kube-prometheus-stack and metrics-server, all healthy."></a>
-        <figcaption><span data-claim="app-cap-clusters">One cluster's page: its connection, and the health of each add-on.</span></figcaption>
+        <figcaption><span data-claim="app-cap-clusters">One cluster's page: its connection and its add-ons.</span></figcaption>
       </figure>
     </div>
   </div>
-  <svg class="edge to-bg" viewBox="300 0 1200 60" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="fill" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 C1400,50 1600,10 1800,30 L1800,60 L0,60 Z"/><path class="hi" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 C1400,50 1600,10 1800,30"/></svg>
+  <svg class="edge to-raised" viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="fill" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 C1400,50 1600,10 1800,30 L1800,60 L0,60 Z"/><path class="hi" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 C1400,50 1600,10 1800,30"/></svg>
 </section>
 
 <!-- 5. Videos -->
-<section class="band" id="videos" aria-labelledby="videos-h">
+<section class="band raised" id="videos" aria-labelledby="videos-h">
   <div class="wrap">
     <div class="prose">
       <h2 id="videos-h">Videos</h2>
-      <p><span data-claim="video-2">The videos were recorded on earlier 4.0 builds, so a few screens may look a little different.</span></p>
+      <p><span data-claim="rec-tag">Recorded on Sharko 4.0.</span></p>
     </div>
     <ol class="eps">
       <li><a href="https://www.youtube.com/watch?v=i4k-v_CWi1I"><span class="ep-n" data-claim="ep1-n">Episode 1</span><span class="ep-t" data-claim="ep1-t">What is Sharko?</span><span class="sr-only">. Watch on YouTube</span></a></li>
@@ -244,65 +225,38 @@
       <li><a href="https://www.youtube.com/watch?v=0lyDcELtMTs"><span class="ep-n" data-claim="ep5-n">Episode 5</span><span class="ep-t" data-claim="ep5-t">Four ways a cluster connection breaks, and what Sharko does</span><span class="sr-only">. Watch on YouTube</span></a></li>
     </ol>
   </div>
-  <svg class="edge to-raised" viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="fill" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 L1200,60 L0,60 Z"/><path class="hi" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30"/></svg>
-</section>
-
-<!-- 6. How it is built -->
-<section class="band raised" id="built" aria-labelledby="built-h">
-  <div class="wrap split">
-    <div class="text prose">
-      <h2 id="built-h">How it is built</h2>
-      <p><span data-claim="built-1a">Sharko is one server that runs in your cluster.</span> <span data-claim="record-1">It has no database of its own.</span></p>
-      <p class="more-link"><a class="more" href="https://docs.sharko.dev/en/latest/architecture/overview/">Read more: how it is built</a></p>
-    </div>
-    <div class="media">
-      <ul class="stops dots">
-        <li><h3>Small files in Git</h3><p><span data-claim="built-6b">Your repo holds only small data files.</span> <span data-claim="built-6a">The engine is one Helm chart that turns your files into ArgoCD apps.</span></p></li>
-        <li><h3>Outside Git</h3><p><span data-claim="does-10">Outside Git, Sharko writes to ArgoCD's record of each cluster and delivers the secrets some add-ons need.</span></p></li>
-        <li><h3>One API for everything</h3><p><span data-claim="built-1b">Its REST API is what the web page, the command line tool and your own tools all use.</span></p></li>
-      </ul>
-    </div>
-  </div>
   <svg class="edge to-bg" viewBox="300 0 1200 60" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="fill" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 C1400,50 1600,10 1800,30 L1800,60 L0,60 Z"/><path class="hi" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 C1400,50 1600,10 1800,30"/></svg>
 </section>
 
-<!-- 7. Logins and secrets -->
-<section class="band" id="secrets" aria-labelledby="secrets-h">
+<!-- 6. How it is built, and before you install -->
+<section class="band" id="built" aria-labelledby="built-h">
   <div class="wrap split">
     <div class="text prose">
-      <h2 id="secrets-h">Logins and secrets</h2>
-      <p><span data-claim="sec-2">Sharko always needs a login. On first start it makes an admin user with a random password. At the first login, it asks you to pick a new one.</span></p>
-      <p class="more-link"><a class="more" href="https://docs.sharko.dev/en/latest/operator/security/">Read more: security</a></p>
+      <h2 id="built-h">Inside Sharko</h2>
+      <p><span data-claim="record-1">Sharko has no database of its own.</span> <span data-claim="stores-1">Add-on secrets come from AWS Secrets Manager or Kubernetes Secrets.</span></p>
+      <p class="more-link"><a class="more" href="https://docs.sharko.dev/en/latest/architecture/overview/">The architecture in full</a></p>
     </div>
     <div class="media">
       <ul class="stops dots">
-        <li><h3>Hashes</h3><p><span data-claim="sec-3">Sharko keeps passwords and API keys as bcrypt hashes.</span> <span data-claim="sec-3c">The first admin password is also kept in plain text in a Secret, until you change it.</span></p></li>
-        <li><h3>Add-on secrets</h3><p><span data-claim="stores-1">Add-on secrets come from AWS Secrets Manager or Kubernetes Secrets.</span> <span data-claim="sec-8">Sharko never writes them to Git and never sends them to ArgoCD.</span></p></li>
-        <li><h3>Signed releases</h3><p><span data-claim="built-9a">Every release is signed: the image, the charts and the command line tool downloads.</span></p></li>
+        <li><h3>Small files in Git</h3><p><span data-claim="built-6a">The engine is one Helm chart that turns your files into ArgoCD apps.</span></p></li>
+        <li><h3>Signed releases</h3><p><span data-claim="built-9a">Covers the image, the charts and the command line tool downloads.</span> <a class="more" href="https://docs.sharko.dev/en/latest/operator/supply-chain/">Check a signature yourself</a></p></li>
+        <li><h3>Tested before every release</h3><p><span data-claim="tested-1a">Install-and-use tests must pass on kind clusters first.</span></p></li>
       </ul>
     </div>
   </div>
-  <svg class="edge to-raised" viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="fill" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 L1200,60 L0,60 Z"/><path class="hi" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30"/></svg>
+  <svg class="edge to-raised" viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="fill" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 C1400,50 1600,10 1800,30 L1800,60 L0,60 Z"/><path class="hi" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 C1400,50 1600,10 1800,30"/></svg>
 </section>
 
-<!-- 8. What we tested, and the limits -->
+<!-- 7. Before you install -->
 <section class="band raised" id="limits" aria-labelledby="limits-h">
   <div class="wrap prose">
-    <h2 id="limits-h">What we tested, and the limits</h2>
-    <p>Read this before you run it.</p>
-    <h3 class="sub-h">What we tested</h3>
+    <h2 id="limits-h">Before you install</h2>
     <ul class="limits">
-      <li><span data-claim="tested-1a">A release is not published unless install-and-use tests pass on kind clusters.</span></li>
-      <li><span data-claim="tested-4a">Tested live on 4.2.1: AWS Secrets Manager on two real EKS clusters, through the API only.</span></li>
-      <li><span data-claim="tested-3">GitHub.com was tested by hand on 4.1, not yet on 4.2.1.</span> <span data-claim="tested-5a">Azure DevOps is tested only against a fake service.</span></li>
+      <li><span data-claim="limit-1">Each Sharko serves one team, one ArgoCD and one add-ons repo.</span> <span data-claim="limit-2">It is one pod, with no high availability yet.</span></li>
+      <li><span data-claim="lim-5a">Sign-in is local users and API keys only.</span> <span data-claim="lim-5b">No SSO, SAML or OIDC yet.</span> <span data-claim="limit-4">Every user sees every cluster.</span></li>
+      <li><span data-claim="ba-1">Sharko holds the same cluster logins as ArgoCD and can write to your add-ons repo.</span> <span data-claim="ba-2">Keep its namespace locked down.</span> <span data-claim="ba-3">No outside security review yet.</span> <a class="more" href="https://docs.sharko.dev/en/latest/operator/security/">How they are protected</a></li>
     </ul>
-    <h3 class="sub-h">Limits today</h3>
-    <ul class="limits">
-      <li><span data-claim="limit-1">One Sharko is for one team, one ArgoCD and one add-ons repo.</span> <span data-claim="limit-2">It runs as one pod, so it cannot be made highly available today.</span></li>
-      <li><span data-claim="lim-5a">Sign-in is local users and API keys only.</span> <span data-claim="lim-5b">There is no SSO, SAML or OIDC yet.</span> <span data-claim="limit-4">Everyone who can sign in can see every cluster.</span></li>
-      <li><span data-claim="lim-6a">No outside security review of Sharko has been done.</span> <span data-claim="sec-12">Someone who takes over the Sharko pod gets the login for every cluster, and can write to your repo.</span></li>
-    </ul>
-    <p><a href="https://docs.sharko.dev/en/latest/technical-preview/">What we tested and the current limits, in full</a></p>
+    <p class="more-link"><a class="more" href="https://docs.sharko.dev/en/latest/technical-preview/">All current limits</a></p>
   </div>
   <svg class="edge to-bg" viewBox="300 0 1200 60" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="fill" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 C1400,50 1600,10 1800,30 L1800,60 L0,60 Z"/><path class="hi" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 C1400,50 1600,10 1800,30"/></svg>
 </section>
@@ -313,6 +267,7 @@
     <div class="prose">
       <h2 id="qs-h">Quick start</h2>
       <p><span data-claim="qs-1">You need a Kubernetes cluster with ArgoCD on it, plus Helm 3 and kubectl.</span> <span data-claim="qs-3">You also need a Git repo on GitHub.com, Azure DevOps or Gitea.</span></p>
+      <p><span data-claim="qs-new">New to ArgoCD? Start with kind, for learning and testing only.</span> <a class="more" href="https://docs.sharko.dev/en/latest/getting-started/try-on-your-laptop/">Try it on your laptop</a></p>
     </div>
     <div class="steps-code">
       <div>
@@ -331,14 +286,14 @@
         <p class="code-label" id="qs-l3">Then, open the web page</p>
         <div class="code"><pre data-verify="sharko-port-forward" tabindex="0" aria-labelledby="qs-l3">kubectl port-forward svc/sharko 8080:80 -n sharko
 </pre><button class="copy" type="button" aria-label="Copy the port-forward command"><span class="copy-text">Copy</span></button></div>
-        <p class="muted">Then open <code>http://localhost:8080</code>.</p>
+        <p class="open"><code>http://localhost:8080</code></p>
       </div>
     </div>
     <ul class="after">
       <li data-claim="qs-2a">After the three commands, log in as <code>admin</code> with the password from the second one.</li>
       <li data-claim="qs-2b">Sharko first asks you to pick a new password. Then a setup wizard asks for your Git and ArgoCD details.</li>
     </ul>
-    <p class="more-link"><a href="https://docs.sharko.dev/en/latest/getting-started/quickstart/">The full quick start, with every step</a></p>
+    <p class="more-link"><a class="more" href="https://docs.sharko.dev/en/latest/getting-started/quickstart/">The full quick start</a></p>
     <p class="sr-only" role="status" id="copy-status"></p>
   </div>
   <svg class="edge to-raised" viewBox="300 0 1200 60" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="fill" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 C1400,50 1600,10 1800,30 L1800,60 L0,60 Z"/><path class="hi" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 C1400,50 1600,10 1800,30"/></svg>
@@ -350,9 +305,8 @@
     <div class="foot-brand"><img src="img/icon-64.webp" width="32" height="32" alt=""><span>Sharko</span></div>
     <nav aria-label="Footer">
       <ul class="foot-links">
-        <li><a href="https://github.com/MoranWeissman/sharko">GitHub</a></li>
-        <li><a href="https://docs.sharko.dev/en/latest/">Docs</a></li>
         <li><a href="https://docs.sharko.dev/en/latest/videos/">Videos</a></li>
+        <li><a href="https://github.com/MoranWeissman/sharko/releases">Releases</a></li>
         <li><a href="https://github.com/MoranWeissman/sharko/blob/main/LICENSE" data-claim="foot-license">License (Apache-2.0)</a></li>
         <li><a href="https://github.com/MoranWeissman/sharko/blob/main/SECURITY.md">Security policy</a></li>
       </ul>
@@ -361,6 +315,5 @@
   </div>
 </footer>
 <script src="js/main.js" defer></script>
-<script src="js/flow.js" defer></script>
 </body>
 </html>

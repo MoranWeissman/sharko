@@ -70,6 +70,12 @@ Not every choice Sharko offers has been run against the real thing. This is the 
 
 If a part you need is in the last two rows, try it on a test repository first.
 
+### What was tested on 4.2.1
+
+- Tested live on 4.2.1: AWS Secrets Manager on two real EKS clusters, through the API only.
+- GitHub.com was tested by hand on 4.1, not yet on 4.2.1.
+- Azure DevOps is tested only against a fake service.
+
 ---
 
 ## 1. How Sharko keeps credentials out of what it says
