@@ -106,9 +106,9 @@
   source: 'docs/site/index.md#How it works'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: built-9a
-  text: 'The image, the charts and the command line tool downloads all carry a signature.'
+  text: 'Covers the image, the charts and the command line tool downloads.'
   source: 'docs/site/operator/supply-chain.md:22'
-  checked_at: a39946a3957e8e71c107c6dac375f436887407a8
+  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
 - id: ep1-n
   text: 'Episode 1'
   source: 'docs/site/videos.md'
@@ -150,29 +150,29 @@
   source: 'docs/site/videos.md'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: tested-1a
-  text: 'Nothing is published unless install-and-use tests pass on kind clusters.'
+  text: 'Install-and-use tests must pass on kind clusters first.'
   source: 'docs/site/technical-preview.md:66'
-  checked_at: a39946a3957e8e71c107c6dac375f436887407a8
+  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
 - id: stores-1
   text: 'Add-on secrets come from AWS Secrets Manager or Kubernetes Secrets.'
   source: 'docs/site/operator/security-threat-model.md:82'
   checked_at: a39946a3957e8e71c107c6dac375f436887407a8
 - id: limit-2
-  text: 'It is a single pod, so it cannot be made highly available today.'
+  text: 'It is one pod, with no high availability yet.'
   source: 'docs/site/technical-preview.md:46'
-  checked_at: a39946a3957e8e71c107c6dac375f436887407a8
+  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
 - id: limit-4
-  text: 'Everyone who can sign in can see every cluster.'
+  text: 'Every user sees every cluster.'
   source: 'docs/site/technical-preview.md:44'
-  checked_at: a39946a3957e8e71c107c6dac375f436887407a8
+  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
 - id: lim-5a
   text: 'Sign-in is local users and API keys only.'
   source: 'docs/site/operator/security-threat-model.md:70'
   checked_at: a39946a3957e8e71c107c6dac375f436887407a8
 - id: lim-5b
-  text: 'There is no SSO, SAML or OIDC yet.'
+  text: 'No SSO, SAML or OIDC yet.'
   source: 'docs/site/community/roadmap.md:55'
-  checked_at: a39946a3957e8e71c107c6dac375f436887407a8
+  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
 - id: qs-1
   text: 'You need a Kubernetes cluster with ArgoCD on it, plus Helm 3 and kubectl.'
   source: 'docs/site/index.md:38'
@@ -202,15 +202,15 @@
   source: 'website/public/index.html'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: appsets-1
-  text: 'Sharko adds a page to pick add-ons for each cluster,'
+  text: 'Sharko adds a page to pick add-ons per cluster,'
   source: 'docs/site/user-guide/clusters.md:216'
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
 - id: appsets-2
-  text: 'a commit that names who asked, a curated add-on catalog,'
+  text: 'a commit that names who asked, a curated catalog,'
   source: 'internal/service/tiered_git.go:118'
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
 - id: appsets-3
-  text: 'and the health of each cluster in one place.'
+  text: 'and the health of every cluster.'
   source: 'docs/site/user-guide/clusters.md:197'
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
 - id: rec-tag
@@ -218,7 +218,7 @@
   source: 'docs/site/videos.md:11'
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
 - id: ba-1
-  text: 'Sharko holds the logins for your clusters, the same ones ArgoCD holds, and it can write to your add-ons repo.'
+  text: 'Sharko holds the same cluster logins as ArgoCD and can write to your add-ons repo.'
   source: 'docs/site/technical-preview.md:289'
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
 - id: ba-2
@@ -226,11 +226,11 @@
   source: 'docs/site/technical-preview.md:295'
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
 - id: ba-3
-  text: 'No outside security review has been done yet.'
+  text: 'No outside security review yet.'
   source: 'docs/site/technical-preview.md:13'
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
 - id: qs-new
-  text: 'New to ArgoCD? You can try Sharko first on your own computer, with kind. That setup is for learning and testing only.'
+  text: 'New to ArgoCD? Start with kind, for learning and testing only.'
   source: 'docs/site/getting-started/try-on-your-laptop.md:3'
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
 - id: band-what
@@ -242,7 +242,7 @@
   source: 'README.md:32'
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
 - id: band-why
-  text: 'Git stays the source of truth, and every change is reviewed. Nobody has to learn the repo layout.'
+  text: 'Git stays the source of truth. Nobody has to learn the repo layout.'
   source: 'docs/site/architecture/overview.md:278'
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
 - id: dg-hub
