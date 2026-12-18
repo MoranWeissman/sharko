@@ -6,7 +6,7 @@
 #   checked_at  the commit of origin/main the sentence was checked against
 
 - id: hero-title
-  text: 'Kubernetes add-ons, managed through Git'
+  text: 'Kubernetes add-ons on ArgoCD, managed through Git'
   source: 'docs/site/index.md#What is Sharko?'
   checked_at: a39946a3957e8e71c107c6dac375f436887407a8
 - id: hero-open
@@ -22,11 +22,11 @@
   source: 'charts/sharko/Chart.yaml:6'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: does-11
-  text: 'Sharko can work with an ArgoCD you already run, without taking over what is already there.'
+  text: 'Sharko joins it as a guest and never takes ownership.'
   source: 'README.md:46'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: does-8
-  text: 'If you stop using Sharko, ArgoCD keeps running everything. There is nothing to export.'
+  text: 'ArgoCD keeps running everything. There is nothing to export.'
   source: 'docs/site/operator/removing-sharko.md#Leaving is plain ArgoCD, not a migration'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: dg-you
@@ -90,19 +90,15 @@
   source: 'docs/site/user-guide/marketplace.md'
   checked_at: a39946a3957e8e71c107c6dac375f436887407a8
 - id: app-cap-clusters
-  text: 'One cluster''s page: its connection, and the health of each add-on.'
+  text: 'One cluster''s page: its connection and its add-ons.'
   source: 'docs/site/user-guide/clusters.md#Viewing Cluster Status'
   checked_at: a39946a3957e8e71c107c6dac375f436887407a8
 - id: record-1
   text: 'Sharko has no database of its own.'
   source: 'docs/site/operator/removing-sharko.md:33'
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
-- id: built-6b
-  text: 'Your repo holds only small data files.'
-  source: 'docs/site/index.md#How it works'
-  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: limit-1
-  text: 'One Sharko is for one team, one ArgoCD and one add-ons repo.'
+  text: 'Each Sharko serves one team, one ArgoCD and one add-ons repo.'
   source: 'docs/site/technical-preview.md:8'
   checked_at: a39946a3957e8e71c107c6dac375f436887407a8
 - id: built-6a
@@ -110,7 +106,7 @@
   source: 'docs/site/index.md#How it works'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: built-9a
-  text: 'Every release is signed: the image, the charts and the command line tool downloads.'
+  text: 'The image, the charts and the command line tool downloads all carry a signature.'
   source: 'docs/site/operator/supply-chain.md:22'
   checked_at: a39946a3957e8e71c107c6dac375f436887407a8
 - id: ep1-n
@@ -154,7 +150,7 @@
   source: 'docs/site/videos.md'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: tested-1a
-  text: 'A release is not published unless install-and-use tests pass on kind clusters.'
+  text: 'Nothing is published unless install-and-use tests pass on kind clusters.'
   source: 'docs/site/technical-preview.md:66'
   checked_at: a39946a3957e8e71c107c6dac375f436887407a8
 - id: stores-1
@@ -162,7 +158,7 @@
   source: 'docs/site/operator/security-threat-model.md:82'
   checked_at: a39946a3957e8e71c107c6dac375f436887407a8
 - id: limit-2
-  text: 'It runs as one pod, so it cannot be made highly available today.'
+  text: 'It is a single pod, so it cannot be made highly available today.'
   source: 'docs/site/technical-preview.md:46'
   checked_at: a39946a3957e8e71c107c6dac375f436887407a8
 - id: limit-4
@@ -206,7 +202,7 @@
   source: 'website/public/index.html'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: appsets-1
-  text: 'Already use ApplicationSets? Sharko adds a page to pick add-ons for each cluster,'
+  text: 'Sharko adds a page to pick add-ons for each cluster,'
   source: 'docs/site/user-guide/clusters.md:216'
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
 - id: appsets-2
@@ -218,7 +214,7 @@
   source: 'docs/site/user-guide/clusters.md:197'
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
 - id: rec-tag
-  text: 'Recorded on 4.0'
+  text: 'Recorded on Sharko 4.0.'
   source: 'docs/site/videos.md:11'
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
 - id: ba-1
@@ -238,18 +234,22 @@
   source: 'docs/site/getting-started/try-on-your-laptop.md:3'
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
 - id: band-what
-  text: 'Deploys the same add-ons across many clusters from one place. Built on ArgoCD.'
+  text: 'Deploys the same add-ons across many clusters from one place.'
   source: 'README.md:22'
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
 - id: band-for
-  text: 'Platform engineering and internal developer platforms (IDP). Your portal, Terraform or a pipeline can ask for add-ons through the REST API.'
+  text: 'Platform teams. Your portal, Terraform or a pipeline can ask for add-ons through the REST API.'
   source: 'README.md:32'
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
 - id: band-why
-  text: 'Git stays the source of truth, and every change is reviewed. Nobody has to learn the repo layout or edit YAML by hand.'
+  text: 'Git stays the source of truth, and every change is reviewed. Nobody has to learn the repo layout.'
   source: 'docs/site/architecture/overview.md:278'
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
 - id: dg-hub
-  text: 'ArgoCD runs on one cluster; Sharko connects the others.'
-  source: 'docs/site/index.md:60'
+  text: 'ArgoCD runs on one cluster. Sharko registers the other clusters with it,'
+  source: 'docs/site/user-guide/clusters.md:30'
+  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
+- id: dg-hub-2
+  text: 'or adopts connections that already exist.'
+  source: 'docs/site/user-guide/clusters.md:32'
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15

@@ -61,11 +61,9 @@
 <section class="hero" aria-labelledby="hero-h">
   <div class="wrap hero-grid">
     <div class="hero-copy">
-      <h1 id="hero-h" data-claim="hero-title">Kubernetes add&#8209;ons, managed through Git</h1>
+      <h1 id="hero-h" data-claim="hero-title">Kubernetes add&#8209;ons on ArgoCD, managed through Git</h1>
       <div class="btns">
         <a class="btn btn-main" href="#quick-start">Quick start</a>
-        <a class="btn btn-alt" href="https://docs.sharko.dev/en/latest/">Docs</a>
-        <a class="btn btn-alt" href="https://github.com/MoranWeissman/sharko">GitHub</a>
       </div>
       <p class="meta"><span class="tag"><span data-claim="hero-open">Open source</span> &middot; <span data-claim="hero-license">Apache-2.0</span> &middot; <span data-claim="hero-version">v4.2.1</span></span></p>
     </div>
@@ -92,15 +90,15 @@
     <ul class="what-list">
       <li>
         <span class="what-tile"><svg class="what-ico" viewBox="0 0 48 48" width="44" height="44" aria-hidden="true" focusable="false"><path d="M12 28.5l6.5 3.75v7.5l-6.5 3.75l-6.5-3.75v-7.5z"/><path d="M26 28.5l6.5 3.75v7.5l-6.5 3.75l-6.5-3.75v-7.5z"/><path d="M40 28.5l6.5 3.75v7.5l-6.5 3.75l-6.5-3.75v-7.5z"/><path d="M19 16.5l6.5 3.75v7.5l-6.5 3.75l-6.5-3.75v-7.5z"/><rect class="acc" x="28" y="5" width="14" height="14" rx="3"/><path d="M35 8.5v7M31.5 12h7"/></svg></span>
-        <div class="what-t"><h2>What it does</h2><p data-claim="band-what">Deploys the same add&#8209;ons across many clusters from one place. Built on ArgoCD.</p></div>
+        <div class="what-t"><h2>What it does</h2><p data-claim="band-what">Deploys the same add&#8209;ons across many clusters from one place.</p></div>
       </li>
       <li>
         <span class="what-tile"><svg class="what-ico" viewBox="0 0 48 48" width="44" height="44" aria-hidden="true" focusable="false"><rect x="4" y="6" width="40" height="36" rx="5"/><path d="M4 14.5h40"/><path d="M8.5 10.2h.01M12.5 10.2h.01"/><rect x="8" y="20" width="9" height="16" rx="2"/><path d="M8 24.5h9"/><path d="M21.5 25l4 4-4 4M27.5 34h3.5"/><path d="M36 22.5c-2 0-2.5 1-2.5 3v2c0 1.2-.8 1.8-1.8 1.8 1 0 1.8.6 1.8 1.8v2c0 2 .5 3 2.5 3M41 22.5c2 0 2.5 1 2.5 3v2c0 1.2.8 1.8 1.8 1.8-1 0-1.8.6-1.8 1.8v2c0 2-.5 3-2.5 3" transform="translate(-2.5 0) scale(.92 1) translate(3 0)"/></svg></span>
-        <div class="what-t"><h2>Made for</h2><p data-claim="band-for">Platform engineering and internal developer platforms (IDP). Your portal, Terraform or a pipeline can ask for add&#8209;ons through the REST API.</p></div>
+        <div class="what-t"><h2>Made for</h2><p data-claim="band-for">Platform teams. Your portal, Terraform or a pipeline can ask for add&#8209;ons through the REST API.</p></div>
       </li>
       <li>
         <span class="what-tile"><svg class="what-ico" viewBox="0 0 48 48" width="44" height="44" aria-hidden="true" focusable="false"><path d="M7 5h16l8 8v30H7z"/><path d="M23 5v8h8"/><path d="M12 26l4 4 8-8.5"/><path d="M33 42l1.6-5.2 8.4-8.4 3.6 3.6-8.4 8.4z"/><path d="M30 46L47 24" class="slash"/></svg></span>
-        <div class="what-t"><h2>Why a tool writes the YAML</h2><p data-claim="band-why">Git stays the source of truth, and every change is reviewed. Nobody has to learn the repo layout or edit YAML by hand.</p></div>
+        <div class="what-t"><h2>No hand-written YAML</h2><p data-claim="band-why">Git stays the source of truth, and every change is reviewed. Nobody has to learn the repo layout.</p></div>
       </li>
     </ul>
   </div>
@@ -135,14 +133,16 @@
         </div>
       </div>
 
+      <div class="dg-lower">
+      <div class="dg-lower-text">
       <ol class="dg-steps">
         <li><span data-claim="dg-s1">You pick an add-on and a cluster.</span></li>
         <li><span data-claim="dg-s2">Sharko opens a pull request.</span></li>
         <li><span data-claim="dg-s3">You review and merge it.</span></li>
         <li><span data-claim="dg-s4">ArgoCD installs it on that cluster only.</span></li>
       </ol>
-      <p class="dg-note"><span data-claim="dg-hub">ArgoCD runs on one cluster; Sharko connects the others.</span> <span data-claim="dg-note-2">Auto-merge is off by default.</span></p>
-    </figure>
+      <p class="dg-note"><span data-claim="dg-hub">ArgoCD runs on one cluster. Sharko registers the other clusters with it,</span> <span data-claim="dg-hub-2">or adopts connections that already exist.</span> <span data-claim="dg-note-2">Auto-merge is off by default.</span></p>
+      </div>
 
     <div class="dg-pr" role="group" aria-labelledby="dg-pr-h">
       <div class="dg-pr-top">
@@ -160,7 +160,9 @@
 ><span class="ctx">          enabled: true</span></code></pre>
       <p class="dg-pr-cap"><span data-claim="dg-pr-cap-2">The first time an add-on goes on a cluster, the pull request also adds a values file for it.</span></p>
     </div>
-    <p class="more-link"><a class="more" href="https://docs.sharko.dev/en/latest/architecture/repo-structure/">Read more: what is in the repo</a></p>
+      </div>
+    </figure>
+    <p class="more-link"><a class="more" href="https://docs.sharko.dev/en/latest/architecture/repo-structure/">What is in the repo</a></p>
   </div>
   <svg class="edge to-raised" viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="fill" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 C1400,50 1600,10 1800,30 L1800,60 L0,60 Z"/><path class="hi" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 C1400,50 1600,10 1800,30"/></svg>
 </section>
@@ -169,19 +171,18 @@
 <section class="band raised" id="why" aria-labelledby="why-h">
   <div class="wrap split">
     <div class="text prose">
-      <h2 id="why-h">Why use Sharko</h2>
-      <p class="appsets"><span data-claim="appsets-1">Already use ApplicationSets? Sharko adds a page to pick add-ons for each cluster,</span> <span data-claim="appsets-2">a commit that names who asked, a curated add-on catalog,</span> <span data-claim="appsets-3">and the health of each cluster in one place.</span></p>
-      <p class="more-link"><a class="more" href="https://docs.sharko.dev/en/latest/operator/takeover-playbook/">Read more: take over clusters that already run add-ons</a></p>
-      <p class="more-link"><a class="more" href="https://docs.sharko.dev/en/latest/user-guide/comparison/">Read more: Sharko compared with hand-built ApplicationSets</a></p>
+      <h2 id="why-h">Already use ApplicationSets?</h2>
+      <p class="appsets"><span data-claim="appsets-1">Sharko adds a page to pick add-ons for each cluster,</span> <span data-claim="appsets-2">a commit that names who asked, a curated add-on catalog,</span> <span data-claim="appsets-3">and the health of each cluster in one place.</span></p>
+      <p class="more-link more-row"><a class="more" href="https://docs.sharko.dev/en/latest/user-guide/comparison/">Sharko compared with hand-built ApplicationSets</a> <a class="more" href="https://docs.sharko.dev/en/latest/operator/takeover-playbook/">Moving a running fleet to Sharko</a></p>
     </div>
     <div class="media">
       <ul class="stops dots">
-        <li><h3>Works with the ArgoCD you run</h3><p><span data-claim="does-11">Sharko can work with an ArgoCD you already run, without taking over what is already there.</span></p></li>
-        <li><h3>You can stop any time</h3><p><span data-claim="does-8">If you stop using Sharko, ArgoCD keeps running everything. There is nothing to export.</span></p></li>
+        <li><h3>Fits the ArgoCD you run</h3><p><span data-claim="does-11">Sharko joins it as a guest and never takes ownership.</span></p></li>
+        <li><h3>You can stop any time</h3><p><span data-claim="does-8">ArgoCD keeps running everything. There is nothing to export.</span></p></li>
       </ul>
     </div>
   </div>
-  <svg class="edge to-bg" viewBox="300 0 1200 60" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="fill" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 L1200,60 L0,60 Z"/><path class="hi" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30"/></svg>
+  <svg class="edge to-bg" viewBox="300 0 1200 60" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="fill" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 C1400,50 1600,10 1800,30 L1800,60 L0,60 Z"/><path class="hi" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 C1400,50 1600,10 1800,30"/></svg>
 </section>
 
 <!-- 4. The real app -->
@@ -202,7 +203,7 @@
       </figure>
       <figure class="shot shot-c">
         <a class="shot-link" href="img/app-cluster-detail.webp" aria-label="Open the cluster page picture at full size"><img src="img/app-cluster-detail.webp" width="1000" height="625" loading="lazy" decoding="async" alt="The Sharko page for one cluster, prod-eu, in demo mode. It shows the cluster is connected, and a table lists its four add-ons, cert-manager, external-dns, kube-prometheus-stack and metrics-server, all healthy."></a>
-        <figcaption><span data-claim="app-cap-clusters">One cluster's page: its connection, and the health of each add-on.</span></figcaption>
+        <figcaption><span data-claim="app-cap-clusters">One cluster's page: its connection and its add-ons.</span></figcaption>
       </figure>
     </div>
   </div>
@@ -214,31 +215,32 @@
   <div class="wrap">
     <div class="prose">
       <h2 id="videos-h">Videos</h2>
+      <p><span data-claim="rec-tag">Recorded on Sharko 4.0.</span></p>
     </div>
     <ol class="eps">
-      <li><a href="https://www.youtube.com/watch?v=i4k-v_CWi1I"><span class="ep-n" data-claim="ep1-n">Episode 1</span><span class="ep-t" data-claim="ep1-t">What is Sharko?</span><span class="rec" data-claim="rec-tag">Recorded on 4.0</span><span class="sr-only">. Watch on YouTube</span></a></li>
-      <li><a href="https://www.youtube.com/watch?v=x3V-5r-LBwM"><span class="ep-n" data-claim="ep2-n">Episode 2</span><span class="ep-t" data-claim="ep2-t">Install Sharko from zero: ArgoCD, setup wizard and first cluster</span><span class="rec" data-claim="rec-tag">Recorded on 4.0</span><span class="sr-only">. Watch on YouTube</span></a></li>
-      <li><a href="https://www.youtube.com/watch?v=4d-ZIrhXjOE"><span class="ep-n" data-claim="ep3-n">Episode 3</span><span class="ep-t" data-claim="ep3-t">Adopt a cluster ArgoCD already knows, without breaking apps</span><span class="rec" data-claim="rec-tag">Recorded on 4.0</span><span class="sr-only">. Watch on YouTube</span></a></li>
-      <li><a href="https://www.youtube.com/watch?v=4773NKTR1rA"><span class="ep-n" data-claim="ep4-n">Episode 4</span><span class="ep-t" data-claim="ep4-t">Connect clusters with AWS Secrets Manager and a real EKS cluster</span><span class="rec" data-claim="rec-tag">Recorded on 4.0</span><span class="sr-only">. Watch on YouTube</span></a></li>
-      <li><a href="https://www.youtube.com/watch?v=0lyDcELtMTs"><span class="ep-n" data-claim="ep5-n">Episode 5</span><span class="ep-t" data-claim="ep5-t">Four ways a cluster connection breaks, and what Sharko does</span><span class="rec" data-claim="rec-tag">Recorded on 4.0</span><span class="sr-only">. Watch on YouTube</span></a></li>
+      <li><a href="https://www.youtube.com/watch?v=i4k-v_CWi1I"><span class="ep-n" data-claim="ep1-n">Episode 1</span><span class="ep-t" data-claim="ep1-t">What is Sharko?</span><span class="sr-only">. Watch on YouTube</span></a></li>
+      <li><a href="https://www.youtube.com/watch?v=x3V-5r-LBwM"><span class="ep-n" data-claim="ep2-n">Episode 2</span><span class="ep-t" data-claim="ep2-t">Install Sharko from zero: ArgoCD, setup wizard and first cluster</span><span class="sr-only">. Watch on YouTube</span></a></li>
+      <li><a href="https://www.youtube.com/watch?v=4d-ZIrhXjOE"><span class="ep-n" data-claim="ep3-n">Episode 3</span><span class="ep-t" data-claim="ep3-t">Adopt a cluster ArgoCD already knows, without breaking apps</span><span class="sr-only">. Watch on YouTube</span></a></li>
+      <li><a href="https://www.youtube.com/watch?v=4773NKTR1rA"><span class="ep-n" data-claim="ep4-n">Episode 4</span><span class="ep-t" data-claim="ep4-t">Connect clusters with AWS Secrets Manager and a real EKS cluster</span><span class="sr-only">. Watch on YouTube</span></a></li>
+      <li><a href="https://www.youtube.com/watch?v=0lyDcELtMTs"><span class="ep-n" data-claim="ep5-n">Episode 5</span><span class="ep-t" data-claim="ep5-t">Four ways a cluster connection breaks, and what Sharko does</span><span class="sr-only">. Watch on YouTube</span></a></li>
     </ol>
   </div>
-  <svg class="edge to-bg" viewBox="300 0 1200 60" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="fill" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 L1200,60 L0,60 Z"/><path class="hi" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30"/></svg>
+  <svg class="edge to-bg" viewBox="300 0 1200 60" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="fill" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 C1400,50 1600,10 1800,30 L1800,60 L0,60 Z"/><path class="hi" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 C1400,50 1600,10 1800,30"/></svg>
 </section>
 
 <!-- 6. How it is built, and before you install -->
 <section class="band" id="built" aria-labelledby="built-h">
   <div class="wrap split">
     <div class="text prose">
-      <h2 id="built-h">How it is built</h2>
-      <p><span data-claim="record-1">Sharko has no database of its own.</span> <a class="more" href="https://docs.sharko.dev/en/latest/architecture/overview/">Read more: how it is built</a></p>
-      <p><span data-claim="stores-1">Add-on secrets come from AWS Secrets Manager or Kubernetes Secrets.</span></p>
+      <h2 id="built-h">What is inside</h2>
+      <p><span data-claim="record-1">Sharko has no database of its own.</span> <span data-claim="stores-1">Add-on secrets come from AWS Secrets Manager or Kubernetes Secrets.</span></p>
+      <p class="more-link"><a class="more" href="https://docs.sharko.dev/en/latest/architecture/overview/">The architecture in full</a></p>
     </div>
     <div class="media">
       <ul class="stops dots">
-        <li><h3>Small files in Git</h3><p><span data-claim="built-6b">Your repo holds only small data files.</span> <span data-claim="built-6a">The engine is one Helm chart that turns your files into ArgoCD apps.</span></p></li>
-        <li><h3>Signed releases</h3><p><span data-claim="built-9a">Every release is signed: the image, the charts and the command line tool downloads.</span> <a class="more" href="https://docs.sharko.dev/en/latest/operator/supply-chain/">Read more: check a signature yourself</a></p></li>
-        <li><h3>Tested before every release</h3><p><span data-claim="tested-1a">A release is not published unless install-and-use tests pass on kind clusters.</span></p></li>
+        <li><h3>Small files in Git</h3><p><span data-claim="built-6a">The engine is one Helm chart that turns your files into ArgoCD apps.</span></p></li>
+        <li><h3>Signed releases</h3><p><span data-claim="built-9a">The image, the charts and the command line tool downloads all carry a signature.</span> <a class="more" href="https://docs.sharko.dev/en/latest/operator/supply-chain/">Check a signature yourself</a></p></li>
+        <li><h3>Tested before every release</h3><p><span data-claim="tested-1a">Nothing is published unless install-and-use tests pass on kind clusters.</span></p></li>
       </ul>
     </div>
   </div>
@@ -250,11 +252,11 @@
   <div class="wrap prose">
     <h2 id="limits-h">Before you install</h2>
     <ul class="limits">
-      <li><span data-claim="limit-1">One Sharko is for one team, one ArgoCD and one add-ons repo.</span> <span data-claim="limit-2">It runs as one pod, so it cannot be made highly available today.</span></li>
+      <li><span data-claim="limit-1">Each Sharko serves one team, one ArgoCD and one add-ons repo.</span> <span data-claim="limit-2">It is a single pod, so it cannot be made highly available today.</span></li>
       <li><span data-claim="lim-5a">Sign-in is local users and API keys only.</span> <span data-claim="lim-5b">There is no SSO, SAML or OIDC yet.</span> <span data-claim="limit-4">Everyone who can sign in can see every cluster.</span></li>
-      <li><span data-claim="ba-1">Sharko holds the logins for your clusters, the same ones ArgoCD holds, and it can write to your add-ons repo.</span> <span data-claim="ba-2">Keep its namespace locked down.</span> <span data-claim="ba-3">No outside security review has been done yet.</span> <a href="https://docs.sharko.dev/en/latest/operator/security/">How Sharko protects them</a></li>
+      <li><span data-claim="ba-1">Sharko holds the logins for your clusters, the same ones ArgoCD holds, and it can write to your add-ons repo.</span> <span data-claim="ba-2">Keep its namespace locked down.</span> <span data-claim="ba-3">No outside security review has been done yet.</span> <a class="more" href="https://docs.sharko.dev/en/latest/operator/security/">How Sharko protects the logins</a></li>
     </ul>
-    <p><a href="https://docs.sharko.dev/en/latest/technical-preview/">The current limits, in full</a></p>
+    <p class="more-link"><a class="more" href="https://docs.sharko.dev/en/latest/technical-preview/">The current limits, in full</a></p>
   </div>
   <svg class="edge to-bg" viewBox="300 0 1200 60" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="fill" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 C1400,50 1600,10 1800,30 L1800,60 L0,60 Z"/><path class="hi" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 C1400,50 1600,10 1800,30"/></svg>
 </section>
@@ -265,7 +267,7 @@
     <div class="prose">
       <h2 id="qs-h">Quick start</h2>
       <p><span data-claim="qs-1">You need a Kubernetes cluster with ArgoCD on it, plus Helm 3 and kubectl.</span> <span data-claim="qs-3">You also need a Git repo on GitHub.com, Azure DevOps or Gitea.</span></p>
-      <p><span data-claim="qs-new">New to ArgoCD? You can try Sharko first on your own computer, with kind. That setup is for learning and testing only.</span> <a class="more" href="https://docs.sharko.dev/en/latest/getting-started/try-on-your-laptop/">Read more: try it on your laptop</a></p>
+      <p><span data-claim="qs-new">New to ArgoCD? You can try Sharko first on your own computer, with kind. That setup is for learning and testing only.</span> <a class="more" href="https://docs.sharko.dev/en/latest/getting-started/try-on-your-laptop/">Try it on your laptop</a></p>
     </div>
     <div class="steps-code">
       <div>
@@ -284,14 +286,14 @@
         <p class="code-label" id="qs-l3">Then, open the web page</p>
         <div class="code"><pre data-verify="sharko-port-forward" tabindex="0" aria-labelledby="qs-l3">kubectl port-forward svc/sharko 8080:80 -n sharko
 </pre><button class="copy" type="button" aria-label="Copy the port-forward command"><span class="copy-text">Copy</span></button></div>
-        <p class="muted"><code>http://localhost:8080</code></p>
+        <p class="open"><code>http://localhost:8080</code></p>
       </div>
     </div>
     <ul class="after">
       <li data-claim="qs-2a">After the three commands, log in as <code>admin</code> with the password from the second one.</li>
       <li data-claim="qs-2b">Sharko first asks you to pick a new password. Then a setup wizard asks for your Git and ArgoCD details.</li>
     </ul>
-    <p class="more-link"><a href="https://docs.sharko.dev/en/latest/getting-started/quickstart/">The full quick start, with every step</a></p>
+    <p class="more-link"><a class="more" href="https://docs.sharko.dev/en/latest/getting-started/quickstart/">The full quick start, with every step</a></p>
     <p class="sr-only" role="status" id="copy-status"></p>
   </div>
   <svg class="edge to-raised" viewBox="300 0 1200 60" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path class="fill" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 C1400,50 1600,10 1800,30 L1800,60 L0,60 Z"/><path class="hi" d="M0,30 C200,50 400,10 600,30 C800,50 1000,10 1200,30 C1400,50 1600,10 1800,30"/></svg>
@@ -303,8 +305,6 @@
     <div class="foot-brand"><img src="img/icon-64.webp" width="32" height="32" alt=""><span>Sharko</span></div>
     <nav aria-label="Footer">
       <ul class="foot-links">
-        <li><a href="https://github.com/MoranWeissman/sharko">GitHub</a></li>
-        <li><a href="https://docs.sharko.dev/en/latest/">Docs</a></li>
         <li><a href="https://docs.sharko.dev/en/latest/videos/">Videos</a></li>
         <li><a href="https://github.com/MoranWeissman/sharko/releases">Releases</a></li>
         <li><a href="https://github.com/MoranWeissman/sharko/blob/main/LICENSE" data-claim="foot-license">License (Apache-2.0)</a></li>
