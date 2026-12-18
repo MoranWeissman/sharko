@@ -238,7 +238,9 @@
   source: 'README.md:22'
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
 - id: band-for
-  text: 'Platform teams. Your portal, Terraform or a pipeline can ask for add-ons through the REST API.'
+  text: 'Platform engineering and internal developer platforms (IDP). Your portal, Terraform or a pipeline can ask for add-ons through the REST API.'
+  # Also backed by: README.md:66 (API keys for Backstage, Terraform, CI/CD), README.md:165 (Backstage / Port.io / Terraform),
+  # docs/site/architecture/overview.md:11 (Backstage / Port.io) and :33 (every consumer uses the same API).
   source: 'README.md:32'
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
 - id: band-why
