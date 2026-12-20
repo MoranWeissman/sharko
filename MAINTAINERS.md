@@ -8,9 +8,9 @@ issues, and the responsibility to review and merge pull requests.
 
 | Name           | GitHub                                            | Email                       | Role         |
 | -------------- | ------------------------------------------------- | --------------------------- | ------------ |
-| [Moran Weissman](LINKEDIN_URL) | [@MoranWeissman](https://github.com/MoranWeissman) | sharko.maintainer@gmail.com | Lead / BDFL  |
+| [Moran Weissman](https://www.linkedin.com/in/moran-weissman/) | [@MoranWeissman](https://github.com/MoranWeissman) | sharko.maintainer@gmail.com | Lead / BDFL  |
 
-<!-- TODO(owner): replace LINKEDIN_URL with your LinkedIn profile URL -->
+
 
 ## Emeritus Maintainers
 

@@ -535,7 +535,7 @@ func checkOneLink(t testing.TB, root string, pg *page, n *node, attr, v string, 
 		}
 		return
 	}
-	if v == "LINKEDIN_URL" || strings.HasSuffix(v, "NEW_INTRO_VIDEO_ID") {
+	if strings.HasSuffix(v, "NEW_INTRO_VIDEO_ID") {
 		// TODO(owner) placeholders, to be replaced before launch (see the comments next to them in index.html)
 		return
 	}
