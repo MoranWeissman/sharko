@@ -1,0 +1,132 @@
+1
+00:00:00,320 --> 00:00:01,625
+This is Sharko.
+
+2
+00:00:01,626 --> 00:00:03,859
+It's an open source tool for platform teams,
+
+3
+00:00:03,860 --> 00:00:07,150
+and it manages Kubernetes add-ons on ArgoCD.
+
+4
+00:00:07,794 --> 00:00:10,684
+Platform teams want add-ons to be self-service.
+
+5
+00:00:10,685 --> 00:00:14,244
+But with GitOps, every change is a YAML file in Git.
+
+6
+00:00:14,245 --> 00:00:16,812
+So someone edits those files by hand...
+
+7
+00:00:16,813 --> 00:00:19,020
+or writes scripts that do it for them.
+
+8
+00:00:19,507 --> 00:00:22,935
+Sharko puts an API in front of your GitOps repo.
+
+9
+00:00:22,936 --> 00:00:25,151
+Your automation calls the API.
+
+10
+00:00:25,152 --> 00:00:28,134
+Your team uses the CLI, or the web app.
+
+11
+00:00:28,135 --> 00:00:30,238
+All three work the same way.
+
+12
+00:00:30,239 --> 00:00:31,745
+Sharko checks the change,
+
+13
+00:00:31,746 --> 00:00:33,059
+shows you what will change,
+
+14
+00:00:33,060 --> 00:00:34,690
+and opens a pull request.
+
+15
+00:00:35,248 --> 00:00:37,211
+Here's where it really pays off.
+
+16
+00:00:37,212 --> 00:00:38,282
+Upgrades.
+
+17
+00:00:38,283 --> 00:00:40,369
+Sharko shows you every add-on's version,
+
+18
+00:00:40,370 --> 00:00:42,130
+on every cluster.
+
+19
+00:00:42,234 --> 00:00:43,769
+Pick a new version of cert-manager,
+
+20
+00:00:43,770 --> 00:00:46,235
+and Sharko analyzes it first.
+
+21
+00:00:46,236 --> 00:00:47,969
+It shows the release notes you'd skip,
+
+22
+00:00:47,970 --> 00:00:49,982
+and the settings that change.
+
+23
+00:00:49,983 --> 00:00:53,220
+Then one call upgrades it on all your clusters...
+
+24
+00:00:53,221 --> 00:00:54,905
+in one pull request.
+
+25
+00:00:54,906 --> 00:00:56,478
+You review it, merge it,
+
+26
+00:00:56,479 --> 00:00:59,380
+and ArgoCD rolls it out everywhere.
+
+27
+00:00:59,650 --> 00:01:00,667
+There's more.
+
+28
+00:01:00,668 --> 00:01:03,311
+A catalog of checked, signed add-ons.
+
+29
+00:01:03,312 --> 00:01:05,497
+Secrets delivered to your clusters.
+
+30
+00:01:05,498 --> 00:01:06,783
+And no lock-in:
+
+31
+00:01:06,784 --> 00:01:09,520
+remove Sharko, and your add-ons keep running.
+
+32
+00:01:09,835 --> 00:01:12,244
+Sharko is free and open source.
+
+33
+00:01:12,245 --> 00:01:14,620
+Get started at sharko.dev.
+

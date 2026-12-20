@@ -1,0 +1,7 @@
+## Script v4 (Max, [conversational tone], ~235 words, ~90 s)
+1 Title: "This is Sharko. It's an open source tool for platform teams, and it manages Kubernetes add-ons on ArgoCD."
+2 Problem: "Platform teams want add-ons to be self-service. But with GitOps, every change is a YAML file in Git. So someone edits those files by hand... or writes scripts that do it for them."
+3 How: "Sharko puts an API in front of your GitOps repo. Your automation calls the API. Your team uses the CLI, or the web app. All three work the same way. Sharko checks the change, shows you what will change, and opens a pull request."
+4 Demo (upgrade): "Here's where it really pays off: upgrades. Sharko shows you every add-on's version, on every cluster. Pick a new version of cert-manager, and Sharko analyzes it first. It shows the release notes you'd skip, and the settings that change. Then one call upgrades it on all your clusters... in one pull request. You review it, merge it, and ArgoCD rolls it out everywhere."
+5 And more: "There's more. A catalog of checked, signed add-ons. Secrets delivered to your clusters. And no lock-in: remove Sharko, and your add-ons keep running."
+6 End: "Sharko is free and open source. Get started at sharko dot dev."
