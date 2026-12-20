@@ -90,13 +90,17 @@ Open [http://localhost:8080](http://localhost:8080) and log in with `admin` / `a
 
 ## Videos
 
+- **Sharko in 76 seconds** (the intro, recorded on Sharko 4.2). [Watch on YouTube](https://www.youtube.com/watch?v=NEW_INTRO_VIDEO_ID) <!-- TODO(owner): replace NEW_INTRO_VIDEO_ID -->
+
+Deep-dive series, recorded on Sharko 4.0:
+
 - **Episode 1, What is Sharko?** [Watch on YouTube](https://www.youtube.com/watch?v=i4k-v_CWi1I)
 - **Episode 2, Install Sharko from zero: ArgoCD, setup wizard and first cluster.** [Watch on YouTube](https://www.youtube.com/watch?v=x3V-5r-LBwM)
 - **Episode 3, Adopt a cluster ArgoCD already knows, without breaking apps.** [Watch on YouTube](https://www.youtube.com/watch?v=4d-ZIrhXjOE)
 - **Episode 4, Connect clusters with AWS Secrets Manager and a real EKS cluster.** [Watch on YouTube](https://www.youtube.com/watch?v=4773NKTR1rA)
 - **Episode 5, Four ways a cluster connection breaks, and what Sharko does.** [Watch on YouTube](https://www.youtube.com/watch?v=0lyDcELtMTs)
 
-The videos were recorded on earlier 4.0 builds, so a few screens may look a little different.
+The deep-dive episodes were recorded on earlier 4.0 builds, so a few screens may look a little different.
 
 ## Getting started on a cluster
 
@@ -331,6 +335,8 @@ Sharko is an open project that follows CNCF-style governance and community conve
 | [ADOPTERS.md](ADOPTERS.md) | Organizations using Sharko — add yours! |
 
 Questions, ideas and design talk go to [GitHub Discussions](https://github.com/MoranWeissman/sharko/discussions). Bug reports and feature requests go to the [issue tracker](https://github.com/MoranWeissman/sharko/issues/new/choose). For security issues, follow [SECURITY.md](SECURITY.md) — please do not file security reports as public issues.
+
+Sharko is created and maintained by [Moran Weissman](LINKEDIN_URL). See [MAINTAINERS.md](MAINTAINERS.md). <!-- TODO(owner): replace LINKEDIN_URL with your LinkedIn profile URL -->
 
 This project is built with the help of AI coding agents — see [Developing with AI](docs/site/developer-guide/developing-with-ai.md) and [CONTRIBUTING.md](CONTRIBUTING.md#ai-agent-collaborators). The AI workflow skills under `.claude/skills/bmad-*` come from the [BMAD-METHOD](https://github.com/bmad-code-org/BMAD-METHOD) project (MIT license, BMad Code, LLC) — see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 

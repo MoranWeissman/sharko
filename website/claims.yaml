@@ -109,6 +109,14 @@
   text: 'Covers the image, the charts and the command line tool downloads.'
   source: 'docs/site/operator/supply-chain.md:22'
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
+- id: ep0-n
+  text: 'Intro'
+  source: 'docs/site/videos.md:5'
+  checked_at: 9380b12d47508515445d56aaeffbfe8a2c6a03e5
+- id: ep0-t
+  text: 'Sharko in 76 seconds'
+  source: 'docs/site/videos.md:5'
+  checked_at: 9380b12d47508515445d56aaeffbfe8a2c6a03e5
 - id: ep1-n
   text: 'Episode 1'
   source: 'docs/site/videos.md'
@@ -214,9 +222,13 @@
   source: 'docs/site/user-guide/clusters.md:197'
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
 - id: rec-tag
-  text: 'Recorded on Sharko 4.0.'
-  source: 'docs/site/videos.md:11'
-  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
+  text: 'The intro is recorded on Sharko 4.2. The deep-dive episodes are recorded on Sharko 4.0.'
+  source: 'docs/site/videos.md:7'
+  checked_at: 9380b12d47508515445d56aaeffbfe8a2c6a03e5
+- id: foot-credit
+  text: 'Created and maintained by'
+  source: 'MAINTAINERS.md:11'
+  checked_at: 9380b12d47508515445d56aaeffbfe8a2c6a03e5
 - id: ba-1
   text: 'Sharko holds the same cluster logins as ArgoCD and can write to your add-ons repo.'
   source: 'docs/site/technical-preview.md:289'
