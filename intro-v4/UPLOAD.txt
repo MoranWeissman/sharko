@@ -19,7 +19,7 @@ GitHub: https://github.com/MoranWeissman/sharko
 Sharko is a technical preview: try it on test or staging clusters first.
 What we tested and the current limits: https://docs.sharko.dev/en/latest/technical-preview/
 
-Made by Moran Weissman · LINKEDIN_URL (TODO: owner fills in the LinkedIn profile URL)
+Made by Moran Weissman · https://www.linkedin.com/in/moran-weissman/
 
 TAGS
 Sharko, Kubernetes, ArgoCD, GitOps, platform engineering, internal developer platform, Helm, add-ons, cert-manager, open source
