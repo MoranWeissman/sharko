@@ -1,4 +1,4 @@
-## Script v4 (Max, [conversational tone], ~235 words, ~90 s)
+## Script v4 (Max, [conversational tone], ~235 words, 76 s)
 1 Title: "This is Sharko. It's an open source tool for platform teams, and it manages Kubernetes add-ons on ArgoCD."
 2 Problem: "Platform teams want add-ons to be self-service. But with GitOps, every change is a YAML file in Git. So someone edits those files by hand... or writes scripts that do it for them."
 3 How: "Sharko puts an API in front of your GitOps repo. Your automation calls the API. Your team uses the CLI, or the web app. All three work the same way. Sharko checks the change, shows you what will change, and opens a pull request."

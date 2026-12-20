@@ -7,16 +7,19 @@ Sharko is a free, open source tool for platform teams. It manages Kubernetes add
 Your automation calls Sharko's API. Your team uses the CLI or the web app. All three work the same way: Sharko checks the change, shows what will change, and opens a pull request in Git. Nobody edits YAML by hand, and ArgoCD still does the deploy.
 
 In this video:
-0:00 What Sharko is
-0:07 The problem: GitOps means editing YAML by hand
+0:00 What Sharko is, and the problem
 0:19 How it works: API, CLI and web app, one pull request
 0:35 Demo: upgrade cert-manager on all clusters in one pull request
-0:59 More: signed add-on catalog, secrets, no lock-in
-1:09 Get started
+0:59 More: signed catalog, secrets, no lock-in
 
 Get started: https://sharko.dev
 Docs: https://docs.sharko.dev
 GitHub: https://github.com/MoranWeissman/sharko
+
+Sharko is a technical preview: try it on test or staging clusters first.
+What we tested and the current limits: https://docs.sharko.dev/en/latest/technical-preview/
+
+Made by Moran Weissman · LINKEDIN_URL (TODO: owner fills in the LinkedIn profile URL)
 
 TAGS
 Sharko, Kubernetes, ArgoCD, GitOps, platform engineering, internal developer platform, Helm, add-ons, cert-manager, open source
