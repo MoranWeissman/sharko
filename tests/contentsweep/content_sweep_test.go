@@ -135,12 +135,10 @@ var emailPattern = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za
 // carries. The value is why each one is legitimate, so a reviewer can judge a
 // new entry instead of taking it on trust.
 var allowedEmailDomains = map[string]string{
-	"company.com":              "generic placeholder used by the test-authoring guidance under .claude/skills",
 	"example.com":              "reserved for documentation by RFC 2606; the project's default example address",
 	"github.com":               "the public code host this project is published on",
 	"gmail.com":                "the maintainer's own address, which every commit sign-off carries",
 	"ollama.internal":          "made-up host in the documented-examples test for the local model server address",
-	"test.com":                 "generic placeholder used by the test-authoring guidance under .claude/skills",
 	"users.noreply.github.com": "the code host's own no-reply domain, used by the bot commit identity",
 	"x.io":                     "short throwaway domain in the commit-attribution tests",
 }

@@ -162,6 +162,7 @@ nav:
   - Developer Guide:
     - Overview: developer-guide.md
     - Developing with AI: developer-guide/developing-with-ai.md
+    - How Sharko Was Built: developer-guide/how-sharko-was-built.md
     - 'Architecture & Design History': developer-guide/design-history.md
     - 'Security Review History': developer-guide/security-review-history.md
     - API Stability Contract: developer-guide/api-stability.md

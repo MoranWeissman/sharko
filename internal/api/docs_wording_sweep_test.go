@@ -460,7 +460,7 @@ func TestDocsWording_NoAuditTrailOnSharkoPages(t *testing.T) {
 	//
 	// This test walks README.md and docs/site/ (via docsGitRoots), so only
 	// files in those trees are included. Other legitimate uses outside those
-	// trees (SECURITY.md, .bmad/, docs/design/, ui/ code comments, .claude/skills/)
+	// trees (SECURITY.md, .bmad/, docs/design/, ui/ code comments)
 	// are not swept by this test.
 	auditTrailAllowed := map[string]string{
 		"docs/site/operator/auth-bypass.md": "means the reader's own audit trails, not Sharko's",

@@ -337,7 +337,7 @@ Questions, ideas and design talk go to [GitHub Discussions](https://github.com/M
 
 Sharko is created and maintained by [Moran Weissman](https://www.linkedin.com/in/moran-weissman/). See [MAINTAINERS.md](MAINTAINERS.md).
 
-This project is built with the help of AI coding agents — see [Developing with AI](docs/site/developer-guide/developing-with-ai.md) and [CONTRIBUTING.md](CONTRIBUTING.md#ai-agent-collaborators). The AI workflow skills under `.claude/skills/bmad-*` come from the [BMAD-METHOD](https://github.com/bmad-code-org/BMAD-METHOD) project (MIT license, BMad Code, LLC) — see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+This project is built with the help of AI coding agents — see [Developing with AI](docs/site/developer-guide/developing-with-ai.md) and [CONTRIBUTING.md](CONTRIBUTING.md#ai-agent-collaborators). For the story and the method, see [How Sharko was built](docs/site/developer-guide/how-sharko-was-built.md) and [docs/ai-workflow/](docs/ai-workflow/README.md). The planning skills come from the [BMAD-METHOD](https://github.com/bmad-code-org/BMAD-METHOD) project (MIT license, BMad Code, LLC). They are not stored in this repo — see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## License
 

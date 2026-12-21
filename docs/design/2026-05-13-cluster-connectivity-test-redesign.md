@@ -142,4 +142,4 @@ These are not blocking decisions — they are the things the V125-1-10 dev agent
 
 - V125 architectural TODOs (V125-1-9 / V125-1-8 / V125-1-7 tightening / V125-2 cleanup): `docs/design/2026-05-12-v125-architectural-todos.md`
 - Cluster reconciler + GitOps stance (architectural source-of-truth for ownership label, decision C "Sharko owns its solution," `argocdProvider` rationale): `docs/design/2026-05-11-cluster-secret-reconciler-and-gitops-stance.md`
-- Section 3 design (the existing pre-merge "PR Is the Gate" stance V125-1-8 supersedes): `docs/design/section-3-template-and-secrets.md`
+- Section 3 design (the existing pre-merge "PR Is the Gate" stance V125-1-8 supersedes): `docs/design/archive/section-3-template-and-secrets.md`
