@@ -31,9 +31,6 @@ is not on this page.
 The public history starts at version 4.0.5. The older work is described in the
 design documents and the release notes, not in Git history you can browse here.
 
-<!-- TODO(moran): confirm the date of v1.0.0 (the table uses the QA date from the V2 plan), and confirm v2.0.0 (release notes say 2026-06-03). -->
-<!-- TODO(moran): confirm how you want to describe the link between argocd-cluster-addons and Sharko. -->
-
 ## The method
 
 The maintainer plans first and builds second. The tools are:

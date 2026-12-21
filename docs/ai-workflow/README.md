@@ -52,8 +52,6 @@ Its commit message says what a walk of the product found, and that a review
 then found the first fix drifted from the settled design, so the change was
 reverted to match it.
 
-<!-- TODO(moran): when you approve the sample files, add them to docs/ai-workflow/examples/ and link them in the table above. -->
-
 ## The agent roster
 
 The role files live in the maintainer's local setup. This is what each agent is for.
@@ -73,16 +71,3 @@ The role files live in the maintainer's local setup. This is what each agent is 
 | docs-writer | Docs | User guides, API reference, design documents and the role files themselves. |
 | code-reviewer | Review | Looks for bugs, security problems and broken contracts. |
 | security-auditor | Security | Security sweep, forbidden content, authentication checks. |
-
-<!-- TODO(moran): approve the sanitized copies of the role files, then add them to docs/ai-workflow/agents/ and link each row. -->
-
-## Sample sprint artifacts
-
-<!-- TODO(moran): approve 2 or 3 sample artifacts (a plan, a story, a review or retrospective) and add them to docs/ai-workflow/examples/. -->
-
-## What worked and what didn't
-
-- TODO(moran): what worked.
-- TODO(moran): what did not work, and what you changed.
-- TODO(moran): where an agent got it wrong and a gate or a review caught it.
-- TODO(moran): what you would do differently.
