@@ -147,6 +147,10 @@ var docsWordingAllowedSentences = map[string]string{
 	"once when you create it and never again. Tokens expire after 90 days by": "" +
 		"the preview page's security section, describing the same token expiry default.",
 
+	"- **Episode 1, Sharko in 76 seconds** (the intro, recorded on Sharko 4.2). [Watch on YouTube](https://www.youtube.com/watch?v=AQlsBNjjACw)": "" +
+		"the title of the intro video, as it is on YouTube. The 76 seconds is the length of the video, " +
+		"not a promise about how long Sharko takes to do anything.",
+
 	"* The Dashboard polls every 30 seconds. The unified addon state cache uses the": "" +
 		"a compiled-in browser refresh interval, describing what the page in front of the reader " +
 		"is doing while they watch it. Not a background convergence interval, and not settable.",
