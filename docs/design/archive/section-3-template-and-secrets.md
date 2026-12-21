@@ -12,7 +12,7 @@ Each feature from the production `addons-appset.yaml` analyzed for OSS relevance
 
 **What it is:** Addons need secrets from external providers (API keys, license keys, certificates). Current production uses ESO to fetch from AWS SM and create K8s Secrets.
 
-**Decision:** The specific Datadog secret wiring is work-custom. But the GENERIC pattern — "addon needs secrets from a provider" — is valuable and becomes a Sharko core feature (see "Sharko Manages Remote Cluster Secrets" below). This replaces the need for ESO in most cases.
+**Decision:** The specific Datadog secret wiring is specific to one deployment. But the GENERIC pattern — "addon needs secrets from a provider" — is valuable and becomes a Sharko core feature (see "Sharko Manages Remote Cluster Secrets" below). This replaces the need for ESO in most cases.
 
 **OSS relevance:** HIGH — as a generic Sharko feature, not as Datadog-specific wiring.
 
@@ -46,7 +46,7 @@ Each feature from the production `addons-appset.yaml` analyzed for OSS relevance
 
 **What it is:** Deploy addons on dedicated node pools, separate from business workloads. Uses Karpenter tolerations and node selectors.
 
-**Decision:** Very custom to the specific work setup. The CONCEPT of "deploy addon to specific nodes" is valid but the implementation is highly environment-specific (Karpenter vs node selectors vs taints).
+**Decision:** Very custom to one specific setup. The CONCEPT of "deploy addon to specific nodes" is valid but the implementation is highly environment-specific (Karpenter vs node selectors vs taints).
 
 **For v1.0.0:** Not included. Users who need node separation configure it in their per-cluster values files. Document the pattern in the advanced guide.
 
@@ -68,7 +68,7 @@ Each feature from the production `addons-appset.yaml` analyzed for OSS relevance
 
 ### 6. Migration Mode
 
-**What it is:** Custom wizard for migrating addons from old ArgoCD (Azure DevOps) to new ArgoCD (GitHub). Specific to the work migration project.
+**What it is:** Custom wizard for migrating addons from an old ArgoCD to a new one. Specific to one migration project.
 
 **Decision:** Remove entirely from Sharko. Not useful for anyone else. The migration system was already stripped in v0.1.0. The template flag and `ignoreDifferences` entries for migration mode should also be removed from any template.
 
@@ -90,7 +90,7 @@ Each feature from the production `addons-appset.yaml` analyzed for OSS relevance
 
 ### 8. Migration Mode Flag
 
-**What it is:** Same as #6. Custom work flag.
+**What it is:** Same as #6. Custom flag specific to one deployment.
 
 **Decision:** Remove. Already stripped.
 
@@ -114,7 +114,7 @@ Each feature from the production `addons-appset.yaml` analyzed for OSS relevance
 
 **What it is:** Custom mapping of clusters to Datadog project names for secrets fetching.
 
-**Decision:** Remove from Sharko. Purely work-specific. If deploying Sharko at work, add as a custom flavor.
+**Decision:** Remove from Sharko. Specific to one deployment, not general. Anyone who needs it can add it as a custom flavor.
 
 **OSS relevance:** NONE.
 
