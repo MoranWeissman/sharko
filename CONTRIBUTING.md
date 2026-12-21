@@ -365,15 +365,13 @@ for AI-assisted commits, please do **not** carry that habit here.
 Sharko is built with help from AI coding agents. The project documents
 this explicitly:
 
-- **Planning skills in `.claude/skills/bmad-*`** — committed in this repo
-  (MIT license, from the [BMAD-METHOD](https://github.com/bmad-code-org/BMAD-METHOD)
-  project — see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)). These
-  drive the plan-before-you-build workflow: breaking work into stories with
-  the decisions already locked in, before any code gets written. The
-  engine that runs these skills (`_bmad/`) is a separate install, not
-  shipped in this repo — see the
-  [BMAD-METHOD project](https://github.com/bmad-code-org/BMAD-METHOD) for
-  setup.
+- **Planning skills from BMAD-METHOD** — the maintainer uses the
+  [BMAD-METHOD](https://github.com/bmad-code-org/BMAD-METHOD) skills (MIT
+  license, BMad Code, LLC) to plan work before code is written: breaking it
+  into stories with the decisions already locked in. The skills are **not**
+  stored in this repo. If you want them, install BMAD-METHOD from its own
+  project page and follow its setup. Credit is in
+  [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 For more on the workflow, see
 [Developing with AI](docs/site/developer-guide/developing-with-ai.md).

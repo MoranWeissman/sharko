@@ -31,8 +31,10 @@ secrets.env
 *.key
 
 # AI workspaces (local config, not project conventions)
-# Only the skills under .claude/skills/ are shared in the repo. The rest
-# of .claude/ is the maintainer's local setup.
+# All of .claude/ is the maintainer's local setup. The BMAD-METHOD skills in
+# .claude/skills/ are not part of this repo; install them from the upstream
+# project (see CONTRIBUTING.md).
+.claude/skills/
 /CLAUDE.md
 .claude/team/
 .claude/hooks/
