@@ -471,6 +471,7 @@ var allowedHosts = map[string]bool{
 	"youtube-nocookie.com":     true,
 	"www.youtube-nocookie.com": true,
 	"artifacthub.io":           true,
+	"www.linkedin.com":         true, // the footer credit links to the maintainer's profile
 }
 
 // loadsOnOpen says whether the browser fetches this element's file as soon as
