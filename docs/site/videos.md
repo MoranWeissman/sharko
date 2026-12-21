@@ -2,7 +2,7 @@
 
 Short videos that show Sharko at work.
 
-- **Sharko in 76 seconds** (the intro, recorded on Sharko 4.2). [Watch on YouTube](https://www.youtube.com/watch?v=AQlsBNjjACw)
+- **Episode 1, Sharko in 76 seconds** (the intro, recorded on Sharko 4.2). [Watch on YouTube](https://www.youtube.com/watch?v=AQlsBNjjACw)
 
 Deep-dive series, recorded on Sharko 4.0:
 

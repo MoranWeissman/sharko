@@ -110,7 +110,7 @@
   source: 'docs/site/operator/supply-chain.md:22'
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
 - id: ep0-n
-  text: 'Intro'
+  text: 'Episode 1'
   source: 'docs/site/videos.md:5'
   checked_at: 9380b12d47508515445d56aaeffbfe8a2c6a03e5
 - id: ep0-t
