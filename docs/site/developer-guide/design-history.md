@@ -1,6 +1,6 @@
 # Architecture & Design History
 
-This page is a curated summary of the architectural decisions that shaped Sharko v2.0. It's written for contributors and integrators who want enough context to read the code with intent — not as a changelog, and not as a marketing tour. Each section names the codename of the internal epic that owned the decision so you can trace the full design conversation in `docs/design/` if you need the deeper rationale, alternatives considered, and trade-offs.
+This page is a curated summary of the architectural decisions that shaped Sharko up to v4. The sections below were written in the v2.0 era (codenames V123 to V2-4). They still describe how the code works, but they do not cover what v4 changed. For v4, read the [product requirements](https://github.com/MoranWeissman/sharko/blob/main/docs/design/2026-07-29-prd-sharko-v4.md), the [data-file format](https://github.com/MoranWeissman/sharko/blob/main/docs/design/2026-07-30-v4-data-file-format.md) and the [threat model](https://github.com/MoranWeissman/sharko/blob/main/docs/design/2026-08-08-threat-model-v4.md). For the timeline from the first version to v4, see [How Sharko was built](how-sharko-was-built.md). It's written for contributors and integrators who want enough context to read the code with intent — not as a changelog, and not as a marketing tour. Each section names the codename of the internal epic that owned the decision so you can trace the full design conversation in `docs/design/` if you need the deeper rationale, alternatives considered, and trade-offs.
 
 ## GitOps as the API for state change
 
@@ -36,7 +36,7 @@ Sharko's 57 inventoried failure modes (12 P0, 28 P1, 12 P2) each have a Symptoms
 
 ## Design archive
 
-For the raw design proposals showing how each subsystem was decided — including alternatives considered, trade-offs, deltas applied after first contact with real workloads, and trace-back to the commits and PRs that implemented each decision — see [`docs/design/` on GitHub](https://github.com/MoranWeissman/sharko/tree/main/docs/design). Filenames are date-prefixed (`YYYY-MM-DD-<topic>.md`) so the archive reads in chronological order; epic codenames inline reference the sprint that owned the decision.
+For the raw design proposals showing how each subsystem was decided — including alternatives considered, trade-offs, deltas applied after first contact with real workloads, and trace-back to the commits and PRs that implemented each decision — see [`docs/design/` on GitHub](https://github.com/MoranWeissman/sharko/tree/main/docs/design), which has an [index](https://github.com/MoranWeissman/sharko/blob/main/docs/design/README.md). Replaced plans are in its `archive/` folder. Filenames are date-prefixed (`YYYY-MM-DD-<topic>.md`) so the archive reads in chronological order; epic codenames inline reference the sprint that owned the decision.
 
 ## Development methodology
 

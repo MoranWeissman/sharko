@@ -3,7 +3,7 @@
 > Derived from design sections 1-9. This is the authoritative build plan.
 > Every feature, every endpoint, every component — nothing deferred except what's explicitly marked post-v1.
 >
-> **Source design docs:** `docs/design/section-*.md`
+> **Source design docs:** `docs/design/archive/section-*.md`
 > **Existing codebase:** v0.1.0 (rebranded, stripped, working Go backend + React UI + CLI skeleton)
 
 ---

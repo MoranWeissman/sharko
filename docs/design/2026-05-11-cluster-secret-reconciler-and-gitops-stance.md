@@ -71,7 +71,7 @@ The bug class V125-1-7 surfaces is path 3. V125-1-7 is the recovery surface; the
 
 ## 3. The existing design's stance on this (and where it's incomplete)
 
-`docs/design/section-3-template-and-secrets.md` § "Solution: The PR Is the Gate" (lines 279-326) documents the pre-creation as **intentional** for safety:
+`docs/design/archive/section-3-template-and-secrets.md` § "Solution: The PR Is the Gate" (lines 279-326) documents the pre-creation as **intentional** for safety:
 
 > ArgoCD can't deploy addons until BOTH (a) the cluster Secret with addon labels exists AND (b) the values file is on the main branch. Sharko controls both. Pre-creating the Secret prevents a race where ArgoCD's reconciler beats Sharko's "create remote secret" step → addon pod starts before its secrets exist → crashes.
 
@@ -572,9 +572,9 @@ These are intentionally NOT decided yet — they need a separate conversation:
 ## 16. References
 
 ### Sharko design docs
-- `docs/design/section-3-template-and-secrets.md` — "The PR Is the Gate" — the existing design this discussion partially supersedes
+- `docs/design/archive/section-3-template-and-secrets.md` — "The PR Is the Gate" — the existing design this discussion partially supersedes
 - `docs/design/2026-04-07-sharko-v1-design-decisions.md` — V1 architectural decisions
-- `docs/design/IMPLEMENTATION-PLAN-V1.md` — line 34: "Direct commit to main is removed — every Git operation goes through a PR"
+- `docs/design/archive/IMPLEMENTATION-PLAN-V1.md` — line 34: "Direct commit to main is removed — every Git operation goes through a PR"
 
 ### Sharko code touchpoints
 - `internal/orchestrator/cluster.go:227-262` — argoSecretManager.Ensure pre-merge path (AWS-SM)

@@ -285,9 +285,9 @@ Sharko doesn't control ArgoCD's sync timing. ArgoCD could start deploying within
 > `app.kubernetes.io/managed-by: sharko` ownership label. The
 > PR-closed-without-merge orphan case (the bug that motivated V125-1-8)
 > cannot occur because no Secret is created until the PR merges. See
-> [`2026-05-11-cluster-secret-reconciler-and-gitops-stance.md`](./2026-05-11-cluster-secret-reconciler-and-gitops-stance.md)
+> [`2026-05-11-cluster-secret-reconciler-and-gitops-stance.md`](../2026-05-11-cluster-secret-reconciler-and-gitops-stance.md)
 > for the current architecture and the operator runbook at
-> [`docs/site/operator/cluster-reconciler.md`](../site/operator/cluster-reconciler.md).
+> [`docs/site/operator/cluster-reconciler.md`](../../site/operator/cluster-reconciler.md).
 > The text below is preserved for historical traceability.
 
 The Git PR controls the entire flow. Nothing happens in ArgoCD until secrets are confirmed in place. The user experience stays simple — one command — but internally Sharko handles the ordering:

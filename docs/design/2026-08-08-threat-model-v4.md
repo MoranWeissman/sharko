@@ -520,7 +520,7 @@ Sharko's own ownership gate ([§6](#6-the-ownership-gate--sharko-wont-take-over-
 is what actually stops any cross-tool overwrite either way, exclusion
 configured or not.
 
-The older planning note at `docs/design/REMEDIATION-PLAN.md` (line
+The older planning note at `docs/design/archive/REMEDIATION-PLAN.md` (line
 140 at the time this was written) that first suggested this
 configuration has been updated to record this decision and point
 here, so nobody re-opens the same question without this context.

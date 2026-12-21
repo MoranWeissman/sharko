@@ -5,7 +5,7 @@
 > Supersedes V1 plan (which covered the initial v1.0.0 build).
 >
 > **Source:** `docs/TODO.md` (20+ items from real-world testing)
-> **Baseline:** v1.0.0 deployed to `devops-automation` cluster
+> **Baseline:** v1.0.0 deployed to a test cluster
 
 ---
 
