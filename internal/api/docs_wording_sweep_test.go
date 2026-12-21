@@ -147,7 +147,7 @@ var docsWordingAllowedSentences = map[string]string{
 	"once when you create it and never again. Tokens expire after 90 days by": "" +
 		"the preview page's security section, describing the same token expiry default.",
 
-	"- **Sharko in 76 seconds** (the intro, recorded on Sharko 4.2). [Watch on YouTube](https://www.youtube.com/watch?v=NEW_INTRO_VIDEO_ID) <!-- TODO(owner): replace NEW_INTRO_VIDEO_ID -->": "" +
+	"- **Sharko in 76 seconds** (the intro, recorded on Sharko 4.2). [Watch on YouTube](https://www.youtube.com/watch?v=AQlsBNjjACw)": "" +
 		"the title of the intro video, as it is on YouTube. The 76 seconds is the length of the video, " +
 		"not a promise about how long Sharko takes to do anything.",
 

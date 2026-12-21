@@ -535,10 +535,6 @@ func checkOneLink(t testing.TB, root string, pg *page, n *node, attr, v string, 
 		}
 		return
 	}
-	if strings.HasSuffix(v, "NEW_INTRO_VIDEO_ID") {
-		// TODO(owner) placeholders, to be replaced before launch (see the comments next to them in index.html)
-		return
-	}
 	u, err := url.Parse(v)
 	if err != nil {
 		t.Errorf("%s is not a valid address.", where)

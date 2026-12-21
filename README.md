@@ -90,7 +90,7 @@ Open [http://localhost:8080](http://localhost:8080) and log in with `admin` / `a
 
 ## Videos
 
-- **Sharko in 76 seconds** (the intro, recorded on Sharko 4.2). [Watch on YouTube](https://www.youtube.com/watch?v=NEW_INTRO_VIDEO_ID) <!-- TODO(owner): replace NEW_INTRO_VIDEO_ID -->
+- **Sharko in 76 seconds** (the intro, recorded on Sharko 4.2). [Watch on YouTube](https://www.youtube.com/watch?v=AQlsBNjjACw)
 
 Deep-dive series, recorded on Sharko 4.0:
 
