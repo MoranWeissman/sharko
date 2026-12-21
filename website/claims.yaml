@@ -117,14 +117,6 @@
   text: 'Sharko in 76 seconds'
   source: 'docs/site/videos.md:5'
   checked_at: 9380b12d47508515445d56aaeffbfe8a2c6a03e5
-- id: ep1-n
-  text: 'Episode 1'
-  source: 'docs/site/videos.md'
-  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
-- id: ep1-t
-  text: 'What is Sharko?'
-  source: 'docs/site/videos.md'
-  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: ep2-n
   text: 'Episode 2'
   source: 'docs/site/videos.md'

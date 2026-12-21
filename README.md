@@ -94,7 +94,6 @@ Open [http://localhost:8080](http://localhost:8080) and log in with `admin` / `a
 
 Deep-dive series, recorded on Sharko 4.0:
 
-- **Episode 1, What is Sharko?** [Watch on YouTube](https://www.youtube.com/watch?v=i4k-v_CWi1I)
 - **Episode 2, Install Sharko from zero: ArgoCD, setup wizard and first cluster.** [Watch on YouTube](https://www.youtube.com/watch?v=x3V-5r-LBwM)
 - **Episode 3, Adopt a cluster ArgoCD already knows, without breaking apps.** [Watch on YouTube](https://www.youtube.com/watch?v=4d-ZIrhXjOE)
 - **Episode 4, Connect clusters with AWS Secrets Manager and a real EKS cluster.** [Watch on YouTube](https://www.youtube.com/watch?v=4773NKTR1rA)
