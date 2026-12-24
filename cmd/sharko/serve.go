@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -805,7 +807,7 @@ var serveCmd = &cobra.Command{
 			// handler goroutine indefinitely). http.ListenAndServe has no such
 			// timeout; an explicit http.Server does.
 			httpServer := &http.Server{Addr: addr, Handler: router, ReadHeaderTimeout: 10 * time.Second}
-			if err := httpServer.ListenAndServe(); err != nil {
+			if err := listenAnnounceServe(httpServer, true, os.Stderr); err != nil {
 				return fmt.Errorf("server error: %w", err)
 			}
 			return nil
@@ -1933,4 +1935,33 @@ func secretJobShouldStart(inCluster bool, addonCfg *providers.AddonSecretProvide
 		return true
 	}
 	return addonCfg != nil && addonCfg.Type != ""
+}
+
+// demoReadyMessage is what a visitor sees once the demo server is listening.
+// Inside a container the server cannot know which host port was published,
+// so it names the usual one instead of guessing.
+const demoReadyMessage = `
+Sharko demo is ready. Open the port you published, usually http://localhost:8080
+Log in as admin / admin, or qa / sharko for a read-only user.
+All data is fake. Nothing here touches a real cluster or Git repo.
+
+`
+
+// announceDemoReady writes demoReadyMessage to w, only in demo mode.
+func announceDemoReady(w io.Writer, demoMode bool) {
+	if !demoMode {
+		return
+	}
+	_, _ = io.WriteString(w, demoReadyMessage)
+}
+
+// listenAnnounceServe opens the listener first, prints the demo message (demo
+// mode only) so it is true by the time anyone reads it, then serves.
+func listenAnnounceServe(srv *http.Server, demoMode bool, w io.Writer) error {
+	ln, err := net.Listen("tcp", srv.Addr)
+	if err != nil {
+		return err
+	}
+	announceDemoReady(w, demoMode)
+	return srv.Serve(ln)
 }
