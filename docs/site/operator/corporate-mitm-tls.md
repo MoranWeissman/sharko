@@ -105,7 +105,7 @@ kubectl exec -n argocd deploy/argocd-repo-server -- \
 
 The fix goes in **your ArgoCD Helm values**, not in Sharko's. Sharko does
 not install ArgoCD for you. You install ArgoCD first, on its own (see
-[Installation](installation.md)). Sharko is tested with ArgoCD v3.3 to v3.5.
+[Installation](installation.md)). Sharko is tested with ArgoCD v3.4 to v3.6.
 Sharko's `values.yaml` only has a comment that points to this page.
 
 ### 1. Capture the corporate root CA
