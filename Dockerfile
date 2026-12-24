@@ -59,9 +59,14 @@ FROM alpine:3.21
 # alpine:3.21 base layer carries r14, so the three are asked for in the
 # same command and checked by the same kind of loop. `bbmin` is the one
 # place to change this floor.
-RUN min=3.3.7-r2 && bbmin=1.37.0-r15 && \
+# zlib floor: zlib must be 1.4-r0 or later, which fixes CVE-2026-4738
+# (Medium). The alpine:3.21 base layer carries 1.3.2-r1. The scan gate only
+# blocks High and Critical, but the fix exists in the same Alpine branch, so
+# it is asked for in the same command and checked by the same kind of loop.
+# `zmin` is the one place to change this floor.
+RUN min=3.3.7-r2 && bbmin=1.37.0-r15 && zmin=1.4-r0 && \
     apk add --no-cache ca-certificates "libcrypto3>=$min" "libssl3>=$min" \
-      "busybox>=$bbmin" "busybox-binsh>=$bbmin" "ssl_client>=$bbmin" && \
+      "busybox>=$bbmin" "busybox-binsh>=$bbmin" "ssl_client>=$bbmin" "zlib>=$zmin" && \
     for p in libcrypto3 libssl3; do \
       v=$(awk -v p="$p" '/^P:/{n=substr($0,3)} /^V:/{if (n==p) print substr($0,3)}' /lib/apk/db/installed); \
       echo "$p installed: ${v:-none} (floor $min)"; \
@@ -71,6 +76,11 @@ RUN min=3.3.7-r2 && bbmin=1.37.0-r15 && \
       v=$(awk -v p="$p" '/^P:/{n=substr($0,3)} /^V:/{if (n==p) print substr($0,3)}' /lib/apk/db/installed); \
       echo "$p installed: ${v:-none} (floor $bbmin)"; \
       [ -n "$v" ] && [ "$(apk version -t "$v" "$bbmin")" != "<" ] || { echo "$p is below $bbmin" >&2; exit 1; }; \
+    done && \
+    for p in zlib; do \
+      v=$(awk -v p="$p" '/^P:/{n=substr($0,3)} /^V:/{if (n==p) print substr($0,3)}' /lib/apk/db/installed); \
+      echo "$p installed: ${v:-none} (floor $zmin)"; \
+      [ -n "$v" ] && [ "$(apk version -t "$v" "$zmin")" != "<" ] || { echo "$p is below $zmin" >&2; exit 1; }; \
     done && \
     mkdir -p /home/sharko/.sharko && \
     chown -R 1001:1001 /home/sharko && \
