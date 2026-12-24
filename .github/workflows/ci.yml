@@ -786,6 +786,11 @@ jobs:
           cache-from: type=gha,scope=container-image-scan
           cache-to: type=gha,mode=max,scope=container-image-scan
 
+      # The one-command Docker demo shown on the README and sharko.dev. Runs the
+      # image just built above, so a change that breaks `--demo` fails the PR.
+      - name: Smoke test the Docker demo
+        run: scripts/demo-smoke.sh sharko:ci-scan
+
       - name: Scan image for known vulnerabilities
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0 — see comment above job, pinned to commit SHA not tag
         with:
