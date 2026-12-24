@@ -307,6 +307,12 @@ h3 { font: 600 var(--step-2)/1.15 var(--f); letter-spacing: -0.015em; color: var
 .limits li::before { content: ""; position: absolute; left: 0; top: 0.55em; width: 12px; height: 12px; border-radius: 50%; background: var(--brass); border: 2px solid #0a2a4a; }
 
 /* ---------- quick start code ---------- */
+.qs-demo { max-width: 860px; margin-bottom: 40px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; scroll-margin-top: 16px; }
+.qs-demo p { max-width: 62ch; }
+.qs-demo .code pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.qs-demo .open { margin-top: 0; }
+.qs-demo p code { background: var(--code-bg); color: var(--code-text); padding: 1px 6px; }
+#quick-start .prose > h3 { margin-bottom: 16px; }
 .steps-code { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; margin-top: 12px; max-width: 760px; }
 .code-label { font: 600 var(--step-0)/1.3 var(--f); color: var(--head); margin-bottom: 8px; }
 .steps-code .muted { margin-top: 14px; font-size: var(--step-0); }
@@ -398,7 +404,8 @@ h3 { font: 600 var(--step-2)/1.15 var(--f); letter-spacing: -0.015em; color: var
 /* quick start: the text on the left, the three commands on the right */
 @media (min-width: 960px) {
   #quick-start > .wrap { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); column-gap: 48px; align-content: start; }
-  #quick-start .steps-code { grid-column: 2; grid-row: 1 / span 4; max-width: none; margin-top: 0; }
+  #quick-start .qs-demo { grid-column: 1 / -1; grid-row: 1; }
+  #quick-start .steps-code { grid-column: 2; grid-row: 2 / span 4; max-width: none; margin-top: 0; }
   #quick-start .prose, #quick-start .after, #quick-start .more-link { grid-column: 1; }
   #quick-start .after { margin-top: 20px; }
   #quick-start .more-link { margin-top: 20px; }

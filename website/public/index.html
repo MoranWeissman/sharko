@@ -64,6 +64,7 @@
       <h1 id="hero-h" data-claim="hero-title">Kubernetes add&#8209;ons on ArgoCD, managed through Git</h1>
       <div class="btns">
         <a class="btn btn-main" href="#quick-start">Quick start</a>
+        <a class="btn btn-alt" href="#try-demo">Try the demo</a>
       </div>
       <p class="meta"><span class="tag"><span data-claim="hero-open">Open source</span> &middot; <span data-claim="hero-license">Apache-2.0</span> &middot; <span data-claim="hero-version">v4.2.1</span></span></p>
     </div>
@@ -264,8 +265,20 @@
 <!-- 9. Quick start -->
 <section class="band band-last" id="quick-start" aria-labelledby="qs-h">
   <div class="wrap">
-    <div class="prose">
+    <div class="qs-demo" id="try-demo">
       <h2 id="qs-h">Quick start</h2>
+      <h3 id="qs-demo-h">Try the demo first</h3>
+      <p data-claim="qs-demo-1">All you need is Docker. The demo shows made-up clusters and add-ons.</p>
+      <div class="code"><pre tabindex="0" aria-labelledby="qs-demo-h">docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/moranweissman/sharko:latest --demo
+</pre><button class="copy" type="button" aria-label="Copy the demo command"><span class="copy-text">Copy</span></button></div>
+      <p class="open"><code>http://localhost:8080</code></p>
+      <p data-claim="qs-demo-login">Log in as <code>admin</code> with the password <code>admin</code>.</p>
+      <p data-claim="qs-demo-note">Demo data only. No cluster, no Git repo, nothing to clean up.</p>
+      <p data-claim="qs-demo-ip">The <code>127.0.0.1</code> keeps the demo on your own computer. Its password is known to everyone, so do not open it to your network.</p>
+      <p data-claim="qs-demo-port">If port <code>8080</code> is taken, use another one: <code>-p 127.0.0.1:8081:8080</code>, then open <code>http://localhost:8081</code>.</p>
+    </div>
+    <div class="prose">
+      <h3 id="qs-real-h">Then install it on your cluster</h3>
       <p><span data-claim="qs-1">You need a Kubernetes cluster with ArgoCD on it, plus Helm 3 and kubectl.</span> <span data-claim="qs-3">You also need a Git repo on GitHub.com, Azure DevOps or Gitea.</span></p>
       <p><span data-claim="qs-new">New to ArgoCD? Start with kind, for learning and testing only.</span> <a class="more" href="https://docs.sharko.dev/en/latest/getting-started/try-on-your-laptop/">Try it on your laptop</a></p>
     </div>

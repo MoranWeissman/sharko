@@ -25,6 +25,20 @@
   <img src="docs/site/assets/gifs/add-addon.gif" alt="Adding kyverno from the Marketplace: search, select, preview file changes, and open a pull request" width="960">
 </p>
 
+## Try it in one minute
+
+All you need is Docker:
+
+```bash
+docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/moranweissman/sharko:latest --demo
+```
+
+Open [http://localhost:8080](http://localhost:8080) and log in with `admin` / `admin`. Press Ctrl+C to stop it.
+
+Demo data only. No cluster, no Git repo, nothing to clean up.
+
+The `127.0.0.1` in the command keeps the demo on your own computer. The password is known to everyone, so do not open it to your network. If port 8080 is taken, use another one, for example `-p 127.0.0.1:8081:8080`, then open `http://localhost:8081`.
+
 Website: **https://sharko.dev** | Full documentation: **https://docs.sharko.dev/**
 
 Sharko's deploy logic lives in one place: [`sharko-engine`](charts/sharko-engine), a versioned, signed Helm chart published next to the server image. Your repo pins one version of it; when Sharko ships new deploy logic, you get a small pin-bump PR to review, not a migration. Everything else in your repo is small, readable data files — no template logic to write or maintain. Your repo, Sharko's format: read it any time, write through Sharko.
@@ -74,7 +88,7 @@ If DIY serves you well, keep it. Sharko is for teams who want that same pattern 
 
 ## Demo
 
-No Kubernetes cluster required — mock backends simulate ArgoCD, Git, and secrets providers.
+No Kubernetes cluster required — mock backends simulate ArgoCD, Git, and secrets providers. To try it with only Docker, see [Try it in one minute](#try-it-in-one-minute). The steps below build it from source, which is what contributors do.
 
 This needs Go 1.26 and Node.js 22 (20.19 or newer also works), plus `make`. The first run installs the UI packages, so it takes a few minutes.
 

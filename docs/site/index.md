@@ -141,8 +141,17 @@ works today and what does not. Changes in each version are in the
 
 ## Try it without a cluster
 
-If you want to look around first, the demo mode runs Sharko on your own computer with fake
-Argo CD, Git and secrets. It needs Go 1.26, Node.js 22 (20.19 or newer also works) and `make`. The first run installs the UI packages, so it takes a few minutes:
+If you want to look around first, run the demo. It uses fake Argo CD, Git and secrets, so nothing real is touched. The quickest way needs only Docker:
+
+```bash
+docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/moranweissman/sharko:latest --demo
+```
+
+Open [http://localhost:8080](http://localhost:8080) and log in with `admin` / `admin`. Press Ctrl+C to stop it. Demo data only. No cluster, no Git repo, nothing to clean up.
+
+The `127.0.0.1` in the command keeps the demo on your own computer. The password is known to everyone, so do not open it to your network. If port 8080 is taken, use another one, for example `-p 127.0.0.1:8081:8080`, then open [http://localhost:8081](http://localhost:8081).
+
+If you would rather build it from source, the demo mode also runs on your own computer. It needs Go 1.26, Node.js 22 (20.19 or newer also works) and `make`. The first run installs the UI packages, so it takes a few minutes:
 
 ```bash
 git clone https://github.com/MoranWeissman/sharko.git
