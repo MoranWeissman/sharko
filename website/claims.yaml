@@ -23,7 +23,7 @@
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: does-11
   text: 'Sharko joins it as a guest and never takes ownership.'
-  source: 'README.md:46'
+  source: 'README.md:60'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: does-8
   text: 'ArgoCD keeps running everything. There is nothing to export.'
@@ -109,14 +109,14 @@
   text: 'Covers the image, the charts and the command line tool downloads.'
   source: 'docs/site/operator/supply-chain.md:22'
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
-- id: ep1-n
+- id: ep0-n
   text: 'Episode 1'
-  source: 'docs/site/videos.md'
-  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
-- id: ep1-t
-  text: 'What is Sharko?'
-  source: 'docs/site/videos.md'
-  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+  source: 'docs/site/videos.md:5'
+  checked_at: 9380b12d47508515445d56aaeffbfe8a2c6a03e5
+- id: ep0-t
+  text: 'Sharko in 76 seconds'
+  source: 'docs/site/videos.md:5'
+  checked_at: 9380b12d47508515445d56aaeffbfe8a2c6a03e5
 - id: ep2-n
   text: 'Episode 2'
   source: 'docs/site/videos.md'
@@ -173,13 +173,33 @@
   text: 'No SSO, SAML or OIDC yet.'
   source: 'docs/site/community/roadmap.md:55'
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
+- id: qs-demo-1
+  text: 'All you need is Docker. The demo shows made-up clusters and add-ons.'
+  source: 'docs/site/index.md#Try it without a cluster'
+  checked_at: 0f832ec48d9b0ad117f026c52d0b943d6b9d62dd
+- id: qs-demo-login
+  text: 'Log in as admin with the password admin.'
+  source: 'internal/demo/setup.go:42'
+  checked_at: 0f832ec48d9b0ad117f026c52d0b943d6b9d62dd
+- id: qs-demo-note
+  text: 'Demo data only. No cluster, no Git repo, nothing to clean up.'
+  source: 'README.md:38'
+  checked_at: 0f832ec48d9b0ad117f026c52d0b943d6b9d62dd
+- id: qs-demo-ip
+  text: 'The 127.0.0.1 keeps the demo on your own computer. Its password is known to everyone, so do not open it to your network.'
+  source: 'docs/site/index.md#Try it without a cluster'
+  checked_at: 0f832ec48d9b0ad117f026c52d0b943d6b9d62dd
+- id: qs-demo-port
+  text: 'If port 8080 is taken, use another one: -p 127.0.0.1:8081:8080, then open http://localhost:8081.'
+  source: 'docs/site/index.md#Try it without a cluster'
+  checked_at: 0f832ec48d9b0ad117f026c52d0b943d6b9d62dd
 - id: qs-1
   text: 'You need a Kubernetes cluster with ArgoCD on it, plus Helm 3 and kubectl.'
   source: 'docs/site/index.md:38'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: qs-3
   text: 'You also need a Git repo on GitHub.com, Azure DevOps or Gitea.'
-  source: 'README.md:110'
+  source: 'README.md:124'
   checked_at: a39946a3957e8e71c107c6dac375f436887407a8
 - id: qs-2a
   text: 'After the three commands, log in as admin with the password from the second one.'
@@ -214,9 +234,13 @@
   source: 'docs/site/user-guide/clusters.md:197'
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
 - id: rec-tag
-  text: 'Recorded on Sharko 4.0.'
-  source: 'docs/site/videos.md:11'
-  checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
+  text: 'The intro is recorded on Sharko 4.2. The deep-dive episodes are recorded on Sharko 4.0.'
+  source: 'docs/site/videos.md:7'
+  checked_at: 9380b12d47508515445d56aaeffbfe8a2c6a03e5
+- id: foot-credit
+  text: 'Created and maintained by'
+  source: 'MAINTAINERS.md:11'
+  checked_at: 9380b12d47508515445d56aaeffbfe8a2c6a03e5
 - id: ba-1
   text: 'Sharko holds the same cluster logins as ArgoCD and can write to your add-ons repo.'
   source: 'docs/site/technical-preview.md:289'
@@ -239,9 +263,9 @@
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
 - id: band-for
   text: 'Platform engineering and internal developer platforms (IDP). Your portal, Terraform or a pipeline can ask for add-ons through the REST API.'
-  # Also backed by: README.md:66 (API keys for Backstage, Terraform, CI/CD), README.md:165 (Backstage / Port.io / Terraform),
+  # Also backed by: README.md:80 (API keys for Backstage, Terraform, CI/CD), README.md:179 (Backstage / Port.io / Terraform),
   # docs/site/architecture/overview.md:11 (Backstage / Port.io) and :33 (every consumer uses the same API).
-  source: 'README.md:32'
+  source: 'README.md:46'
   checked_at: fc787eb959b21f3d6aa87fcafd87f2b15a1b6e15
 - id: band-why
   text: 'Git stays the source of truth. Nobody has to learn the repo layout.'

@@ -25,6 +25,20 @@
   <img src="docs/site/assets/gifs/add-addon.gif" alt="Adding kyverno from the Marketplace: search, select, preview file changes, and open a pull request" width="960">
 </p>
 
+## Try it in one minute
+
+All you need is Docker:
+
+```bash
+docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/moranweissman/sharko:latest --demo
+```
+
+Open [http://localhost:8080](http://localhost:8080) and log in with `admin` / `admin`. Press Ctrl+C to stop it.
+
+Demo data only. No cluster, no Git repo, nothing to clean up.
+
+The `127.0.0.1` in the command keeps the demo on your own computer. The password is known to everyone, so do not open it to your network. If port 8080 is taken, use another one, for example `-p 127.0.0.1:8081:8080`, then open `http://localhost:8081`.
+
 Website: **https://sharko.dev** | Full documentation: **https://docs.sharko.dev/**
 
 Sharko's deploy logic lives in one place: [`sharko-engine`](charts/sharko-engine), a versioned, signed Helm chart published next to the server image. Your repo pins one version of it; when Sharko ships new deploy logic, you get a small pin-bump PR to review, not a migration. Everything else in your repo is small, readable data files — no template logic to write or maintain. Your repo, Sharko's format: read it any time, write through Sharko.
@@ -74,7 +88,7 @@ If DIY serves you well, keep it. Sharko is for teams who want that same pattern 
 
 ## Demo
 
-No Kubernetes cluster required — mock backends simulate ArgoCD, Git, and secrets providers.
+No Kubernetes cluster required — mock backends simulate ArgoCD, Git, and secrets providers. To try it with only Docker, see [Try it in one minute](#try-it-in-one-minute). The steps below build it from source, which is what contributors do.
 
 This needs Go 1.26 and Node.js 22 (20.19 or newer also works), plus `make`. The first run installs the UI packages, so it takes a few minutes.
 
@@ -90,13 +104,16 @@ Open [http://localhost:8080](http://localhost:8080) and log in with `admin` / `a
 
 ## Videos
 
-- **Episode 1, What is Sharko?** [Watch on YouTube](https://www.youtube.com/watch?v=i4k-v_CWi1I)
+- **Episode 1, Sharko in 76 seconds** (the intro, recorded on Sharko 4.2). [Watch on YouTube](https://www.youtube.com/watch?v=AQlsBNjjACw)
+
+Deep-dive series, recorded on Sharko 4.0:
+
 - **Episode 2, Install Sharko from zero: ArgoCD, setup wizard and first cluster.** [Watch on YouTube](https://www.youtube.com/watch?v=x3V-5r-LBwM)
 - **Episode 3, Adopt a cluster ArgoCD already knows, without breaking apps.** [Watch on YouTube](https://www.youtube.com/watch?v=4d-ZIrhXjOE)
 - **Episode 4, Connect clusters with AWS Secrets Manager and a real EKS cluster.** [Watch on YouTube](https://www.youtube.com/watch?v=4773NKTR1rA)
 - **Episode 5, Four ways a cluster connection breaks, and what Sharko does.** [Watch on YouTube](https://www.youtube.com/watch?v=0lyDcELtMTs)
 
-The videos were recorded on earlier 4.0 builds, so a few screens may look a little different.
+The deep-dive episodes were recorded on earlier 4.0 builds, so a few screens may look a little different.
 
 ## Getting started on a cluster
 
@@ -332,7 +349,9 @@ Sharko is an open project that follows CNCF-style governance and community conve
 
 Questions, ideas and design talk go to [GitHub Discussions](https://github.com/MoranWeissman/sharko/discussions). Bug reports and feature requests go to the [issue tracker](https://github.com/MoranWeissman/sharko/issues/new/choose). For security issues, follow [SECURITY.md](SECURITY.md) — please do not file security reports as public issues.
 
-This project is built with the help of AI coding agents — see [Developing with AI](docs/site/developer-guide/developing-with-ai.md) and [CONTRIBUTING.md](CONTRIBUTING.md#ai-agent-collaborators). The AI workflow skills under `.claude/skills/bmad-*` come from the [BMAD-METHOD](https://github.com/bmad-code-org/BMAD-METHOD) project (MIT license, BMad Code, LLC) — see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+Sharko is created and maintained by [Moran Weissman](https://www.linkedin.com/in/moran-weissman/). See [MAINTAINERS.md](MAINTAINERS.md).
+
+This project is built with the help of AI coding agents — see [Developing with AI](docs/site/developer-guide/developing-with-ai.md) and [CONTRIBUTING.md](CONTRIBUTING.md#ai-agent-collaborators). For the story and the method, see [How Sharko was built](docs/site/developer-guide/how-sharko-was-built.md) and [docs/ai-workflow/](docs/ai-workflow/README.md). The planning skills come from the [BMAD-METHOD](https://github.com/bmad-code-org/BMAD-METHOD) project (MIT license, BMad Code, LLC). They are not stored in this repo — see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## License
 

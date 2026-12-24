@@ -433,7 +433,13 @@ func TestPageVersionIsTheChartAppVersion(t *testing.T) {
 	pg := loadPage(t, indexPage)
 	found := false
 	for _, p := range pageTexts(pg) {
-		for _, v := range versionRe.FindAllString(p.text, -1) {
+		for _, loc := range versionRe.FindAllStringIndex(p.text, -1) {
+			v := p.text[loc[0]:loc[1]]
+			// An IP address such as 127.0.0.1 (the demo command) is four
+			// numbers, not a version: skip a match that is part of one.
+			if loc[1]+1 < len(p.text) && p.text[loc[1]] == '.' && p.text[loc[1]+1] >= '0' && p.text[loc[1]+1] <= '9' {
+				continue
+			}
 			if v != want {
 				t.Errorf("%s, line %d: the page names version %s, but appVersion in %s is %s. Update the page and check every sentence that depends on the release (the tested-on and limits lines), or take the old version out.",
 					pg.rel, p.line, v, chartFile, want)
@@ -471,6 +477,7 @@ var allowedHosts = map[string]bool{
 	"youtube-nocookie.com":     true,
 	"www.youtube-nocookie.com": true,
 	"artifacthub.io":           true,
+	"www.linkedin.com":         true, // the footer credit links to the maintainer's profile
 }
 
 // loadsOnOpen says whether the browser fetches this element's file as soon as

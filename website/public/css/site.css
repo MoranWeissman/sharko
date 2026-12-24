@@ -290,6 +290,9 @@ h3 { font: 600 var(--step-2)/1.15 var(--f); letter-spacing: -0.015em; color: var
 .eps a { position: relative; height: 100%; display: grid; grid-template-columns: auto 1fr auto; gap: 4px 16px; align-items: center; padding: 14px 18px; background: var(--raised); border: 2px solid var(--line); border-radius: 12px; text-decoration: none; color: var(--head); transition: transform 250ms var(--ease-pop), box-shadow 250ms; }
 .raised .eps a { background: var(--bg); }
 .eps a:hover { transform: translateY(-3px); box-shadow: 0 5px 0 var(--shadow); color: var(--head); background: var(--hover); }
+.eps .ep-intro { grid-column: 1 / -1; }
+.eps .ep-intro a { padding: 20px 22px; border-color: var(--link); }
+.eps .ep-intro .ep-t { font-size: var(--step-1); }
 .eps .ep-n { grid-row: span 2; font: 500 0.8rem/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: #0a2a4a; background: var(--cyan); border: 2px solid #0a2a4a; border-radius: 999px; padding: 8px 12px; }
 .eps .ep-t { font: 600 var(--step-0)/1.3 var(--f); }
 .eps .ep-go { font-size: var(--step-m1); color: var(--link); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
@@ -304,6 +307,12 @@ h3 { font: 600 var(--step-2)/1.15 var(--f); letter-spacing: -0.015em; color: var
 .limits li::before { content: ""; position: absolute; left: 0; top: 0.55em; width: 12px; height: 12px; border-radius: 50%; background: var(--brass); border: 2px solid #0a2a4a; }
 
 /* ---------- quick start code ---------- */
+.qs-demo { max-width: 860px; margin-bottom: 40px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; scroll-margin-top: 16px; }
+.qs-demo p { max-width: 62ch; }
+.qs-demo .code pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.qs-demo .open { margin-top: 0; }
+.qs-demo p code { background: var(--code-bg); color: var(--code-text); padding: 1px 6px; }
+#quick-start .prose > h3 { margin-bottom: 16px; }
 .steps-code { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; margin-top: 12px; max-width: 760px; }
 .code-label { font: 600 var(--step-0)/1.3 var(--f); color: var(--head); margin-bottom: 8px; }
 .steps-code .muted { margin-top: 14px; font-size: var(--step-0); }
@@ -342,6 +351,8 @@ h3 { font: 600 var(--step-2)/1.15 var(--f); letter-spacing: -0.015em; color: var
 .foot-links { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 24px; }
 .foot-links a { display: inline-block; padding: 10px 0; font: 600 var(--step-0)/1 var(--f); }
 .foot-note { max-width: 62ch; }
+.foot-credit { font: 400 var(--step-m1)/1.4 var(--f); }
+.foot-credit a { display: inline-block; padding: 10px 0; }
 .foot-brand { display: flex; align-items: center; gap: 10px; font: 600 var(--step-1)/1 var(--f); color: var(--head); }
 .band-last { padding-bottom: clamp(72px, 8vw, 110px); }
 
@@ -393,7 +404,8 @@ h3 { font: 600 var(--step-2)/1.15 var(--f); letter-spacing: -0.015em; color: var
 /* quick start: the text on the left, the three commands on the right */
 @media (min-width: 960px) {
   #quick-start > .wrap { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); column-gap: 48px; align-content: start; }
-  #quick-start .steps-code { grid-column: 2; grid-row: 1 / span 4; max-width: none; margin-top: 0; }
+  #quick-start .qs-demo { grid-column: 1 / -1; grid-row: 1; }
+  #quick-start .steps-code { grid-column: 2; grid-row: 2 / span 4; max-width: none; margin-top: 0; }
   #quick-start .prose, #quick-start .after, #quick-start .more-link { grid-column: 1; }
   #quick-start .after { margin-top: 20px; }
   #quick-start .more-link { margin-top: 20px; }

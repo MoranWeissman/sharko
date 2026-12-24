@@ -11,13 +11,16 @@ open-source project.
 Planning work — breaking a feature into stories, locking down decisions before
 code gets written, reviewing a finished change against the plan — uses a set of
 AI agent skills from the
-[BMAD-METHOD](https://github.com/bmad-code-org/BMAD-METHOD) project, committed
-in this repo at `.claude/skills/bmad-*` (MIT license, see
-[THIRD-PARTY-NOTICES.md](https://github.com/MoranWeissman/sharko/blob/main/THIRD-PARTY-NOTICES.md)).
-The skill *content* is committed here; the engine that runs it (`_bmad/`) is a
-separate install — see
-[CONTRIBUTING.md](https://github.com/MoranWeissman/sharko/blob/main/CONTRIBUTING.md)
-for the one-line setup.
+[BMAD-METHOD](https://github.com/bmad-code-org/BMAD-METHOD) project (MIT
+license). The maintainer used them to build Sharko. They are **not** stored in
+this repo. To use them yourself, install BMAD-METHOD from its own project page
+and follow its setup. See
+[THIRD-PARTY-NOTICES.md](https://github.com/MoranWeissman/sharko/blob/main/THIRD-PARTY-NOTICES.md)
+for the credit and license.
+
+For the story of how the project was built, read
+[How Sharko was built](how-sharko-was-built.md). For the method, see
+[docs/ai-workflow/](https://github.com/MoranWeissman/sharko/blob/main/docs/ai-workflow/README.md).
 
 The general loop:
 
@@ -72,4 +75,4 @@ for the full list and the forbidden-content sweep that runs alongside these.
 - [CONTRIBUTING.md](https://github.com/MoranWeissman/sharko/blob/main/CONTRIBUTING.md) —
   the contribution guide, including the AI-agent disclosure expectations.
 - [THIRD-PARTY-NOTICES.md](https://github.com/MoranWeissman/sharko/blob/main/THIRD-PARTY-NOTICES.md) —
-  attribution for the BMAD-METHOD skills bundled in this repo.
+  credit for BMAD-METHOD, which was used to build Sharko.

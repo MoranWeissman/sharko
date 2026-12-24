@@ -13,3 +13,13 @@ keywords:
 home: https://github.com/MoranWeissman/sharko
 maintainers:
   - name: MoranWeissman
+icon: https://raw.githubusercontent.com/MoranWeissman/sharko/main/assets/logo/sharko-icon-256.png
+sources:
+  - https://github.com/MoranWeissman/sharko
+annotations:
+  artifacthub.io/license: Apache-2.0
+  artifacthub.io/links: |
+    - name: Website
+      url: https://sharko.dev
+    - name: Documentation
+      url: https://docs.sharko.dev

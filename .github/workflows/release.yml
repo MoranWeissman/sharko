@@ -1173,6 +1173,20 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      # The one-command demo (`docker run ... --demo`, shown on the README and
+      # sharko.dev) must work on the image about to become `latest`. This runs
+      # the just-pushed image BY DIGEST — the exact bytes the moving tags are
+      # about to point at — starts it with --demo, waits for the login page and
+      # logs in as admin/admin through the API. It sits directly before
+      # "Apply the moving tags", so a broken demo stops the release before
+      # `latest`, 4.0 and 4 move. (The immutable version tags are already
+      # public by now, as the note below explains.) The runner is amd64, so
+      # this proves the amd64 image only.
+      - name: Smoke test the Docker demo (gates the moving tags)
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: scripts/demo-smoke.sh "${REGISTRY}/${IMAGE_NAME}@${DIGEST}"
+
       # WHAT IS ALREADY PUBLIC BY THE TIME THIS STEP RUNS, and why the moving
       # tags wait here while the immutable ones did not.
       #

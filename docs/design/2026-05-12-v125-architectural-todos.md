@@ -528,9 +528,9 @@ After all of this lands:
 ## 12. Cross-references
 
 - **Source design doc** (the architectural conversation in full): `docs/design/2026-05-11-cluster-secret-reconciler-and-gitops-stance.md` — 17 sections including "Honest evaluation: stateless reconciler vs full K8s operator"
-- **Section 3 design** (the original pre-merge rationale that this work supersedes): `docs/design/section-3-template-and-secrets.md`
+- **Section 3 design** (the original pre-merge rationale that this work supersedes): `docs/design/archive/section-3-template-and-secrets.md`
 - **V1 design decisions**: `docs/design/2026-04-07-sharko-v1-design-decisions.md`
-- **Implementation Plan V1**: `docs/design/IMPLEMENTATION-PLAN-V1.md` (line 34: "Direct commit to main is removed — every Git operation goes through a PR")
+- **Implementation Plan V1**: `docs/design/archive/IMPLEMENTATION-PLAN-V1.md` (line 34: "Direct commit to main is removed — every Git operation goes through a PR")
 
 ---
 

@@ -3,24 +3,20 @@
 Sharko is licensed under Apache-2.0 (see [LICENSE](LICENSE)). This file lists
 third-party content bundled in this repository under a different license.
 
-## BMAD-METHOD skills (`.claude/skills/bmad-*`)
+## BMAD-METHOD
 
-The `bmad-*` folders under `.claude/skills/` are AI agent skill definitions
-from the [BMAD-METHOD](https://github.com/bmad-code-org/BMAD-METHOD) project.
+Sharko was built with the AI agent skills from the
+[BMAD-METHOD](https://github.com/bmad-code-org/BMAD-METHOD) project. The
+maintainer used them to plan, build and review the work.
 
 - **Copyright:** BMad Code, LLC
 - **License:** MIT
 
-These files are plain-text instructions (Markdown, YAML, and small helper
-scripts) that tell an AI coding agent how to run a planning or review
-workflow — they contain no Sharko code and no Sharko-specific configuration.
-They are committed here so that anyone cloning this repository has the same
-AI-assisted workflow the maintainer uses, without a separate install step for
-the skill content itself.
+**Not included:** the skills and the BMAD-METHOD engine are not bundled or
+distributed in this repository. They are a separate install. To use them, follow
+the setup on the BMAD-METHOD project page.
 
-**Not included:** the BMAD-METHOD *engine* (`_bmad/`) that executes these
-skills is not distributed in this repository. It's a separate install — see
-[CONTRIBUTING.md](CONTRIBUTING.md) for the one-line setup.
+The license text below is kept here as credit.
 
 ### MIT License text
 
