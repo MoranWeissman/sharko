@@ -18,9 +18,9 @@
   source: 'LICENSE:1'
   checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
 - id: hero-version
-  text: 'v4.2.1'
+  text: 'v4.2.2'
   source: 'charts/sharko/Chart.yaml:6'
-  checked_at: d672930dd038258ebddbe0eb55b59ba44919befa
+  checked_at: fa755dcc1fe97448a6ffb78ce90a48237f533943
 - id: does-11
   text: 'Sharko joins it as a guest and never takes ownership.'
   source: 'README.md:60'

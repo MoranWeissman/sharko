@@ -29,7 +29,8 @@ func TestDocsSharkoDevS7Pins(t *testing.T) {
 		{"docs/site/architecture/overview.md", "it writes two things directly, without Git: the ArgoCD cluster Secret for each managed cluster, and the secrets that some addons need. First-run setup also adds your repo connection and the engine app to ArgoCD once."},
 		{"docs/site/user-guide/upgrades.md", "Sharko changes an addon only through that pull request. It writes only two things directly, without Git: the ArgoCD cluster connection and the addon secrets."},
 		{"docs/site/getting-started/quickstart.md", "Sharko writes only the ArgoCD cluster connection and the addon secrets directly."},
-		{"docs/site/release-notes.md", "## Unreleased"},
+		{"docs/site/release-notes.md", "## v4.2.2"},
+		{"docs/site/release-notes.md", "The old Read the Docs address still works and sends you to the same page on the new one"},
 	}
 	for _, m := range must {
 		if !strings.Contains(docs[m.doc], m.text) {
