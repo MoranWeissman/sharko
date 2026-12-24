@@ -36,7 +36,7 @@ This is the test setup from [Install ArgoCD for Sharko](../operator/install-argo
 ```bash
 helm repo add argo https://argoproj.github.io/argo-helm --force-update
 helm install argocd argo/argo-cd \
-  --version 10.9.6 \
+  --version 10.20.14 \
   --namespace argocd --create-namespace \
   --set configs.params."server\.insecure"=true \
   --kube-context kind-hub

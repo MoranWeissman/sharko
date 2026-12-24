@@ -4,7 +4,7 @@ Sharko needs ArgoCD to deploy addons to your clusters. ArgoCD is the tool that a
 
 ## ArgoCD version
 
-Sharko is tested with **ArgoCD v3.3 to v3.5**. Install one of those versions. The commands below install ArgoCD **v3.5.3**, the v3.5 release Sharko was last tested with. Newer ArgoCD versions are not tested with Sharko yet.
+Sharko is tested with **ArgoCD v3.4 to v3.6**. Install one of those versions. The commands below install ArgoCD **v3.6.7**, the v3.6 release Sharko was last tested with. Newer ArgoCD versions are not tested with Sharko yet.
 
 You can check which version Sharko found after connecting to it. The **System** page in the Sharko UI shows the ArgoCD version and the tested range.
 
@@ -12,13 +12,13 @@ You can check which version Sharko found after connecting to it. The **System** 
 
 This is the recommended way. The Helm chart lets you change settings by editing your values file.
 
-Add the ArgoCD Helm repository and install the chart. Chart version `10.9.6` installs ArgoCD v3.5.3. `--force-update` makes the add work even if an old helm setup already has a repository called `argo`. The message "already exists" is fine, and you can go on:
+Add the ArgoCD Helm repository and install the chart. Chart version `10.20.14` installs ArgoCD v3.6.7. `--force-update` makes the add work even if an old helm setup already has a repository called `argo`. The message "already exists" is fine, and you can go on:
 
 <!-- verify: argocd-helm -->
 ```bash
 helm repo add argo https://argoproj.github.io/argo-helm --force-update
 helm install argocd argo/argo-cd \
-  --version 10.9.6 \
+  --version 10.20.14 \
   --namespace argocd --create-namespace
 ```
 
@@ -27,7 +27,7 @@ helm install argocd argo/argo-cd \
 <!-- verify: argocd-helm-test-setup -->
 ```bash
 helm install argocd argo/argo-cd \
-  --version 10.9.6 \
+  --version 10.20.14 \
   --namespace argocd --create-namespace \
   --set configs.params."server\.insecure"=true
 ```
@@ -40,16 +40,16 @@ For production use, set up a values file with your Ingress and resource settings
 
 ## Install ArgoCD with a manifest
 
-If you prefer to install from a manifest instead of Helm, use the official install manifest for v3.5.3:
+If you prefer to install from a manifest instead of Helm, use the official install manifest for v3.6.7:
 
 <!-- verify: argocd-manifest -->
 ```bash
 kubectl create namespace argocd
 kubectl apply -n argocd --server-side --force-conflicts \
-  -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.5.3/manifests/install.yaml
+  -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.7/manifests/install.yaml
 ```
 
-Do not use the `stable` address in place of `v3.5.3`. It always points at the newest ArgoCD release, which may be newer than what Sharko is tested with.
+Do not use the `stable` address in place of `v3.6.7`. It always points at the newest ArgoCD release, which may be newer than what Sharko is tested with.
 
 **Why `--server-side --force-conflicts`?** Some ArgoCD custom resource definitions (CRDs) are bigger than the 262 KB limit that client-side `kubectl apply` enforces. Server-side apply does not have that limit. The `--force-conflicts` flag lets the apply operation take ownership of fields that might have been managed by a previous install. This is safe for a fresh install and required for upgrades.
 

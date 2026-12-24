@@ -17,7 +17,7 @@ Open http://localhost:8080 and log in with `admin` / `admin`. Everything you see
 ## Prerequisites
 
 - Kubernetes (tested on 1.31)
-- ArgoCD v3.3 to v3.5, installed in the same cluster. See [Install ArgoCD for Sharko](https://docs.sharko.dev/en/latest/operator/install-argocd/).
+- ArgoCD v3.4 to v3.6, installed in the same cluster. See [Install ArgoCD for Sharko](https://docs.sharko.dev/en/latest/operator/install-argocd/).
 - Helm 3
 - A Git repo (GitHub, Azure DevOps or Gitea) and a personal access token for it
 
