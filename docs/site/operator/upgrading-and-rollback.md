@@ -41,12 +41,12 @@ Pick the version, then run:
 <!-- verify: sharko-upgrade -->
 ```bash
 helm upgrade sharko oci://ghcr.io/moranweissman/sharko/sharko \
-  --version 4.2.1 \
+  --version 4.2.2 \
   -n sharko \
   -f sharko-values.yaml
 ```
 
-Change `4.2.1` to the version you want. Always pass `-f` with your values
+Change `4.2.2` to the version you want. Always pass `-f` with your values
 file. Without it, Helm goes back to the chart's defaults for anything you
 had set.
 

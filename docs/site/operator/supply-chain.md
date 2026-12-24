@@ -41,7 +41,7 @@ brew install cosign      # macOS
 
 <!-- verify: verify-image -->
 ```bash
-TAG=v4.2.1
+TAG=v4.2.2
 cosign verify ghcr.io/moranweissman/sharko:${TAG} \
   --certificate-identity-regexp '^https://github\.com/MoranWeissman/sharko/\.github/workflows/release\.yml@refs/heads/main$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
@@ -60,7 +60,7 @@ list that points to both, so this one command checks both. If you run
 
 <!-- verify: verify-chart -->
 ```bash
-VERSION=4.2.1
+VERSION=4.2.2
 cosign verify ghcr.io/moranweissman/sharko/sharko:${VERSION} \
   --certificate-identity-regexp '^https://github\.com/MoranWeissman/sharko/\.github/workflows/release\.yml@refs/heads/main$' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
@@ -108,7 +108,7 @@ Each archive on the releases page has a `.sig` file (the signature) and a
 
 <!-- verify: verify-cli -->
 ```bash
-TAG=v4.2.1
+TAG=v4.2.2
 ARCHIVE=sharko_${TAG#v}_linux_amd64.tar.gz
 cosign verify-blob ${ARCHIVE} \
   --signature  ${ARCHIVE}.sig \
@@ -139,7 +139,7 @@ up the digest (the fixed fingerprint) of the architecture you want, then
 check it:
 
 ```bash
-TAG=v4.2.1
+TAG=v4.2.2
 IMAGE=ghcr.io/moranweissman/sharko
 ARCH=amd64          # or arm64
 

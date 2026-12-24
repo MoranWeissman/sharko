@@ -276,7 +276,7 @@ var Manifest = []Entry{
 		Picks: []Pick{{
 			// The version word is bound first: the chart path that goes in next can hold the same digits.
 			Subs: []Sub{
-				{From: "4.2.1", Key: "chart-version"},
+				{From: "4.2.2", Key: "chart-version"},
 				{From: "oci://ghcr.io/moranweissman/sharko/sharko", Key: "chart"},
 				{From: "sharko-values.yaml", Key: "values"},
 			},
