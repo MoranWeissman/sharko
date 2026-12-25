@@ -122,7 +122,7 @@ The deep-dive episodes were recorded on earlier 4.0 builds, so a few screens may
 You need:
 
 - **Kubernetes** (tested on 1.31)
-- **ArgoCD v3.3 to v3.5** installed in the same cluster ([how to install ArgoCD for Sharko](docs/site/operator/install-argocd.md))
+- **ArgoCD v3.4 to v3.6** installed in the same cluster ([how to install ArgoCD for Sharko](docs/site/operator/install-argocd.md))
 - **Helm 3**
 - **A Git repo** (GitHub, Azure DevOps, or Gitea) and a personal access token for it. Azure DevOps is built but not tested live yet: see [What we tested, and how](docs/site/technical-preview.md#what-we-tested-and-how)
 

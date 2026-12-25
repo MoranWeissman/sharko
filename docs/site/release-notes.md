@@ -14,9 +14,24 @@ the PR. Append new releases at the TOP of the v2.x stream so the most
 recent release is the first thing readers see.
 -->
 
-## Unreleased
+## v4.2.2 — Try Sharko with one Docker command, tested ArgoCD range is now v3.4 to v3.6
 
-- **The docs have a new address: `docs.sharko.dev`.** The old Read the Docs address still works and sends you to the same page on the new one, so saved links keep working. Links inside Sharko now use the new address. `sharko.dev` is now a small welcome page too.
+This is a small release after v4.2.1. There is nothing you must change before you upgrade, but check the ArgoCD note below.
+
+### Things to know when you upgrade
+
+- **The tested ArgoCD range changed. It is now v3.4 to v3.6. ArgoCD v3.3 is no longer in it.** Sharko may still work with v3.3, but it is not tested on it any more.
+
+### What's new
+
+- **Try Sharko with one Docker command.** Run `docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/moranweissman/sharko:latest --demo`. Demo mode prints where to open Sharko and both logins. Before `latest` moves, the release now runs this command as a smoke test.
+- **The Helm chart has a README, an icon and links.** They show on its Artifact Hub page.
+- **The docs moved to `docs.sharko.dev`.** The old Read the Docs address still works and sends you to the same page on the new one, so saved links keep working. Links inside Sharko now use the new address. `sharko.dev` is now a small welcome page too.
+
+### Security
+
+- **UI dependency fixes.** `es-toolkit` and `parse5` are updated. Both are in the UI that ships. `postcss-selector-parser` is updated too, but it is only used to build the UI.
+- **zlib 1.4-r0 in the image.** This fixes CVE-2026-4738 (Medium). The `sharko` program does not use zlib, so it was not affected.
 
 ## v4.2.1 — Starts on slow networks, live secrets stores, one store on the providers page
 
