@@ -422,7 +422,11 @@ h3 { font: 600 var(--step-2)/1.15 var(--f); letter-spacing: -0.015em; color: var
 }
 
 /* the pictures further down wait until you scroll near them, so they do not slow the shark on a slow phone */
-#app .shots { content-visibility: auto; contain-intrinsic-size: auto 2100px; }
+/* the placeholder height follows the real height (measured 320-1440px), so a jump to #try-demo does not land far off after they render */
+#app .shots { content-visibility: auto; contain-intrinsic-size: auto calc(294px + 165vw); }
+@media (min-width: 760px) { #app .shots { contain-intrinsic-size: auto calc(44px + 190vw); } }
+@media (min-width: 960px) { #app .shots { contain-intrinsic-size: auto calc(520px + 140vw); } }
+@media (min-width: 1100px) { #app .shots { contain-intrinsic-size: auto 2062px; } }
 
 /* ---------- picture opened in the page ---------- */
 html.lightbox-open { overflow: hidden; }
