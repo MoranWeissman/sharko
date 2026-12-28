@@ -22,7 +22,7 @@ const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf('--' + name); return i >= 0 ? args[i + 1] : def; };
 const dir = path.resolve(opt('dir', path.join(here, '../../website/public')));
 const runs = Number(opt('runs', '3'));
-const only = opt('only', 'requests,axe,keys,diagram,tags,nojs,lightbox,motion,sizes,lighthouse').split(',');
+const only = opt('only', 'requests,axe,keys,diagram,tags,nojs,lightbox,motion,sizes,jump,lighthouse').split(',');
 const jsonOut = opt('json', '');
 
 // ---- the speed budget (epic: "Speed budget") ----
@@ -480,6 +480,37 @@ if (only.includes('sizes')) {
   record('size: first load (above the fold) <= 300 KB transferred', first <= BUDGET.firstLoadKB * 1024, `${kb(first)} KB`);
   record('size: whole page, scrolled to the end, no videos <= 1.2 MB', wire <= BUDGET.wholePageKB * 1024, `${kb(wire)} KB`);
   await ctx.close();
+}
+
+// ------------------------------------------------------------------ jump
+// "Try the demo" (and /#try-demo) must end with the Docker command near the top of the screen,
+// on a phone and on a desktop. A wrong placeholder height for the lazy pictures once put it ~1100px too far down.
+if (only.includes('jump')) {
+  for (const [label, vp, mobile] of [['390px', { width: 390, height: 844 }, true], ['1440px', { width: 1440, height: 900 }, false]]) {
+    for (const how of ['tap the link', 'load /#try-demo']) {
+      const ctx = await browser.newContext({ viewport: vp, isMobile: mobile, hasTouch: mobile });
+      const page = await ctx.newPage();
+      let top = NaN;
+      try {
+        if (how === 'tap the link') {
+          await page.goto(srv.url, { waitUntil: 'load' });
+          await page.locator('a.btn-main[href="#try-demo"]').first().click();
+        } else {
+          await page.goto(srv.url + '#try-demo', { waitUntil: 'load' });
+        }
+        let last = null, still = 0;
+        for (let i = 0; i < 60 && still < 8; i++) {
+          await page.waitForTimeout(100);
+          const t = await page.evaluate(() => document.querySelector('#try-demo').getBoundingClientRect().top);
+          still = last !== null && Math.abs(t - last) < 0.5 ? still + 1 : 0;
+          last = t;
+        }
+        top = last;
+      } catch (e) { /* top stays NaN and fails below */ }
+      record(`Try the demo lands on the command at ${label} (${how})`, top >= 0 && top <= 200, `top ${Math.round(top)}px`);
+      await ctx.close();
+    }
+  }
 }
 
 await browser.close();
